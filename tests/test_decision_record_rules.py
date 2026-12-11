@@ -154,11 +154,18 @@ RECORD_ROWS = [
         frozenset({"heading-order"}),
     ),
     (
-        "required-heading-suffixes",
-        record_text()
-        .replace("## Status", "## Status extra")
-        .replace("## Date", "## Date extra")
-        .replace(
+        "status-heading-suffix",
+        record_text().replace("## Status", "## Status extra"),
+        frozenset({"heading-order"}),
+    ),
+    (
+        "date-heading-suffix",
+        record_text().replace("## Date", "## Date extra"),
+        frozenset({"heading-order"}),
+    ),
+    (
+        "context-heading-suffix",
+        record_text().replace(
             "## Context and problem statement",
             "## Context and problem statement extra",
         ),

@@ -103,10 +103,12 @@ lock's SHA-256 against the estate manifest before using it. A version pin
 selects an immutable PyPI file name but does not by itself verify hashes.
 Supported installs verify them:
 
-- A project records `khufu-cli==X.Y.Z` in its dependencies and installs with
-  `uv sync --locked`, where `uv.lock` holds the SHA-256 of every distribution.
-- A requirements-based install uses the release's hash-pinned lock:
+- The supported route installs from the release's hash-pinned lock:
   `uv pip install --require-hashes -r khufu-cli-X.Y.Z-requirements.txt`.
+- A project may record `khufu-cli==X.Y.Z`, but `uv add` and `uv sync --locked`
+  use the project's own `uv.lock`, not the release lock. Treat that lock as
+  trusted only after comparing the `khufu-cli` wheel and dependency hashes with
+  the release lock whose SHA-256 was verified against the estate manifest.
 
 The unsafe forms are `pip install khufu`, `uv tool install khufu`, `uvx khufu`,
 and an unpinned `khufu-cli`; they fetch an unrelated project or a floating

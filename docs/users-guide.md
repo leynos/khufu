@@ -58,19 +58,17 @@ contract. Khufu is distributed on the Python Package Index (PyPI) as
 `khufu-cli`, and the planned import package and command remain `khufu`
 ([ADR 0001](adrs/adr-0001-implementation-home.md)). Consumers pin the
 distribution by exact version and SHA-256, and supported installs verify the
-hashes:
+hashes. Verify the release's dependency-lock SHA-256 against the estate
+manifest, then install from its hash-pinned requirements file:
 
 ```sh
-# In a project, with the release's hashes recorded in uv.lock:
-uv add 'khufu-cli==X.Y.Z'
-uv sync --locked
-
-# Or from the release's hash-pinned requirements file:
 uv pip install --require-hashes -r khufu-cli-X.Y.Z-requirements.txt
 ```
 
-Verify the release's dependency-lock SHA-256 against the estate manifest before
-using it.
+A project may record `khufu-cli==X.Y.Z` and install with `uv sync --locked`, but
+`uv add` and `uv sync` use the project's own `uv.lock`, not the release lock.
+Treat that project lock as trusted only after comparing the `khufu-cli` wheel
+and dependency hashes with the verified release lock.
 
 Do not install `khufu` from PyPI: that distribution name belongs to an
 unrelated project, so `pip install khufu`, `uv tool install khufu`, and

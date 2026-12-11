@@ -3,9 +3,9 @@
 from pytest_bdd import given, parsers, scenario, scenarios, then, when
 
 import tests.decision_records as dr
+import tests.substrate_fitness as fitness
 import tests.test_decision_record_rules as rule_tests
 import tests.test_decision_records_repository as record_files
-import tests.test_substrate_fitness as fitness
 
 
 @scenario(
