@@ -85,13 +85,15 @@ Each long operation runs as a transient service of the user's systemd manager:
 `systemd-run --user`, service type `exec`, `--collect`. It never uses a
 `--scope`, and never `--pty`, `--pipe`, or `--wait`.
 
-The unit name is `khufu-job-<job-id>-a<attempt>.service`; job identifiers are
-restricted to `[a-z0-9-]`, so no unit-name escaping is needed and names stay
-under 255 characters. The unit's identity is its `InvocationID`, which the
-worker writes to the ledger at start. An `ExecStopPost=` finalizer writes
-`$SERVICE_RESULT` and `$EXIT_STATUS` to the ledger. Recovery reads `LoadState`,
-`ActiveState`, `Result`, and `InvocationID`; `LoadState=not-found` means there
-is no live worker, and the outcome then comes from ledger records only.
+The unit name is `khufu-job-<job-id>-a<attempt>.service`. Job identifiers match
+`[a-z0-9_-]{1,64}` and attempts are one to four digits, so no unit-name
+escaping is needed and names stay under 255 characters. The examples in the
+design and users' guide use `job_93bd`, which the pattern accepts. The unit's
+identity is its `InvocationID`, which the worker writes to the ledger at start.
+An `ExecStopPost=` finalizer writes `$SERVICE_RESULT` and `$EXIT_STATUS` to the
+ledger. Recovery reads `LoadState`, `ActiveState`, `Result`, and `InvocationID`;
+`LoadState=not-found` means there is no live worker, and the outcome then
+comes from ledger records only.
 
 The worker's environment is passed explicitly with `--setenv`, because a
 transient service does not inherit the caller's environment. Every worker
@@ -164,8 +166,9 @@ context, not a separate decision.
   does not affect services under the user manager.
 - Rootless Podman on a host using the `systemd` cgroup manager places kind node
   containers in `libpod-*.scope` units under `user@.service`, not in the
-  worker's cgroup. Logout without lingering, or a reboot, therefore stops
-  environment clusters as well as jobs.
+  worker's cgroup. Logout without lingering (or an effective
+  `UserStopDelaySec=infinity` on a manager that has started), or a reboot,
+  therefore stops environment clusters as well as jobs.
 - `--collect` unloads successful units immediately, so reconciliation by a
   fixed unit name cannot distinguish "never started" from "succeeded"; the
   attempt suffix and ledger records exist for that reason.

@@ -67,9 +67,11 @@ distribution hashes; minimum-version metadata does not establish compatibility
 or logging facade; drift between those seams is the problem Khufu exists to
 remove.
 
-The distribution is named `khufu-cli`; it installs the `khufu` import package
-and the `khufu` command, as [ADR 0001](adrs/adr-0001-implementation-home.md)
-records. The distribution name does not change the import or command name.
+The distribution is named `khufu-cli`; the planned package installs the `khufu`
+import package and the `khufu` command, as
+[ADR 0001](adrs/adr-0001-implementation-home.md) records. The current package
+contains the template stub, and the command arrives with the roadmap 2.x
+implementation.
 
 ### Package boundaries
 

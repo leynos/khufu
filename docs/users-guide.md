@@ -51,6 +51,34 @@ explicitly.
 
 The Python baseline for working on Khufu itself is `3.14` (minimum: `3.12`).
 
+## Installation and pinning
+
+No release has been published yet; the commands below describe the intended
+contract. Khufu is distributed on the Python Package Index (PyPI) as
+`khufu-cli`, and the planned import package and command remain `khufu`
+([ADR 0001](adrs/adr-0001-implementation-home.md)). Consumers pin the
+distribution by exact version and SHA-256, and supported installs verify the
+hashes:
+
+```sh
+# In a project, with the release's hashes recorded in uv.lock:
+uv add 'khufu-cli==X.Y.Z'
+uv sync --locked
+
+# Or from the release's hash-pinned requirements file:
+uv pip install --require-hashes -r khufu-cli-X.Y.Z-requirements.txt
+```
+
+Verify the release's dependency-lock SHA-256 against the estate manifest before
+using it.
+
+Do not install `khufu` from PyPI: that distribution name belongs to an
+unrelated project, so `pip install khufu`, `uv tool install khufu`, and
+`uvx khufu` fetch the wrong package. A bare
+`uvx --from 'khufu-cli==X.Y.Z' khufu` or `uv tool install 'khufu-cli==X.Y.Z'`
+pins the version but does not verify the hash; use it only when a version pin
+without hash verification is acceptable.
+
 ## Application contract
 
 Each consumer declares its deployable surfaces in a `.khufu.toml` file at the
@@ -317,7 +345,8 @@ service. A waiting terminal only observes; killing the waiting `khufu` process
 does not kill its worker. User services are not assumed to survive logout or
 reboot: after a reboot the ledger remains durable while execution has stopped,
 and recovery marks the job interrupted and reconciles environment clusters as
-stopped. Keeping jobs and environments beyond logout requires lingering;
+stopped. Keeping jobs and environments beyond logout requires lingering, or an
+effective `UserStopDelaySec=infinity` on a manager that has already started;
 `khufu doctor` reports whether lingering is enabled and the effective
 `UserStopDelaySec=`
 ([ADR 0003](adrs/adr-0003-systemd-user-service-supervision.md)).

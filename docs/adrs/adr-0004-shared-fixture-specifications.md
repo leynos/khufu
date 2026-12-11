@@ -97,6 +97,13 @@ approved Khufu release's `platform.lock.toml` records the current baseline
 digest. A new baseline therefore requires a Nile Valley change first and a
 Khufu lock update second, which keeps one version axis.
 
+A baseline change and the Khufu lock update are a coordinated pair. Nile Valley
+publishes the new digest and records the candidate Khufu release in the estate
+manifest; the regression matrix validates that candidate before the new digest
+becomes the approved baseline. The previously approved release remains valid
+until the candidate is approved, so the matrix never compares a new baseline
+with an old lock during the transition.
+
 File layout is left to roadmap task 3.1.1 (platform lock packaging). How Nile
 Valley's OpenTofu decodes the data is left to Nile Valley; OpenTofu's `file()`
 reads only local files and cannot validate JSON Schema, so Nile Valley

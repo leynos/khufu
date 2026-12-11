@@ -148,7 +148,72 @@ def _is_forbidden_option(node: ast.AST, docstrings: set[int]) -> bool:
     return node.value in FORBIDDEN_OPTIONS and id(node) not in docstrings
 
 
-def _node_violations(node: ast.AST, docstrings: set[int]) -> set[str]:
+def _import_aliases(node: ast.Import) -> set[str]:
+    """Return the ``importlib.metadata`` names bound by an import.
+
+    Returns
+    -------
+    set[str]
+    """
+    return {
+        alias.asname or "importlib"
+        for alias in node.names
+        if alias.name == "importlib.metadata"
+    }
+
+
+def _import_from_aliases(node: ast.ImportFrom) -> set[str]:
+    """Return the ``importlib.metadata`` names bound by a from-import.
+
+    Returns
+    -------
+    set[str]
+    """
+    if node.module != "importlib":
+        return set()
+    return {
+        alias.asname or "metadata" for alias in node.names if alias.name == "metadata"
+    }
+
+
+def _metadata_aliases(tree: ast.AST) -> set[str]:
+    """Return the names bound to ``importlib.metadata``.
+
+    Returns
+    -------
+    set[str]
+    """
+    aliases: set[str] = set()
+    for node in ast.walk(tree):
+        match node:
+            case ast.Import():
+                aliases |= _import_aliases(node)
+            case ast.ImportFrom():
+                aliases |= _import_from_aliases(node)
+    return aliases
+
+
+def _is_entry_points_attribute(node: ast.Attribute, aliases: set[str]) -> bool:
+    """Return whether an attribute is ``importlib.metadata.entry_points``.
+
+    Returns
+    -------
+    bool
+    """
+    if node.attr != "entry_points":
+        return False
+    match node.value:
+        case ast.Name(id=name):
+            return name in aliases
+        case ast.Attribute(attr="metadata", value=ast.Name(id="importlib")):
+            return "importlib" in aliases
+        case _:
+            return False
+
+
+def _node_violations(
+    node: ast.AST, docstrings: set[int], aliases: set[str]
+) -> set[str]:
     """Return the codes one syntax-tree node introduces.
 
     Returns
@@ -165,7 +230,11 @@ def _node_violations(node: ast.AST, docstrings: set[int]) -> set[str]:
                 else set()
             )
         case ast.Attribute():
-            return {"entry-points-api"} if node.attr == "entry_points" else set()
+            return (
+                {"entry-points-api"}
+                if _is_entry_points_attribute(node, aliases)
+                else set()
+            )
         case ast.FunctionDef() | ast.AsyncFunctionDef():
             return _parameter_violations(node.args)
         case ast.Constant() if _is_forbidden_option(node, docstrings):
@@ -186,9 +255,10 @@ def source_violations(text: str) -> list[str]:
     """
     tree = ast.parse(text)
     docstrings = _docstring_nodes(tree)
+    aliases = _metadata_aliases(tree)
     codes: set[str] = set()
     for node in ast.walk(tree):
-        codes |= _node_violations(node, docstrings)
+        codes |= _node_violations(node, docstrings, aliases)
     return sorted(codes)
 
 
@@ -219,6 +289,10 @@ def test_the_package_metadata_introduces_no_entry_point_group() -> None:
             "import importlib.metadata\n\nimportlib.metadata.entry_points()\n",
             "entry-points-api",
         ),
+        (
+            "from importlib import metadata as md\n\nmd.entry_points()\n",
+            "entry-points-api",
+        ),
         ("import pluggy\n", "plugin-library"),
         ("from stevedore import extension\n", "plugin-library"),
         ("import pkg_resources\n", "plugin-library"),
@@ -241,6 +315,7 @@ def test_each_seeded_surface_is_refused(text: str, code: str) -> None:
         "def run(replicas: int) -> None:\n    pass\n",
         '"""There is no --provider option in this adapter."""\n',
         "# A comment mentioning --engine is not source metadata.\n",
+        "other.entry_points()\n",
     ],
 )
 def test_legitimate_source_is_accepted(text: str) -> None:

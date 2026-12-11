@@ -154,6 +154,22 @@ RECORD_ROWS = [
         frozenset({"heading-order"}),
     ),
     (
+        "required-heading-suffixes",
+        record_text()
+        .replace("## Status", "## Status extra")
+        .replace("## Date", "## Date extra")
+        .replace(
+            "## Context and problem statement",
+            "## Context and problem statement extra",
+        ),
+        frozenset({"heading-order"}),
+    ),
+    (
+        "decision-outcome-heading-suffix",
+        record_text().replace("## Decision outcome", "## Decision outcome extra"),
+        frozenset({"missing-decision-outcome"}),
+    ),
+    (
         "missing-decision-outcome",
         record_text(RecordSpec(decision_outcome=False)),
         frozenset({"missing-decision-outcome"}),

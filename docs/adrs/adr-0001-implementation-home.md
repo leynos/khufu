@@ -98,13 +98,21 @@ full runtime dependency set (PEP 751 `pylock.toml`, or a requirements file with
 
 Consumers and the estate manifest pin a release by distribution name and exact
 version (`khufu-cli==X.Y.Z`), the wheel's SHA-256, the commit SHA of the tag,
-and the dependency lock's SHA-256. Installs use hash checking (`uv.lock` or
-`--require-hashes`). The unsafe forms are `pip install khufu`,
-`uv tool install khufu`, `uvx khufu`, and an unpinned `khufu-cli`; they fetch
-an unrelated project or a floating version. The safe forms are
-`uvx --from 'khufu-cli==X.Y.Z' khufu`, `uv tool install 'khufu-cli==X.Y.Z'`
-constrained by the release's hashed lock, or a project dependency recorded in
-`uv.lock`.
+and the dependency lock's SHA-256. Consumers verify the downloaded dependency
+lock's SHA-256 against the estate manifest before using it. A version pin
+selects an immutable PyPI file name but does not by itself verify hashes.
+Supported installs verify them:
+
+- A project records `khufu-cli==X.Y.Z` in its dependencies and installs with
+  `uv sync --locked`, where `uv.lock` holds the SHA-256 of every distribution.
+- A requirements-based install uses the release's hash-pinned lock:
+  `uv pip install --require-hashes -r khufu-cli-X.Y.Z-requirements.txt`.
+
+The unsafe forms are `pip install khufu`, `uv tool install khufu`, `uvx khufu`,
+and an unpinned `khufu-cli`; they fetch an unrelated project or a floating
+version. A bare `uvx --from 'khufu-cli==X.Y.Z' khufu` or
+`uv tool install 'khufu-cli==X.Y.Z'` pins the version but does not verify the
+hash, so those forms are not a supported integrity guarantee.
 
 A release candidate is a PEP 440 pre-release (`X.Y.ZrcN`) published the same
 way and selected explicitly, or a local build selected by explicit path. Either

@@ -168,19 +168,6 @@ def level_two_sections(text: str) -> dict[str, str]:
     return sections
 
 
-def _section(sections: dict[str, str], prefix: str) -> str | None:
-    """Return the body of the first section whose heading starts with *prefix*.
-
-    Returns
-    -------
-    str | None
-    """
-    for heading, body in sections.items():
-        if heading.startswith(prefix):
-            return body
-    return None
-
-
 def section_starting_with(text: str, prefix: str) -> str:
     """Return the first level-two section whose heading starts with *prefix*.
 
@@ -188,7 +175,10 @@ def section_starting_with(text: str, prefix: str) -> str:
     -------
     str
     """
-    return _section(level_two_sections(text), prefix) or ""
+    for heading, body in level_two_sections(text).items():
+        if heading.startswith(prefix):
+            return body
+    return ""
 
 
 def _first_non_blank(body: str) -> str:
@@ -221,7 +211,7 @@ def record_status(text: str) -> Status | None:
     -------
     Status | None
     """
-    return _status_from_body(_section(level_two_sections(text), "Status"))
+    return _status_from_body(level_two_sections(text).get("Status"))
 
 
 def _is_iso_date(value: str) -> bool:
@@ -302,7 +292,7 @@ def _heading_order_is_valid(headings: tuple[tuple[int, int, str], ...]) -> bool:
     if len(level_two) < len(_REQUIRED_HEADINGS):
         return False
     return all(
-        actual.startswith(expected)
+        actual == expected
         for actual, expected in zip(level_two, _REQUIRED_HEADINGS, strict=False)
     )
 
@@ -339,12 +329,12 @@ def record_violations(file_name: str, text: str) -> frozenset[str]:
     if not _heading_order_is_valid(_headings(text)):
         violations.add("heading-order")
     sections = level_two_sections(text)
-    status_body = _section(sections, "Status")
+    status_body = sections.get("Status")
     violations |= _status_violations(status_body)
-    violations |= _date_violations(_section(sections, "Date"))
+    violations |= _date_violations(sections.get("Date"))
     if (
         _status_from_body(status_body) is Status.ACCEPTED
-        and _section(sections, "Decision outcome") is None
+        and sections.get("Decision outcome") is None
     ):
         violations.add("missing-decision-outcome")
     return frozenset(violations)
