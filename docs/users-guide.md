@@ -58,15 +58,22 @@ contract. Khufu is distributed on the Python Package Index (PyPI) as
 `khufu-cli`, and the planned import package and command remain `khufu`
 ([ADR 0001](adrs/adr-0001-implementation-home.md)). Consumers pin the
 distribution by exact version and SHA-256, and supported installs verify the
-hashes. Verify the release's dependency-lock SHA-256 against the estate
-manifest, then install from its hash-pinned requirements file:
+hashes. Before installing, verify both the release wheel's SHA-256 and the
+release lock's SHA-256 against the estate manifest, then create a virtual
+environment and install from the release lock:
 
+<!-- tested-example: install-from-release-lock -->
 ```sh
+uv venv
+source .venv/bin/activate
 uv pip install --require-hashes -r khufu-cli-X.Y.Z-requirements.txt
+khufu --help
 ```
 
-The release lock is this hash-pinned requirements file; a release that carries
-only a `pylock.toml` is not supported.
+The release lock is this hash-pinned requirements file; it pins
+`khufu-cli==X.Y.Z` with its wheel hash and the full runtime dependency set. A
+release that carries only a `pylock.toml` is not supported. The `khufu` command
+is available while the virtual environment is active.
 
 A project may record `khufu-cli==X.Y.Z` and install with `uv sync --locked`, but
 `uv add` and `uv sync` use the project's own `uv.lock`, not the release lock.

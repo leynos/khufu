@@ -128,9 +128,12 @@ cluster-provider plug-in surface: entry-point groups, `entry_points` API use,
 plug-in libraries, provider-style parameters, and `--provider` or `--engine`
 literals. Test doubles are never production extension points.
 
-The pure grammar rules and the truth-table builder's `RecordSpec` live in
-`tests/decision_records.py`; the rule, repository, and behavioural test modules
-import it.
+The pure grammar rules live in `tests/decision_records.py`. The truth-table
+builder's `RecordSpec` and `record_text` live in
+`tests/test_decision_record_rules.py`, which the behavioural module imports.
+The scope analysis used by the substrate fitness rules lives in
+`tests/substrate_scopes.py`; `tests/substrate_fitness.py` composes it with the
+provider-surface checks.
 
 ### Test tooling
 

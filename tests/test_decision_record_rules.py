@@ -220,6 +220,19 @@ def test_file_name_rejections(file_name: str) -> None:
     assert dr.parse_file_name(file_name) is None, f"{file_name} must be rejected"
 
 
+def test_fenced_content_stays_in_a_section_body() -> None:
+    """A fenced block inside a section remains in that section's text."""
+    text = "## Decision outcome\n\n```sh\nkhufu run\n```\n"
+    body = dr.section_starting_with(text, "Decision outcome")
+    assert "khufu run" in body, "fenced content must stay in the section"
+
+
+def test_status_after_a_fenced_block_is_read() -> None:
+    """A fenced block before the status word does not hide the status."""
+    text = "## Status\n\n```text\nignored\n```\n\nAccepted (2026-12-11).\n"
+    assert dr.record_status(text) is dr.Status.ACCEPTED, "status must follow fences"
+
+
 @hyp.given(st.text())
 @hyp.example("")
 @hyp.example("Café")

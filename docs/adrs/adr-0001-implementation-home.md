@@ -93,24 +93,24 @@ Khufu is published on PyPI as the distribution `khufu-cli`, which installs the
 source distribution to PyPI through trusted publishing (OpenID Connect from
 GitHub Actions, with PEP 740 attestations) and creates a GitHub Release for the
 same tag. The GitHub Release carries release notes, a hash-pinned requirements
-file for the full runtime dependency set with `--hash` entries, and a
-`SHA256SUMS` file. That requirements file is the release lock; a release
-carrying only a `pylock.toml` is not supported, because the supported
-installation command must always apply.
+file that pins `khufu-cli==X.Y.Z` with its wheel hash and includes the full
+runtime dependency set with `--hash` entries, and a `SHA256SUMS` file. That
+requirements file is the release lock; a release carrying only a `pylock.toml`
+is not supported, because the supported installation command must always apply.
 
 Consumers and the estate manifest pin a release by distribution name and exact
 version (`khufu-cli==X.Y.Z`), the wheel's SHA-256, the commit SHA of the tag,
-and the dependency lock's SHA-256. Consumers verify the downloaded dependency
-lock's SHA-256 against the estate manifest before using it. A version pin
-selects an immutable PyPI file name but does not by itself verify hashes.
-Supported installs verify them:
+and the release lock's SHA-256. Before installing, consumers verify both the
+wheel's SHA-256 and the downloaded release lock's SHA-256 against the estate
+manifest; both checks must pass. A version pin selects an immutable PyPI file
+name but does not by itself verify hashes. Supported installs verify them:
 
 - The supported route installs from the release's hash-pinned lock:
   `uv pip install --require-hashes -r khufu-cli-X.Y.Z-requirements.txt`.
 - A project may record `khufu-cli==X.Y.Z`, but `uv add` and `uv sync --locked`
-  use the project's own `uv.lock`, not the release lock. Treat that lock as
-  trusted only after comparing the `khufu-cli` wheel and dependency hashes with
-  the release lock whose SHA-256 was verified against the estate manifest.
+  use the project's own `uv.lock`, not the release lock. Verify both manifest
+  hashes first, then compare the `khufu-cli` wheel and dependency hashes in the
+  project lock with the verified release lock before trusting it.
 
 The unsafe forms are `pip install khufu`, `uv tool install khufu`, `uvx khufu`,
 and an unpinned `khufu-cli`; they fetch an unrelated project or a floating

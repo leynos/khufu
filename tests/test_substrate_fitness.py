@@ -119,6 +119,21 @@ def test_the_package_metadata_introduces_no_entry_point_group() -> None:
         (
             (
                 "from importlib import metadata as md\n\n"
+                "values = [x for x in data for y in md.entry_points()]\n"
+            ),
+            "entry-points-api",
+        ),
+        (
+            (
+                "from importlib import metadata as md\n\n"
+                "values = [x for x in [y for y in md.entry_points()]]\n"
+            ),
+            "entry-points-api",
+        ),
+        ("select = lambda provider: provider\n", "provider-parameter"),
+        (
+            (
+                "from importlib import metadata as md\n\n"
                 "names = [md for md in md.entry_points()]\n"
             ),
             "entry-points-api",
@@ -167,6 +182,21 @@ def test_each_seeded_surface_is_refused(text: str, code: str) -> None:
             "def load():\n"
             "    from . import registry as md\n"
             "    return md.entry_points()\n"
+        ),
+        (
+            "from importlib import metadata as md\n\n"
+            "def load(value):\n"
+            "    match value:\n"
+            "        case {'loader': md}:\n"
+            "            return md.entry_points()\n"
+        ),
+        (
+            "from importlib import metadata as md\n\n"
+            "def load():\n"
+            "    try:\n"
+            "        pass\n"
+            "    except LookupError as md:\n"
+            "        return md.entry_points()\n"
         ),
     ],
 )

@@ -53,6 +53,13 @@ def parse_file_name(file_name: str) -> tuple[int, str] | None:
     Returns
     -------
     tuple[int, str] | None
+
+    Examples
+    --------
+    >>> parse_file_name("adr-0001-example.md")
+    (1, 'example')
+    >>> parse_file_name("adr-001-short.md") is None
+    True
     """
     match = _FILE_NAME_PATTERN.fullmatch(file_name)
     if match is None:
@@ -66,23 +73,28 @@ def slugify(title: str) -> str:
     Returns
     -------
     str
+
+    Examples
+    --------
+    >>> slugify("Café & Bar")
+    'cafe-bar'
     """
     decomposed = unicodedata.normalize("NFKD", title)
     ascii_text = decomposed.encode("ascii", "ignore").decode("ascii")
     return re.sub(r"[^a-z0-9]+", "-", ascii_text.lower()).strip("-")
 
 
-def _lines_outside_fences(text: str) -> list[str]:
-    """Return the lines that CommonMark treats as outside fenced code.
+def _visible_lines(text: str) -> list[tuple[int, str]]:
+    """Return ``(original index, line)`` for lines outside fenced code.
 
     Returns
     -------
-    list[str]
+    list[tuple[int, str]]
     """
-    lines: list[str] = []
+    visible: list[tuple[int, str]] = []
     fence_char = ""
     fence_length = 0
-    for line in text.splitlines():
+    for index, line in enumerate(text.splitlines()):
         fence = _FENCE_PATTERN.match(line)
         if fence_char:
             closing = (
@@ -99,25 +111,31 @@ def _lines_outside_fences(text: str) -> list[str]:
             fence_char = fence["fence"][0]
             fence_length = len(fence["fence"])
             continue
-        lines.append(line)
-    return lines
+        visible.append((index, line))
+    return visible
 
 
-def _headings(text: str) -> tuple[tuple[int, int, str], ...]:
-    """Return ``(line index, level, text)`` for each heading outside fences.
+def _headings(
+    visible: list[tuple[int, str]],
+) -> tuple[tuple[int, int, str], ...]:
+    """Return ``(visible position, level, text)`` for headings outside fences.
 
     Returns
     -------
     tuple[tuple[int, int, str], ...]
     """
     positions: list[tuple[int, int, str]] = []
-    for index, line in enumerate(_lines_outside_fences(text)):
+    for position, (_, line) in enumerate(visible):
         stripped = line.lstrip(" ")
         if len(line) - len(stripped) > _MAX_HEADING_INDENT:
             continue
         heading = _HEADING_PATTERN.fullmatch(stripped)
         if heading is not None:
-            positions.append((index, len(heading["hashes"]), heading["text"].strip()))
+            positions.append((
+                position,
+                len(heading["hashes"]),
+                heading["text"].strip(),
+            ))
     return tuple(positions)
 
 
@@ -128,7 +146,7 @@ def _title(text: str) -> tuple[int, str] | None:
     -------
     tuple[int, str] | None
     """
-    headings = _headings(text)
+    headings = _headings(_visible_lines(text))
     if not headings:
         return None
     _, level, heading_text = headings[0]
@@ -143,15 +161,16 @@ def _title(text: str) -> tuple[int, str] | None:
 def level_two_sections(text: str) -> dict[str, str]:
     """Map each level-two heading to the text that follows it.
 
-    Third-level subsections stay inside their parent, and headings inside
-    fenced code blocks are ignored.
+    Third-level subsections and fenced code stay inside their parent, and
+    headings inside fenced code blocks are ignored.
 
     Returns
     -------
     dict[str, str]
     """
-    lines = _lines_outside_fences(text)
-    headings = _headings(text)
+    visible = _visible_lines(text)
+    headings = _headings(visible)
+    original = text.splitlines()
     sections: dict[str, str] = {}
     for position, (start, level, heading_text) in enumerate(headings):
         if level != _SECTION_LEVEL:
@@ -162,9 +181,11 @@ def level_two_sections(text: str) -> dict[str, str]:
                 for later, later_level, _ in headings[position + 1 :]
                 if later_level == _SECTION_LEVEL
             ),
-            len(lines),
+            len(visible),
         )
-        sections.setdefault(heading_text, "\n".join(lines[start + 1 : end]))
+        first = visible[start][0] + 1
+        last = visible[end][0] if end < len(visible) else len(original)
+        sections.setdefault(heading_text, "\n".join(original[first:last]))
     return sections
 
 
@@ -182,13 +203,16 @@ def section_starting_with(text: str, prefix: str) -> str:
 
 
 def _first_non_blank(body: str) -> str:
-    """Return the first non-blank line of a section body.
+    """Return the first non-blank line outside fences in a section body.
 
     Returns
     -------
     str
     """
-    return next((line.strip() for line in body.splitlines() if line.strip()), "")
+    return next(
+        (line.strip() for _, line in _visible_lines(body) if line.strip()),
+        "",
+    )
 
 
 def _status_from_body(body: str | None) -> Status | None:
@@ -326,7 +350,7 @@ def record_violations(file_name: str, text: str) -> frozenset[str]:
     frozenset[str]
     """
     violations = _identity_violations(file_name, text)
-    if not _heading_order_is_valid(_headings(text)):
+    if not _heading_order_is_valid(_headings(_visible_lines(text))):
         violations.add("heading-order")
     sections = level_two_sections(text)
     status_body = sections.get("Status")

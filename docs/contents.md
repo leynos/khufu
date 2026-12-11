@@ -55,3 +55,5 @@ below.
 
 - [Execution plans](execplans/) record approved implementation plans for
   substantial roadmap items.
+- [Ratify the decisions that would otherwise force rework](execplans/1-1-ratify-early-decisions.md)
+  records the four accepted ADRs, their enforcement, and the release contract.

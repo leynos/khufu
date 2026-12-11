@@ -64,8 +64,8 @@ khufu-design.md §§1-2 and §18.
   - See khufu-design.md §3.1 and §18.
   - Success: Khufu's renderers and Nile Valley's GitOps rendering consume one
     specification source.
-  - This is decision-level completion; renderer implementation is tracked by
-    tasks 3.1.1, 5.1.1, and 7.1.1.
+  - This is decision-level completion; the typed renderers that consume the
+    shared specifications are implemented by tasks 3.2.1 and 3.2.2.
 
 ### 1.2. Capture the demonstrated baseline as regression fixtures
 
