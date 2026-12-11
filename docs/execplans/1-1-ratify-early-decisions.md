@@ -320,7 +320,7 @@ to continue are recorded there.
   enclosing scope, comprehensions to carry their own binding scope, and D5's
   job-ID pattern to match ADR 0003. All were applied with regression cases; D22
   records them. The suite is 129 tests and 1,568 net lines, and the fitness
-  module is 394 lines.
+  module is 400 lines.
 
 ## Surprises & discoveries
 
@@ -763,8 +763,11 @@ to continue are recorded there.
   default, a decorator, a lambda default, and a shadowed comprehension
   iterable; an accepted case covers an element that resolves to the
   comprehension target. The docstring helpers were folded into one
-  comprehension to keep the module under 400 lines, so the file count is
-  unchanged. Date/Author: 2026-12-11, implementation agent.
+  comprehension and the scope dispatch was split into `_scope_body_parts` and
+  `_comprehension_parts`, because CodeScene flagged the module's mean
+  complexity at 4.24 against a threshold of 4; small helpers were compacted so
+  the module holds exactly 400 lines. The file count is unchanged. Date/Author:
+  2026-12-11, implementation agent.
 
 ## Outcomes & retrospective
 

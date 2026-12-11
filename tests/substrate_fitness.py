@@ -1,8 +1,7 @@
 """Pure fitness rules that refuse a cluster-provider plug-in surface.
 
-ADR 0002 fixes the substrate: one kind on rootless Podman adapter and no
-provider matrix. These rules fail when package metadata or source introduces
-the extension surface the decision forbids.
+ADR 0002 fixes one kind on rootless Podman with no provider matrix. These
+rules fail when package metadata or source introduces the forbidden surface.
 """
 
 import ast
@@ -24,9 +23,7 @@ def _is_plugin_module(module: str | None) -> bool:
     -------
     bool
     """
-    if module is None:
-        return False
-    return any(
+    return module is not None and any(
         module == library or module.startswith(f"{library}.")
         for library in PLUGIN_MODULES
     )
@@ -45,12 +42,11 @@ def _parameter_violations(arguments: ast.arguments) -> set[str]:
             *arguments.posonlyargs,
             *arguments.args,
             *arguments.kwonlyargs,
+            arguments.vararg,
+            arguments.kwarg,
         )
+        if argument is not None
     }
-    if arguments.vararg is not None:
-        names.add(arguments.vararg.arg)
-    if arguments.kwarg is not None:
-        names.add(arguments.kwarg.arg)
     if names & PROVIDER_PARAMETERS:
         return {"provider-parameter"}
     return set()
@@ -84,9 +80,7 @@ def entry_point_violations(
     list[str]
     """
     project = pyproject.get("project")
-    if not isinstance(project, cabc.Mapping):
-        return []
-    if "entry-points" in project:
+    if isinstance(project, cabc.Mapping) and "entry-points" in project:
         return ["entry-point-group"]
     return []
 
@@ -284,13 +278,48 @@ def _is_metadata_entry_points(
             return False
 
 
+def _scope_body_parts(
+    node: ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef,
+    kind: str,
+    local_names: frozenset[str],
+) -> tuple[cabc.Sequence[ast.AST], cabc.Sequence[ast.AST], _Scope]:
+    """Return a module or definition's headers, body, and lexical frame.
+
+    Returns
+    -------
+    tuple[cabc.Sequence[ast.AST], cabc.Sequence[ast.AST], _Scope]
+    """
+    body_ids = {id(statement) for statement in node.body}
+    header = [c for c in ast.iter_child_nodes(node) if id(c) not in body_ids]
+    return header, node.body, _Scope(kind, _scope_aliases(node.body), local_names)
+
+
+def _comprehension_parts(
+    node: ast.ListComp | ast.SetComp | ast.DictComp | ast.GeneratorExp,
+) -> tuple[cabc.Sequence[ast.AST], cabc.Sequence[ast.AST], _Scope]:
+    """Return a comprehension's outermost iterable, remainder, and frame.
+
+    Returns
+    -------
+    tuple[cabc.Sequence[ast.AST], cabc.Sequence[ast.AST], _Scope]
+    """
+    outermost = node.generators[0].iter
+    bound = frozenset(
+        name.id
+        for generator in node.generators
+        for name in ast.walk(generator.target)
+        if isinstance(name, ast.Name)
+    )
+    rest = [child for child in ast.iter_child_nodes(node) if child is not outermost]
+    return [outermost], rest, _Scope("function", _EMPTY_ALIASES, bound)
+
+
 def _scope_parts(
     node: ast.AST,
 ) -> tuple[cabc.Sequence[ast.AST], cabc.Sequence[ast.AST], _Scope | None]:
     """Return a node's enclosing-scope children, body, and lexical frame.
 
-    Decorators, defaults, annotations, base classes, and a comprehension's
-    outermost iterable are evaluated before the new scope exists.
+    Decorators, defaults, annotations, bases, and outer iterables run first.
 
     Returns
     -------
@@ -298,38 +327,16 @@ def _scope_parts(
     """
     match node:
         case ast.Module():
-            return (
-                [],
-                node.body,
-                _Scope("module", _scope_aliases(node.body), frozenset()),
-            )
-        case ast.ClassDef() | ast.FunctionDef() | ast.AsyncFunctionDef():
-            is_function = isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-            kind = "function" if is_function else "class"
-            local_names = frozenset(_local_names(node)) if is_function else frozenset()
-            body_ids = {id(statement) for statement in node.body}
-            header = [
-                child
-                for child in ast.iter_child_nodes(node)
-                if id(child) not in body_ids
-            ]
-            frame = _Scope(kind, _scope_aliases(node.body), local_names)
-            return header, node.body, frame
+            return _scope_body_parts(node, "module", frozenset())
+        case ast.ClassDef():
+            return _scope_body_parts(node, "class", frozenset())
+        case ast.FunctionDef() | ast.AsyncFunctionDef():
+            return _scope_body_parts(node, "function", frozenset(_local_names(node)))
         case ast.Lambda():
             frame = _Scope("function", _EMPTY_ALIASES, frozenset(_local_names(node)))
             return [node.args], [node.body], frame
         case ast.ListComp() | ast.SetComp() | ast.DictComp() | ast.GeneratorExp():
-            outermost = node.generators[0].iter
-            bound = frozenset(
-                name.id
-                for generator in node.generators
-                for name in ast.walk(generator.target)
-                if isinstance(name, ast.Name)
-            )
-            rest = [
-                child for child in ast.iter_child_nodes(node) if child is not outermost
-            ]
-            return [outermost], rest, _Scope("function", _EMPTY_ALIASES, bound)
+            return _comprehension_parts(node)
         case _:
             return list(ast.iter_child_nodes(node)), [], None
 
@@ -377,8 +384,7 @@ def _node_violations(node: ast.AST, docstrings: set[int]) -> set[str]:
 def source_violations(text: str) -> list[str]:
     """Return the provider plug-in surfaces in one Python source text.
 
-    Comments never reach the syntax tree, and docstrings are skipped, so prose
-    explaining the absence of `--provider` is not a violation.
+    Docstrings and comments never reach the tree, so prose is not a violation.
 
     Returns
     -------
