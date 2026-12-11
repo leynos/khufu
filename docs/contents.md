@@ -17,6 +17,7 @@ below.
 
 ## Decision records
 
+- [Decision records](adrs/) holds the accepted architectural decision records.
 - [ADR 0001: Implementation home](adrs/adr-0001-implementation-home.md) records
   the code and release homes and the pin that consumers use.
 - [ADR 0002: Fixed kind rootless substrate](adrs/adr-0002-fixed-kind-rootless-substrate.md)
@@ -49,3 +50,8 @@ below.
 - [Scripting standards](scripting-standards.md) explains the preferred Python
   scripting stack, command execution patterns, and test expectations for helper
   scripts.
+
+## Execution plans
+
+- [Execution plans](execplans/) record approved implementation plans for
+  substantial roadmap items.

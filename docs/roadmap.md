@@ -30,7 +30,7 @@ Its outcome fixes the repository boundary, the absence of a provider plug-in
 interface, and the worker ownership model that every later step assumes. See
 khufu-design.md §§1-2 and §18.
 
-- [ ] 1.1.1. Record the implementation-home decision as
+- [x] 1.1.1. Record the implementation-home decision as
   `docs/adrs/adr-0001-implementation-home.md`.
   - Decide that `leynos/khufu` hosts the implementation and that Nile Valley
     hosts `validation-estate.toml` and the regression matrix.
@@ -39,7 +39,7 @@ khufu-design.md §§1-2 and §18.
   - See khufu-design.md §4.3 and §18.
   - Success: one accepted ADR names the code home, the estate-manifest home,
     and the release channel consumers pin.
-- [ ] 1.1.2. Record the fixed substrate decision as
+- [x] 1.1.2. Record the fixed substrate decision as
   `docs/adrs/adr-0002-fixed-kind-rootless-substrate.md`.
   - Requires 1.1.1.
   - State that Linux, rootless Podman, kind, kubectl, and Helm are the only
@@ -48,14 +48,14 @@ khufu-design.md §§1-2 and §18.
   - Record that test doubles isolate effects without becoming production
     extension points.
   - See khufu-design.md §2 and §17.
-- [ ] 1.1.3. Record the job supervision decision as
+- [x] 1.1.3. Record the job supervision decision as
   `docs/adrs/adr-0003-systemd-user-service-supervision.md`.
   - Requires 1.1.1.
   - Decide that transient systemd user services own workers, that waiting
     CLIs are observers, and that a foreground-only mode is deferred.
   - Record session-survival limits that `doctor` must report.
   - See khufu-design.md §11.3.
-- [ ] 1.1.4. Record where the typed fixture specifications shared with Nile
+- [x] 1.1.4. Record where the typed fixture specifications shared with Nile
   Valley's GitOps path live as
   `docs/adrs/adr-0004-shared-fixture-specifications.md`.
   - Requires 1.1.1.

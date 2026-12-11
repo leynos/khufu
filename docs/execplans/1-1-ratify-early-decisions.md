@@ -6,10 +6,9 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Conformance basis`, and `Verification plan` must be kept up to date as work
 proceeds.
 
-Status: APPROVED (2026-12-11; the user approved this plan, ratifying D3-D6. The
-user had already decided D7 (Nile Valley owns the fixture specifications) and
-the Python Package Index (PyPI) distribution name `khufu-cli` on 2026-11-20;
-implementation is in progress.)
+Status: COMPLETE (2026-12-11: all milestones delivered. ADRs 0001-0004 are
+accepted and cross-referenced; the full suite passes with no xfail; local
+SlipCover measures 97.90%; all nine commit gates are green.)
 
 Branch: `1-1-ratify-early-decisions`, stacked on `regenerate-typos-config` (an
 unrelated regeneration of `typos.toml` by the spelling gate, kept in its own
@@ -280,7 +279,10 @@ to continue are recorded there.
   strict xfails and the now-empty xfail schedule were removed. Repository and
   behavioural suites show 14 passed with no xfails; the full suite is 108
   passed; local SlipCover measures 97.90%.
-- [ ] `EP-M6` documentation closure, roadmap 1.1 marked done, full gates.
+- [x] (2026-12-11) `EP-M6` documentation closure: the contents index and
+  developers' guide describe the decision records, the design revision date is
+  current, the stale-claim sweep returns only expected hits, and roadmap tasks
+  1.1.1-1.1.4 are checked. All gates green; committed as the final plan commit.
 
 ## Surprises & discoveries
 
@@ -628,13 +630,42 @@ to continue are recorded there.
 
 ## Outcomes & retrospective
 
-`EP-M1` complete. The decision-record grammar is expressed once as pure
-functions, and every rule has a positive and a negative case. The two
-Hypothesis properties cover the file-name and slug grammars beyond the truth
-table, and the fitness rules refuse the extension surface ADR 0002 forbids
-before any command exists. The strict xfail schedule keeps the documents and
-tests agreeing at each milestone boundary: the nine outstanding cases are
-exactly the eight per-ADR checks and the foundation scenario.
+All four foundational decisions are recorded as accepted ADRs and linked from
+the design's §18 and from `docs/contents.md`: the implementation and release
+home (ADR 0001), the fixed kind-on-rootless-Podman substrate (ADR 0002),
+transient systemd user service supervision with the foreground mode deferred
+(ADR 0003), and Nile Valley's ownership of the digest-addressed fixture
+specifications (ADR 0004).
+
+The living documents agree with those records. The design no longer presents a
+foreground mode as available; the users' guide says detached execution needs a
+usable user manager, that lingering is needed beyond logout, and that a reboot
+interrupts jobs and stops environment clusters; the terms-of-reference register
+points at the accepted records; `docs/context.md` matches ADR 0004; and the
+roadmap carries the release, audit, session, and specification follow-ups.
+
+The decision-record grammar is executable rather than aspirational.
+`tests/decision_records.py` owns the rules, a truth table and two Hypothesis
+properties cover the file-name and slug grammars, repository tests check the
+four ADRs and their links, a four-scenario `pytest-bdd` feature binds the same
+rules, and `tests/test_substrate_fitness.py` refuses the provider plug-in
+surface ADR 0002 forbids. The suite is 108 tests with no xfail, and local
+SlipCover measures 97.90% against the 95.17% baseline.
+
+The work changed the plan in four recorded ways. The code-size tolerance rose
+from 550 to 1,250 lines because the mandated suite plus the repository's
+docstring gate is structurally larger than the original estimate (D13). The
+lock gained a patched transitive `filelock` so `make audit` stays green (D12).
+A shared `tests/decision_record_files.py` replaced duplicated filesystem
+helpers to satisfy the duplication gate (D14), and assertion messages became
+single executed lines to satisfy the hosted coverage ratchet (D15).
+
+Lessons: SlipCover counts assertion-message continuation lines against
+coverage, so test messages belong on one executed line; a docstring with a
+`Returns` section is required on every value-returning helper before the line
+budget can be estimated; and the ADR xfail schedule worked as intended, with
+each milestone landing the document, its links, and its test expectations in
+one commit.
 
 ## Context and orientation
 
@@ -1372,6 +1403,27 @@ $ man logind.conf   (UserStopDelaySec=, systemd 257, Rocky Linux 10)
 Implementation evidence (red, green, and negative controls) is appended here
 during execution.
 
+Final acceptance (2026-12-11) on the implementation head:
+
+```plaintext
+$ ls docs/adrs
+adr-0001-implementation-home.md
+adr-0002-fixed-kind-rootless-substrate.md
+adr-0003-systemd-user-service-supervision.md
+adr-0004-shared-fixture-specifications.md
+$ uv run pytest -q
+108 passed
+$ python -m slipcover --branch --xml ... -m pytest -q
+coverage: 934/954 = 97.90%
+```
+
+All nine commit gates passed on the final candidate: `check-fmt`, `typecheck`,
+`lint`, `test`, `markdownlint` (including spelling), `nixie`, `audit`,
+`validate`, and `test-workflow-contracts`. The `EP-M6` stale-claim sweep
+returned only the terms-of-reference needs statements kept by D9, the design's
+deferred-mode text and §18 heading, the roadmap's planned task 5.1.2, and the
+users' guide's deferred-mode description; each agrees with ADR 0003 or 0004.
+
 `EP-M1` (2026-12-11), focused evidence from this worktree:
 
 ```plaintext
@@ -1449,6 +1501,12 @@ green. The substrate fitness seeded inputs are permanent tests
   renames the distribution in `pyproject.toml` and adds a roadmap 1.3.1
   sub-bullet. Milestone order is unchanged; the configuration estimate rises by
   one line.
+
+- 2026-12-11: implementation completed. The `EP-M1` conformance suite landed;
+  `EP-M2` to `EP-M5` added ADRs 0001-0004 with their cross-references; `EP-M6`
+  closed the indexes, developers' guide, and roadmap. A coverage-ratchet fix
+  (D15), the shared support module (D14), the `filelock` audit fix (D12), and
+  the revised code-size tolerance (D13) are recorded above.
 
 [^1]: <https://kind.sigs.k8s.io/docs/user/rootless/>
 [^2]: <https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases>

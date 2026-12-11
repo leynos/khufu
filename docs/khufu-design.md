@@ -2,7 +2,7 @@
 
 - **Status:** Draft v0.1. Revision 2 of the originating design, restructured
   for the repository. No part of Khufu is implemented yet.
-- **Last substantive revision:** 2026-10-17
+- **Last substantive revision:** 2026-12-11
 - **Scope:** The `khufu` command-line interface (CLI), its Python package, its
   packaged platform bundle, and the contracts consumers use to validate
   applications locally.

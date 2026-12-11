@@ -92,13 +92,35 @@ one place.
   numbered task.
 - [Terms of reference](terms-of-reference.md) and [context](context.md) for
   product scope and vocabulary.
-- [ADR candidates](khufu-design.md#18-open-questions-and-adr-candidates) for
-  decisions awaiting ratification; record a decision in the design and, when
-  substantive, in an ADR before implementing it.
+- [Decision records](contents.md#decision-records) for accepted decisions;
+  record a decision in the design and, when substantive, in an ADR before
+  implementing it.
 
 Keep this section current as implementation lands: when a package appears, a
 dependency is added or removed, or a decision is ratified, update the design
 and this guide together.
+
+### Decision records
+
+Accepted ADRs live in `docs/adrs/`, named `adr-nnnn-title-slug.md`. Each record
+starts with `# Architectural decision record (ADR) nnnn: Title`, then
+`## Status`, `## Date`, and `## Context and problem statement` in that order.
+The first non-blank line of Status begins with `Proposed`, `Accepted`,
+`Superseded`, or `Deprecated`; an `Accepted` status carries a parenthesized ISO
+date and a summary, and the first non-blank line of Date is an ISO date.
+`tests/test_decision_records_repository.py` and
+`tests/test_decision_records_bdd.py` enforce these rules, and every accepted
+ADR must be linked from design §18 and from the contents index.
+
+To amend an accepted ADR, add an `Amended by ADR-nnnn (YYYY-MM-DD)` banner to
+its Status section and an `## Amendments` section that preserves the original
+decision. To replace it, write a new ADR that supersedes the old one and mark
+the old one `Superseded`.
+
+The substrate fitness rules in `tests/test_substrate_fitness.py` refuse a
+cluster-provider plug-in surface: entry-point groups, `entry_points` API use,
+plug-in libraries, provider-style parameters, and `--provider` or `--engine`
+literals. Test doubles are never production extension points.
 
 ## Automation scripts
 
