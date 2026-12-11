@@ -38,8 +38,9 @@ host checks:
   versions.
 - A non-root user ID with subordinate ID mappings and cgroup v2 delegation.
 - A working Podman connection that resolves to the local user.
-- A usable systemd user session for detached jobs. Hosts without one use the
-  foreground execution mode (see [Execution modes](#execution-modes)).
+- A usable systemd user manager for detached jobs. Hosts without one refuse
+  mutating submissions until the foreground mode ships (see
+  [Execution modes](#execution-modes)).
 - Writable runtime, state, and cache directories with sufficient disk
   headroom.
 
@@ -315,12 +316,18 @@ On rootless Linux, each long operation runs in a named transient systemd user
 service. A waiting terminal only observes; killing the waiting `khufu` process
 does not kill its worker. User services are not assumed to survive logout or
 reboot: after a reboot the ledger remains durable while execution has stopped,
-and recovery marks the job interrupted.
+and recovery marks the job interrupted and reconciles environment clusters as
+stopped. Keeping jobs and environments beyond logout requires lingering;
+`khufu doctor` reports whether lingering is enabled and the effective
+`UserStopDelaySec=`
+([ADR 0003](adrs/adr-0003-systemd-user-service-supervision.md)).
 
-Hosts without a usable systemd user session, including some CI runners, use a
-foreground mode. It records foreground execution in the job and report and
-states that losing the process interrupts execution; it never claims detached
-durability.
+Hosts without a usable systemd user manager, including some CI runners, cannot
+run mutating jobs yet. A mutating submission refuses with exit code `3` before
+committing a job; read-only commands still run. A foreground execution mode is
+planned but not yet available (roadmap task 5.1.2). When it ships, it will
+record foreground execution in the job and report, never claim detached
+durability, and mark the job interrupted when its process is lost.
 
 ## Reports and evidence
 

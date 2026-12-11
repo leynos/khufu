@@ -796,11 +796,20 @@ instead of spawning a second worker. The user service owns execution; a TTY or
 `--wait` process only observes.
 
 User services are not assumed to survive logout or reboot, and `doctor` reports
-the host's session guarantees. After a reboot the ledger remains durable while
-execution has stopped; recovery marks the job interrupted and reconciles it. A
-foreground CI mode serves hosts without a usable systemd user session. It
-records foreground execution in the job and report, advertises that losing its
-process interrupts execution, and never masquerades as detached execution.
+the host's session guarantees, including lingering and the effective
+`UserStopDelaySec=`
+([ADR 0003](adrs/adr-0003-systemd-user-service-supervision.md)). After a
+reboot the ledger remains durable while execution has stopped; recovery marks
+the job interrupted and reconciles it and any environment clusters that stopped
+with the user manager.
+
+Foreground execution for hosts without a usable systemd user session is
+deferred to roadmap task 5.1.2. Until it exists, a mutating submission refuses
+with exit code `3` when no usable user manager is reachable, leaving no queued
+job; read-only commands are never refused. The deferred mode must record
+foreground execution in the job and report, never claim detached durability,
+and mark the job interrupted when its process is lost. It never masquerades as
+detached execution.
 
 ### 11.4. Job state machine
 
@@ -1134,14 +1143,14 @@ The rejected alternatives below elaborate the fixed-substrate decision in
 
 _Table 7: Rejected alternatives._
 
-| Risk                                                                             | Mitigation                                                                                                               |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Rootless kind host requirements vary across machines.                            | `doctor` classifies observed host state with remediation; no automatic host changes.                                     |
-| Hyperspike Valkey's CRD and topology behaviour differ from consumer assumptions. | Lock qualification tests the exact GVK, topology, and client behaviour; unsupported requirements fail before deployment. |
-| Episodic's move to CNPG changes bootstrap semantics.                             | Delivered as a separate tested change with equivalent application-level outcomes.                                        |
-| systemd user services do not survive logout on some hosts.                       | `doctor` reports session guarantees; recovery marks and reconciles interrupted jobs.                                     |
-| femtologging lacks structured fields in the selected version.                    | Khufu serializes redacted events itself; the ledger, not logging, records correctness.                                   |
-| Wildside's Kubernetes range conflicts with the operator bundle.                  | Planning computes the intersection and fails visibly; widening the range is an application change.                       |
+| Risk                                                                             | Mitigation                                                                                                                                                                                  |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rootless kind host requirements vary across machines.                            | `doctor` classifies observed host state with remediation; no automatic host changes.                                                                                                        |
+| Hyperspike Valkey's CRD and topology behaviour differ from consumer assumptions. | Lock qualification tests the exact GVK, topology, and client behaviour; unsupported requirements fail before deployment.                                                                    |
+| Episodic's move to CNPG changes bootstrap semantics.                             | Delivered as a separate tested change with equivalent application-level outcomes.                                                                                                           |
+| systemd user services do not survive logout on some hosts.                       | `doctor` reports session guarantees such as lingering, `UserStopDelaySec=`, and user-manager reachability; recovery marks and reconciles interrupted jobs and stopped environment clusters. |
+| femtologging lacks structured fields in the selected version.                    | Khufu serializes redacted events itself; the ledger, not logging, records correctness.                                                                                                      |
+| Wildside's Kubernetes range conflicts with the operator bundle.                  | Planning computes the intersection and fails visibly; widening the range is an application change.                                                                                          |
 
 _Table 8: Principal risks._
 
@@ -1154,8 +1163,10 @@ _Table 8: Principal risks._
 - **ADR 0002: fixed substrate.** Accepted:
   [fixed kind rootless substrate](adrs/adr-0002-fixed-kind-rootless-substrate.md).
   kind on rootless Podman with no provider abstraction (§2).
-- **ADR 0003: job supervision.** Transient systemd user services as execution
-  owners, SQLite as the ledger (§11).
+- **ADR 0003: job supervision.** Accepted:
+  [systemd user service supervision](adrs/adr-0003-systemd-user-service-supervision.md).
+  Transient systemd user services own workers; waiting command-line processes
+  observe (§11).
 - **ADR 0004: shared fixture specifications.** Where the typed fixture
   specifications shared with Nile Valley's GitOps path live, and how both sides
   consume them (§3.1).

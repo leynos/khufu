@@ -249,6 +249,9 @@ guards every later effect. See khufu-design.md §§8.1-8.3.
   - Check executables and versions, rootless UID, Podman connection locality,
     cgroup v2 and delegation, user systemd, subordinate IDs, writable XDG
     directories, disk headroom, and networking prerequisites.
+  - Report session guarantees: user-manager reachability, lingering,
+    `UserStopDelaySec=`, delegated controllers, and Podman's cgroup manager
+    ([ADR 0003](adrs/adr-0003-systemd-user-service-supervision.md)).
   - Never run sudo, change sysctls, or edit global container configuration.
   - Success: each finding carries a stable code, the supported value, and
     remediation text; a cmd-mox suite proves doctor issues no mutating

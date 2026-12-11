@@ -21,6 +21,8 @@ below.
   the code and release homes and the pin that consumers use.
 - [ADR 0002: Fixed kind rootless substrate](adrs/adr-0002-fixed-kind-rootless-substrate.md)
   fixes Linux, rootless Podman, kind, kubectl, and Helm as the only stack.
+- [ADR 0003: Systemd user service supervision](adrs/adr-0003-systemd-user-service-supervision.md)
+  makes transient systemd user services the owners of job workers.
 
 ## Project guides
 
