@@ -12,6 +12,16 @@ import dataclasses as dc
 PROVIDER_PARAMETERS = frozenset({"provider", "engine", "backend"})
 PLUGIN_MODULES = ("pluggy", "stevedore", "pkg_resources")
 FORBIDDEN_OPTIONS = frozenset({"--provider", "--engine"})
+_SCOPE_NODES = (
+    ast.Module,
+    ast.ClassDef,
+    ast.FunctionDef,
+    ast.AsyncFunctionDef,
+    ast.Lambda,
+)
+_DEFINITION_NODES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+_BODY_NODES = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+_COMPREHENSION_NODES = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
 
 
 def _is_plugin_module(module: str | None) -> bool:
@@ -157,16 +167,21 @@ class _Aliases:
     importlib: frozenset[str]
 
 
-def _nested_statements(node: ast.If | ast.Try) -> list[ast.stmt]:
-    """Return the statements in the branches of a compound statement.
+def _nested_statements(node: ast.AST) -> list[ast.stmt]:
+    """Return the statements in the same scope nested under *node*.
 
     Returns
     -------
     list[ast.stmt]
     """
-    statements = [*node.body, *node.orelse]
-    if isinstance(node, ast.Try):
-        statements.extend(child for handler in node.handlers for child in handler.body)
+    if isinstance(node, (*_DEFINITION_NODES, ast.Lambda)):
+        return []
+    statements: list[ast.stmt] = []
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, ast.stmt):
+            statements.append(child)
+        else:
+            statements.extend(_nested_statements(child))
     return statements
 
 
@@ -196,6 +211,27 @@ def _import_aliases(statement: ast.stmt) -> _Aliases:
     return _Aliases(frozenset(metadata), frozenset(importlib))
 
 
+def _bound_names(node: ast.AST) -> set[str]:
+    """Return the names bound in one scope, excluding nested scopes.
+
+    Returns
+    -------
+    set[str]
+    """
+    names: set[str] = set()
+    for child in ast.iter_child_nodes(node):
+        match child:
+            case ast.FunctionDef() | ast.AsyncFunctionDef() | ast.ClassDef():
+                names.add(child.name)
+                continue
+            case _ if isinstance(child, (ast.Lambda, *_COMPREHENSION_NODES)):
+                continue
+            case ast.Name(ctx=ast.Store()):
+                names.add(child.id)
+        names |= _bound_names(child)
+    return names
+
+
 def _local_names(
     node: ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda,
 ) -> set[str]:
@@ -210,12 +246,7 @@ def _local_names(
         for argument in ast.walk(node.args)
         if isinstance(argument, ast.arg)
     }
-    names |= {
-        child.id
-        for child in ast.walk(node)
-        if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Store)
-    }
-    return names
+    return names | _bound_names(node)
 
 
 def _scope_aliases(statements: cabc.Iterable[ast.stmt]) -> _Aliases:
@@ -227,11 +258,9 @@ def _scope_aliases(statements: cabc.Iterable[ast.stmt]) -> _Aliases:
     """
     aliases = _Aliases(frozenset(), frozenset())
     for statement in statements:
-        found = (
-            _scope_aliases(_nested_statements(statement))
-            if isinstance(statement, (ast.If, ast.Try))
-            else _import_aliases(statement)
-        )
+        found = _import_aliases(statement)
+        if not found.metadata and not found.importlib:
+            found = _scope_aliases(_nested_statements(statement))
         aliases = _Aliases(
             aliases.metadata | found.metadata,
             aliases.importlib | found.importlib,
@@ -241,8 +270,9 @@ def _scope_aliases(statements: cabc.Iterable[ast.stmt]) -> _Aliases:
 
 @dc.dataclass(frozen=True, slots=True)
 class _Scope:
-    """One lexical scope's import aliases and local bindings."""
+    """One lexical scope's kind, import aliases, and local bindings."""
 
+    kind: str
     aliases: _Aliases
     locals: frozenset[str]
 
@@ -254,7 +284,11 @@ def _name_kind(name: str, scopes: cabc.Sequence[_Scope]) -> str | None:
     -------
     str | None
     """
+    in_function = False
     for scope in reversed(scopes):
+        in_function = in_function or scope.kind == "function"
+        if scope.kind == "class" and in_function:
+            continue
         if name in scope.aliases.metadata:
             return "metadata"
         if name in scope.aliases.importlib:
@@ -284,32 +318,6 @@ def _is_metadata_entry_points(
             return False
 
 
-def _scope_locals(node: ast.AST) -> frozenset[str]:
-    """Return the local bindings a scope introduces.
-
-    Returns
-    -------
-    frozenset[str]
-    """
-    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
-        return frozenset(_local_names(node))
-    return frozenset()
-
-
-def _scope_body(node: ast.AST) -> list[ast.stmt]:
-    """Return a scope's direct statements.
-
-    Returns
-    -------
-    list[ast.stmt]
-    """
-    if isinstance(
-        node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
-    ):
-        return node.body
-    return []
-
-
 def _scan_attributes(node: ast.AST, scopes: list[_Scope]) -> bool:
     """Return whether source accesses ``importlib.metadata.entry_points``.
 
@@ -317,13 +325,19 @@ def _scan_attributes(node: ast.AST, scopes: list[_Scope]) -> bool:
     -------
     bool
     """
-    if isinstance(
-        node,
-        (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda),
-    ):
+    if isinstance(node, _SCOPE_NODES):
+        kind = "module" if isinstance(node, ast.Module) else "function"
+        if isinstance(node, ast.ClassDef):
+            kind = "class"
+        body = node.body if isinstance(node, _BODY_NODES) else []
+        local_names = (
+            frozenset(_local_names(node))
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda))
+            else frozenset()
+        )
         scopes = [
             *scopes,
-            _Scope(_scope_aliases(_scope_body(node)), _scope_locals(node)),
+            _Scope(kind, _scope_aliases(body), local_names),
         ]
     if isinstance(node, ast.Attribute) and _is_metadata_entry_points(node, scopes):
         return True
