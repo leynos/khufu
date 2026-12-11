@@ -8,11 +8,11 @@ proceeds.
 
 Status: COMPLETE (2026-12-11: all milestones delivered. ADRs 0001-0004 are
 accepted and cross-referenced; the full suite passes with no xfail; local
-SlipCover measures 97.90%; all nine commit gates are green.)
+SlipCover measures 98.10%; all nine commit gates are green.)
 
-Branch: `1-1-ratify-early-decisions`, stacked on `regenerate-typos-config` (an
-unrelated regeneration of `typos.toml` by the spelling gate, kept in its own
-pull request as AGENTS.md requires).
+Branch: `1-1-ratify-early-decisions`, based on `main` after the unrelated
+`typos.toml` regeneration landed as #35 (the spelling gate's regeneration is
+kept in its own pull request as AGENTS.md requires).
 
 Roadmap item: `1.1` (tasks `1.1.1` to `1.1.4`) in `docs/roadmap.md`.
 
@@ -151,15 +151,16 @@ ExecPlan is excluded from every count.
   19: 4 new ADRs; 7 edited documents (`khufu-design.md`,
   `terms-of-reference.md`, `context.md`, `users-guide.md`,
   `developers-guide.md`, `contents.md`, `roadmap.md`); 4 test modules, 1
-  feature file, and `tests/decision_record_files.py` (the shared support module
-  that replaced the optional `tests/conftest.py` and cleared the duplication
-  gate); `pyproject.toml` and `uv.lock`.
+  feature file, and `tests/decision_records.py` (the pure rules module shared
+  by the unit and behavioural suites); `pyproject.toml` and `uv.lock`. The
+  repository test module holds the suite's only filesystem reads, so the
+  duplicated helpers stayed in one file without a separate support module.
 - Code: stop above 1,250 net added lines under `tests/` (revised from 550 on
   2026-12-11; see D13). Measured at `EP-M1`: 1,171 lines including the feature
-  file, after compaction. The original estimate of 420 assumed one-line
-  docstrings; the repository's 100% docstring gate and Ruff `DOC201` require a
-  docstring with a `Returns` section on every value-returning helper, and the
-  truth table is deliberately explicit.
+  file, after compaction; the final suite is 1,159 lines. The original estimate
+  of 420 assumed one-line docstrings; the repository's 100% docstring gate and
+  Ruff `DOC201` require a docstring with a `Returns` section on every
+  value-returning helper, and the truth table is deliberately explicit.
 - Configuration: stop above 20 net lines in `pyproject.toml`. Estimate 8.
 - Documentation: stop above 1,300 net lines. Estimate 1,050: four ADRs at
   about 180-240 lines each (about 850) and about 200 lines of edits across the
@@ -266,19 +267,19 @@ to continue are recorded there.
   1,385 lines against the 550-line stop). Compacted to 1,171; revised the
   tolerance to 1,250 with the user's continue directive; see D13.
 - [x] (2026-12-11) `EP-M2` ADR 0001 accepted and cross-referenced; distribution
-  renamed to `khufu-cli`. Commit `d2f41eb`; repository and behavioural suites
+  renamed to `khufu-cli`. Commit `1370b13`; repository and behavioural suites
   showed 6 passed and 7 strict xfails; all nine local gates green.
 - [x] (2026-12-11) `EP-M3` ADR 0002 accepted and cross-referenced. Commit
-  `37ed23e`; 8 passed and 5 xfailed; all nine local gates green.
+  `ca4e8a7`; 8 passed and 5 xfailed; all nine local gates green.
 - [x] (2026-12-11) `EP-M4` ADR 0003 accepted; the foreground-mode deferral and
-  session limits replaced the present-tense text. Commit `0ee54b2`; 10 passed
+  session limits replaced the present-tense text. Commit `e91ff90`; 10 passed
   and 3 xfailed; all nine local gates green.
-- [x] (2026-12-11) Coverage fix landed as `cff541d`; local SlipCover measured
+- [x] (2026-12-11) Coverage fix landed as `3d160ca`; local SlipCover measured
   95.63% on that candidate.
 - [x] (2026-12-11) `EP-M5` ADR 0004 accepted and cross-referenced; the last
   strict xfails and the now-empty xfail schedule were removed. Repository and
   behavioural suites show 14 passed with no xfails; the full suite is 108
-  passed; local SlipCover measures 97.90%.
+  passed; local SlipCover measures 98.10%.
 - [x] (2026-12-11) `EP-M6` documentation closure: the contents index and
   developers' guide describe the decision records, the design revision date is
   current, the stale-claim sweep returns only expected hits, and roadmap tasks
@@ -610,13 +611,17 @@ to continue are recorded there.
   the authorization recorded here. Date/Author: 2026-12-11, implementation
   agent.
 
-- D14. Decision: add `tests/decision_record_files.py` as the one module that
-  reads the repository's ADR directory, design, and contents index. Rationale:
-  the duplication gate rejected the identical read helpers and path constants
-  in the repository and behavioural modules; extracting them keeps one
-  filesystem edge and stays within the 19-file tolerance. The module is test
-  infrastructure and is not part of the `khufu` package. Date/Author:
-  2026-12-11, implementation agent.
+- D14. Decision: keep the suite's filesystem reads in
+  `tests/test_decision_records_repository.py`, which also defines the ADR file
+  map and the design and contents reads; the behavioural module imports those
+  helpers from it. A separate `tests/decision_record_files.py` support module
+  cleared the duplication gate during implementation, but it made the candidate
+  20 non-ExecPlan files, one over the tolerance ceiling. Folding the helpers
+  into the repository test module keeps one filesystem edge, keeps the
+  behavioural module free of duplicate reads, and lands at 19 files. The
+  repository test module is test infrastructure, not part of the `khufu`
+  package. Date/Author: 2026-12-11, implementation agent; revised the same day
+  to respect the file tolerance.
 
 - D15. Decision: keep failure messages on one executed line and add branch
   tests for the small uncovered paths, rather than coverage pragmas. Rationale:
@@ -650,15 +655,16 @@ properties cover the file-name and slug grammars, repository tests check the
 four ADRs and their links, a four-scenario `pytest-bdd` feature binds the same
 rules, and `tests/test_substrate_fitness.py` refuses the provider plug-in
 surface ADR 0002 forbids. The suite is 108 tests with no xfail, and local
-SlipCover measures 97.90% against the 95.17% baseline.
+SlipCover measures 98.10% against the 95.17% baseline.
 
 The work changed the plan in four recorded ways. The code-size tolerance rose
 from 550 to 1,250 lines because the mandated suite plus the repository's
 docstring gate is structurally larger than the original estimate (D13). The
 lock gained a patched transitive `filelock` so `make audit` stays green (D12).
-A shared `tests/decision_record_files.py` replaced duplicated filesystem
-helpers to satisfy the duplication gate (D14), and assertion messages became
-single executed lines to satisfy the hosted coverage ratchet (D15).
+The repository test module owns the suite's only filesystem reads, which
+cleared the duplication gate without a separate support module (D14), and
+assertion messages became single executed lines to satisfy the hosted coverage
+ratchet (D15).
 
 Lessons: SlipCover counts assertion-message continuation lines against
 coverage, so test messages belong on one executed line; a docstring with a
@@ -1414,7 +1420,7 @@ adr-0004-shared-fixture-specifications.md
 $ uv run pytest -q
 108 passed
 $ python -m slipcover --branch --xml ... -m pytest -q
-coverage: 934/954 = 97.90%
+coverage: 931/949 = 98.10%
 ```
 
 All nine commit gates passed on the final candidate: `check-fmt`, `typecheck`,
@@ -1457,11 +1463,10 @@ green. The substrate fitness seeded inputs are permanent tests
   `tests/test_decision_record_rules.py` (D11).
 - New test modules: `tests/decision_records.py` (pure rules; the single owner
   of ADR grammar, so future ADR checks extend it rather than re-parsing
-  Markdown elsewhere); `tests/decision_record_files.py` (the only module that
-  reads `docs/adrs`, the design, and the contents index; shared by the
-  repository and behavioural suites); `tests/test_decision_record_rules.py`
-  (truth table, properties, and the shared `record_text(...)` builder);
-  `tests/test_decision_records_repository.py`;
+  Markdown elsewhere); `tests/test_decision_record_rules.py` (truth table,
+  properties, and the shared `record_text(...)` builder);
+  `tests/test_decision_records_repository.py` (repository conformance tests and
+  the suite's only filesystem reads, imported by the behavioural module);
   `tests/test_decision_records_bdd.py` with
   `tests/features/decision_records.feature`; `tests/test_substrate_fitness.py`.
   These are test infrastructure, not part of the `khufu` package;

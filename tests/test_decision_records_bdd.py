@@ -2,9 +2,9 @@
 
 from pytest_bdd import given, parsers, scenario, scenarios, then, when
 
-import tests.decision_record_files as files
 import tests.decision_records as dr
 import tests.test_decision_record_rules as rule_tests
+import tests.test_decision_records_repository as record_files
 import tests.test_substrate_fitness as fitness
 
 
@@ -27,7 +27,7 @@ def given_the_decision_records() -> dict[str, str]:
     -------
     dict[str, str]
     """
-    return files.read_records()
+    return record_files.read_records()
 
 
 @when("the decision-record registry is validated", target_fixture="violations")
@@ -46,7 +46,7 @@ def when_the_registry_is_validated(
 @then("ADRs 0001, 0002, 0003, and 0004 are accepted")
 def then_the_foundational_adrs_are_accepted(records: dict[str, str]) -> None:
     """Assert every foundational record exists and is accepted."""
-    foundational = tuple(files.FILES.values())
+    foundational = tuple(record_files.FILES.values())
     missing = [name for name in foundational if name not in records]
     assert not missing, f"missing decision records: {missing}"
     rejected = [
@@ -60,11 +60,11 @@ def then_the_foundational_adrs_are_accepted(records: dict[str, str]) -> None:
 @then("each of them is linked from the design document and the contents index")
 def then_each_record_is_linked() -> None:
     """Assert every foundational record is linked from both indexes."""
-    design_section = files.design_adr_section()
-    contents = files.contents_index()
+    design_section = record_files.design_adr_section()
+    contents = record_files.contents_index()
     missing = [
         f"adrs/{name} in {where}"
-        for name in files.FILES.values()
+        for name in record_files.FILES.values()
         for where, text in (
             ("design §18", design_section),
             ("contents", contents),
