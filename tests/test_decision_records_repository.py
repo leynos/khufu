@@ -19,7 +19,7 @@ _TOKENS = {
 }
 # Remove an ADR's entry when its milestone lands; the strict xfail schedule then
 # keeps the document and test changes in the same commit.
-_PENDING = {"0001": "EP-M2", "0002": "EP-M3", "0003": "EP-M4", "0004": "EP-M5"}
+_PENDING = {"0002": "EP-M3", "0003": "EP-M4", "0004": "EP-M5"}
 
 _ADR_PARAMS = [
     pytest.param(

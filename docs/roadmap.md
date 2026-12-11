@@ -112,6 +112,9 @@ from the first live slice. See khufu-design.md §§5.3-5.4.
   - Requires 1.1.1.
   - Use a published femtologging wheel; reject any resolution that compiles
     a Rust toolchain at install time.
+  - Publish `femtologging` on PyPI before the first `khufu-cli` release;
+    PyPI rejects direct-URL dependencies
+    ([ADR 0001](adrs/adr-0001-implementation-home.md)).
   - Success: `uv sync` on a clean CPython 3.14 host installs from wheels only,
     and the lock records hashes for every distribution.
 - [ ] 1.3.2. Lay out the `khufu/` package boundaries with enforced import
@@ -432,6 +435,9 @@ failure conditions. Its outcome gates Episodic's migration. See khufu-design.md
 - [ ] 2.6.4. Switch Episodic's local validation entry point to Khufu behind a
   thin delegate.
   - Requires 2.6.1 to 2.6.3.
+  - The pinned `khufu-cli` release must satisfy the release preconditions in
+    [ADR 0001](adrs/adr-0001-implementation-home.md): trusted publishing,
+    `femtologging` on PyPI, protected tags, and immutable releases.
   - Success: Episodic's golden-path validation passes through Khufu before
     its independent cluster implementation is removed in 5.3.1.
 

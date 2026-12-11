@@ -15,6 +15,11 @@ below.
 - [Roadmap](roadmap.md) sequences delivery from the demonstrated baseline to
   the first consolidated release.
 
+## Decision records
+
+- [ADR 0001: Implementation home](adrs/adr-0001-implementation-home.md) records
+  the code and release homes and the pin that consumers use.
+
 ## Project guides
 
 - [User guide](users-guide.md) explains the planned Khufu workflow, contracts,

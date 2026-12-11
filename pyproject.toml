@@ -1,5 +1,5 @@
 [project]
-name = "khufu"
+name = "khufu-cli"
 version = "0.1.0"
 description = "khufu package"
 readme = "README.md"

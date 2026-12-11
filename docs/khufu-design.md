@@ -50,11 +50,9 @@ validation evidence.
 ### 1.1. Implementation home
 
 The originating design placed Khufu inside `leynos/nile-valley`. This design
-proposes `leynos/khufu` as the implementation home instead, so that Khufu ships
-as its own Python package and release. The proposal remains provisional until
-ADR 0001 is accepted (see §18 and
-[roadmap task 1.1.1](roadmap.md#11-ratify-the-decisions-that-would-otherwise-force-rework)).
-Nile Valley keeps the estate manifest (`validation-estate.toml`), the
+places Khufu in `leynos/khufu` instead, so that Khufu ships as its own Python
+package and release, as [ADR 0001](adrs/adr-0001-implementation-home.md)
+records. Nile Valley keeps the estate manifest (`validation-estate.toml`), the
 regression matrix, and the shared typed fixture specifications that its GitOps
 path also renders.
 
@@ -203,6 +201,10 @@ consumer revisions used by the regression matrix. Workspaces use an exact
 toolchain pin. Where consumer CI needs a bootstrap pin, it is generated from or
 checked against the estate manifest. Floating versions and per-consumer
 installs with unrelated dependency resolution are rejected.
+
+The release channel and pin shape are recorded in
+[ADR 0001](adrs/adr-0001-implementation-home.md): the `khufu-cli` distribution
+on the Python Package Index (PyPI), pinned by exact version and SHA-256 hashes.
 
 A shared implementation alone does not eliminate version drift. Central CI
 compares consumer pins, contract schema versions, and platform fingerprints,
@@ -1141,9 +1143,10 @@ _Table 8: Principal risks._
 
 ## 18. Open questions and ADR candidates
 
-- **ADR 0001: implementation home.** Proposed: Khufu ships from
+- **ADR 0001: implementation home.** Accepted:
+  [implementation home](adrs/adr-0001-implementation-home.md). Khufu ships from
   `leynos/khufu`, and Nile Valley holds the estate manifest and regression
-  matrix (§1.1). Pending acceptance.
+  matrix (§1.1).
 - **ADR 0002: fixed substrate.** kind on rootless Podman with no provider
   abstraction (§2).
 - **ADR 0003: job supervision.** Transient systemd user services as execution
