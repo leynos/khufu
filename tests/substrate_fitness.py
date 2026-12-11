@@ -155,7 +155,6 @@ class _Aliases:
 
     metadata: frozenset[str]
     importlib: frozenset[str]
-    has_metadata: bool = False
 
 
 def _nested_statements(node: ast.If | ast.Try) -> list[ast.stmt]:
@@ -194,31 +193,7 @@ def _import_aliases(statement: ast.stmt) -> _Aliases:
                 for alias in names
                 if alias.name == "metadata"
             }
-    return _Aliases(
-        frozenset(metadata), frozenset(importlib), has_metadata=bool(metadata)
-    )
-
-
-def _module_aliases(statements: cabc.Iterable[ast.stmt]) -> _Aliases:
-    """Return the module-level ``importlib`` aliases.
-
-    Returns
-    -------
-    _Aliases
-    """
-    aliases = _Aliases(frozenset(), frozenset(), has_metadata=False)
-    for statement in statements:
-        found = (
-            _module_aliases(_nested_statements(statement))
-            if isinstance(statement, (ast.If, ast.Try))
-            else _import_aliases(statement)
-        )
-        aliases = _Aliases(
-            aliases.metadata | found.metadata,
-            aliases.importlib | found.importlib,
-            aliases.has_metadata or found.has_metadata,
-        )
-    return aliases
+    return _Aliases(frozenset(metadata), frozenset(importlib))
 
 
 def _local_names(
@@ -243,31 +218,54 @@ def _local_names(
     return names
 
 
-def _is_nested_metadata_entry_point(
-    base: ast.Attribute,
-    aliases: _Aliases,
-    local_names: cabc.Iterable[set[str]],
-) -> bool:
-    """Return whether a nested attribute names importlib.metadata.entry_points.
+def _scope_aliases(statements: cabc.Iterable[ast.stmt]) -> _Aliases:
+    """Return the importlib aliases defined in one scope.
 
     Returns
     -------
-    bool
+    _Aliases
     """
-    if base.attr != "metadata" or not aliases.has_metadata:
-        return False
-    if not isinstance(base.value, ast.Name):
-        return False
-    name = base.value.id
-    if any(name in names for names in local_names):
-        return False
-    return name in aliases.metadata or name in aliases.importlib
+    aliases = _Aliases(frozenset(), frozenset())
+    for statement in statements:
+        found = (
+            _scope_aliases(_nested_statements(statement))
+            if isinstance(statement, (ast.If, ast.Try))
+            else _import_aliases(statement)
+        )
+        aliases = _Aliases(
+            aliases.metadata | found.metadata,
+            aliases.importlib | found.importlib,
+        )
+    return aliases
+
+
+@dc.dataclass(frozen=True, slots=True)
+class _Scope:
+    """One lexical scope's import aliases and local bindings."""
+
+    aliases: _Aliases
+    locals: frozenset[str]
+
+
+def _name_kind(name: str, scopes: cabc.Sequence[_Scope]) -> str | None:
+    """Return how *name* resolves: ``metadata``, ``importlib``, or none.
+
+    Returns
+    -------
+    str | None
+    """
+    for scope in reversed(scopes):
+        if name in scope.aliases.metadata:
+            return "metadata"
+        if name in scope.aliases.importlib:
+            return "importlib"
+        if name in scope.locals:
+            return None
+    return None
 
 
 def _is_metadata_entry_points(
-    node: ast.Attribute,
-    aliases: _Aliases,
-    local_names: cabc.Iterable[set[str]],
+    node: ast.Attribute, scopes: cabc.Sequence[_Scope]
 ) -> bool:
     """Return whether an attribute is ``importlib.metadata.entry_points``.
 
@@ -279,36 +277,57 @@ def _is_metadata_entry_points(
         return False
     match node.value:
         case ast.Name(id=name):
-            return name in aliases.metadata and not any(
-                name in names for names in local_names
-            )
-        case ast.Attribute() as base:
-            return _is_nested_metadata_entry_point(base, aliases, local_names)
+            return _name_kind(name, scopes) == "metadata"
+        case ast.Attribute(attr="metadata", value=ast.Name(id=name)):
+            return _name_kind(name, scopes) in {"metadata", "importlib"}
         case _:
             return False
 
 
-def _scan_attributes(
-    node: ast.AST,
-    aliases: _Aliases,
-    local_names: list[set[str]],
-) -> bool:
+def _scope_locals(node: ast.AST) -> frozenset[str]:
+    """Return the local bindings a scope introduces.
+
+    Returns
+    -------
+    frozenset[str]
+    """
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+        return frozenset(_local_names(node))
+    return frozenset()
+
+
+def _scope_body(node: ast.AST) -> list[ast.stmt]:
+    """Return a scope's direct statements.
+
+    Returns
+    -------
+    list[ast.stmt]
+    """
+    if isinstance(
+        node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+    ):
+        return node.body
+    return []
+
+
+def _scan_attributes(node: ast.AST, scopes: list[_Scope]) -> bool:
     """Return whether source accesses ``importlib.metadata.entry_points``.
 
     Returns
     -------
     bool
     """
-    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
-        local_names = [*local_names, _local_names(node)]
-    if isinstance(node, ast.Attribute) and _is_metadata_entry_points(
-        node, aliases, local_names
+    if isinstance(
+        node,
+        (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda),
     ):
+        scopes = [
+            *scopes,
+            _Scope(_scope_aliases(_scope_body(node)), _scope_locals(node)),
+        ]
+    if isinstance(node, ast.Attribute) and _is_metadata_entry_points(node, scopes):
         return True
-    return any(
-        _scan_attributes(child, aliases, local_names)
-        for child in ast.iter_child_nodes(node)
-    )
+    return any(_scan_attributes(child, scopes) for child in ast.iter_child_nodes(node))
 
 
 def _has_entry_points_access(tree: ast.Module) -> bool:
@@ -318,7 +337,7 @@ def _has_entry_points_access(tree: ast.Module) -> bool:
     -------
     bool
     """
-    return _scan_attributes(tree, _module_aliases(tree.body), [])
+    return _scan_attributes(tree, [])
 
 
 def _node_violations(node: ast.AST, docstrings: set[int]) -> set[str]:
