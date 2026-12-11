@@ -8,7 +8,7 @@ proceeds.
 
 Status: COMPLETE (2026-12-11: all milestones delivered. ADRs 0001-0004 are
 accepted and cross-referenced; the full suite passes with no xfail; local
-SlipCover measures 98.10%; all nine commit gates are green.)
+SlipCover measures 97.97%; all nine commit gates are green.)
 
 Branch: `1-1-ratify-early-decisions`, based on `main` after the unrelated
 `typos.toml` regeneration landed as #35 (the spelling gate's regeneration is
@@ -157,7 +157,7 @@ ExecPlan is excluded from every count.
   duplicated helpers stayed in one file without a separate support module.
 - Code: stop above 1,250 net added lines under `tests/` (revised from 550 on
   2026-12-11; see D13). Measured at `EP-M1`: 1,171 lines including the feature
-  file, after compaction; the final suite is 1,159 lines. The original estimate
+  file, after compaction; the final suite is 1,245 lines. The original estimate
   of 420 assumed one-line docstrings; the repository's 100% docstring gate and
   Ruff `DOC201` require a docstring with a `Returns` section on every
   value-returning helper, and the truth table is deliberately explicit.
@@ -278,8 +278,8 @@ to continue are recorded there.
   95.63% on that candidate.
 - [x] (2026-12-11) `EP-M5` ADR 0004 accepted and cross-referenced; the last
   strict xfails and the now-empty xfail schedule were removed. Repository and
-  behavioural suites show 14 passed with no xfails; the full suite is 108
-  passed; local SlipCover measures 98.10%.
+  behavioural suites show 14 passed with no xfails; the full suite is 107
+  passed; local SlipCover measures 97.97%.
 - [x] (2026-12-11) `EP-M6` documentation closure: the contents index and
   developers' guide describe the decision records, the design revision date is
   current, the stale-claim sweep returns only expected hits, and roadmap tasks
@@ -633,6 +633,17 @@ to continue are recorded there.
   unexecuted line. Local SlipCover measures 95.63% against the 95.17% baseline.
   Date/Author: 2026-12-11, implementation agent.
 
+- D16. Decision: refactor the four CodeScene findings in the new test-support
+  code rather than suppress them. The changes split file-name and title
+  violations from the structural checks, move duplicate-number detection into a
+  `Counter`-based helper, replace the test builder's seven keyword arguments
+  with a frozen `RecordSpec`, and extract docstring-identity helpers.
+  Rationale: the repository's CV-005 arrangement runs no CodeScene check on
+  pull requests, but the local `cs delta` reported the introduced complexity,
+  bumpy-road, and argument-count findings; the refactors raise the three
+  affected files to a Code Health score of 10.0 and avoid suppressions.
+  Date/Author: 2026-12-11, implementation agent.
+
 ## Outcomes & retrospective
 
 All four foundational decisions are recorded as accepted ADRs and linked from
@@ -654,17 +665,18 @@ The decision-record grammar is executable rather than aspirational.
 properties cover the file-name and slug grammars, repository tests check the
 four ADRs and their links, a four-scenario `pytest-bdd` feature binds the same
 rules, and `tests/test_substrate_fitness.py` refuses the provider plug-in
-surface ADR 0002 forbids. The suite is 108 tests with no xfail, and local
-SlipCover measures 98.10% against the 95.17% baseline.
+surface ADR 0002 forbids. The suite is 107 tests with no xfail, and local
+SlipCover measures 97.97% against the 95.17% baseline.
 
-The work changed the plan in four recorded ways. The code-size tolerance rose
+The work changed the plan in five recorded ways. The code-size tolerance rose
 from 550 to 1,250 lines because the mandated suite plus the repository's
 docstring gate is structurally larger than the original estimate (D13). The
 lock gained a patched transitive `filelock` so `make audit` stays green (D12).
 The repository test module owns the suite's only filesystem reads, which
-cleared the duplication gate without a separate support module (D14), and
-assertion messages became single executed lines to satisfy the hosted coverage
-ratchet (D15).
+cleared the duplication gate without a separate support module (D14), assertion
+messages became single executed lines to satisfy the hosted coverage ratchet
+(D15), and the CodeScene findings in the test-support code were refactored away
+rather than suppressed (D16).
 
 Lessons: SlipCover counts assertion-message continuation lines against
 coverage, so test messages belong on one executed line; a docstring with a
@@ -1418,9 +1430,9 @@ adr-0002-fixed-kind-rootless-substrate.md
 adr-0003-systemd-user-service-supervision.md
 adr-0004-shared-fixture-specifications.md
 $ uv run pytest -q
-108 passed
+107 passed
 $ python -m slipcover --branch --xml ... -m pytest -q
-coverage: 931/949 = 98.10%
+coverage: 965/985 = 97.97%
 ```
 
 All nine commit gates passed on the final candidate: `check-fmt`, `typecheck`,

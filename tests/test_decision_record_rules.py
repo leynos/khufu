@@ -1,5 +1,7 @@
 """Unit tests for the decision-record grammar rules."""
 
+import dataclasses as dc
+
 import hypothesis as hyp
 import hypothesis.strategies as st
 import pytest
@@ -9,38 +11,46 @@ import tests.decision_records as dr
 _FILE = "adr-0099-example.md"
 
 
-# The builder takes one keyword per truth-table axis; see D11 in
-# docs/execplans/1-1-ratify-early-decisions.md.
-def record_text(  # pylint: disable=too-many-arguments
-    *,
-    number: int = 99,
-    title: str = "Example",
-    status: str = "Accepted (2026-01-02): Example decision.",
-    date: str = "2026-01-02",
-    decision_outcome: bool = True,
-    date_before_status: bool = False,
-    fenced_block: str | None = None,
-) -> str:
-    """Build a decision-record text, allowing malformed status or date lines.
+@dc.dataclass(frozen=True, slots=True)
+class RecordSpec:
+    """The adjustable axes of a test decision record."""
+
+    number: int = 99
+    title: str = "Example"
+    status: str = "Accepted (2026-01-02): Example decision."
+    date: str = "2026-01-02"
+    decision_outcome: bool = True
+    date_before_status: bool = False
+    fenced_block: str | None = None
+
+
+_DEFAULT_SPEC = RecordSpec()
+
+
+def record_text(spec: RecordSpec = _DEFAULT_SPEC) -> str:
+    """Build a decision-record text from *spec*.
 
     Returns
     -------
     str
     """
-    status_section = ["## Status", "", status, ""]
-    date_section = ["## Date", "", date, ""]
+    status_section = ["## Status", "", spec.status, ""]
+    date_section = ["## Date", "", spec.date, ""]
     context_section = ["## Context and problem statement", "", "A problem.", ""]
-    lines = [f"# Architectural decision record (ADR) {number:04d}: {title}", ""]
-    if fenced_block is not None:
-        lines.extend([fenced_block, ""])
+    lines = [
+        f"# Architectural decision record (ADR) {spec.number:04d}: {spec.title}",
+        "",
+    ]
+    if spec.fenced_block is not None:
+        lines.extend([spec.fenced_block, ""])
     ordered = (
         [date_section, status_section, context_section]
-        if date_before_status
+        if spec.date_before_status
         else [status_section, date_section, context_section]
     )
     for section in ordered:
         lines.extend(section)
-    if decision_outcome:
+    if spec.decision_outcome:
         lines.extend(["## Decision outcome", "", "The decision.", ""])
     return "\n".join(lines)
 
@@ -65,80 +75,104 @@ SLUG_EXAMPLES = [
 
 # (identifier, text, expected violations); the identifier becomes the test id.
 RECORD_ROWS = [
-    ("proposed", record_text(status="Proposed", decision_outcome=False), frozenset()),
-    ("superseded", record_text(status="Superseded"), frozenset()),
-    ("deprecated", record_text(status="Deprecated"), frozenset()),
+    (
+        "proposed",
+        record_text(RecordSpec(status="Proposed", decision_outcome=False)),
+        frozenset(),
+    ),
+    ("superseded", record_text(RecordSpec(status="Superseded")), frozenset()),
+    ("deprecated", record_text(RecordSpec(status="Deprecated")), frozenset()),
     ("accepted", record_text(), frozenset()),
     (
         "accepted-without-date",
-        record_text(status="Accepted"),
+        record_text(RecordSpec(status="Accepted")),
         frozenset({"accepted-without-date"}),
     ),
     (
         "accepted-without-summary",
-        record_text(status="Accepted (2026-01-02)"),
+        record_text(RecordSpec(status="Accepted (2026-01-02)")),
         frozenset({"accepted-without-summary"}),
     ),
     (
         "accepted-empty-summary",
-        record_text(status="Accepted (2026-01-02):"),
+        record_text(RecordSpec(status="Accepted (2026-01-02):")),
         frozenset({"accepted-without-summary"}),
     ),
-    ("unknown-status", record_text(status="Ratified"), frozenset({"unknown-status"})),
-    ("empty-status", record_text(status=""), frozenset({"unknown-status"})),
+    (
+        "unknown-status",
+        record_text(RecordSpec(status="Ratified")),
+        frozenset({"unknown-status"}),
+    ),
+    ("empty-status", record_text(RecordSpec(status="")), frozenset({"unknown-status"})),
     (
         "amendment-banner",
         record_text(
-            status=(
-                "Accepted (2026-01-02): Example decision.\n"
-                "Amended by ADR-0002 (2026-02-03)"
+            RecordSpec(
+                status=(
+                    "Accepted (2026-01-02): Example decision.\n"
+                    "Amended by ADR-0002 (2026-02-03)"
+                )
             )
         ),
         frozenset(),
     ),
-    ("date-with-period", record_text(date="2026-01-02."), frozenset()),
-    ("impossible-date", record_text(date="2026-13-40"), frozenset({"bad-date"})),
-    ("unpadded-date", record_text(date="2026-1-2"), frozenset({"bad-date"})),
-    ("prose-date", record_text(date="2 January 2026"), frozenset({"bad-date"})),
+    ("date-with-period", record_text(RecordSpec(date="2026-01-02.")), frozenset()),
+    (
+        "impossible-date",
+        record_text(RecordSpec(date="2026-13-40")),
+        frozenset({"bad-date"}),
+    ),
+    (
+        "unpadded-date",
+        record_text(RecordSpec(date="2026-1-2")),
+        frozenset({"bad-date"}),
+    ),
+    (
+        "prose-date",
+        record_text(RecordSpec(date="2 January 2026")),
+        frozenset({"bad-date"}),
+    ),
     (
         "impossible-status-date",
-        record_text(status="Accepted (2026-13-40): Example."),
+        record_text(RecordSpec(status="Accepted (2026-13-40): Example.")),
         frozenset({"bad-date"}),
     ),
     (
         "title-slug-mismatch",
-        record_text(title="Something else"),
+        record_text(RecordSpec(title="Something else")),
         frozenset({"title-slug-mismatch"}),
     ),
     (
         "title-number-mismatch",
-        record_text(number=98),
+        record_text(RecordSpec(number=98)),
         frozenset({"title-slug-mismatch"}),
     ),
-    ("missing-title", record_text(title=""), frozenset({"missing-title"})),
+    ("missing-title", record_text(RecordSpec(title="")), frozenset({"missing-title"})),
     (
         "heading-order",
-        record_text(date_before_status=True),
+        record_text(RecordSpec(date_before_status=True)),
         frozenset({"heading-order"}),
     ),
     (
         "missing-decision-outcome",
-        record_text(decision_outcome=False),
+        record_text(RecordSpec(decision_outcome=False)),
         frozenset({"missing-decision-outcome"}),
     ),
     (
         "backtick-fence",
-        record_text(fenced_block="```\n## Status\n\nRatified\n```"),
+        record_text(RecordSpec(fenced_block="```\n## Status\n\nRatified\n```")),
         frozenset(),
     ),
     (
         "tilde-fence",
-        record_text(fenced_block="~~~\n## Status\n\nRatified\n~~~"),
+        record_text(RecordSpec(fenced_block="~~~\n## Status\n\nRatified\n~~~")),
         frozenset(),
     ),
     (
         "long-fence",
-        record_text(fenced_block="````\n```\n## Status\n\nRatified\n```\n````"),
+        record_text(
+            RecordSpec(fenced_block="````\n```\n## Status\n\nRatified\n```\n````")
+        ),
         frozenset(),
     ),
 ]
@@ -194,7 +228,9 @@ def test_slugify_examples(title: str, expected: str) -> None:
 )
 def test_record_status(status_word: str, expected: dr.Status | None) -> None:
     """Each known status word maps to its member; an unknown word maps to None."""
-    assert dr.record_status(record_text(status=status_word)) is expected, status_word
+    assert dr.record_status(record_text(RecordSpec(status=status_word))) is expected, (
+        status_word
+    )
 
 
 @pytest.mark.parametrize(("file_name", "text", "expected"), ROW_VALUES, ids=ROW_IDS)
@@ -203,41 +239,43 @@ def test_record_violations(file_name: str, text: str, expected: frozenset[str]) 
     assert dr.record_violations(file_name, text) == expected, file_name
 
 
-def test_registry_duplicate_number() -> None:
-    """Two records sharing a number are both reported as duplicates."""
-    files = {
-        "adr-0007-first.md": record_text(number=7, title="First"),
-        "adr-0007-second.md": record_text(number=7, title="Second"),
+def _registry(number: int, *, duplicate: bool) -> dict[str, str]:
+    """Return a two-record registry, optionally sharing one number.
+
+    Returns
+    -------
+    dict[str, str]
+    """
+    return {
+        f"adr-{value:04d}-{label}.md": record_text(
+            RecordSpec(number=value, title=label.title())
+        )
+        for value, label in (
+            (number, "first"),
+            (number if duplicate else number + 1, "second"),
+        )
     }
-    duplicates = {
-        item.file_name
-        for item in dr.registry_violations(files)
-        if item.code == "duplicate-number"
-    }
-    assert duplicates == set(files), f"duplicate files were {duplicates!r}"
 
 
-def test_registry_accepts_valid_records() -> None:
-    """A registry of well-formed records reports nothing."""
-    files = {
-        "adr-0007-first.md": record_text(number=7, title="First"),
-        "adr-0008-second.md": record_text(number=8, title="Second"),
-    }
-    assert not dr.registry_violations(files), "valid records reported violations"
+def test_registry_reports_duplicates_only() -> None:
+    """A shared number is reported, while distinct numbers are accepted."""
+    duplicated = _registry(7, duplicate=True)
+    violations = dr.registry_violations(duplicated)
+    assert {item.file_name for item in violations} == set(duplicated), violations
+    assert not dr.registry_violations(_registry(7, duplicate=False)), "false positive"
 
 
 def test_empty_record_reports_missing_title_and_heading_order() -> None:
     """An empty document lacks a title and the required heading order."""
-    violations = dr.record_violations("adr-0099-example.md", "")
-    assert violations == frozenset({"missing-title", "heading-order"}), violations
+    expected = {"missing-title", "heading-order"}
+    assert dr.record_violations("adr-0099-example.md", "") == expected, expected
 
 
 def test_first_heading_below_title_level_is_missing_title() -> None:
     """A level-two first heading is not a title."""
     text = "## Status\n\nAccepted (2026-01-02): Example.\n"
-    violations = dr.record_violations("adr-0099-example.md", text)
-    expected = frozenset({"missing-title", "heading-order", "missing-decision-outcome"})
-    assert violations == expected, violations
+    expected = {"missing-title", "heading-order", "missing-decision-outcome"}
+    assert dr.record_violations("adr-0099-example.md", text) == expected, text
 
 
 def test_bad_file_name_is_reported() -> None:

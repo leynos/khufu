@@ -93,7 +93,7 @@ def given_a_record_with_status(file_name: str, status: str) -> dict[str, str]:
     -------
     dict[str, str]
     """
-    return {file_name: rule_tests.record_text(status=status)}
+    return {file_name: rule_tests.record_text(rule_tests.RecordSpec(status=status))}
 
 
 @given(
@@ -107,7 +107,7 @@ def given_a_record_titled(file_name: str, title: str) -> dict[str, str]:
     -------
     dict[str, str]
     """
-    return {file_name: rule_tests.record_text(title=title)}
+    return {file_name: rule_tests.record_text(rule_tests.RecordSpec(title=title))}
 
 
 @then(parsers.parse('the registry reports the violation "{code}" for "{file_name}"'))

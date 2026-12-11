@@ -52,6 +52,40 @@ def _parameter_violations(arguments: ast.arguments) -> set[str]:
     return set()
 
 
+def _docstring_constant(statement: ast.stmt | None) -> ast.Constant | None:
+    """Return the string constant of a docstring statement, if any.
+
+    Returns
+    -------
+    ast.Constant | None
+    """
+    if statement is None:
+        return None
+    if not isinstance(statement, ast.Expr):
+        return None
+    value = statement.value
+    if isinstance(value, ast.Constant) and isinstance(value.value, str):
+        return value
+    return None
+
+
+def _node_docstring_id(node: ast.AST) -> int | None:
+    """Return the id of a node's docstring constant, if any.
+
+    Returns
+    -------
+    int | None
+    """
+    if not isinstance(
+        node,
+        (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef),
+    ):
+        return None
+    statement = node.body[0] if node.body else None
+    constant = _docstring_constant(statement)
+    return None if constant is None else id(constant)
+
+
 def _docstring_nodes(tree: ast.AST) -> set[int]:
     """Return the identities of string constants used as docstrings.
 
@@ -59,19 +93,11 @@ def _docstring_nodes(tree: ast.AST) -> set[int]:
     -------
     set[int]
     """
-    identities: set[int] = set()
-    for node in ast.walk(tree):
-        if not isinstance(
-            node,
-            (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef),
-        ):
-            continue
-        statement = node.body[0] if node.body else None
-        if isinstance(statement, ast.Expr):
-            value = statement.value
-            if isinstance(value, ast.Constant) and isinstance(value.value, str):
-                identities.add(id(value))
-    return identities
+    return {
+        identity
+        for node in ast.walk(tree)
+        if (identity := _node_docstring_id(node)) is not None
+    }
 
 
 def entry_point_violations(

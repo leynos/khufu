@@ -5,6 +5,7 @@ file names, titles, heading order, status, and dates. It has no filesystem
 access. Violations are stable kebab-case codes.
 """
 
+import collections
 import dataclasses as dc
 import datetime as dt
 import enum
@@ -207,9 +208,7 @@ def _status_from_body(body: str | None) -> Status | None:
     -------
     Status | None
     """
-    if body is None:
-        return None
-    words = _first_non_blank(body).split(maxsplit=1)
+    words = [] if body is None else _first_non_blank(body).split(maxsplit=1)
     if not words:
         return None
     return _STATUS_BY_WORD.get(words[0])
@@ -308,12 +307,12 @@ def _heading_order_is_valid(headings: tuple[tuple[int, int, str], ...]) -> bool:
     )
 
 
-def record_violations(file_name: str, text: str) -> frozenset[str]:
-    """Return every stable violation code one record breaks.
+def _identity_violations(file_name: str, text: str) -> set[str]:
+    """Return the file-name and title violations.
 
     Returns
     -------
-    frozenset[str]
+    set[str]
     """
     violations: set[str] = set()
     parsed = parse_file_name(file_name)
@@ -322,41 +321,64 @@ def record_violations(file_name: str, text: str) -> frozenset[str]:
     title = _title(text)
     if title is None:
         violations.add("missing-title")
-    headings = _headings(text)
-    if not _heading_order_is_valid(headings):
-        violations.add("heading-order")
-    sections = level_two_sections(text)
-    status = _status_from_body(_section(sections, "Status"))
-    violations |= _status_violations(_section(sections, "Status"))
-    violations |= _date_violations(_section(sections, "Date"))
-    if status is Status.ACCEPTED and _section(sections, "Decision outcome") is None:
-        violations.add("missing-decision-outcome")
-    if parsed is not None and title is not None:
+    elif parsed is not None:
         number, slug = parsed
         if title[0] != number or slugify(title[1]) != slug:
             violations.add("title-slug-mismatch")
+    return violations
+
+
+def record_violations(file_name: str, text: str) -> frozenset[str]:
+    """Return every stable violation code one record breaks.
+
+    Returns
+    -------
+    frozenset[str]
+    """
+    violations = _identity_violations(file_name, text)
+    if not _heading_order_is_valid(_headings(text)):
+        violations.add("heading-order")
+    sections = level_two_sections(text)
+    status_body = _section(sections, "Status")
+    violations |= _status_violations(status_body)
+    violations |= _date_violations(_section(sections, "Date"))
+    if (
+        _status_from_body(status_body) is Status.ACCEPTED
+        and _section(sections, "Decision outcome") is None
+    ):
+        violations.add("missing-decision-outcome")
     return frozenset(violations)
 
 
-def registry_violations(
-    files: dict[str, str],
-) -> tuple[Violation, ...]:
+def _duplicate_violations(files: dict[str, str]) -> list[Violation]:
+    """Return duplicate-number violations for a registry.
+
+    Returns
+    -------
+    list[Violation]
+    """
+    parsed_files = {name: parse_file_name(name) for name in files}
+    counts = collections.Counter(
+        parsed[0] for parsed in parsed_files.values() if parsed is not None
+    )
+    return [
+        Violation(name, "duplicate-number")
+        for name, parsed in parsed_files.items()
+        if parsed is not None and counts[parsed[0]] > 1
+    ]
+
+
+def registry_violations(files: dict[str, str]) -> tuple[Violation, ...]:
     """Validate every record in a registry and report duplicate numbers.
 
     Returns
     -------
     tuple[Violation, ...]
     """
-    violations: list[Violation] = []
-    numbers: dict[int, list[str]] = {}
-    for file_name, text in files.items():
-        violations.extend(
-            Violation(file_name, code) for code in record_violations(file_name, text)
-        )
-        parsed = parse_file_name(file_name)
-        if parsed is not None:
-            numbers.setdefault(parsed[0], []).append(file_name)
-    for names in numbers.values():
-        if len(names) > 1:
-            violations.extend(Violation(name, "duplicate-number") for name in names)
+    violations = [
+        Violation(file_name, code)
+        for file_name, text in files.items()
+        for code in record_violations(file_name, text)
+    ]
+    violations.extend(_duplicate_violations(files))
     return tuple(sorted(violations, key=lambda item: (item.file_name, item.code)))
