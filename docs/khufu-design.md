@@ -66,7 +66,8 @@ The following constraints are non-negotiable; later sections assume them.
   Docker implementation, no rootful fallback, and no alternate-cluster plug-in
   interface. Test doubles isolate effects without introducing production
   backend extensibility. When the stack is unavailable, `khufu doctor` reports
-  the prerequisite failure.
+  the prerequisite failure. The decision is recorded in
+  [ADR 0002](adrs/adr-0002-fixed-kind-rootless-substrate.md).
 - **No legacy compatibility targets.** Historical k3d and Docker paths appear
   only in the extraction inventory (§3.1). Khufu never wraps a legacy helper.
 - **Local only.** Khufu does not create cloud resources, publish GitOps
@@ -273,7 +274,7 @@ khufu/
 ```
 
 The `cluster` adapter contains one implementation. It is a module, not a
-registry.
+registry. See [ADR 0002](adrs/adr-0002-fixed-kind-rootless-substrate.md).
 
 ### 5.3. Required libraries
 
@@ -1119,6 +1120,9 @@ this extraction order:
 
 ## 17. Risks and rejected alternatives
 
+The rejected alternatives below elaborate the fixed-substrate decision in
+[ADR 0002](adrs/adr-0002-fixed-kind-rootless-substrate.md).
+
 | Alternative                                                    | Reason for rejection                                                                                                                     |
 | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | Provider matrix (kind, k3d, Docker) behind a plug-in interface | Reintroduces the drift Khufu exists to remove and multiplies the qualification surface. kind on rootless Podman is already demonstrated. |
@@ -1147,8 +1151,9 @@ _Table 8: Principal risks._
   [implementation home](adrs/adr-0001-implementation-home.md). Khufu ships from
   `leynos/khufu`, and Nile Valley holds the estate manifest and regression
   matrix (§1.1).
-- **ADR 0002: fixed substrate.** kind on rootless Podman with no provider
-  abstraction (§2).
+- **ADR 0002: fixed substrate.** Accepted:
+  [fixed kind rootless substrate](adrs/adr-0002-fixed-kind-rootless-substrate.md).
+  kind on rootless Podman with no provider abstraction (§2).
 - **ADR 0003: job supervision.** Transient systemd user services as execution
   owners, SQLite as the ledger (§11).
 - **ADR 0004: shared fixture specifications.** Where the typed fixture

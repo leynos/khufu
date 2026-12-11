@@ -19,6 +19,8 @@ below.
 
 - [ADR 0001: Implementation home](adrs/adr-0001-implementation-home.md) records
   the code and release homes and the pin that consumers use.
+- [ADR 0002: Fixed kind rootless substrate](adrs/adr-0002-fixed-kind-rootless-substrate.md)
+  fixes Linux, rootless Podman, kind, kubectl, and Helm as the only stack.
 
 ## Project guides
 
