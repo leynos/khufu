@@ -65,6 +65,9 @@ manifest, then install from its hash-pinned requirements file:
 uv pip install --require-hashes -r khufu-cli-X.Y.Z-requirements.txt
 ```
 
+The release lock is this hash-pinned requirements file; a release that carries
+only a `pylock.toml` is not supported.
+
 A project may record `khufu-cli==X.Y.Z` and install with `uv sync --locked`, but
 `uv add` and `uv sync` use the project's own `uv.lock`, not the release lock.
 Treat that project lock as trusted only after comparing the `khufu-cli` wheel

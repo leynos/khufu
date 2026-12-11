@@ -330,6 +330,10 @@ to continue are recorded there.
   negative control to be recorded. D24 records both; the control was observed
   failing (`ADR 0002 decision outcome lacks ['rootful']`) and the ADR restored.
   The suite is 131 tests and 1,587 net lines.
+- [x] (2026-12-11) Seventh follow-up assessment answered on head `0d14baf`; it
+  required the supported installation route to cover every permitted release
+  lock. The requirements file is now the sole release-lock format, and the ADR,
+  users' guide, and D3 say so. D25 records it.
 
 ## Surprises & discoveries
 
@@ -439,37 +443,39 @@ to continue are recorded there.
   are cut from protected `vX.Y.Z` tags of `leynos/khufu`; the release workflow
   uploads the wheel and source distribution to PyPI through trusted publishing
   (OpenID Connect from GitHub Actions, with PEP 740 attestations) and creates a
-  GitHub Release for the same tag carrying release notes, a hash-pinned lock of
-  the full runtime dependency set (PEP 751 `pylock.toml` format, or a
-  requirements file with `--hash` entries), and a `SHA256SUMS` file. Consumers
-  and the estate manifest pin a release by distribution name and exact version
+  GitHub Release for the same tag carrying release notes, a hash-pinned
+  requirements file for the full runtime dependency set with `--hash` entries,
+  and a `SHA256SUMS` file. That requirements file is the release lock; a
+  `pylock.toml` alone is not a supported substitute. Consumers and the estate
+  manifest pin a release by distribution name and exact version
   (`khufu-cli==X.Y.Z`), the wheel's SHA-256, the commit SHA of the tag, and the
-  dependency lock's SHA-256; installs use hash checking (a `uv.lock` or
-  `--require-hashes`). The ADR names the unsafe commands, which fetch an
-  unrelated project or a floating version (`pip install khufu`,
-  `uv tool install khufu`, `uvx khufu`, and an unpinned `khufu-cli`), and the
-  safe forms (`uvx --from 'khufu-cli==X.Y.Z' khufu` or
-  `uv tool install 'khufu-cli==X.Y.Z'` constrained by the release's hashed
-  lock, or a project dependency recorded in `uv.lock`). A release candidate is
-  a PEP 440 pre-release (`X.Y.ZrcN`) published the same way and selected
-  explicitly, or a local build selected by explicit path; either identity is
-  recorded in the report (design §4.3). Preconditions before the first tag: a
-  trusted publisher registered for `khufu-cli` on PyPI; `femtologging`
-  published on PyPI, because PyPI rejects direct-URL dependencies; a tag
-  ruleset restricting `refs/tags/v*` to release maintainers; the workflow
-  refusing tags that do not match `^v\d+\.\d+\.\d+(rc\d+)?$` or do not equal
-  `project.version`; GitHub immutable releases enabled, with the GitHub Release
-  created as a draft, given its assets, then published. Rationale: the user
-  chose PyPI under `khufu-cli`; PyPI never allows a file name to be
-  re-uploaded, even after deletion, so a pinned version and hash cannot change
-  underneath a consumer (integrity, not availability: a release can be yanked
-  or deleted); standard installers resolve it without direct URLs; the distinct
-  name avoids the unrelated `khufu` project; design §4.3 demands exact pins,
-  which the hashed lock supplies. Rejected: GitHub Releases as the only channel
-  with direct-URL pins (the earlier draft; harder for consumers to express and
-  not chosen by the user); Git source pins (`git+https`) (rebuild on every
-  install and pin a commit rather than a qualified artefact). Date/Author:
-  2026-11-20, planning agent; distribution name and channel decided by the user.
+  release lock's SHA-256; the supported install is
+  `uv pip install --require-hashes -r khufu-cli-X.Y.Z-requirements.txt`. A
+  project's `uv.lock` is trusted only after its `khufu-cli` wheel and
+  dependency hashes are compared with the verified release lock. The ADR also
+  names the unsafe commands, which fetch an unrelated project or a floating
+  version (`pip install khufu`, `uv tool install khufu`, `uvx khufu`, and an
+  unpinned `khufu-cli`), and records that version-only `uvx --from` and
+  `uv tool install` forms do not verify hashes. A release candidate is a PEP
+  440 pre-release (`X.Y.ZrcN`) published the same way and selected explicitly,
+  or a local build selected by explicit path; either identity is recorded in
+  the report (design §4.3). Preconditions before the first tag: a trusted
+  publisher registered for `khufu-cli` on PyPI; `femtologging` published on
+  PyPI, because PyPI rejects direct-URL dependencies; a tag ruleset restricting
+  `refs/tags/v*` to release maintainers; the workflow refusing tags that do not
+  match `^v\d+\.\d+\.\d+(rc\d+)?$` or do not equal `project.version`; GitHub
+  immutable releases enabled, with the GitHub Release created as a draft, given
+  its assets, then published. Rationale: the user chose PyPI under `khufu-cli`;
+  PyPI never allows a file name to be re-uploaded, even after deletion, so a
+  pinned version and hash cannot change underneath a consumer (integrity, not
+  availability: a release can be yanked or deleted); standard installers
+  resolve it without direct URLs; the distinct name avoids the unrelated
+  `khufu` project; design §4.3 demands exact pins, which the hashed lock
+  supplies. Rejected: GitHub Releases as the only channel with direct-URL pins
+  (the earlier draft; harder for consumers to express and not chosen by the
+  user); Git source pins (`git+https`) (rebuild on every install and pin a
+  commit rather than a qualified artefact). Date/Author: 2026-11-20, planning
+  agent; distribution name and channel decided by the user.
 - D4. Decision (ADR 0002, enforcement): add fitness rules now that fail when
   someone introduces a provider-extension surface: any `[project.entry-points]`
   group in `pyproject.toml` (console scripts belong in `[project.scripts]`,
@@ -802,6 +808,16 @@ to continue are recorded there.
   decision outcome failed the conformance case with
   `decision outcome lacks ['rootful']`, and the ADR was restored before the
   gates ran. Date/Author: 2026-12-11, implementation agent.
+
+- D25. Decision: make the hash-pinned requirements file the sole release-lock
+  format. The seventh assessment found that ADR 0001 permitted either a
+  `pylock.toml` or a requirements file, while the supported installation
+  command requires `khufu-cli-X.Y.Z-requirements.txt`; a release carrying only a
+  `pylock.toml` would therefore have no supported route. The ADR, the users'
+  guide, and D3 now require the requirements file, state that a `pylock.toml`
+  alone is not supported, and align the version-only `uvx` and
+  `uv tool install` forms with the unsafe forms recorded in D18. Date/Author:
+  2026-12-11, implementation agent.
 
 ## Outcomes & retrospective
 

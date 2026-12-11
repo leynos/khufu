@@ -92,9 +92,11 @@ Khufu is published on PyPI as the distribution `khufu-cli`, which installs the
 `vX.Y.Z` tags of `leynos/khufu`. The release workflow uploads the wheel and
 source distribution to PyPI through trusted publishing (OpenID Connect from
 GitHub Actions, with PEP 740 attestations) and creates a GitHub Release for the
-same tag. The GitHub Release carries release notes, a hash-pinned lock of the
-full runtime dependency set (PEP 751 `pylock.toml`, or a requirements file with
-`--hash` entries), and a `SHA256SUMS` file.
+same tag. The GitHub Release carries release notes, a hash-pinned requirements
+file for the full runtime dependency set with `--hash` entries, and a
+`SHA256SUMS` file. That requirements file is the release lock; a release
+carrying only a `pylock.toml` is not supported, because the supported
+installation command must always apply.
 
 Consumers and the estate manifest pin a release by distribution name and exact
 version (`khufu-cli==X.Y.Z`), the wheel's SHA-256, the commit SHA of the tag,
