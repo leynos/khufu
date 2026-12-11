@@ -19,27 +19,8 @@ _TOKENS = {
     "0003": ("systemd-run --user", "InvocationID", "linger", "doctor"),
     "0004": ("leynos/nile-valley", "platform.lock.toml", "digest"),
 }
-# Remove an ADR's entry when its milestone lands; the strict xfail schedule then
-# keeps the document and test changes in the same commit.
-_PENDING = {"0004": "EP-M5"}
-
 _ADR_PARAMS = [
-    pytest.param(
-        number,
-        file_name,
-        _TOKENS[number],
-        marks=(
-            [
-                pytest.mark.xfail(
-                    strict=True,
-                    reason=f"ADR {number} lands in {_PENDING[number]}",
-                )
-            ]
-            if number in _PENDING
-            else []
-        ),
-        id=number,
-    )
+    pytest.param(number, file_name, _TOKENS[number], id=number)
     for number, file_name in files.FILES.items()
 ]
 
@@ -69,9 +50,7 @@ def test_foundational_adr_is_accepted(
     path = files.ADR_DIR / file_name
     assert path.exists(), f"ADR {number} must exist at docs/adrs/{file_name}"
     text = path.read_text(encoding="utf-8")
-    assert dr.record_status(text) is dr.Status.ACCEPTED, (
-        f"ADR {number} must be Accepted"
-    )
+    assert dr.record_status(text) is dr.Status.ACCEPTED, number
     outcome = dr.section_starting_with(text, "Decision outcome")
     missing = [token for token in tokens if token not in outcome]
     assert not missing, f"ADR {number} decision outcome lacks {missing}"

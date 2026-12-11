@@ -462,6 +462,9 @@ khufu-design.md §7.1 and §7.4.
   qualification-evidence references.
   - Requires 1.2.2 and 2.1.2.
   - Fail on missing CRD schema coverage for any required resource.
+  - Record the upstream revision and digest of the shared fixture
+    specifications in the lock
+    ([ADR 0004](adrs/adr-0004-shared-fixture-specifications.md)).
   - Success: the compatibility intersection of chart ranges, the node image,
     and operator requirements is computed, and an empty intersection fails
     before deployment.
@@ -628,6 +631,9 @@ every consumer before release. See khufu-design.md §4.3 and §15.
 - [ ] 5.1.1. Define `validation-estate.toml` in Nile Valley.
   - Requires 1.1.1 and phase 4.
   - Record the approved Khufu release and each consumer revision.
+  - Record Nile Valley's adoption of the digest-addressed fixture
+    specifications
+    ([ADR 0004](adrs/adr-0004-shared-fixture-specifications.md)).
 - [ ] 5.1.2. Implement foreground execution for hosts without a usable
   systemd user session.
   - Requires 1.1.3 and 2.2.4.

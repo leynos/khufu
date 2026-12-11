@@ -266,10 +266,20 @@ to continue are recorded there.
 - [x] (2026-12-11) Code-size tolerance escalated at `EP-M1` (suite measured
   1,385 lines against the 550-line stop). Compacted to 1,171; revised the
   tolerance to 1,250 with the user's continue directive; see D13.
-- [ ] `EP-M2` ADR 0001 accepted and cross-referenced.
-- [ ] `EP-M3` ADR 0002 accepted and cross-referenced.
-- [ ] `EP-M4` ADR 0003 accepted; foreground and session text reconciled.
-- [ ] `EP-M5` ADR 0004 accepted and cross-referenced.
+- [x] (2026-12-11) `EP-M2` ADR 0001 accepted and cross-referenced; distribution
+  renamed to `khufu-cli`. Commit `d2f41eb`; repository and behavioural suites
+  showed 6 passed and 7 strict xfails; all nine local gates green.
+- [x] (2026-12-11) `EP-M3` ADR 0002 accepted and cross-referenced. Commit
+  `37ed23e`; 8 passed and 5 xfailed; all nine local gates green.
+- [x] (2026-12-11) `EP-M4` ADR 0003 accepted; the foreground-mode deferral and
+  session limits replaced the present-tense text. Commit `0ee54b2`; 10 passed
+  and 3 xfailed; all nine local gates green.
+- [x] (2026-12-11) Coverage fix landed as `cff541d`; local SlipCover measured
+  95.63% on that candidate.
+- [x] (2026-12-11) `EP-M5` ADR 0004 accepted and cross-referenced; the last
+  strict xfails and the now-empty xfail schedule were removed. Repository and
+  behavioural suites show 14 passed with no xfails; the full suite is 108
+  passed; local SlipCover measures 97.90%.
 - [ ] `EP-M6` documentation closure, roadmap 1.1 marked done, full gates.
 
 ## Surprises & discoveries

@@ -23,6 +23,8 @@ below.
   fixes Linux, rootless Podman, kind, kubectl, and Helm as the only stack.
 - [ADR 0003: Systemd user service supervision](adrs/adr-0003-systemd-user-service-supervision.md)
   makes transient systemd user services the owners of job workers.
+- [ADR 0004: Shared fixture specifications](adrs/adr-0004-shared-fixture-specifications.md)
+  makes Nile Valley the owner of the digest-addressed fixture specifications.
 
 ## Project guides
 

@@ -238,3 +238,9 @@ def test_first_heading_below_title_level_is_missing_title() -> None:
     violations = dr.record_violations("adr-0099-example.md", text)
     expected = frozenset({"missing-title", "heading-order", "missing-decision-outcome"})
     assert violations == expected, violations
+
+
+def test_bad_file_name_is_reported() -> None:
+    """A malformed file name is reported by the record rules."""
+    violations = dr.record_violations("adr-1-x.md", record_text())
+    assert violations == frozenset({"bad-file-name"}), violations

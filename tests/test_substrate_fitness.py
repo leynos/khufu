@@ -221,9 +221,7 @@ def test_legitimate_source_is_accepted(text: str) -> None:
 def test_an_entry_point_group_is_refused() -> None:
     """A provider entry-point group is refused."""
     pyproject = {"project": {"entry-points": {"khufu.providers": {"x": "y"}}}}
-    assert entry_point_violations(pyproject) == ["entry-point-group"], (
-        "group not refused"
-    )
+    assert entry_point_violations(pyproject) == ["entry-point-group"], "not refused"
 
 
 def test_console_scripts_are_allowed() -> None:
@@ -235,3 +233,13 @@ def test_console_scripts_are_allowed() -> None:
 def test_metadata_without_a_project_table_is_accepted() -> None:
     """A document with no project table declares no group."""
     assert not entry_point_violations({}), "empty metadata must be accepted"
+
+
+def test_relative_imports_and_varargs_are_handled() -> None:
+    """Relative imports are not plug-ins; provider varargs are refused."""
+    relative = source_violations("from . import sibling\n")
+    assert not relative, relative
+    vararg = source_violations("def run(*provider: str) -> None:\n    pass\n")
+    assert vararg == ["provider-parameter"], vararg
+    kwarg = source_violations("def run(**engine: str) -> None:\n    pass\n")
+    assert kwarg == ["provider-parameter"], kwarg

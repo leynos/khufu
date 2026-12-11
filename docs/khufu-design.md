@@ -54,7 +54,10 @@ places Khufu in `leynos/khufu` instead, so that Khufu ships as its own Python
 package and release, as [ADR 0001](adrs/adr-0001-implementation-home.md)
 records. Nile Valley keeps the estate manifest (`validation-estate.toml`), the
 regression matrix, and the shared typed fixture specifications that its GitOps
-path also renders.
+path also renders. Nile Valley owns those specifications as the estate baseline
+and publishes them as digest-addressed JSON; Khufu vendors a pinned revision
+and records its digest in the platform lock
+([ADR 0004](adrs/adr-0004-shared-fixture-specifications.md)).
 
 ## 2. Constraints and non-goals
 
@@ -105,7 +108,7 @@ regression cases to resolve against the baseline selected for extraction.
 | Episodic `baa4d21a`     | `charts/episodic`, local values, Cyclopts helper; Docker/k3d and Podman/kind; a handwritten PostgreSQL StatefulSet and Service; `DATABASE_URL`; database-aware readiness. Its local object store uses `/tmp` on `emptyDir`.[^3][^4] | Extract the rootless lifecycle, image transport, Helm deployment, and validation sequence first. Integrate CNPG hosting as a separate tested change, preserving bootstrap semantics, writable mounts, and application configuration. Keep object-store persistence an explicit application capability. |
 | Corbusier `613f23b3`    | `charts/corbusier`, local values, Docker/k3d, Plumbum helpers, CNPG and Hyperspike Valkey installation; `DATABASE_URL` and `VALKEY_URL` assembled into an application Secret.[^5][^6][^7][^8]                                       | Use its operator-hosting and connection-binding model on the one kind/rootless path extracted from Episodic. Do not carry over its cluster implementation. Preserve its chart contract and client URI requirements.                                                                                    |
 | Ghillie `494d7c8e`      | `charts/ghillie`, `tests/helm/fixtures/values_local.yaml`, Docker/k3d, subprocess helpers, CNPG and Hyperspike Valkey; the chart reads `secrets.existingSecretName` and imports that Secret with `envFrom`.[^9][^10][^11][^12]      | Preserve the nested chart binding rather than assuming identical values across charts. Correct and validate runtime configuration, driver packaging, and domain-operation checks before calling the application fully validated.                                                                       |
-| Nile Valley `c87163b6`  | Shared ephemeral infrastructure, OpenTofu provisioning, rendered platform fixtures, and Flux reconciliation; Helm plus Kustomize is the selected packaging direction.[^13][^14]                                                     | Hosts the estate manifest and regression matrix. Shares typed fixture specifications and rendering with the GitOps path. Local validation never requires a cloud apply.                                                                                                                                |
+| Nile Valley `c87163b6`  | Shared ephemeral infrastructure, OpenTofu provisioning, rendered platform fixtures, and Flux reconciliation; Helm plus Kustomize is the selected packaging direction.[^13][^14]                                                     | Hosts the estate manifest and regression matrix, and owns the digest-addressed shared fixture specifications ([ADR 0004](adrs/adr-0004-shared-fixture-specifications.md)). Local validation never requires a cloud apply.                                                                              |
 
 _Table 1: Source estate inventory and extraction treatment._
 
@@ -428,7 +431,10 @@ release. The lock covers kind, the Kubernetes node image and digest, supported
 rootless Podman versions, the Helm version, kubectl compatibility, the storage
 provisioner, operator chart artefacts and digests, controller images, CRD
 schemas, PostgreSQL and Valkey images, and any explicitly supported optional
-components such as Traefik. Applications cannot overlay the lock.
+components such as Traefik. It records the upstream revision and digest of the
+shared fixture specifications
+([ADR 0004](adrs/adr-0004-shared-fixture-specifications.md)). Applications
+cannot overlay the lock.
 
 The initial lock and golden-path tests are seeded from the working Episodic
 setup and Corbusier's operator configuration and verified as one
@@ -899,11 +905,13 @@ contacts production systems. A missing declared functional test blocks the
 corresponding validation level.
 
 **GitOps suite (deferred).** Renders from the same typed platform and
-application specifications, delivers manifests and chart artefacts through a
-local source accessible to Flux, and lets Flux own those releases. It waits for
-source, Kustomization, and HelmRelease reconciliation against the recorded
-source revision. Direct-Helm success never counts as Flux success, and a local
-Git or OCI fixture replaces real GitHub commits.
+application specifications
+([ADR 0004](adrs/adr-0004-shared-fixture-specifications.md)), delivers
+manifests and chart artefacts through a local source accessible to Flux, and
+lets Flux own those releases. It waits for source, Kustomization, and
+HelmRelease reconciliation against the recorded source revision. Direct-Helm
+success never counts as Flux success, and a local Git or OCI fixture replaces
+real GitHub commits.
 
 **Platform extension suites (deferred).** Ingress with TLS, ESO-backed Secret
 delivery, storage restart persistence, database recovery, and multi-node
@@ -1167,9 +1175,10 @@ _Table 8: Principal risks._
   [systemd user service supervision](adrs/adr-0003-systemd-user-service-supervision.md).
   Transient systemd user services own workers; waiting command-line processes
   observe (§11).
-- **ADR 0004: shared fixture specifications.** Where the typed fixture
-  specifications shared with Nile Valley's GitOps path live, and how both sides
-  consume them (§3.1).
+- **ADR 0004: shared fixture specifications.** Accepted:
+  [shared fixture specifications](adrs/adr-0004-shared-fixture-specifications.md).
+  Nile Valley owns the typed fixture specifications; Khufu vendors a pinned
+  digest (§3.1).
 - **Open:** whether the regression matrix runs on self-hosted rootless Linux
   runners or on a schedule from a developer host; GitHub-hosted runners may not
   satisfy cgroup delegation requirements.

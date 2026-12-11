@@ -1,6 +1,5 @@
 """Behavioural binding for the foundational decision records."""
 
-import pytest
 from pytest_bdd import given, parsers, scenario, scenarios, then, when
 
 import tests.decision_record_files as files
@@ -9,9 +8,6 @@ import tests.test_decision_record_rules as rule_tests
 import tests.test_substrate_fitness as fitness
 
 
-@pytest.mark.xfail(
-    strict=True, reason="The four foundational ADRs land in EP-M2 to EP-M5"
-)
 @scenario(
     "features/decision_records.feature",
     "The four foundational ADRs are accepted and linked",
