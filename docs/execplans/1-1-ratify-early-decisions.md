@@ -8,7 +8,7 @@ proceeds.
 
 Status: COMPLETE (2026-12-11: all milestones delivered and the ExecPlan
 assessment repairs applied. ADRs 0001-0004 are accepted and cross-referenced;
-the full suite passes with no xfail; local SlipCover measures 97.95%; all nine
+the full suite passes with no xfail; local SlipCover measures 97.93%; all nine
 commit gates are green.)
 
 Branch: `1-1-ratify-early-decisions`, based on `main` after the unrelated
@@ -164,7 +164,7 @@ ExecPlan is excluded from every count.
 - Code: stop above 1,600 net added lines under `tests/` (revised from 550 on
   2026-12-11, then from 1,250, 1,400, and 1,500 the same day; see D13, D18,
   D19, and D21). Measured after the fourth-assessment evaluation-scope repair:
-  1,568 net lines including the feature file. The original estimate of 420
+  1,574 net lines including the feature file. The original estimate of 420
   assumed one-line docstrings; the repository's 100% docstring gate and Ruff
   `DOC201` require a docstring with a `Returns` section on every
   value-returning helper, and the assessment required additional negative cases.
@@ -319,7 +319,7 @@ to continue are recorded there.
   required decorators, default values, and annotations to resolve in the
   enclosing scope, comprehensions to carry their own binding scope, and D5's
   job-ID pattern to match ADR 0003. All were applied with regression cases; D22
-  records them. The suite is 129 tests and 1,568 net lines, and the fitness
+  records them. The suite is 129 tests and 1,574 net lines, and the fitness
   module is 400 lines.
 
 ## Surprises & discoveries
@@ -793,7 +793,7 @@ properties cover the file-name and slug grammars, repository tests check the
 four ADRs and their links, a four-scenario `pytest-bdd` feature binds the same
 rules, and `tests/test_substrate_fitness.py` refuses the provider plug-in
 surface ADR 0002 forbids. The suite is 129 tests with no xfail, and local
-SlipCover measures 97.95% against the 95.17% baseline.
+SlipCover measures 97.93% against the 95.17% baseline.
 
 The work changed the plan in eight recorded ways. The code-size tolerance rose
 from 550 to 1,250 lines and then to 1,600 as the assessments required more
@@ -1565,7 +1565,7 @@ adr-0004-shared-fixture-specifications.md
 $ uv run pytest -q
 129 passed
 $ python -m slipcover --branch --xml ... -m pytest -q
-coverage: 1098/1121 = 97.95%
+coverage: 1088/1111 = 97.93%
 ```
 
 All nine commit gates passed on the final candidate: `check-fmt`, `typecheck`,
