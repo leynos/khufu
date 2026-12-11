@@ -1,7 +1,6 @@
 """Pure fitness rules that refuse a cluster-provider plug-in surface.
 
-ADR 0002 fixes one kind on rootless Podman; these rules fail on the forbidden
-extension surface in package metadata or source.
+ADR 0002 fixes one kind on rootless Podman; forbidden extension surfaces fail.
 """
 
 import ast
@@ -31,8 +30,6 @@ def _is_plugin_module(module: str | None) -> bool:
 
 def _parameter_names(arguments: ast.arguments) -> set[str]:
     """Return the direct parameter names of one argument list.
-
-    Nested lambda parameters in defaults are excluded.
 
     Returns
     -------
@@ -193,6 +190,8 @@ def _bound_names(node: ast.AST) -> set[str]:
                 continue
             case _ if isinstance(child, (ast.Lambda, *_COMPREHENSION_NODES)):
                 continue
+            case ast.alias(name=alias_name, asname=asname):
+                names.add(asname or alias_name.split(".")[0])
             case ast.Name(ctx=ast.Store()):
                 names.add(child.id)
         names |= _bound_names(child)
@@ -318,8 +317,6 @@ def _scope_parts(
     node: ast.AST,
 ) -> tuple[cabc.Sequence[ast.AST], cabc.Sequence[ast.AST], _Scope | None]:
     """Return a node's enclosing-scope children, body, and lexical frame.
-
-    Decorators, defaults, annotations, bases, and outer iterables run first.
 
     Returns
     -------

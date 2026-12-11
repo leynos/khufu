@@ -160,6 +160,14 @@ def test_each_seeded_surface_is_refused(text: str, code: str) -> None:
             "def select(sources):\n"
             "    return [md.entry_points() for md in sources]\n"
         ),
+        (
+            "from importlib import metadata as md\n\n"
+            "def installed_version(name):\n"
+            "    return md.version(name)\n\n"
+            "def load():\n"
+            "    from . import registry as md\n"
+            "    return md.entry_points()\n"
+        ),
     ],
 )
 def test_legitimate_source_is_accepted(text: str) -> None:

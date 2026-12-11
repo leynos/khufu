@@ -163,8 +163,8 @@ ExecPlan is excluded from every count.
   required by the 400-line module limit.
 - Code: stop above 1,600 net added lines under `tests/` (revised from 550 on
   2026-12-11, then from 1,250, 1,400, and 1,500 the same day; see D13, D18,
-  D19, and D21). Measured after the fourth-assessment evaluation-scope repair:
-  1,582 net lines including the feature file. The original estimate of 420
+  D19, and D21). Measured after the sixth-assessment import-binding repair:
+  1,587 net lines including the feature file. The original estimate of 420
   assumed one-line docstrings; the repository's 100% docstring gate and Ruff
   `DOC201` require a docstring with a `Returns` section on every
   value-returning helper, and the assessment required additional negative cases.
@@ -325,6 +325,11 @@ to continue are recorded there.
   required direct-only parameter collection so a nested lambda default cannot
   shadow the enclosing function's alias resolution. D23 records it. The suite
   is 130 tests and 1,582 net lines.
+- [x] (2026-12-11) Sixth follow-up assessment answered on head `70f73a9`; it
+  required local import bindings to count as locals and the ADR token-deletion
+  negative control to be recorded. D24 records both; the control was observed
+  failing (`ADR 0002 decision outcome lacks ['rootful']`) and the ADR restored.
+  The suite is 131 tests and 1,587 net lines.
 
 ## Surprises & discoveries
 
@@ -784,6 +789,20 @@ to continue are recorded there.
   Small compactions keep the module at exactly 400 lines. Date/Author:
   2026-12-11, implementation agent.
 
+- D24. Decision: treat import bindings as locals and record the ADR
+  token-deletion control. The sixth assessment found that `_bound_names` ignored
+  `ast.alias`, so a function-local `from . import registry as md` failed to
+  shadow an outer metadata alias and a legitimate `md.entry_points()` call was
+  refused. `_bound_names` now collects each import's bound name (`asname` or
+  the first dotted component), with an accepted regression case; `importlib`
+  aliases still take precedence in their own scope, so function-local metadata
+  imports remain violations. The assessment also noted that the required seeded
+  fault deleting a token from an ADR decision outcome had no transcript. The
+  control was run on this candidate: removing `rootful` from ADR 0002's
+  decision outcome failed the conformance case with
+  `decision outcome lacks ['rootful']`, and the ADR was restored before the
+  gates ran. Date/Author: 2026-12-11, implementation agent.
+
 ## Outcomes & retrospective
 
 All four foundational decisions are recorded as accepted ADRs and linked from
@@ -807,22 +826,23 @@ The decision-record grammar is executable rather than aspirational.
 properties cover the file-name and slug grammars, repository tests check the
 four ADRs and their links, a four-scenario `pytest-bdd` feature binds the same
 rules, and `tests/test_substrate_fitness.py` refuses the provider plug-in
-surface ADR 0002 forbids. The suite is 130 tests with no xfail, and local
+surface ADR 0002 forbids. The suite is 131 tests with no xfail, and local
 SlipCover measures 98.01% against the 95.17% baseline.
 
-The work changed the plan in eight recorded ways. The code-size tolerance rose
+The work changed the plan in ten recorded ways. The code-size tolerance rose
 from 550 to 1,250 lines and then to 1,600 as the assessments required more
-negative cases and scope-aware rules (D13, D18, D19, D21). The final assessment
-also required evaluation-scope accuracy for decorators, defaults, and
-comprehensions (D22). The lock gained a patched transitive `filelock` so
-`make audit` stays green (D12). The repository test module owns the suite's
-only filesystem reads, which cleared the duplication gate without a separate
-support module (D14), assertion messages became single executed lines to
-satisfy the hosted coverage ratchet (D15), and the CodeScene findings in the
-test-support code were refactored away rather than suppressed (D16).
-CodeRabbit's developer-documentation warning and testing gaps were addressed
-(D17), and the ExecPlan assessment's six repairs, transition procedure, and
-tolerance base correction were applied (D18).
+negative cases and scope-aware rules (D13, D18, D19, D21). The final
+assessments also required evaluation-scope accuracy for decorators, defaults,
+and comprehensions (D22), direct-parameter-only locals (D23), and import
+bindings shadowing outer aliases plus the ADR token-deletion control (D24). The
+lock gained a patched transitive `filelock` so `make audit` stays green (D12).
+The repository test module owns the suite's only filesystem reads, which
+cleared the duplication gate without a separate support module (D14), assertion
+messages became single executed lines to satisfy the hosted coverage ratchet
+(D15), and the CodeScene findings in the test-support code were refactored away
+rather than suppressed (D16). CodeRabbit's developer-documentation warning and
+testing gaps were addressed (D17), and the ExecPlan assessment's six repairs,
+transition procedure, and tolerance base correction were applied (D18).
 
 Lessons: SlipCover counts assertion-message continuation lines against
 coverage, so test messages belong on one executed line; a docstring with a
@@ -1578,9 +1598,9 @@ adr-0002-fixed-kind-rootless-substrate.md
 adr-0003-systemd-user-service-supervision.md
 adr-0004-shared-fixture-specifications.md
 $ uv run pytest -q
-130 passed
+131 passed
 $ python -m slipcover --branch --xml ... -m pytest -q
-coverage: 1082/1104 = 98.01%
+coverage: 1084/1106 = 98.01%
 ```
 
 All nine commit gates passed on the final candidate: `check-fmt`, `typecheck`,
@@ -1607,6 +1627,10 @@ Negative control 3 (slugify keeps uppercase):
 6 failed in test_slugify_examples, e.g. 'Cafe' == 'cafe'
 Negative control 4 (record_violations accepts everything):
 13 failed (negative rows), 9 passed (positive rows)
+Negative control 5 (token deleted from ADR 0002 decision outcome):
+FAILED tests/test_decision_records_repository.py::test_foundational_adr_is_accepted[0002]
+       AssertionError: ADR 0002 decision outcome lacks ['rootful']
+1 failed
 ```
 
 Each seeded fault was reverted immediately; the focused suite returned to
