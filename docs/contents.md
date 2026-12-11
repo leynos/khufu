@@ -15,6 +15,18 @@ below.
 - [Roadmap](roadmap.md) sequences delivery from the demonstrated baseline to
   the first consolidated release.
 
+## Decision records
+
+- [Decision records](adrs/) holds the accepted architectural decision records.
+- [ADR 0001: Implementation home](adrs/adr-0001-implementation-home.md) records
+  the code and release homes and the pin that consumers use.
+- [ADR 0002: Fixed kind rootless substrate](adrs/adr-0002-fixed-kind-rootless-substrate.md)
+  fixes Linux, rootless Podman, kind, kubectl, and Helm as the only stack.
+- [ADR 0003: Systemd user service supervision](adrs/adr-0003-systemd-user-service-supervision.md)
+  makes transient systemd user services the owners of job workers.
+- [ADR 0004: Shared fixture specifications](adrs/adr-0004-shared-fixture-specifications.md)
+  makes Nile Valley the owner of the digest-addressed fixture specifications.
+
 ## Project guides
 
 - [User guide](users-guide.md) explains the planned Khufu workflow, contracts,
@@ -38,3 +50,10 @@ below.
 - [Scripting standards](scripting-standards.md) explains the preferred Python
   scripting stack, command execution patterns, and test expectations for helper
   scripts.
+
+## Execution plans
+
+- [Execution plans](execplans/) record approved implementation plans for
+  substantial roadmap items.
+- [Ratify the decisions that would otherwise force rework](execplans/1-1-ratify-early-decisions.md)
+  records the four accepted ADRs, their enforcement, and the release contract.

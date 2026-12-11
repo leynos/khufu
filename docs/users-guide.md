@@ -38,8 +38,9 @@ host checks:
   versions.
 - A non-root user ID with subordinate ID mappings and cgroup v2 delegation.
 - A working Podman connection that resolves to the local user.
-- A usable systemd user session for detached jobs. Hosts without one use the
-  foreground execution mode (see [Execution modes](#execution-modes)).
+- A usable systemd user manager for detached jobs. Hosts without one refuse
+  mutating submissions until the foreground mode ships (see
+  [Execution modes](#execution-modes)).
 - Writable runtime, state, and cache directories with sufficient disk
   headroom.
 
@@ -49,6 +50,42 @@ the supported value and a specific remediation that the maintainer applies
 explicitly.
 
 The Python baseline for working on Khufu itself is `3.14` (minimum: `3.12`).
+
+## Installation and pinning
+
+No release has been published yet; the commands below describe the intended
+contract. Khufu is distributed on the Python Package Index (PyPI) as
+`khufu-cli`, and the planned import package and command remain `khufu`
+([ADR 0001](adrs/adr-0001-implementation-home.md)). Consumers pin the
+distribution by exact version and SHA-256, and supported installs verify the
+hashes. Before installing, verify both the release wheel's SHA-256 and the
+release lock's SHA-256 against the estate manifest, then create a virtual
+environment and install from the release lock:
+
+<!-- tested-example: install-from-release-lock -->
+```sh
+uv venv
+source .venv/bin/activate
+uv pip install --require-hashes -r khufu-cli-X.Y.Z-requirements.txt
+khufu --help
+```
+
+The release lock is this hash-pinned requirements file; it pins
+`khufu-cli==X.Y.Z` with its wheel hash and the full runtime dependency set. A
+release that carries only a `pylock.toml` is not supported. The `khufu` command
+is available while the virtual environment is active.
+
+A project may record `khufu-cli==X.Y.Z` and install with `uv sync --locked`, but
+`uv add` and `uv sync` use the project's own `uv.lock`, not the release lock.
+Treat that project lock as trusted only after comparing the `khufu-cli` wheel
+and dependency hashes with the verified release lock.
+
+Do not install `khufu` from PyPI: that distribution name belongs to an
+unrelated project, so `pip install khufu`, `uv tool install khufu`, and
+`uvx khufu` fetch the wrong package. A bare
+`uvx --from 'khufu-cli==X.Y.Z' khufu` or `uv tool install 'khufu-cli==X.Y.Z'`
+pins the version but does not verify the hash; use it only when a version pin
+without hash verification is acceptable.
 
 ## Application contract
 
@@ -315,12 +352,19 @@ On rootless Linux, each long operation runs in a named transient systemd user
 service. A waiting terminal only observes; killing the waiting `khufu` process
 does not kill its worker. User services are not assumed to survive logout or
 reboot: after a reboot the ledger remains durable while execution has stopped,
-and recovery marks the job interrupted.
+and recovery marks the job interrupted and reconciles environment clusters as
+stopped. Keeping jobs and environments beyond logout requires lingering, or an
+effective `UserStopDelaySec=infinity` on a manager that has already started;
+`khufu doctor` reports whether lingering is enabled and the effective
+`UserStopDelaySec=`
+([ADR 0003](adrs/adr-0003-systemd-user-service-supervision.md)).
 
-Hosts without a usable systemd user session, including some CI runners, use a
-foreground mode. It records foreground execution in the job and report and
-states that losing the process interrupts execution; it never claims detached
-durability.
+Hosts without a usable systemd user manager, including some CI runners, cannot
+run mutating jobs yet. A mutating submission refuses with exit code `3` before
+committing a job; read-only commands still run. A foreground execution mode is
+planned but not yet available (roadmap task 5.1.2). When it ships, it will
+record foreground execution in the job and report, never claim detached
+durability, and mark the job interrupted when its process is lost.
 
 ## Reports and evidence
 

@@ -30,7 +30,7 @@ Its outcome fixes the repository boundary, the absence of a provider plug-in
 interface, and the worker ownership model that every later step assumes. See
 khufu-design.md §§1-2 and §18.
 
-- [ ] 1.1.1. Record the implementation-home decision as
+- [x] 1.1.1. Record the implementation-home decision as
   `docs/adrs/adr-0001-implementation-home.md`.
   - Decide that `leynos/khufu` hosts the implementation and that Nile Valley
     hosts `validation-estate.toml` and the regression matrix.
@@ -39,7 +39,7 @@ khufu-design.md §§1-2 and §18.
   - See khufu-design.md §4.3 and §18.
   - Success: one accepted ADR names the code home, the estate-manifest home,
     and the release channel consumers pin.
-- [ ] 1.1.2. Record the fixed substrate decision as
+- [x] 1.1.2. Record the fixed substrate decision as
   `docs/adrs/adr-0002-fixed-kind-rootless-substrate.md`.
   - Requires 1.1.1.
   - State that Linux, rootless Podman, kind, kubectl, and Helm are the only
@@ -48,14 +48,14 @@ khufu-design.md §§1-2 and §18.
   - Record that test doubles isolate effects without becoming production
     extension points.
   - See khufu-design.md §2 and §17.
-- [ ] 1.1.3. Record the job supervision decision as
+- [x] 1.1.3. Record the job supervision decision as
   `docs/adrs/adr-0003-systemd-user-service-supervision.md`.
   - Requires 1.1.1.
   - Decide that transient systemd user services own workers, that waiting
     CLIs are observers, and that a foreground-only mode is deferred.
   - Record session-survival limits that `doctor` must report.
   - See khufu-design.md §11.3.
-- [ ] 1.1.4. Record where the typed fixture specifications shared with Nile
+- [x] 1.1.4. Record where the typed fixture specifications shared with Nile
   Valley's GitOps path live as
   `docs/adrs/adr-0004-shared-fixture-specifications.md`.
   - Requires 1.1.1.
@@ -64,6 +64,8 @@ khufu-design.md §§1-2 and §18.
   - See khufu-design.md §3.1 and §18.
   - Success: Khufu's renderers and Nile Valley's GitOps rendering consume one
     specification source.
+  - This is decision-level completion; the typed renderers that consume the
+    shared specifications are implemented by tasks 3.2.1 and 3.2.2.
 
 ### 1.2. Capture the demonstrated baseline as regression fixtures
 
@@ -112,6 +114,9 @@ from the first live slice. See khufu-design.md §§5.3-5.4.
   - Requires 1.1.1.
   - Use a published femtologging wheel; reject any resolution that compiles
     a Rust toolchain at install time.
+  - Publish `femtologging` on PyPI before the first `khufu-cli` release;
+    PyPI rejects direct-URL dependencies
+    ([ADR 0001](adrs/adr-0001-implementation-home.md)).
   - Success: `uv sync` on a clean CPython 3.14 host installs from wheels only,
     and the lock records hashes for every distribution.
 - [ ] 1.3.2. Lay out the `khufu/` package boundaries with enforced import
@@ -246,6 +251,9 @@ guards every later effect. See khufu-design.md §§8.1-8.3.
   - Check executables and versions, rootless UID, Podman connection locality,
     cgroup v2 and delegation, user systemd, subordinate IDs, writable XDG
     directories, disk headroom, and networking prerequisites.
+  - Report session guarantees: user-manager reachability, lingering,
+    `UserStopDelaySec=`, delegated controllers, and Podman's cgroup manager
+    ([ADR 0003](adrs/adr-0003-systemd-user-service-supervision.md)).
   - Never run sudo, change sysctls, or edit global container configuration.
   - Success: each finding carries a stable code, the supported value, and
     remediation text; a cmd-mox suite proves doctor issues no mutating
@@ -432,6 +440,9 @@ failure conditions. Its outcome gates Episodic's migration. See khufu-design.md
 - [ ] 2.6.4. Switch Episodic's local validation entry point to Khufu behind a
   thin delegate.
   - Requires 2.6.1 to 2.6.3.
+  - The pinned `khufu-cli` release must satisfy the release preconditions in
+    [ADR 0001](adrs/adr-0001-implementation-home.md): trusted publishing,
+    `femtologging` on PyPI, protected tags, and immutable releases.
   - Success: Episodic's golden-path validation passes through Khufu before
     its independent cluster implementation is removed in 5.3.1.
 
@@ -453,6 +464,9 @@ khufu-design.md §7.1 and §7.4.
   qualification-evidence references.
   - Requires 1.2.2 and 2.1.2.
   - Fail on missing CRD schema coverage for any required resource.
+  - Record the upstream revision and digest of the shared fixture
+    specifications in the lock
+    ([ADR 0004](adrs/adr-0004-shared-fixture-specifications.md)).
   - Success: the compatibility intersection of chart ranges, the node image,
     and operator requirements is computed, and an empty intersection fails
     before deployment.
@@ -619,6 +633,9 @@ every consumer before release. See khufu-design.md §4.3 and §15.
 - [ ] 5.1.1. Define `validation-estate.toml` in Nile Valley.
   - Requires 1.1.1 and phase 4.
   - Record the approved Khufu release and each consumer revision.
+  - Record Nile Valley's adoption of the digest-addressed fixture
+    specifications
+    ([ADR 0004](adrs/adr-0004-shared-fixture-specifications.md)).
 - [ ] 5.1.2. Implement foreground execution for hosts without a usable
   systemd user session.
   - Requires 1.1.3 and 2.2.4.

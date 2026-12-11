@@ -2,7 +2,7 @@
 
 - **Status:** Draft v0.1. Revision 2 of the originating design, restructured
   for the repository. No part of Khufu is implemented yet.
-- **Last substantive revision:** 2026-10-17
+- **Last substantive revision:** 2026-12-11
 - **Scope:** The `khufu` command-line interface (CLI), its Python package, its
   packaged platform bundle, and the contracts consumers use to validate
   applications locally.
@@ -50,13 +50,14 @@ validation evidence.
 ### 1.1. Implementation home
 
 The originating design placed Khufu inside `leynos/nile-valley`. This design
-proposes `leynos/khufu` as the implementation home instead, so that Khufu ships
-as its own Python package and release. The proposal remains provisional until
-ADR 0001 is accepted (see §18 and
-[roadmap task 1.1.1](roadmap.md#11-ratify-the-decisions-that-would-otherwise-force-rework)).
-Nile Valley keeps the estate manifest (`validation-estate.toml`), the
+places Khufu in `leynos/khufu` instead, so that Khufu ships as its own Python
+package and release, as [ADR 0001](adrs/adr-0001-implementation-home.md)
+records. Nile Valley keeps the estate manifest (`validation-estate.toml`), the
 regression matrix, and the shared typed fixture specifications that its GitOps
-path also renders.
+path also renders. Nile Valley owns those specifications as the estate baseline
+and publishes them as digest-addressed JSON; Khufu vendors a pinned revision
+and records its digest in the platform lock
+([ADR 0004](adrs/adr-0004-shared-fixture-specifications.md)).
 
 ## 2. Constraints and non-goals
 
@@ -68,7 +69,8 @@ The following constraints are non-negotiable; later sections assume them.
   Docker implementation, no rootful fallback, and no alternate-cluster plug-in
   interface. Test doubles isolate effects without introducing production
   backend extensibility. When the stack is unavailable, `khufu doctor` reports
-  the prerequisite failure.
+  the prerequisite failure. The decision is recorded in
+  [ADR 0002](adrs/adr-0002-fixed-kind-rootless-substrate.md).
 - **No legacy compatibility targets.** Historical k3d and Docker paths appear
   only in the extraction inventory (§3.1). Khufu never wraps a legacy helper.
 - **Local only.** Khufu does not create cloud resources, publish GitOps
@@ -106,7 +108,7 @@ regression cases to resolve against the baseline selected for extraction.
 | Episodic `baa4d21a`     | `charts/episodic`, local values, Cyclopts helper; Docker/k3d and Podman/kind; a handwritten PostgreSQL StatefulSet and Service; `DATABASE_URL`; database-aware readiness. Its local object store uses `/tmp` on `emptyDir`.[^3][^4] | Extract the rootless lifecycle, image transport, Helm deployment, and validation sequence first. Integrate CNPG hosting as a separate tested change, preserving bootstrap semantics, writable mounts, and application configuration. Keep object-store persistence an explicit application capability. |
 | Corbusier `613f23b3`    | `charts/corbusier`, local values, Docker/k3d, Plumbum helpers, CNPG and Hyperspike Valkey installation; `DATABASE_URL` and `VALKEY_URL` assembled into an application Secret.[^5][^6][^7][^8]                                       | Use its operator-hosting and connection-binding model on the one kind/rootless path extracted from Episodic. Do not carry over its cluster implementation. Preserve its chart contract and client URI requirements.                                                                                    |
 | Ghillie `494d7c8e`      | `charts/ghillie`, `tests/helm/fixtures/values_local.yaml`, Docker/k3d, subprocess helpers, CNPG and Hyperspike Valkey; the chart reads `secrets.existingSecretName` and imports that Secret with `envFrom`.[^9][^10][^11][^12]      | Preserve the nested chart binding rather than assuming identical values across charts. Correct and validate runtime configuration, driver packaging, and domain-operation checks before calling the application fully validated.                                                                       |
-| Nile Valley `c87163b6`  | Shared ephemeral infrastructure, OpenTofu provisioning, rendered platform fixtures, and Flux reconciliation; Helm plus Kustomize is the selected packaging direction.[^13][^14]                                                     | Hosts the estate manifest and regression matrix. Shares typed fixture specifications and rendering with the GitOps path. Local validation never requires a cloud apply.                                                                                                                                |
+| Nile Valley `c87163b6`  | Shared ephemeral infrastructure, OpenTofu provisioning, rendered platform fixtures, and Flux reconciliation; Helm plus Kustomize is the selected packaging direction.[^13][^14]                                                     | Hosts the estate manifest and regression matrix, and owns the digest-addressed shared fixture specifications ([ADR 0004](adrs/adr-0004-shared-fixture-specifications.md)). Local validation never requires a cloud apply.                                                                              |
 
 _Table 1: Source estate inventory and extraction treatment._
 
@@ -204,6 +206,10 @@ toolchain pin. Where consumer CI needs a bootstrap pin, it is generated from or
 checked against the estate manifest. Floating versions and per-consumer
 installs with unrelated dependency resolution are rejected.
 
+The release channel and pin shape are recorded in
+[ADR 0001](adrs/adr-0001-implementation-home.md): the `khufu-cli` distribution
+on the Python Package Index (PyPI), pinned by exact version and SHA-256 hashes.
+
 A shared implementation alone does not eliminate version drift. Central CI
 compares consumer pins, contract schema versions, and platform fingerprints,
 and exercises shared infrastructure changes against all four application
@@ -271,7 +277,7 @@ khufu/
 ```
 
 The `cluster` adapter contains one implementation. It is a module, not a
-registry.
+registry. See [ADR 0002](adrs/adr-0002-fixed-kind-rootless-substrate.md).
 
 ### 5.3. Required libraries
 
@@ -425,7 +431,10 @@ release. The lock covers kind, the Kubernetes node image and digest, supported
 rootless Podman versions, the Helm version, kubectl compatibility, the storage
 provisioner, operator chart artefacts and digests, controller images, CRD
 schemas, PostgreSQL and Valkey images, and any explicitly supported optional
-components such as Traefik. Applications cannot overlay the lock.
+components such as Traefik. It records the upstream revision and digest of the
+shared fixture specifications
+([ADR 0004](adrs/adr-0004-shared-fixture-specifications.md)). Applications
+cannot overlay the lock.
 
 The initial lock and golden-path tests are seeded from the working Episodic
 setup and Corbusier's operator configuration and verified as one
@@ -793,11 +802,20 @@ instead of spawning a second worker. The user service owns execution; a TTY or
 `--wait` process only observes.
 
 User services are not assumed to survive logout or reboot, and `doctor` reports
-the host's session guarantees. After a reboot the ledger remains durable while
-execution has stopped; recovery marks the job interrupted and reconciles it. A
-foreground CI mode serves hosts without a usable systemd user session. It
-records foreground execution in the job and report, advertises that losing its
-process interrupts execution, and never masquerades as detached execution.
+the host's session guarantees, including lingering and the effective
+`UserStopDelaySec=`
+([ADR 0003](adrs/adr-0003-systemd-user-service-supervision.md)). After a
+reboot the ledger remains durable while execution has stopped; recovery marks
+the job interrupted and reconciles it and any environment clusters that stopped
+with the user manager.
+
+Foreground execution for hosts without a usable systemd user session is
+deferred to roadmap task 5.1.2. Until it exists, a mutating submission refuses
+with exit code `3` when no usable user manager is reachable, leaving no queued
+job; read-only commands are never refused. The deferred mode must record
+foreground execution in the job and report, never claim detached durability,
+and mark the job interrupted when its process is lost. It never masquerades as
+detached execution.
 
 ### 11.4. Job state machine
 
@@ -887,11 +905,13 @@ contacts production systems. A missing declared functional test blocks the
 corresponding validation level.
 
 **GitOps suite (deferred).** Renders from the same typed platform and
-application specifications, delivers manifests and chart artefacts through a
-local source accessible to Flux, and lets Flux own those releases. It waits for
-source, Kustomization, and HelmRelease reconciliation against the recorded
-source revision. Direct-Helm success never counts as Flux success, and a local
-Git or OCI fixture replaces real GitHub commits.
+application specifications
+([ADR 0004](adrs/adr-0004-shared-fixture-specifications.md)), delivers
+manifests and chart artefacts through a local source accessible to Flux, and
+lets Flux own those releases. It waits for source, Kustomization, and
+HelmRelease reconciliation against the recorded source revision. Direct-Helm
+success never counts as Flux success, and a local Git or OCI fixture replaces
+real GitHub commits.
 
 **Platform extension suites (deferred).** Ingress with TLS, ESO-backed Secret
 delivery, storage restart persistence, database recovery, and multi-node
@@ -1117,6 +1137,9 @@ this extraction order:
 
 ## 17. Risks and rejected alternatives
 
+The rejected alternatives below elaborate the fixed-substrate decision in
+[ADR 0002](adrs/adr-0002-fixed-kind-rootless-substrate.md).
+
 | Alternative                                                    | Reason for rejection                                                                                                                     |
 | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | Provider matrix (kind, k3d, Docker) behind a plug-in interface | Reintroduces the drift Khufu exists to remove and multiplies the qualification surface. kind on rootless Podman is already demonstrated. |
@@ -1128,29 +1151,34 @@ this extraction order:
 
 _Table 7: Rejected alternatives._
 
-| Risk                                                                             | Mitigation                                                                                                               |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Rootless kind host requirements vary across machines.                            | `doctor` classifies observed host state with remediation; no automatic host changes.                                     |
-| Hyperspike Valkey's CRD and topology behaviour differ from consumer assumptions. | Lock qualification tests the exact GVK, topology, and client behaviour; unsupported requirements fail before deployment. |
-| Episodic's move to CNPG changes bootstrap semantics.                             | Delivered as a separate tested change with equivalent application-level outcomes.                                        |
-| systemd user services do not survive logout on some hosts.                       | `doctor` reports session guarantees; recovery marks and reconciles interrupted jobs.                                     |
-| femtologging lacks structured fields in the selected version.                    | Khufu serializes redacted events itself; the ledger, not logging, records correctness.                                   |
-| Wildside's Kubernetes range conflicts with the operator bundle.                  | Planning computes the intersection and fails visibly; widening the range is an application change.                       |
+| Risk                                                                             | Mitigation                                                                                                                                                                                  |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rootless kind host requirements vary across machines.                            | `doctor` classifies observed host state with remediation; no automatic host changes.                                                                                                        |
+| Hyperspike Valkey's CRD and topology behaviour differ from consumer assumptions. | Lock qualification tests the exact GVK, topology, and client behaviour; unsupported requirements fail before deployment.                                                                    |
+| Episodic's move to CNPG changes bootstrap semantics.                             | Delivered as a separate tested change with equivalent application-level outcomes.                                                                                                           |
+| systemd user services do not survive logout on some hosts.                       | `doctor` reports session guarantees such as lingering, `UserStopDelaySec=`, and user-manager reachability; recovery marks and reconciles interrupted jobs and stopped environment clusters. |
+| femtologging lacks structured fields in the selected version.                    | Khufu serializes redacted events itself; the ledger, not logging, records correctness.                                                                                                      |
+| Wildside's Kubernetes range conflicts with the operator bundle.                  | Planning computes the intersection and fails visibly; widening the range is an application change.                                                                                          |
 
 _Table 8: Principal risks._
 
 ## 18. Open questions and ADR candidates
 
-- **ADR 0001: implementation home.** Proposed: Khufu ships from
+- **ADR 0001: implementation home.** Accepted:
+  [implementation home](adrs/adr-0001-implementation-home.md). Khufu ships from
   `leynos/khufu`, and Nile Valley holds the estate manifest and regression
-  matrix (§1.1). Pending acceptance.
-- **ADR 0002: fixed substrate.** kind on rootless Podman with no provider
-  abstraction (§2).
-- **ADR 0003: job supervision.** Transient systemd user services as execution
-  owners, SQLite as the ledger (§11).
-- **ADR 0004: shared fixture specifications.** Where the typed fixture
-  specifications shared with Nile Valley's GitOps path live, and how both sides
-  consume them (§3.1).
+  matrix (§1.1).
+- **ADR 0002: fixed substrate.** Accepted:
+  [fixed kind rootless substrate](adrs/adr-0002-fixed-kind-rootless-substrate.md).
+  kind on rootless Podman with no provider abstraction (§2).
+- **ADR 0003: job supervision.** Accepted:
+  [systemd user service supervision](adrs/adr-0003-systemd-user-service-supervision.md).
+  Transient systemd user services own workers; waiting command-line processes
+  observe (§11).
+- **ADR 0004: shared fixture specifications.** Accepted:
+  [shared fixture specifications](adrs/adr-0004-shared-fixture-specifications.md).
+  Nile Valley owns the typed fixture specifications; Khufu vendors a pinned
+  digest (§3.1).
 - **Open:** whether the regression matrix runs on self-hosted rootless Linux
   runners or on a schedule from a developer host; GitHub-hosted runners may not
   satisfy cgroup delegation requirements.
