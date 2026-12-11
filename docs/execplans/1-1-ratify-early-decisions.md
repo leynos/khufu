@@ -243,7 +243,8 @@ contradicting passages in `docs/context.md` and `docs/developers-guide.md`.
   fixture specifications) and set the PyPI distribution name to `khufu-cli`; D3
   revised accordingly.
 - [x] (2026-12-11) Plan approved by the user (D3-D6); implementation started.
-  `APPROVED_PLAN_SHA`: recorded in the approval commit's successor.
+  `APPROVED_PLAN_SHA`: `626ad7a77ba6a90c4a6b61427bfc5ff8620cbec3` (the
+  approval commit; tolerance counts use it as their comparison base).
 - [ ] `EP-M1` decision-record suite and substrate fitness rules.
 - [ ] `EP-M2` ADR 0001 accepted and cross-referenced.
 - [ ] `EP-M3` ADR 0002 accepted and cross-referenced.
