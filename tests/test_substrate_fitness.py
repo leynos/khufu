@@ -181,9 +181,7 @@ def test_the_package_introduces_no_plugin_surface() -> None:
 def test_the_package_metadata_introduces_no_entry_point_group() -> None:
     """The real ``pyproject.toml`` declares no ``[project.entry-points]``."""
     pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    assert not entry_point_violations(pyproject), (
-        "pyproject.toml declares an entry-point group"
-    )
+    assert not entry_point_violations(pyproject), "pyproject.toml declares a group"
 
 
 @pytest.mark.parametrize(
@@ -224,7 +222,7 @@ def test_an_entry_point_group_is_refused() -> None:
     """A provider entry-point group is refused."""
     pyproject = {"project": {"entry-points": {"khufu.providers": {"x": "y"}}}}
     assert entry_point_violations(pyproject) == ["entry-point-group"], (
-        "the group was not refused"
+        "group not refused"
     )
 
 

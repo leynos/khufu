@@ -9,11 +9,7 @@ import dataclasses as dc
 import datetime as dt
 import enum
 import re
-import typing as typ
 import unicodedata
-
-if typ.TYPE_CHECKING:
-    import collections.abc as cabc
 
 _FILE_NAME_PATTERN = re.compile(
     r"adr-(?P<number>\d{4})-(?P<slug>[a-z0-9]+(?:-[a-z0-9]+)*)\.md"
@@ -171,7 +167,7 @@ def level_two_sections(text: str) -> dict[str, str]:
     return sections
 
 
-def _section(sections: cabc.Mapping[str, str], prefix: str) -> str | None:
+def _section(sections: dict[str, str], prefix: str) -> str | None:
     """Return the body of the first section whose heading starts with *prefix*.
 
     Returns
@@ -343,7 +339,7 @@ def record_violations(file_name: str, text: str) -> frozenset[str]:
 
 
 def registry_violations(
-    files: cabc.Mapping[str, str],
+    files: dict[str, str],
 ) -> tuple[Violation, ...]:
     """Validate every record in a registry and report duplicate numbers.
 

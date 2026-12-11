@@ -258,6 +258,11 @@ to continue are recorded there.
   Evidence: rule/truth-table/property/fitness suite green; repository and
   behavioural modules show 4 passed and 9 strict xfails; four seeded-fault
   negative controls observed and reverted. See `Artefacts and notes`.
+- [x] (2026-12-11) Hosted CI exposed a coverage-ratchet failure on the `EP-M4`
+  head (93.76% against the 95.17% baseline). Multi-line assertion messages
+  counted as unexecuted continuation lines, so the messages became single
+  executed lines and branch tests were added; local SlipCover now measures
+  95.63%. See D15.
 - [x] (2026-12-11) Code-size tolerance escalated at `EP-M1` (suite measured
   1,385 lines against the 550-line stop). Compacted to 1,171; revised the
   tolerance to 1,250 with the user's continue directive; see D13.
@@ -268,6 +273,15 @@ to continue are recorded there.
 - [ ] `EP-M6` documentation closure, roadmap 1.1 marked done, full gates.
 
 ## Surprises & discoveries
+
+- Observation: the shared coverage action measures the repository, including
+  `tests/`, with SlipCover. SlipCover counts a multi-line assertion message's
+  continuation lines as unexecuted code, so the first `EP-M4` head dropped to
+  93.76% against the 95.17% baseline and failed the ±1.00-point ratchet.
+  Evidence: the hosted CI log for run 48692865891 and a local reproduction with
+  the same SlipCover flags. Impact: assertion messages are single executed
+  lines (or module constants), branch tests cover the small uncovered paths,
+  and the local measurement is 95.63%. See D15.
 
 - Observation: `make audit` failed at `EP-M1` on a pre-existing advisory against
   the transitive dev dependency `filelock` 4.2.5 (fix versions 4.3.0 and
@@ -591,6 +605,16 @@ to continue are recorded there.
   filesystem edge and stays within the 19-file tolerance. The module is test
   infrastructure and is not part of the `khufu` package. Date/Author:
   2026-12-11, implementation agent.
+
+- D15. Decision: keep failure messages on one executed line and add branch
+  tests for the small uncovered paths, rather than coverage pragmas. Rationale:
+  SlipCover's line coverage counts the continuation lines of a multi-line
+  assertion message as unexecuted, which is why the repository's existing
+  wiring test hoists messages into module constants; the new suite now does the
+  same with short single-line messages. The `cabc.Mapping` annotations were
+  narrowed to `dict` for the same reason: the type-only import was an
+  unexecuted line. Local SlipCover measures 95.63% against the 95.17% baseline.
+  Date/Author: 2026-12-11, implementation agent.
 
 ## Outcomes & retrospective
 

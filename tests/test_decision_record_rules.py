@@ -85,6 +85,7 @@ RECORD_ROWS = [
         frozenset({"accepted-without-summary"}),
     ),
     ("unknown-status", record_text(status="Ratified"), frozenset({"unknown-status"})),
+    ("empty-status", record_text(status=""), frozenset({"unknown-status"})),
     (
         "amendment-banner",
         record_text(
@@ -153,9 +154,7 @@ ROW_VALUES = [(_FILE, text, expected) for _, text, expected in RECORD_ROWS]
 def test_file_name_round_trip(number: int, slug: str) -> None:
     """A constructed file name parses back to the number and slug."""
     file_name = f"adr-{number:04d}-{slug}.md"
-    assert dr.parse_file_name(file_name) == (number, slug), (
-        f"{file_name} did not round-trip"
-    )
+    assert dr.parse_file_name(file_name) == (number, slug), file_name
 
 
 @pytest.mark.parametrize("file_name", FILE_NAME_REJECTIONS)
@@ -173,10 +172,8 @@ def test_slugify_is_idempotent_and_parseable(title: str) -> None:
     slug = dr.slugify(title)
     assert dr.slugify(slug) == slug, f"slugify is not idempotent for {slug!r}"
     if slug:
-        assert dr.parse_file_name(f"adr-0001-{slug}.md") == (
-            1,
-            slug,
-        ), f"slug {slug!r} is not parseable"
+        candidate = f"adr-0001-{slug}.md"
+        assert dr.parse_file_name(candidate) == (1, slug), candidate
 
 
 @pytest.mark.parametrize(("title", "expected"), SLUG_EXAMPLES)
@@ -197,17 +194,13 @@ def test_slugify_examples(title: str, expected: str) -> None:
 )
 def test_record_status(status_word: str, expected: dr.Status | None) -> None:
     """Each known status word maps to its member; an unknown word maps to None."""
-    assert dr.record_status(record_text(status=status_word)) is expected, (
-        f"status {status_word!r} did not map to {expected!r}"
-    )
+    assert dr.record_status(record_text(status=status_word)) is expected, status_word
 
 
 @pytest.mark.parametrize(("file_name", "text", "expected"), ROW_VALUES, ids=ROW_IDS)
 def test_record_violations(file_name: str, text: str, expected: frozenset[str]) -> None:
     """Each malformed class yields exactly its named violation."""
-    assert dr.record_violations(file_name, text) == expected, (
-        f"row on {file_name} produced unexpected violations"
-    )
+    assert dr.record_violations(file_name, text) == expected, file_name
 
 
 def test_registry_duplicate_number() -> None:
@@ -231,3 +224,17 @@ def test_registry_accepts_valid_records() -> None:
         "adr-0008-second.md": record_text(number=8, title="Second"),
     }
     assert not dr.registry_violations(files), "valid records reported violations"
+
+
+def test_empty_record_reports_missing_title_and_heading_order() -> None:
+    """An empty document lacks a title and the required heading order."""
+    violations = dr.record_violations("adr-0099-example.md", "")
+    assert violations == frozenset({"missing-title", "heading-order"}), violations
+
+
+def test_first_heading_below_title_level_is_missing_title() -> None:
+    """A level-two first heading is not a title."""
+    text = "## Status\n\nAccepted (2026-01-02): Example.\n"
+    violations = dr.record_violations("adr-0099-example.md", text)
+    expected = frozenset({"missing-title", "heading-order", "missing-decision-outcome"})
+    assert violations == expected, violations

@@ -1,5 +1,7 @@
 """Repository conformance tests for the foundational decision records."""
 
+from pathlib import Path
+
 import pytest
 
 import tests.decision_record_files as files
@@ -89,3 +91,11 @@ def test_adr_is_linked(number: str, file_name: str, _tokens: tuple[str, ...]) ->
         if link not in text
     ]
     assert not missing, f"ADR {number} is not linked from {missing}"
+
+
+def test_a_missing_adr_directory_reads_as_empty(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A checkout without docs/adrs has an empty registry."""
+    monkeypatch.setattr(files, "ADR_DIR", Path("/nonexistent/khufu-adrs"))
+    assert files.read_records() == {}, "a missing directory must read as empty"
