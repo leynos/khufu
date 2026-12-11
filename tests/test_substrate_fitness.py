@@ -111,6 +111,14 @@ def test_the_package_metadata_introduces_no_entry_point_group() -> None:
         (
             (
                 "from importlib import metadata as md\n\n"
+                "def load(callback=lambda md: None):\n"
+                "    return md.entry_points()\n"
+            ),
+            "entry-points-api",
+        ),
+        (
+            (
+                "from importlib import metadata as md\n\n"
                 "names = [md for md in md.entry_points()]\n"
             ),
             "entry-points-api",

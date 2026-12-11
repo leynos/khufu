@@ -1,7 +1,7 @@
 """Pure fitness rules that refuse a cluster-provider plug-in surface.
 
-ADR 0002 fixes one kind on rootless Podman with no provider matrix. These
-rules fail when package metadata or source introduces the forbidden surface.
+ADR 0002 fixes one kind on rootless Podman; these rules fail on the forbidden
+extension surface in package metadata or source.
 """
 
 import ast
@@ -29,14 +29,16 @@ def _is_plugin_module(module: str | None) -> bool:
     )
 
 
-def _parameter_violations(arguments: ast.arguments) -> set[str]:
-    """Return codes for forbidden provider-style parameter names.
+def _parameter_names(arguments: ast.arguments) -> set[str]:
+    """Return the direct parameter names of one argument list.
+
+    Nested lambda parameters in defaults are excluded.
 
     Returns
     -------
     set[str]
     """
-    names = {
+    return {
         argument.arg
         for argument in (
             *arguments.posonlyargs,
@@ -47,9 +49,17 @@ def _parameter_violations(arguments: ast.arguments) -> set[str]:
         )
         if argument is not None
     }
-    if names & PROVIDER_PARAMETERS:
-        return {"provider-parameter"}
-    return set()
+
+
+def _parameter_violations(arguments: ast.arguments) -> set[str]:
+    """Return codes for forbidden provider-style parameter names.
+
+    Returns
+    -------
+    set[str]
+    """
+    names = _parameter_names(arguments)
+    return {"provider-parameter"} if names & PROVIDER_PARAMETERS else set()
 
 
 def _docstring_nodes(tree: ast.AST) -> set[int]:
@@ -80,9 +90,8 @@ def entry_point_violations(
     list[str]
     """
     project = pyproject.get("project")
-    if isinstance(project, cabc.Mapping) and "entry-points" in project:
-        return ["entry-point-group"]
-    return []
+    is_group = isinstance(project, cabc.Mapping) and "entry-points" in project
+    return ["entry-point-group"] if is_group else []
 
 
 def _import_from_violations(node: ast.ImportFrom) -> set[str]:
@@ -109,9 +118,7 @@ def _is_forbidden_option(node: ast.AST, docstrings: set[int]) -> bool:
     -------
     bool
     """
-    if not isinstance(node, ast.Constant):
-        return False
-    if not isinstance(node.value, str):
+    if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
         return False
     return node.value in FORBIDDEN_OPTIONS and id(node) not in docstrings
 
@@ -192,21 +199,14 @@ def _bound_names(node: ast.AST) -> set[str]:
     return names
 
 
-def _local_names(
-    node: ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda,
-) -> set[str]:
+def _local_names(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda) -> set[str]:
     """Return the names bound locally by a function or lambda.
 
     Returns
     -------
     set[str]
     """
-    names = {
-        argument.arg
-        for argument in ast.walk(node.args)
-        if isinstance(argument, ast.arg)
-    }
-    return names | _bound_names(node)
+    return _parameter_names(node.args) | _bound_names(node)
 
 
 def _scope_aliases(statements: cabc.Iterable[ast.stmt]) -> _Aliases:
@@ -216,16 +216,16 @@ def _scope_aliases(statements: cabc.Iterable[ast.stmt]) -> _Aliases:
     -------
     _Aliases
     """
-    aliases = _Aliases(frozenset(), frozenset())
+    seen = _Aliases(frozenset(), frozenset())
     for statement in statements:
         found = _import_aliases(statement)
         if not found.metadata and not found.importlib:
             found = _scope_aliases(_nested_statements(statement))
-        aliases = _Aliases(
-            aliases.metadata | found.metadata,
-            aliases.importlib | found.importlib,
+        seen = _Aliases(
+            seen.metadata | found.metadata,
+            seen.importlib | found.importlib,
         )
-    return aliases
+    return seen
 
 
 @dc.dataclass(frozen=True, slots=True)
