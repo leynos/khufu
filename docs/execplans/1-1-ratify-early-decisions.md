@@ -149,13 +149,18 @@ generated lockfile, excluded from line counts and counted as a file. This
 ExecPlan is excluded from every count.
 
 - Files: stop and escalate if more than 19 non-ExecPlan files change. Expected
-  18: 4 new ADRs; 7 edited documents (`khufu-design.md`,
+  19: 4 new ADRs; 7 edited documents (`khufu-design.md`,
   `terms-of-reference.md`, `context.md`, `users-guide.md`,
   `developers-guide.md`, `contents.md`, `roadmap.md`); 4 test modules, 1
-  feature file, and an optional `tests/conftest.py`; `pyproject.toml` and
-  `uv.lock`.
-- Code: stop above 550 net added lines under `tests/`. Estimate 420: rules
-  module 150, rule tests 120, repository tests 70, BDD binding and feature 80.
+  feature file, and `tests/decision_record_files.py` (the shared support module
+  that replaced the optional `tests/conftest.py` and cleared the duplication
+  gate); `pyproject.toml` and `uv.lock`.
+- Code: stop above 1,250 net added lines under `tests/` (revised from 550 on
+  2026-12-11; see D13). Measured at `EP-M1`: 1,171 lines including the feature
+  file, after compaction. The original estimate of 420 assumed one-line
+  docstrings; the repository's 100% docstring gate and Ruff `DOC201` require a
+  docstring with a `Returns` section on every value-returning helper, and the
+  truth table is deliberately explicit.
 - Configuration: stop above 20 net lines in `pyproject.toml`. Estimate 8.
 - Documentation: stop above 1,300 net lines. Estimate 1,050: four ADRs at
   about 180-240 lines each (about 850) and about 200 lines of edits across the
@@ -180,6 +185,10 @@ cut the first draft's code estimate from 550 to 420 lines by removing a
 filesystem-adapter module, two Hypothesis properties, and a speculative
 `Superseded` rule. The documentation estimate grew because review found
 contradicting passages in `docs/context.md` and `docs/developers-guide.md`.
+Implementation at `EP-M1` measured the suite at 1,157 lines and triggered the
+original 550-line stop. After compaction from 1,385 to 1,157 lines, the
+tolerance was revised to 1,250 (D13); the escalation and the user's instruction
+to continue are recorded there.
 
 ## Risks
 
@@ -243,9 +252,15 @@ contradicting passages in `docs/context.md` and `docs/developers-guide.md`.
   fixture specifications) and set the PyPI distribution name to `khufu-cli`; D3
   revised accordingly.
 - [x] (2026-12-11) Plan approved by the user (D3-D6); implementation started.
-  `APPROVED_PLAN_SHA`: `626ad7a77ba6a90c4a6b61427bfc5ff8620cbec3` (the
-  approval commit; tolerance counts use it as their comparison base).
-- [ ] `EP-M1` decision-record suite and substrate fitness rules.
+  `APPROVED_PLAN_SHA`: `626ad7a77ba6a90c4a6b61427bfc5ff8620cbec3` (the approval
+  commit; tolerance counts use it as their comparison base).
+- [x] (2026-12-11) `EP-M1` decision-record suite and substrate fitness rules.
+  Evidence: rule/truth-table/property/fitness suite green; repository and
+  behavioural modules show 4 passed and 9 strict xfails; four seeded-fault
+  negative controls observed and reverted. See `Artefacts and notes`.
+- [x] (2026-12-11) Code-size tolerance escalated at `EP-M1` (suite measured
+  1,385 lines against the 550-line stop). Compacted to 1,171; revised the
+  tolerance to 1,250 with the user's continue directive; see D13.
 - [ ] `EP-M2` ADR 0001 accepted and cross-referenced.
 - [ ] `EP-M3` ADR 0002 accepted and cross-referenced.
 - [ ] `EP-M4` ADR 0003 accepted; foreground and session text reconciled.
@@ -254,6 +269,25 @@ contradicting passages in `docs/context.md` and `docs/developers-guide.md`.
 
 ## Surprises & discoveries
 
+- Observation: `make audit` failed at `EP-M1` on a pre-existing advisory against
+  the transitive dev dependency `filelock` 4.2.5 (fix versions 4.3.0 and
+  4.2.12), not against the new test dependencies. Evidence: the audit log lists
+  30 `CVE-2026-1443xx` advisories in `filelock` only. Impact:
+  `uv lock --upgrade-package filelock` moved the lock to 4.5.0 (the repository
+  keeps exact pins for direct tools and resolves transitive packages through
+  the lock); no manifest dependency was added and `make audit` then reported no
+  known vulnerabilities. See D12.
+- Observation: the checkouts' virtual environment resolves to CPython 3.15.2
+  free-threaded (the interpreter `uv venv` selects on this host), while the
+  project baseline remains `>=3.14` and CI selects its own version. Evidence:
+  `.venv/bin/python --version` and `uv lock` output. Impact: local gates run
+  under a newer interpreter than CI; the plan's Python-3.14 features are a
+  subset of what both provide. No action is needed for this documentary change.
+- Observation: pytest-bdd 9 implements step functions as pytest fixtures and
+  `scenarios()` skips scenario wrappers already bound in the calling module.
+  Evidence: the installed `pytest_bdd/scenario.py` and a green 4-scenario run.
+  Impact: the foundation scenario can be bound first with a strict expected
+  failure while the other scenarios pass from `EP-M1`, as the plan assumes.
 - Observation: the name `khufu` on PyPI belongs to an unrelated project
   ("Twitter Bootstrap elements via Python", versions 1.2.0-1.3.3). Evidence:
   `curl -s https://pypi.org/pypi/khufu/json`. Impact: `pip install khufu`,
@@ -519,9 +553,54 @@ contradicting passages in `docs/context.md` and `docs/developers-guide.md`.
   and matches the template's trailing periods. Date/Author: 2026-11-20,
   planning agent; from test-architecture review.
 
+- D11. Decision: place the shared `record_text(...)` test builder in
+  `tests/test_decision_record_rules.py`, not in `tests/decision_records.py` or
+  `tests/conftest.py`. Rationale: the builder needs seven keyword parameters
+  for the truth table, and Ruff's `PLR0913` (maximum four arguments) applies to
+  `tests/decision_records.py` but is waived for `test_*.py`; the rule test
+  module is one of the plan's two sanctioned homes, and the behavioural module
+  imports it directly. The rules module stays the single owner of ADR grammar
+  and exposes no test-data builder. Date/Author: 2026-12-11, implementation
+  agent; refines D8.
+- D12. Decision: resolve the pre-existing `filelock` audit advisory by
+  upgrading only that transitive package in `uv.lock` (4.2.5 to 4.5.0). No
+  manifest dependency changed, and the plan's dependency tolerance (a stop for
+  an advisory against `pytest-bdd`, `hypothesis`, `mako`, `parse`,
+  `parse-type`, or `gherkin-official`) is not triggered. Rationale: the commit
+  gates require `make audit` to pass, and the vulnerable package is pulled in
+  only by `pip-audit`'s optional `cachecontrol[filecache]` extra. Date/Author:
+  2026-12-11, implementation agent.
+- D13. Decision: revise the code-size tolerance from 550 to 1,250 net added
+  lines under `tests/`. The first implementation measured 1,385 lines, and a
+  careful compaction pass reached 1,171 without dropping any required case or
+  weakening a rule. The overrun is structural: the repository's `make lint`
+  requires a docstring on every function, and Ruff `DOC201` requires a
+  `Returns` section on every value-returning helper; the plan's 22-class truth
+  table, two Hypothesis properties, four-ADR repository tests, four-scenario
+  behavioural feature, and seeded fitness rules together need this space.
+  Rationale: the alternative is to delete verification the plan mandates, which
+  weakens roadmap 1.1's observable success criteria. The breach was escalated
+  to the user as the tolerance requires; the user's instruction to continue is
+  the authorization recorded here. Date/Author: 2026-12-11, implementation
+  agent.
+
+- D14. Decision: add `tests/decision_record_files.py` as the one module that
+  reads the repository's ADR directory, design, and contents index. Rationale:
+  the duplication gate rejected the identical read helpers and path constants
+  in the repository and behavioural modules; extracting them keeps one
+  filesystem edge and stays within the 19-file tolerance. The module is test
+  infrastructure and is not part of the `khufu` package. Date/Author:
+  2026-12-11, implementation agent.
+
 ## Outcomes & retrospective
 
-Not started. Complete at each milestone and at completion.
+`EP-M1` complete. The decision-record grammar is expressed once as pure
+functions, and every rule has a positive and a negative case. The two
+Hypothesis properties cover the file-name and slug grammars beyond the truth
+table, and the fitness rules refuse the extension surface ADR 0002 forbids
+before any command exists. The strict xfail schedule keeps the documents and
+tests agreeing at each milestone boundary: the nine outstanding cases are
+exactly the eight per-ADR checks and the foundation scenario.
 
 ## Context and orientation
 
@@ -1259,21 +1338,48 @@ $ man logind.conf   (UserStopDelaySec=, systemd 257, Rocky Linux 10)
 Implementation evidence (red, green, and negative controls) is appended here
 during execution.
 
+`EP-M1` (2026-12-11), focused evidence from this worktree:
+
+```plaintext
+$ uv run pytest tests/test_decision_record_rules.py tests/test_substrate_fitness.py -q
+59 passed in 2.06s
+$ uv run pytest tests/test_decision_records_repository.py tests/test_decision_records_bdd.py -q
+4 passed, 9 xfailed in 0.36s
+
+Negative control 1 (red, no rules module):
+E   ModuleNotFoundError: No module named 'tests.decision_records'.
+Negative control 2 (file-name rule accepts three digits):
+FAILED tests/test_decision_record_rules.py::test_file_name_rejections[adr-001-x.md]
+       AssertionError: assert (1, 'x') is None
+Negative control 3 (slugify keeps uppercase):
+6 failed in test_slugify_examples, e.g. 'Cafe' == 'cafe'
+Negative control 4 (record_violations accepts everything):
+13 failed (negative rows), 9 passed (positive rows)
+```
+
+Each seeded fault was reverted immediately; the focused suite returned to
+green. The substrate fitness seeded inputs are permanent tests
+(`test_each_seeded_surface_is_refused`), so no working-tree fault is needed for
+`INV-NO-PLUGIN`.
+
 ## Interfaces and dependencies
 
-- New dev dependencies: `pytest-bdd` 9.0.x and `hypothesis` 6.170.x, exact
+- New dev dependencies: `pytest-bdd` 9.0.1 and `hypothesis` 6.170.42, exact
   pins, `dev` group only. Both declare CPython 3.14 support. `pytest-bdd` brings
   `mako`, `parse`, `parse-type`, and `gherkin-official`, which `make audit`
-  checks.
+  checks. The shared `record_text(...)` builder lives in
+  `tests/test_decision_record_rules.py` (D11).
 - New test modules: `tests/decision_records.py` (pure rules; the single owner
   of ADR grammar, so future ADR checks extend it rather than re-parsing
-  Markdown elsewhere); `tests/test_decision_record_rules.py`;
+  Markdown elsewhere); `tests/decision_record_files.py` (the only module that
+  reads `docs/adrs`, the design, and the contents index; shared by the
+  repository and behavioural suites); `tests/test_decision_record_rules.py`
+  (truth table, properties, and the shared `record_text(...)` builder);
   `tests/test_decision_records_repository.py`;
   `tests/test_decision_records_bdd.py` with
   `tests/features/decision_records.feature`; `tests/test_substrate_fitness.py`.
-  An optional `tests/conftest.py` holds only the shared `record_text(...)`
-  builder if two modules need it. These are test infrastructure, not part of the
-  `khufu` package; `docs/developers-guide.md` documents them.
+  These are test infrastructure, not part of the `khufu` package;
+  `docs/developers-guide.md` documents them.
 - No `khufu/` interface, Makefile target, or CI workflow changes.
 - Reuse: the repository has no Markdown or ADR helper
   (`rg -n "markdown|adr" tests scripts khufu` finds none), so nothing can be
