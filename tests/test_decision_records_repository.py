@@ -109,7 +109,7 @@ def test_adr_is_linked(number: str, file_name: str, _tokens: tuple[str, ...]) ->
     """ADR nnnn is linked from design §18 and from the contents index."""
     path = ADR_DIR / file_name
     assert path.exists(), f"ADR {number} must exist at docs/adrs/{file_name}"
-    link = f"adrs/{file_name}"
+    link = f"](adrs/{file_name})"
     design_section = design_adr_section()
     contents = contents_index()
     missing = [

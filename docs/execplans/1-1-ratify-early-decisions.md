@@ -157,7 +157,7 @@ ExecPlan is excluded from every count.
   duplicated helpers stayed in one file without a separate support module.
 - Code: stop above 1,250 net added lines under `tests/` (revised from 550 on
   2026-12-11; see D13). Measured at `EP-M1`: 1,171 lines including the feature
-  file, after compaction; the final suite is 1,245 lines. The original estimate
+  file, after compaction; the final suite is 1,249 lines. The original estimate
   of 420 assumed one-line docstrings; the repository's 100% docstring gate and
   Ruff `DOC201` require a docstring with a `Returns` section on every
   value-returning helper, and the truth table is deliberately explicit.
@@ -278,7 +278,7 @@ to continue are recorded there.
   95.63% on that candidate.
 - [x] (2026-12-11) `EP-M5` ADR 0004 accepted and cross-referenced; the last
   strict xfails and the now-empty xfail schedule were removed. Repository and
-  behavioural suites show 14 passed with no xfails; the full suite is 107
+  behavioural suites show 14 passed with no xfails; the full suite is 110
   passed; local SlipCover measures 97.97%.
 - [x] (2026-12-11) `EP-M6` documentation closure: the contents index and
   developers' guide describe the decision records, the design revision date is
@@ -644,6 +644,18 @@ to continue are recorded there.
   affected files to a Code Health score of 10.0 and avoid suppressions.
   Date/Author: 2026-12-11, implementation agent.
 
+- D17. Decision: address CodeRabbit's developer-documentation warning in
+  `docs/developers-guide.md` by recording the `khufu-cli` distribution and its
+  `khufu` import and command names, the `pytest-bdd==9.0.1` and
+  `hypothesis==6.170.42` dev pins with the `pythonpath = ["."]` setting, and
+  `tests/decision_records.py` as the shared rules module. Address the
+  non-failing testing gaps by seeding engine, keyword-only, and positional-only
+  parameter cases, asserting the distribution name in the metadata test, and
+  checking Markdown link targets rather than bare path text. The decision
+  outcome's token check remains deliberately structural, per the plan's risk
+  mitigation: it checks stable identifiers, not sentences or prose.
+  Date/Author: 2026-12-11, implementation agent.
+
 ## Outcomes & retrospective
 
 All four foundational decisions are recorded as accepted ADRs and linked from
@@ -665,10 +677,10 @@ The decision-record grammar is executable rather than aspirational.
 properties cover the file-name and slug grammars, repository tests check the
 four ADRs and their links, a four-scenario `pytest-bdd` feature binds the same
 rules, and `tests/test_substrate_fitness.py` refuses the provider plug-in
-surface ADR 0002 forbids. The suite is 107 tests with no xfail, and local
+surface ADR 0002 forbids. The suite is 110 tests with no xfail, and local
 SlipCover measures 97.97% against the 95.17% baseline.
 
-The work changed the plan in five recorded ways. The code-size tolerance rose
+The work changed the plan in six recorded ways. The code-size tolerance rose
 from 550 to 1,250 lines because the mandated suite plus the repository's
 docstring gate is structurally larger than the original estimate (D13). The
 lock gained a patched transitive `filelock` so `make audit` stays green (D12).
@@ -1430,7 +1442,7 @@ adr-0002-fixed-kind-rootless-substrate.md
 adr-0003-systemd-user-service-supervision.md
 adr-0004-shared-fixture-specifications.md
 $ uv run pytest -q
-107 passed
+110 passed
 $ python -m slipcover --branch --xml ... -m pytest -q
 coverage: 965/985 = 97.97%
 ```

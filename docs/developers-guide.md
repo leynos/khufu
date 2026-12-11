@@ -67,6 +67,10 @@ distribution hashes; minimum-version metadata does not establish compatibility
 or logging facade; drift between those seams is the problem Khufu exists to
 remove.
 
+The distribution is named `khufu-cli`; it installs the `khufu` import package
+and the `khufu` command, as [ADR 0001](adrs/adr-0001-implementation-home.md)
+records. The distribution name does not change the import or command name.
+
 ### Package boundaries
 
 The package lives at `khufu/` and follows the hexagonal layout in design §5.1:
@@ -121,6 +125,20 @@ The substrate fitness rules in `tests/test_substrate_fitness.py` refuse a
 cluster-provider plug-in surface: entry-point groups, `entry_points` API use,
 plug-in libraries, provider-style parameters, and `--provider` or `--engine`
 literals. Test doubles are never production extension points.
+
+The pure grammar rules and the truth-table builder's `RecordSpec` live in
+`tests/decision_records.py`; the rule, repository, and behavioural test modules
+import it.
+
+### Test tooling
+
+The development group pins `pytest-bdd==9.0.1` and `hypothesis==6.170.42` in
+`pyproject.toml`. `pythonpath = ["."]` under `[tool.pytest.ini_options]` lets
+the test modules import namespace packages such as `tests.decision_records`.
+Hypothesis drives the properties in `tests/test_decision_record_rules.py`;
+pytest-bdd binds `tests/features/decision_records.feature` in
+`tests/test_decision_records_bdd.py`. The other decision-record modules are
+listed under "Decision records".
 
 ## Automation scripts
 

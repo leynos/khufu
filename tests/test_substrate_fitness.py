@@ -208,6 +208,7 @@ def test_the_package_metadata_introduces_no_entry_point_group() -> None:
     """The real ``pyproject.toml`` declares no ``[project.entry-points]``."""
     pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     assert not entry_point_violations(pyproject), "pyproject.toml declares a group"
+    assert pyproject["project"]["name"] == "khufu-cli", "distribution must be khufu-cli"
 
 
 @pytest.mark.parametrize(
@@ -222,6 +223,9 @@ def test_the_package_metadata_introduces_no_entry_point_group() -> None:
         ("from stevedore import extension\n", "plugin-library"),
         ("import pkg_resources\n", "plugin-library"),
         ("def run(provider: str) -> None:\n    pass\n", "provider-parameter"),
+        ("def run(engine: str) -> None:\n    pass\n", "provider-parameter"),
+        ("def run(*, backend: str) -> None:\n    pass\n", "provider-parameter"),
+        ("def run(provider: str, /) -> None:\n    pass\n", "provider-parameter"),
         ('Parameter(name="--engine")\n', "provider-option-literal"),
     ],
 )

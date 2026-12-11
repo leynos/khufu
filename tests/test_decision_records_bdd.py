@@ -69,7 +69,7 @@ def then_each_record_is_linked() -> None:
             ("design §18", design_section),
             ("contents", contents),
         )
-        if f"adrs/{name}" not in text
+        if f"](adrs/{name})" not in text
     ]
     assert not missing, f"missing links: {missing}"
 
