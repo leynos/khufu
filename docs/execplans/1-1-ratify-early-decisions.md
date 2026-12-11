@@ -6,9 +6,10 @@ This ExecPlan (execution plan) is a living document. The sections `Constraints`,
 `Conformance basis`, and `Verification plan` must be kept up to date as work
 proceeds.
 
-Status: DRAFT (expert review applied; the user decided D7 (Nile Valley owns the
-fixture specifications) and the Python Package Index (PyPI) distribution name
-`khufu-cli` on 2026-11-20; awaiting approval to implement)
+Status: APPROVED (2026-12-11; the user approved this plan, ratifying D3-D6. The
+user had already decided D7 (Nile Valley owns the fixture specifications) and
+the Python Package Index (PyPI) distribution name `khufu-cli` on 2026-11-20;
+implementation is in progress.)
 
 Branch: `1-1-ratify-early-decisions`, stacked on `regenerate-typos-config` (an
 unrelated regeneration of `typos.toml` by the spelling gate, kept in its own
@@ -241,7 +242,8 @@ contradicting passages in `docs/context.md` and `docs/developers-guide.md`.
 - [x] (2026-11-20 15:10Z) User decided D7 (option B: Nile Valley owns the
   fixture specifications) and set the PyPI distribution name to `khufu-cli`; D3
   revised accordingly.
-- [ ] Plan approved by the user (D3-D6); record `APPROVED_PLAN_SHA`.
+- [x] (2026-12-11) Plan approved by the user (D3-D6); implementation started.
+  `APPROVED_PLAN_SHA`: recorded in the approval commit's successor.
 - [ ] `EP-M1` decision-record suite and substrate fitness rules.
 - [ ] `EP-M2` ADR 0001 accepted and cross-referenced.
 - [ ] `EP-M3` ADR 0002 accepted and cross-referenced.
