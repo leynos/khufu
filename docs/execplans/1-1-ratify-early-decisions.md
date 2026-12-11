@@ -8,7 +8,7 @@ proceeds.
 
 Status: COMPLETE (2026-12-11: all milestones delivered and the ExecPlan
 assessment repairs applied. ADRs 0001-0004 are accepted and cross-referenced;
-the full suite passes with no xfail; local SlipCover measures 97.85%; all nine
+the full suite passes with no xfail; local SlipCover measures 97.95%; all nine
 commit gates are green.)
 
 Branch: `1-1-ratify-early-decisions`, based on `main` after the unrelated
@@ -163,11 +163,11 @@ ExecPlan is excluded from every count.
   required by the 400-line module limit.
 - Code: stop above 1,600 net added lines under `tests/` (revised from 550 on
   2026-12-11, then from 1,250, 1,400, and 1,500 the same day; see D13, D18,
-  D19, and D21). Measured after the third-assessment scope repair: 1,539 net
-  lines including the feature file. The original estimate of 420 assumed
-  one-line docstrings; the repository's 100% docstring gate and Ruff `DOC201`
-  require a docstring with a `Returns` section on every value-returning helper,
-  and the assessment required additional negative cases.
+  D19, and D21). Measured after the fourth-assessment evaluation-scope repair:
+  1,568 net lines including the feature file. The original estimate of 420
+  assumed one-line docstrings; the repository's 100% docstring gate and Ruff
+  `DOC201` require a docstring with a `Returns` section on every
+  value-returning helper, and the assessment required additional negative cases.
 - Configuration: stop above 20 net lines in `pyproject.toml`. Estimate 8.
 - Documentation: stop above 1,300 net lines. Estimate 1,050: four ADRs at
   about 180-240 lines each (about 850) and about 200 lines of edits across the
@@ -315,6 +315,12 @@ to continue are recorded there.
   the enclosing scope's locals, and class namespaces excluded from method
   resolution. All were applied with regression cases; D21 records them and the
   1,600-line tolerance.
+- [x] (2026-12-11) Fourth follow-up assessment answered on head `e627028`; it
+  required decorators, default values, and annotations to resolve in the
+  enclosing scope, comprehensions to carry their own binding scope, and D5's
+  job-ID pattern to match ADR 0003. All were applied with regression cases; D22
+  records them. The suite is 129 tests and 1,568 net lines, and the fitness
+  module is 394 lines.
 
 ## Surprises & discoveries
 
@@ -480,28 +486,29 @@ to continue are recorded there.
   service type `exec`, `--collect`), never as a `--scope`, and never with
   `--pty`, `--pipe`, or `--wait`. The unit name is
   `khufu-job-<job-id>-a<attempt>.service`, with job identifiers restricted to
-  `[a-z0-9-]` so no unit-name escaping is needed, which keeps names under 255
-  characters. Unit identity is the unit's `InvocationID`, which the worker
-  writes to the ledger at start. An `ExecStopPost=` finalizer writes
-  `$SERVICE_RESULT` and `$EXIT_STATUS` to the ledger. Recovery reads
-  `LoadState`, `ActiveState`, `Result`, and `InvocationID`;
-  `LoadState=not-found` means "no live worker", and the outcome then comes from
-  ledger records only. The worker's environment is passed explicitly
-  (`--setenv`), because a transient service does not inherit the caller's
-  environment. Every worker subprocess stays in the worker unit's control group
-  (cgroup), except cluster containers, which deliberately live in Podman's own
-  scopes; a nested `--scope` is forbidden unless bound to the worker unit. The
-  exact flags are implemented and tested by roadmap 2.2.4; whether the worker
-  unit needs `Delegate=yes` for kind is checked empirically by roadmap 2.1.2.
-  Rationale: `--collect` unloads successful units immediately, so
-  reconciliation by a fixed name cannot distinguish "never started" from
-  "succeeded"; attempt suffixes avoid collisions with failed units on
-  `jobs resume`; a `--scope` makes the invoking CLI the worker, so it receives
-  the caller's terminal hang-up and interrupts and records no main-process
-  result, breaking the observer rule. Rejected: a Khufu-owned daemon (a second
-  supervisor to keep alive); `nohup` or double-fork (no supervision, no
-  recorded result); foreground-only execution (couples work to the observer).
-  Date/Author: 2026-11-20, planning agent; revised after systemd review.
+  `[a-z0-9_-]{1,64}` and attempts of one to four digits, so no unit-name
+  escaping is needed and names stay under 255 characters. Unit identity is the
+  unit's `InvocationID`, which the worker writes to the ledger at start. An
+  `ExecStopPost=` finalizer writes `$SERVICE_RESULT` and `$EXIT_STATUS` to the
+  ledger. Recovery reads `LoadState`, `ActiveState`, `Result`, and
+  `InvocationID`; `LoadState=not-found` means "no live worker", and the outcome
+  then comes from ledger records only. The worker's environment is passed
+  explicitly (`--setenv`), because a transient service does not inherit the
+  caller's environment. Every worker subprocess stays in the worker unit's
+  control group (cgroup), except cluster containers, which deliberately live in
+  Podman's own scopes; a nested `--scope` is forbidden unless bound to the
+  worker unit. The exact flags are implemented and tested by roadmap 2.2.4;
+  whether the worker unit needs `Delegate=yes` for kind is checked empirically
+  by roadmap 2.1.2. Rationale: `--collect` unloads successful units
+  immediately, so reconciliation by a fixed name cannot distinguish "never
+  started" from "succeeded"; attempt suffixes avoid collisions with failed
+  units on `jobs resume`; a `--scope` makes the invoking CLI the worker, so it
+  receives the caller's terminal hang-up and interrupts and records no
+  main-process result, breaking the observer rule. Rejected: a Khufu-owned
+  daemon (a second supervisor to keep alive); `nohup` or double-fork (no
+  supervision, no recorded result); foreground-only execution (couples work to
+  the observer). Date/Author: 2026-11-20, planning agent; revised after systemd
+  review.
 - D6. Decision (ADR 0003, foreground mode and session limits): the foreground
   execution mode is deferred to roadmap task 5.1.2 ("Implement foreground
   execution for hosts without a usable systemd user session"), not abandoned.
@@ -743,6 +750,22 @@ to continue are recorded there.
   merge; it covers verification additions the reviewer required, not new
   product scope. Date/Author: 2026-12-11, implementation agent.
 
+- D22. Decision: resolve fitness-rule attribute accesses in their Python
+  evaluation scopes. The fourth assessment found that the scanner pushed a
+  function frame before inspecting its decorators and default values, which
+  Python evaluates in the enclosing scope, so `def load(md=md.entry_points())`
+  escaped the rule; the scanner also lacked a comprehension frame, so
+  `[md.entry_points() for md in sources]` was refused when an enclosing scope
+  imported `metadata as md`. The scanner now splits each scope node into header
+  expressions evaluated outside the frame and body children evaluated inside
+  it, tracks a comprehension's `for` targets as its own bindings, and scans the
+  outermost iterable in the enclosing scope. Seeded cases cover a function
+  default, a decorator, a lambda default, and a shadowed comprehension
+  iterable; an accepted case covers an element that resolves to the
+  comprehension target. The docstring helpers were folded into one
+  comprehension to keep the module under 400 lines, so the file count is
+  unchanged. Date/Author: 2026-12-11, implementation agent.
+
 ## Outcomes & retrospective
 
 All four foundational decisions are recorded as accepted ADRs and linked from
@@ -766,27 +789,31 @@ The decision-record grammar is executable rather than aspirational.
 properties cover the file-name and slug grammars, repository tests check the
 four ADRs and their links, a four-scenario `pytest-bdd` feature binds the same
 rules, and `tests/test_substrate_fitness.py` refuses the provider plug-in
-surface ADR 0002 forbids. The suite is 124 tests with no xfail, and local
-SlipCover measures 97.85% against the 95.17% baseline.
+surface ADR 0002 forbids. The suite is 129 tests with no xfail, and local
+SlipCover measures 97.95% against the 95.17% baseline.
 
-The work changed the plan in seven recorded ways. The code-size tolerance rose
+The work changed the plan in eight recorded ways. The code-size tolerance rose
 from 550 to 1,250 lines and then to 1,600 as the assessments required more
-negative cases and scope-aware rules (D13, D18, D19, D21). The lock gained a
-patched transitive `filelock` so `make audit` stays green (D12). The repository
-test module owns the suite's only filesystem reads, which cleared the
-duplication gate without a separate support module (D14), assertion messages
-became single executed lines to satisfy the hosted coverage ratchet (D15), and
-the CodeScene findings in the test-support code were refactored away rather
-than suppressed (D16). CodeRabbit's developer-documentation warning and testing
-gaps were addressed (D17), and the ExecPlan assessment's six repairs,
-transition procedure, and tolerance base correction were applied (D18).
+negative cases and scope-aware rules (D13, D18, D19, D21). The final assessment
+also required evaluation-scope accuracy for decorators, defaults, and
+comprehensions (D22). The lock gained a patched transitive `filelock` so
+`make audit` stays green (D12). The repository test module owns the suite's
+only filesystem reads, which cleared the duplication gate without a separate
+support module (D14), assertion messages became single executed lines to
+satisfy the hosted coverage ratchet (D15), and the CodeScene findings in the
+test-support code were refactored away rather than suppressed (D16).
+CodeRabbit's developer-documentation warning and testing gaps were addressed
+(D17), and the ExecPlan assessment's six repairs, transition procedure, and
+tolerance base correction were applied (D18).
 
 Lessons: SlipCover counts assertion-message continuation lines against
 coverage, so test messages belong on one executed line; a docstring with a
 `Returns` section is required on every value-returning helper before the line
-budget can be estimated; and the ADR xfail schedule worked as intended, with
-each milestone landing the document, its links, and its test expectations in
-one commit.
+budget can be estimated; scope-aware source analysis must model Python's
+evaluation order, because decorators and defaults run in the enclosing scope
+and a comprehension binds its own targets; and the ADR xfail schedule worked as
+intended, with each milestone landing the document, its links, and its test
+expectations in one commit.
 
 ## Context and orientation
 
@@ -1533,9 +1560,9 @@ adr-0002-fixed-kind-rootless-substrate.md
 adr-0003-systemd-user-service-supervision.md
 adr-0004-shared-fixture-specifications.md
 $ uv run pytest -q
-124 passed
+129 passed
 $ python -m slipcover --branch --xml ... -m pytest -q
-coverage: 1092/1116 = 97.85%
+coverage: 1098/1121 = 97.95%
 ```
 
 All nine commit gates passed on the final candidate: `check-fmt`, `typecheck`,

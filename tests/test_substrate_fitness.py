@@ -87,6 +87,34 @@ def test_the_package_metadata_introduces_no_entry_point_group() -> None:
             ),
             "entry-points-api",
         ),
+        (
+            (
+                "from importlib import metadata as md\n\n"
+                "def load(md=md.entry_points()):\n    pass\n"
+            ),
+            "entry-points-api",
+        ),
+        (
+            (
+                "from importlib import metadata as md\n\n"
+                "@md.entry_points()\ndef load(md):\n    pass\n"
+            ),
+            "entry-points-api",
+        ),
+        (
+            (
+                "from importlib import metadata as md\n\n"
+                "load = lambda md=md.entry_points(): md\n"
+            ),
+            "entry-points-api",
+        ),
+        (
+            (
+                "from importlib import metadata as md\n\n"
+                "names = [md for md in md.entry_points()]\n"
+            ),
+            "entry-points-api",
+        ),
         ("import pluggy\n", "plugin-library"),
         ("from stevedore import extension\n", "plugin-library"),
         ("import pkg_resources\n", "plugin-library"),
@@ -118,6 +146,11 @@ def test_each_seeded_surface_is_refused(text: str, code: str) -> None:
             "md = object()\n\nclass Loader:\n"
             "    from importlib import metadata as md\n\n"
             "    def load(self):\n        return md.entry_points()\n"
+        ),
+        (
+            "from importlib import metadata as md\n\n"
+            "def select(sources):\n"
+            "    return [md.entry_points() for md in sources]\n"
         ),
     ],
 )

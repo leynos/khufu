@@ -12,13 +12,6 @@ import dataclasses as dc
 PROVIDER_PARAMETERS = frozenset({"provider", "engine", "backend"})
 PLUGIN_MODULES = ("pluggy", "stevedore", "pkg_resources")
 FORBIDDEN_OPTIONS = frozenset({"--provider", "--engine"})
-_SCOPE_NODES = (
-    ast.Module,
-    ast.ClassDef,
-    ast.FunctionDef,
-    ast.AsyncFunctionDef,
-    ast.Lambda,
-)
 _DEFINITION_NODES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
 _BODY_NODES = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
 _COMPREHENSION_NODES = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
@@ -63,40 +56,6 @@ def _parameter_violations(arguments: ast.arguments) -> set[str]:
     return set()
 
 
-def _docstring_constant(statement: ast.stmt | None) -> ast.Constant | None:
-    """Return the string constant of a docstring statement, if any.
-
-    Returns
-    -------
-    ast.Constant | None
-    """
-    if statement is None:
-        return None
-    if not isinstance(statement, ast.Expr):
-        return None
-    value = statement.value
-    if isinstance(value, ast.Constant) and isinstance(value.value, str):
-        return value
-    return None
-
-
-def _node_docstring_id(node: ast.AST) -> int | None:
-    """Return the id of a node's docstring constant, if any.
-
-    Returns
-    -------
-    int | None
-    """
-    if not isinstance(
-        node,
-        (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef),
-    ):
-        return None
-    statement = node.body[0] if node.body else None
-    constant = _docstring_constant(statement)
-    return None if constant is None else id(constant)
-
-
 def _docstring_nodes(tree: ast.AST) -> set[int]:
     """Return the identities of string constants used as docstrings.
 
@@ -105,9 +64,13 @@ def _docstring_nodes(tree: ast.AST) -> set[int]:
     set[int]
     """
     return {
-        identity
+        id(statement.value)
         for node in ast.walk(tree)
-        if (identity := _node_docstring_id(node)) is not None
+        if isinstance(node, _BODY_NODES)
+        for statement in node.body[:1]
+        if isinstance(statement, ast.Expr)
+        and isinstance(statement.value, ast.Constant)
+        and isinstance(statement.value.value, str)
     }
 
 
@@ -165,6 +128,9 @@ class _Aliases:
 
     metadata: frozenset[str]
     importlib: frozenset[str]
+
+
+_EMPTY_ALIASES = _Aliases(frozenset(), frozenset())
 
 
 def _nested_statements(node: ast.AST) -> list[ast.stmt]:
@@ -318,6 +284,56 @@ def _is_metadata_entry_points(
             return False
 
 
+def _scope_parts(
+    node: ast.AST,
+) -> tuple[cabc.Sequence[ast.AST], cabc.Sequence[ast.AST], _Scope | None]:
+    """Return a node's enclosing-scope children, body, and lexical frame.
+
+    Decorators, defaults, annotations, base classes, and a comprehension's
+    outermost iterable are evaluated before the new scope exists.
+
+    Returns
+    -------
+    tuple[cabc.Sequence[ast.AST], cabc.Sequence[ast.AST], _Scope | None]
+    """
+    match node:
+        case ast.Module():
+            return (
+                [],
+                node.body,
+                _Scope("module", _scope_aliases(node.body), frozenset()),
+            )
+        case ast.ClassDef() | ast.FunctionDef() | ast.AsyncFunctionDef():
+            is_function = isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            kind = "function" if is_function else "class"
+            local_names = frozenset(_local_names(node)) if is_function else frozenset()
+            body_ids = {id(statement) for statement in node.body}
+            header = [
+                child
+                for child in ast.iter_child_nodes(node)
+                if id(child) not in body_ids
+            ]
+            frame = _Scope(kind, _scope_aliases(node.body), local_names)
+            return header, node.body, frame
+        case ast.Lambda():
+            frame = _Scope("function", _EMPTY_ALIASES, frozenset(_local_names(node)))
+            return [node.args], [node.body], frame
+        case ast.ListComp() | ast.SetComp() | ast.DictComp() | ast.GeneratorExp():
+            outermost = node.generators[0].iter
+            bound = frozenset(
+                name.id
+                for generator in node.generators
+                for name in ast.walk(generator.target)
+                if isinstance(name, ast.Name)
+            )
+            rest = [
+                child for child in ast.iter_child_nodes(node) if child is not outermost
+            ]
+            return [outermost], rest, _Scope("function", _EMPTY_ALIASES, bound)
+        case _:
+            return list(ast.iter_child_nodes(node)), [], None
+
+
 def _scan_attributes(node: ast.AST, scopes: list[_Scope]) -> bool:
     """Return whether source accesses ``importlib.metadata.entry_points``.
 
@@ -325,33 +341,13 @@ def _scan_attributes(node: ast.AST, scopes: list[_Scope]) -> bool:
     -------
     bool
     """
-    if isinstance(node, _SCOPE_NODES):
-        kind = "module" if isinstance(node, ast.Module) else "function"
-        if isinstance(node, ast.ClassDef):
-            kind = "class"
-        body = node.body if isinstance(node, _BODY_NODES) else []
-        local_names = (
-            frozenset(_local_names(node))
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda))
-            else frozenset()
-        )
-        scopes = [
-            *scopes,
-            _Scope(kind, _scope_aliases(body), local_names),
-        ]
     if isinstance(node, ast.Attribute) and _is_metadata_entry_points(node, scopes):
         return True
-    return any(_scan_attributes(child, scopes) for child in ast.iter_child_nodes(node))
-
-
-def _has_entry_points_access(tree: ast.Module) -> bool:
-    """Return whether source accesses ``importlib.metadata.entry_points``.
-
-    Returns
-    -------
-    bool
-    """
-    return _scan_attributes(tree, [])
+    header, body, frame = _scope_parts(node)
+    if any(_scan_attributes(child, scopes) for child in header):
+        return True
+    inner = scopes if frame is None else [*scopes, frame]
+    return any(_scan_attributes(child, inner) for child in body)
 
 
 def _node_violations(node: ast.AST, docstrings: set[int]) -> set[str]:
@@ -393,6 +389,6 @@ def source_violations(text: str) -> list[str]:
     codes: set[str] = set()
     for node in ast.walk(tree):
         codes |= _node_violations(node, docstrings)
-    if _has_entry_points_access(tree):
+    if _scan_attributes(tree, []):
         codes.add("entry-points-api")
     return sorted(codes)
