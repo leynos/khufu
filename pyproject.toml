@@ -14,14 +14,14 @@ dev = [
     "pip-audit",
     "ruff==0.17.8",
     "cyclopts==4.25.2",
-    "pyyaml==6.0.3",
+    "pyyaml==6.0.5",
     "types-pyyaml",
     "pyright",
     "ty==0.0.56",
     "pytest-timeout",
     "pytest-xdist",
     "pytest-bdd==9.0.1",
-    "hypothesis==6.170.42",
+    "hypothesis==6.177.1",
 ]
 
 [tool.ruff]
