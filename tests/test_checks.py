@@ -383,3 +383,17 @@ def _secret_contract(model: Contract, report: Check, size: int) -> Contract:
         dc.replace(model, environment=variables),
         (dc.replace(report, secret_refs=refs),),
     )
+
+
+@pytest.mark.parametrize(
+    ("field", "value"), [("required", 1), ("deadline_seconds", 180.0)]
+)
+def test_equal_numeric_approval(field: str, value: object) -> None:
+    """Dataclass equality cannot substitute for typed approval validation."""
+    model, host, _, approval = _episodic_review()
+    changed = dc.replace(host, **{field: value})
+    assert changed == host, "Control must trigger numeric equality"
+    malformed = dc.replace(approval, declaration=changed)
+    result = plan_checks(model, REV, (malformed,))
+    assert isinstance(result, CheckRefusal), "Ill-typed approval accepted"
+    assert failure(result).code == "INVALID_APPROVAL", "Incorrect error"

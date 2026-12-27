@@ -9,7 +9,7 @@ import dataclasses as dc
 import re
 import typing as typ
 
-from khufu.domain.check_validation import valid_checks
+from khufu.domain.check_validation import valid_checks, valid_review_fields
 from khufu.domain.checks import CheckRefusal, Reason
 
 if typ.TYPE_CHECKING:
@@ -63,10 +63,26 @@ def plan_checks(
     if not valid_checks(contract):
         return CheckRefusal(Reason.CHECKS)
     if not isinstance(approvals, tuple) or not all(
-        isinstance(item, HostApproval) for item in approvals
+        _valid_approval(item) for item in approvals
     ):
         return CheckRefusal(Reason.APPROVAL)
     return _authorize(contract, revision, approvals)
+
+
+def _valid_approval(item: object) -> bool:
+    """Validate the typed assertion before relying on dataclass equality.
+
+    Returns
+    -------
+    bool
+        True for a well-formed assertion, which may still be stale.
+    """
+    return (
+        isinstance(item, HostApproval)
+        and isinstance(item.application, str)
+        and isinstance(item.revision, str)
+        and valid_review_fields(item.declaration)
+    )
 
 
 def _authorize(

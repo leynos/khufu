@@ -537,7 +537,11 @@ Pass the decoded contract, verified full application commit ID and explicit
 a trusted caller assertion, not reviewer authentication. The caller must issue
 it only from review of the downstream plan and bind that plan to the exact
 application revision and complete declaration. Approval equality includes
-application, revision and every immutable declaration field. The planning
+application, revision and every immutable declaration field. Validate reviewed
+fields with `khufu.domain.check_validation.valid_review_fields` before
+comparing them. The deadline must be an integer and the required flag a
+Boolean. Numeric aliases such as `180.0` or `1` respectively yield
+`INVALID_APPROVAL` (exit 2) even when Python equality succeeds. The planning
 service revalidates direct domain values and dependency order, then retains
 only consumed approvals in `PlannedChecks`. Never derive approvals from the
 input contract. Treat `HOST_TRUST_REQUIRED` as a policy refusal (exit 6).

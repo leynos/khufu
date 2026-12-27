@@ -5,10 +5,9 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current.
 
-Status: REVIEW REPAIR. All nine local gates (658 tests) and both hosted runs
-passed on `1fa7691`. The integration with `51bd036` passed focused tests,
-mutation controls and installed discovery. Full gates and review for the
-integrated candidate remain outstanding.
+Status: REVIEW REPAIR. All nine local gates (708 tests) and both hosted runs
+passed on `cb4c029`. The numeric approval repair awaits new full gates and
+hosted review.
 
 Branch: `roadmap-1.5.3`
 
@@ -158,7 +157,9 @@ those boundaries. No comparable 1.5.3 budget revision history exists yet.
       checks module. CI 52146435226 and Act 52146435228 passed.
 - [x] Reconcile `51bd036`, exercise all approval fields, run targeted
       mutations and repeat installed discovery for review 8126576195.
-- [ ] Verify full gates and hosted checks on this integration.
+- [x] Verify `cb4c029` after merging `51bd036`. All local gates passed with
+      708 tests. CI 52149494015 and Act 52149494054 passed.
+- [ ] Repeat full gates and review after the numeric approval repair.
 
 ## Surprises & discoveries
 
@@ -203,10 +204,10 @@ dependency order. A matching typed host assertion cannot make malformed values
 planable. The assertion remains caller-trusted input; downstream plan review
 and exact revision binding are the caller's responsibility.
 
-The last fully gated revision was `1fa7691` with 658 local tests. The
-subsequent integration with `51bd036` retains strict primitive rejection and
-checks the entire host declaration. The latest installed evidence appears under
-review 8126576195 below.
+The last fully gated revision was `cb4c029` with 708 local tests. The
+integration with `51bd036` retains strict primitive rejection and checks the
+entire host declaration. The latest installed evidence appears under review
+8127048451 below.
 
 ### Historical baseline
 
@@ -549,7 +550,15 @@ for name, revision in pins.items():
         if name == "episodic":
             assert isinstance(plan, CheckRefusal) and failure(plan).exit == Exit.POLICY_REFUSAL
             assert failure(plan).field == "/checks/declarations/alembic-upgrade/entrypoint"
-            approval = HostApproval(name, revision, model.checks.ordered[0])
+            from dataclasses import replace
+            host = model.checks.ordered[0]
+            approval = HostApproval(name, revision, host)
+            for changed in (replace(host, required=1), replace(host, deadline_seconds=180.0)):
+                assert changed == host
+                malformed = replace(approval, declaration=changed)
+                refused = plan_checks(model, revision, (malformed,))
+                assert isinstance(refused, CheckRefusal) and failure(refused).code == "INVALID_APPROVAL"
+            print("episodic numeric approval aliases refused")
             plan = plan_checks(model, revision, (approval,))
             assert isinstance(plan, PlannedChecks) and plan.approvals == (approval,)
             assert [c.identifier for c in plan.ordered] == ["alembic-upgrade", "series-profile-create-read"]
@@ -822,3 +831,36 @@ migration and accepted the exact review in dependency order. Ghillie selected
 the deterministic report with its database Secret reference. Invalid keys
 yielded 360 and 354 bytes respectively. Both orphan responses were 217 bytes.
 This evidence covers installed planning only.
+
+## Review 8127048451
+
+At `cb4c029`, both cases in the following command failed. Each constructed an
+approval equal to the genuine Episodic declaration under Python's numeric
+equality. The planner incorrectly consumed `required=1` and
+`deadline_seconds=180.0`.
+
+```sh
+uv run --locked pytest -q tests/test_checks.py::test_equal_numeric_approval --tb=short
+```
+
+Check the typed assertion and its nested declaration before matching. Reuse the
+domain limits for exact Boolean and integer validation. Malformed assertions
+return `INVALID_APPROVAL`. A well-typed stale approval still requires a new
+review. The previous equivalence observation about identifier validation
+applies to the direct contract path only. The reviewed assertion now shares
+that validation without passing through the contract constructor.
+
+Both controls passed after repair. The focused run passed 377 tests and two
+snapshots. The targeted mutation harness repeated the earlier results. Focused
+Ruff, ty, DF12, Pylint and Nose passed. The integrated comparison against
+`51bd036` adds 1,597 net Python lines.
+
+Repeat the updated isolated probe above with `out=build/check-68-types-JRPTTT`
+in a fresh directory. Package tree `3a980ecb62bec257a532a8dcfcc8746b20170378`
+produced wheel SHA-256
+`81075d633ad63b582acd0e473fb62634112fffecd0a6dc294431ae60b2f9c46b`. On CPython
+3.14.7 installed discovery rejected both numeric substitutions and accepted the
+exact Episodic approval. Ghillie retained its deterministic report and database
+Secret reference. Diagnostics measured 360 and 354 bytes respectively and both
+orphan responses measured 217 bytes. The earlier 708-test full result applies
+only to the preceding revision.

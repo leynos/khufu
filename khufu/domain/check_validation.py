@@ -88,6 +88,27 @@ def _valid_declaration(item: Check, secret_names: set[str]) -> bool:
     return item.executor == "job" and _valid_job_declaration(item, secret_names)
 
 
+def valid_review_fields(item: object) -> bool:
+    """Check approval field types before comparing a reviewed declaration.
+
+    Returns
+    -------
+    bool
+        False for numeric aliases such as an integer in place of required.
+    """
+    if not isinstance(item, Check):
+        return False
+    return all((
+        _valid_limits(item),
+        isinstance(item.executor, str),
+        isinstance(item.category, str),
+        isinstance(item.image, str | None),
+        isinstance(item.entrypoint, str | None),
+        isinstance(item.secret_refs, tuple)
+        and all(isinstance(name, str) for name in item.secret_refs),
+    ))
+
+
 def _valid_limits(item: Check) -> bool:
     """Check result limits common to both executors.
 
