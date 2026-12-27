@@ -1,9 +1,9 @@
 # 1.2.2. Capture Corbusier operator hosting
 
 Status: IMPLEMENTED. All nine gates passed with 290 tests for the repair
-published as `8aacad2eb62c28ba3363d529c51903cf0791706b`. Hosted Act validation
-52142186768 and lint-test 52142186688 passed on that commit. Renew gates for
-the subsequent argument and tool lookup checks before merging.
+published as `7a453736d7abd25e4ff7275f093539c97cc664cf`. Hosted Act validation
+52143905970 and lint-test 52143905813 passed on that commit. Renew gates for
+the subsequent binding controls before merging.
 
 ## Purpose and conformance basis
 
@@ -292,3 +292,18 @@ dropping `--set existingSecretName=probe-name`, `--namespace corbusier` or
 test now checks the loaded record without testing its assertion helper in
 isolation. Ruff and ty passed. Test and Make code totals 338 lines against the
 integrated base.
+
+### Binding key controls
+
+The nine local gate logs for `7a45373` are at
+`/tmp/<target>-khufu-roadmap-1.2.2-helm-arguments.out`. The test log records
+290 passes. Review 8126122740 identified that removing the isolated assertion
+test left the planned negative binding cases without automated coverage.
+
+Each case now traces the original TOML, redirects just its variable to the
+other recorded key in a fresh copy, and passes the serialized record through
+the same full trace. Both redirected records must fail with the key mapping
+diagnostic. Removing the key comparison in a disposable checkout caused both
+cases to fail because the later source Secret error did not match. All ten
+focused tests passed on the intact candidate. Ruff, ty and Pylint passed. The
+test and Make code totals 350 lines, matching the allowance.
