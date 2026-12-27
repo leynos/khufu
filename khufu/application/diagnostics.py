@@ -36,6 +36,8 @@ _SENSITIVE = (
     "passwordhash",
     "passphrase",
     "sessionkey",
+    "secretkey",
+    "secretkeydata",
     "databaseurl",
     "valkeyurl",
 )

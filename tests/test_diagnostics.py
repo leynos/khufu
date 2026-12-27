@@ -381,3 +381,17 @@ def test_encoded_bindings_at_handler() -> None:
     _check_safe(message, escaped)
     _check_safe(message, secret)
     assert "stage" in message, "Observation was discarded"
+
+
+@pytest.mark.parametrize("name", ["SECRET_KEY", "django-secretKey", "secret.key.data"])
+@pytest.mark.parametrize("named", [False, True])
+def test_secret_key_at_handler(name: str, *, named: bool) -> None:
+    """Reject unregistered key material in direct and named fields."""
+    canary = secrets.token_hex(18)
+    fields = {"name": name, "value": canary} if named else {name: canary}
+    sink = mock.Mock()
+    observe(0, Event("probe", {"nested": fields, "stage": "safe"}), sink)
+    sink.emit.assert_called_once()
+    message = sink.emit.call_args.args[0]
+    _check_safe(message, canary)
+    assert "stage" in message, "Observation was discarded"

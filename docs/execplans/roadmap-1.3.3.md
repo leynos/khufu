@@ -163,3 +163,12 @@ test failed on a kubeconfig environment binding, then failed again after that
 fix on a partially escaped credential. Mask the complete residual text when a
 decoded view contains a registered credential. All 30 focused tests passed.
 Measure against 529931e. The 770 net lines fit the revised 790-line allowance.
+
+At `e1ec775`, hosted runs 52116123405 and 52116123370 passed after a Rust setup
+HTTP 503 retry. Review 8121681953 identified unregistered secret keys. Six
+handler cases failed for direct fields and named bindings with exact, prefixed
+and data-suffixed key names. Recognize normalized `secretkey` and
+`secretkeydata` suffixes before dispatch. All 36 focused tests passed with a
+retained safe field and exactly one handler call. Ruff and ty passed. CodeScene
+scored both files 10.00. The 788 net Python lines against `529931e` fit the
+790-line allowance. Renew full and hosted gates on repair.
