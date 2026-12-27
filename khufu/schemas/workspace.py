@@ -69,7 +69,7 @@ def _applications(table: Table) -> tuple[tuple[str, str], ...]:
     entries = []
     for name in sorted(table.data):
         if not re.fullmatch(IDENTIFIER, name):
-            raise WorkspaceError(table.at(name))
+            raise WorkspaceError(table.pointer)
         entries.append((name, table.text(name)))
     return tuple(entries)
 
@@ -98,6 +98,9 @@ def decode(data: bytes) -> Workspace:
         return Workspace(pin, _applications(root.child("applications")))
     except ContractError as error:
         pointer = error.failure.field or ""
+        parent, _, key = pointer.rpartition("/")
+        if not re.fullmatch(IDENTIFIER, key):
+            pointer = parent
         code = (
             "INVALID_TOOLCHAIN_PIN"
             if pointer.split("/")[1:2] == ["toolchain"]

@@ -301,8 +301,11 @@ checkout, cluster or external release needs modification.
 - [x] 27 December 2026. Incorporated expert review of pin provenance and access
       order.
 - [x] 27 December 2026. EP-M1 installed reader and negative controls.
-- [x] Local gates passed with 438 tests and six snapshots using one worker.
-      Hosted results are tracked on the task pull request.
+- [x] Integrated local gates passed with 476 tests on `c0f2e76`. Hosted runs
+      52121427010 and 52121426959 succeeded on the same revision.
+- [x] Repeated the installed witness and repaired malformed key diagnostics
+      and workspace example placement after assessment 8122506082.
+- [ ] Repeat integrated gates on the review repair.
 
 ## Surprises & discoveries
 
@@ -358,3 +361,32 @@ corresponding local requirements fixture SHA-256 is
 `33ff971493e5437eb412bd378121553f1fa27452c8750fb26fd7d9e14a633cfe`. The
 reinstalled candidate passed both consumer assertions and both digest controls
 in a fresh witness directory (exit 0).
+
+### Integrated witness and diagnostic repair
+
+Before editing, the clean source at `c0f2e76cf3c7f81187f6b86d789f4d955179c8a4`
+had Git tree `690caae25a7ed65f52672705708458b16b370065`. Repeating the commands
+above in `build/workspace-c0f2e76` produced wheel SHA-256
+`f00a011ee53b634822319b8747f63b19306a8b34fca173e5ef8b4e307f86f930` and local
+lock SHA-256
+`2a05c7960ed320a181ead1c04f8258e1c380e79fb45daacda70105f34cf8f314`. The tree
+remained clean. Both pinned consumer assertions passed, including Episodic’s
+top-level binding and Ghillie’s nested binding, asynchronous URI and report
+operation. Independently changing the wheel and lock bytes produced the
+expected mismatch at each corresponding field. The isolated probe exited
+0. These measurements establish local discovery only.
+
+Malformed application identifiers now point to the applications table. Unknown
+malformed root and toolchain keys likewise resolve to their containing table.
+Valid identifiers retain their precise JSON Pointer. All nine generated key
+cases failed before the repair. Restoring the original application pointer
+alone failed all three application cases. After restoration, 50 focused cases
+and one snapshot passed. CodeScene scored both edited Python files 10.00.
+
+The same installed probe passed again in `build/workspace-keys` on the working
+tree at the revision above with the schema and test edits. The only modified
+package file was `khufu/schemas/workspace.py` with SHA-256
+`eb46db14a81a6fca67e021815225c5e82e06667d85b09c74e3e2a57aaedeba3f`. The wheel
+SHA-256 was `097ed00391cc99bacb3712775a7bc31e0edbae49f9d4af96e0f7d03bba239e3b`
+and the local lock SHA-256 was
+`c4ff659c5d6a45109de1f31deaf303a03540d24672587d0cbc7f0c250b6185f8`.

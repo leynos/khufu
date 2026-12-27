@@ -194,10 +194,10 @@ compatibility constraint, not a layer in that order.
 
 ### Workspace version 1
 
-Save `khufu.workspace.toml` alongside your checkout directories or in a
-separate directory. The following example uses illustrative hashes. Replace
-both with independently verified SHA-256 values for the exact release and
-version. These example values do not identify a published release.
+For this example, put `khufu.workspace.toml` inside an `estate` directory
+beside the `episodic` and `ghillie` directories. The hashes illustrate the
+format only. Replace both with independently verified SHA-256 values for the
+exact release and version. The examples identify no published release.
 
 <!-- tested-example: workspace-v1 -->
 ```toml
@@ -214,10 +214,11 @@ wheel_sha256 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 release_lock_sha256 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 ```
 
-The paths are relative to the workspace file. Each checkout must have a
-`.khufu.toml` declaring the mapped ID. An application cannot use its own
-contract to read a neighbouring checkout. The library rejects floating pins with
-`INVALID_TOOLCHAIN_PIN` and different selections with
+The paths are relative to the workspace file. Errors for malformed application
+names point to `/applications` without repeating the rejected key. Each
+checkout must have a `.khufu.toml` declaring the mapped ID. An application
+cannot use its own contract to read a neighbouring checkout. The library
+rejects floating pins with `INVALID_TOOLCHAIN_PIN` and different selections with
 `TOOLCHAIN_PIN_MISMATCH`. Check the distribution, exact version, wheel and
 release requirements file before retrying. Never copy a mismatched pin into the
 expected identity to bypass verification.

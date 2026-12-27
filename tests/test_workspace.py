@@ -10,7 +10,7 @@ from hypothesis import strategies as st
 
 from khufu.domain.workspace import Toolchain
 from khufu.schemas import workspace
-from khufu.schemas.envelope import Exit
+from khufu.schemas.envelope import Exit, encode
 
 if typ.TYPE_CHECKING:
     import syrupy
@@ -98,7 +98,7 @@ def test_hash_case(value: bytes) -> None:
         (b"b" * 64, b"z" * 64, "/toolchain/release_lock_sha256"),
         (b"schema_version = 1", b"schema_version = true", "/schema_version"),
         (b"schema_version = 1", b"schema_version = 2", "/schema_version"),
-        (b"[applications]", b'[applications]\n"bad~/"="x"', "/applications/bad~0~1"),
+        (b"[applications]", b'[applications]\n"bad~/"="x"', "/applications"),
         (b'episodic = "../episodic"', b"", "/applications"),
         (b'"../episodic"', b"false", "/applications/episodic"),
         (b'"../episodic"', b'""', "/applications/episodic"),
@@ -128,3 +128,22 @@ def test_rejected_value(
         pytest.fail("Unsafe pin diagnostic")
     assert error.failure.allowed == ("khufu-cli",), "Wrong distribution alternatives"
     assert dc.asdict(error.failure) == snapshot, "Distribution error changed"
+
+
+@pytest.mark.parametrize("section", ["applications", "toolchain", ""])
+@pytest.mark.parametrize("pattern", ["{}!", "/home/{}/checkout", "../{}/~user"])
+def test_sensitive_keys(section: str, pattern: str) -> None:
+    """Invalid names must not expose a generated value or a checkout path."""
+    secret = secrets.token_hex(18)
+    key = pattern.format(secret)
+    entry = f'"{key}" = "value"\n'.encode()
+    marker = f"[{section}]\n".encode()
+    data = document().replace(marker, marker + entry) if section else entry + document()
+    with pytest.raises(workspace.WorkspaceError) as caught:
+        workspace.decode(data)
+    error = caught.value
+    wire = encode(error.failure, command="app get", request_id="probe")
+    if any(secret in text for text in (repr(error.failure), wire, str(error))):
+        pytest.fail("Unsafe workspace key diagnostic")
+    expected = f"/{section}" if section else ""
+    assert error.failure.field == expected, "Expected the containing table"
