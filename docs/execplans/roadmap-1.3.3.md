@@ -1,7 +1,7 @@
 # 1.3.3. Redact diagnostic events before handler dispatch
 
-Status: Awaiting renewal of integrated checks. Local and hosted gates passed at
-`1a75852` on PR #63. Assessment 8123649858 covered that revision.
+Status: Local and hosted checks passed at `195d624` on PR #63. Verification of
+the documentation update and formal review remain open.
 
 ## Purpose and conformance basis
 
@@ -101,7 +101,9 @@ application results.
       hosted runs 52128339743 and 52128339778.
 - [x] Verify four multiple-registration cases with the real worker and safe
       failure controls. All 67 focused tests passed.
-- [ ] Renew integrated gates and hosted checks for the registration coverage.
+- [x] Renew integrated gates for the registration coverage at `195d624`.
+      All 318 tests, Act Validation 52130335246 and CI 52130335248 passed.
+- [ ] Verify the documentation revision and complete formal review.
 
 ## Surprises & discoveries
 
@@ -115,10 +117,12 @@ results independent of the diagnostic queue.
 
 ## Outcomes & retrospective
 
-The candidate `1a758528c662cad5b967b32c65b5de3d9cdfc4b9` passed the 63 focused
-cases and all local gates, including 314 tests. The audit excluded the
-unpublished local project. Hosted Act Validation and CI passed. Assessment
-8123649858 found no remaining in-scope defect on that head.
+The registration candidate `195d624784999495ee282d7f41508f01aa7db373` passed 67
+focused cases and all local gates, including 318 tests, workflow contracts,
+audit, Markdown and Mermaid validation. The audit excluded the unpublished
+local project. Both hosted workflows passed. Assessment 8123893871 found no
+production defect and requested this evidence update. Design section 5.2 now
+lists the serializer and publication service alongside the port and adapter.
 
 ## Revision note
 
@@ -382,5 +386,5 @@ memory for the canary, its prefix and its base64 spelling and found none.
 Discard all child output. Without mutations,
 `uv run --locked pytest tests/test_diagnostics*.py -q --tb=no` passed 67 tests.
 Ruff, ty, DF12 Pylint, Nose and Skylos passed. CodeScene scored each changed
-Python module 10.00. The staged change against `529931e` uses 1077 net code and
-fixture lines and 28 documentation lines outside this plan.
+Python module 10.00. The change against `529931e` uses 1077 net code and
+fixture lines and 29 documentation lines outside this plan.
