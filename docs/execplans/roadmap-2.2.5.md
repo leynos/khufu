@@ -488,3 +488,31 @@ successive pages. Repeating the first identity on the second page made the
 probe reject qualification. The focused contract and supervision run passed 196
 cases and the protocol wheel run passed 13. Overall coverage still requires a
 full candidate run.
+
+### Code health review and cancellation race
+
+The first published head `00f422fa2ceeed4797946e589081db5f0907b44a` passed
+1,170 tests with 97.0183% SlipCover coverage. CodeScene still identified
+complexity in six files. Split mount validation, schema selection, worker
+reservation and receipt matching, stop signalling, and cancellation settlement
+into local functions. These retain the existing transaction boundaries and
+public protocol. A new interleaving test cancels through an independent ledger
+connection after a fresh receipt, then resumes the original dispatch. It
+requires zero starts, no worker row and a durable cancelled state.
+
+The repaired runtime tree `29640a1b263227f7c9fc240ae5287495d8d1edaa` passed 198
+focused tests. The new race case subsequently passed in a 15-test supervision
+run. Each affected runtime file scored 10.00. The comparison with
+`cs delta f6c0a8a` reported no issues, including the new test.
+
+The installed wheel had SHA-256
+`09219742401d9b37954c089df2aedad39f60c0307b1756f5b6003f37881ec0d2`. The
+isolated protocol and jobs probes passed. Invocation
+`ebb9d296717f4f0a91d18111febd5465` survived observer exits 9 and 130 and
+finished successfully. The pinned Episodic and Ghillie fixtures passed live
+cancellation and descendant teardown under invocations
+`79d606a16a9143f3a39f55ba5226cf1b` and `1c0dced50b4d4d4abb6002d698e09d97`,
+respectively. Both repeated cancellations preserved the terminal outcome and
+pruning removed the selected job. Checksummed receipts are in the leased
+`controls225-092197` directory. This evidence covers supervised job control
+without deploying either application.

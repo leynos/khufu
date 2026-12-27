@@ -122,17 +122,13 @@ def verify(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
     expected = set(map(_Table.ddl, TABLES.values())) if version else set()
     if version >= HISTORY_VERSION:
         expected.update(extension)
-    if version >= WORKER_VERSION:
-        expected.add(WORKERS)
-    if version >= EVENT_VERSION:
-        expected.add(WORKER_EVENTS)
-    if version == CURRENT_VERSION:
-        expected.add(CONTROLS)
-    if (
-        version
-        not in {0, 1, HISTORY_VERSION, WORKER_VERSION, EVENT_VERSION, CURRENT_VERSION}
-        or actual != expected
-    ):
+    additions = {
+        WORKER_VERSION: WORKERS,
+        EVENT_VERSION: WORKER_EVENTS,
+        CURRENT_VERSION: CONTROLS,
+    }
+    expected.update(ddl for since, ddl in additions.items() if version >= since)
+    if version not in {0, 1, HISTORY_VERSION, *additions} or actual != expected:
         message = "unsupported ledger schema"
         raise model.LedgerError(message)
     return version

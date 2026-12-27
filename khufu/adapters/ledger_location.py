@@ -11,6 +11,34 @@ from pathlib import Path
 from khufu.domain.ledger import Digest, LedgerError
 
 
+def _mount_ids(fd: int) -> set[str]:
+    """Read kernel mount identifiers for the opened path.
+
+    Returns
+    -------
+    set[str]
+        Mount identifiers reported for the descriptor.
+    """
+    info = Path(f"/proc/self/fdinfo/{fd}").read_text(encoding="utf-8").splitlines()
+    return {line.split()[1] for line in info if line.startswith("mnt_id:")}
+
+
+def _local_mount(fd: int) -> bool:
+    """Resolve the current namespace's mount type for a pinned descriptor.
+
+    Returns
+    -------
+    bool
+        True for exactly one recognized local mount.
+    """
+    ids = _mount_ids(fd)
+    mounts = Path("/proc/self/mountinfo").read_text(encoding="utf-8").splitlines()
+    kinds = [
+        line.split(" - ")[1].split()[0] for line in mounts if line.split()[0] in ids
+    ]
+    return len(kinds) == 1 and kinds[0] in {"ext4", "xfs", "btrfs", "f2fs", "zfs"}
+
+
 def _local(path: Path) -> bool:
     """Identify the actual mount, including bind mounts, via a file descriptor.
 
@@ -21,13 +49,7 @@ def _local(path: Path) -> bool:
     """
     fd = os.open(path, os.O_PATH | os.O_NOFOLLOW)
     try:
-        info = Path(f"/proc/self/fdinfo/{fd}").read_text(encoding="utf-8").splitlines()
-        ids = {line.split()[1] for line in info if line.startswith("mnt_id:")}
-        mounts = Path("/proc/self/mountinfo").read_text(encoding="utf-8").splitlines()
-        kinds = [
-            line.split(" - ")[1].split()[0] for line in mounts if line.split()[0] in ids
-        ]
-        return len(kinds) == 1 and kinds[0] in {"ext4", "xfs", "btrfs", "f2fs", "zfs"}
+        return _local_mount(fd)
     finally:
         os.close(fd)
 
@@ -49,6 +71,23 @@ def _check_ancestor(parent: Path) -> None:
         raise LedgerError(message)
 
 
+def _existing_ancestor(path: Path) -> Path:
+    """Check all existing components before creating missing directories.
+
+    Returns
+    -------
+    Path
+        The deepest existing location backing the proposed path.
+    """
+    backing = Path(path.anchor)
+    for parent in (*reversed(path.parents), path):
+        if not parent.exists(follow_symlinks=False):
+            break
+        backing = parent
+        _check_ancestor(parent)
+    return backing
+
+
 def _check_path(path: Path) -> None:
     """Reject symlinks, repository ancestors and non-local filesystems.
 
@@ -60,12 +99,7 @@ def _check_path(path: Path) -> None:
     if not path.is_absolute() or ".." in path.parts:
         message = "invalid ledger path"
         raise LedgerError(message)
-    backing = Path(path.anchor)
-    for parent in (*reversed(path.parents), path):
-        if not parent.exists(follow_symlinks=False):
-            break
-        backing = parent
-        _check_ancestor(parent)
+    backing = _existing_ancestor(path)
     # A nested local mount may live below an unsupported root filesystem.
     # Check before mkdir, then recheck each actual object in _private.
     if not _local(backing):
@@ -90,6 +124,14 @@ def _private(path: Path, mode: int) -> None:
         raise LedgerError(message)
 
 
+def _check_database_files(path: Path) -> None:
+    """Validate the database and all SQLite companions before opening any."""
+    for suffix in ("", "-wal", "-shm", "-journal"):
+        child = path.with_name(path.name + suffix)
+        if child.exists(follow_symlinks=False):
+            _private(child, stat.S_IFREG | 0o600)
+
+
 def prepare(directory: Path, *, create: bool = True) -> Path:
     """Prepare a private local ledger, for example prepare(state).
 
@@ -111,10 +153,7 @@ def prepare(directory: Path, *, create: bool = True) -> Path:
         raise LedgerError(message)
     _private(directory, stat.S_IFDIR | 0o700)
     path = directory / "ledger.db"
-    for suffix in ("", "-wal", "-shm", "-journal"):
-        child = directory / (path.name + suffix)
-        if child.exists(follow_symlinks=False):
-            _private(child, stat.S_IFREG | 0o600)
+    _check_database_files(path)
     if create and not path.exists(follow_symlinks=False):
         path.touch(mode=0o600, exist_ok=False)
     return path

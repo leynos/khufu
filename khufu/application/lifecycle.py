@@ -38,6 +38,19 @@ def unresolved(run: Run) -> bool:
     return any(item.phase in open_phases for item in run.attempts)
 
 
+def _stopped(current: Worker | None, owner: Worker) -> bool:
+    """Check that the finalizer belongs to the exact selected invocation.
+
+    Returns
+    -------
+    bool
+        True only after a matching worker has durably stopped.
+    """
+    if not current or not current.stop:
+        return False
+    return (current.attempt, current.invocation) == (owner.attempt, owner.invocation)
+
+
 def _settle(store: ControlStore, owner: Worker) -> State:
     """Recheck the attempt and finalizer after releasing the writer to stop.
 
@@ -50,15 +63,34 @@ def _settle(store: ControlStore, owner: Worker) -> State:
     with store.transaction():
         run = recover(store, job)
         current = store.worker(job)
-        if run.state is not State.RUNNING or not current:
-            return run.state
-        if current.attempt != owner.attempt or current.invocation != owner.invocation:
-            return run.state
-        if not current.stop:
+        if run.state is not State.RUNNING or not _stopped(current, owner):
             return run.state
         target = State.INTERRUPTED if unresolved(run) else State.CANCELLED
         store.record(job, target, None)
         return target
+
+
+def _await_finalizer(store: ControlStore, owner: Worker) -> None:
+    """Bound the grace period between leader exit and the ExecStopPost receipt."""
+    deadline = time.monotonic() + 5
+    while store.worker(owner.attempt.job) == owner:
+        if time.monotonic() >= deadline:
+            break
+        time.sleep(0.05)
+
+
+def _cancel_unclaimed(store: ControlStore, job: Digest, state: State) -> State:
+    """Close a queued job before dispatch while retaining legacy running jobs.
+
+    Returns
+    -------
+    State
+        The persisted outcome of the request.
+    """
+    if state is State.QUEUED:
+        store.record(job, State.CANCELLED, None)
+        return State.CANCELLED
+    return state
 
 
 def cancel(
@@ -80,20 +112,29 @@ def cancel(
         owner = store.worker(job)
         store.request_cancel(job)
         if owner is None:
-            if run.state is State.QUEUED:
-                store.record(job, State.CANCELLED, None)
-                return State.CANCELLED
-            return run.state
+            return _cancel_unclaimed(store, job, run.state)
     if not owner.invocation or owner.denied:
         return run.state
     if not owner.stop and stop(owner):
-        # The leader exits before ExecStopPost can persist the service result.
-        deadline = time.monotonic() + 5
-        while store.worker(job) == owner:
-            if time.monotonic() >= deadline:
-                break
-            time.sleep(0.05)
+        _await_finalizer(store, owner)
     return _settle(store, owner)
+
+
+def _verify_resume(store: ControlStore, expected: Job) -> None:
+    """Check both identities inside the resume transaction.
+
+    Raises
+    ------
+    ValueError
+        If the persisted job or its plan no longer matches the request.
+    """
+    if store.lookup(Job, expected.job) != expected:
+        message = "stale job identity"
+        raise ValueError(message)
+    plan = Plan(expected.plan, expected.environment)
+    if store.lookup(Plan, expected.plan, expected.environment) != plan:
+        message = "stale plan identity"
+        raise ValueError(message)
 
 
 def resume(store: ControlStore, expected: Job, *, key: Digest | None = None) -> State:
@@ -103,22 +144,10 @@ def resume(store: ControlStore, expected: Job, *, key: Digest | None = None) -> 
     -------
     State
         The current state or a reconciliation barrier. No effect is replayed.
-
-    Raises
-    ------
-    ValueError
-        If the requested job, environment or plan has changed.
     """
     job = expected.job
     with store.transaction():
-        if store.lookup(Job, job) != expected:
-            message = "stale job identity"
-            raise ValueError(message)
-        if store.lookup(Plan, expected.plan, expected.environment) != Plan(
-            expected.plan, expected.environment
-        ):
-            message = "stale plan identity"
-            raise ValueError(message)
+        _verify_resume(store, expected)
         if key is not None:
             _bind_resume(store, expected, key)
         run = recover(store, job)
@@ -129,6 +158,17 @@ def resume(store: ControlStore, expected: Job, *, key: Digest | None = None) -> 
             return run.state
         store.record(job, State.RECONCILING, None)
         return State.RECONCILING
+
+
+def _retained(worker: Worker | None) -> bool:
+    """Keep worker history until a finalizer or a definitive denial arrives.
+
+    Returns
+    -------
+    bool
+        Whether a service may still own this job.
+    """
+    return bool(worker and not any((worker.stop, worker.denied)))
 
 
 def prune(store: ControlStore, job: Digest) -> bool:
@@ -145,8 +185,7 @@ def prune(store: ControlStore, job: Digest) -> bool:
         run = recover(store, job)
         if run.state not in _TERMINAL or unresolved(run):
             return False
-        worker = store.worker(job)
-        if worker and not (worker.stop or worker.denied):
+        if _retained(store.worker(job)):
             return False
         store.discard(job)
         return True

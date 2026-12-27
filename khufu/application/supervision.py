@@ -18,6 +18,19 @@ if typ.TYPE_CHECKING:
     from khufu.ports.supervision import Supervisor, WorkerStore
 
 
+def _active_invocation(seen: Observation | None, identity: str) -> bool:
+    """Authenticate an active service before entering a writer transaction.
+
+    Returns
+    -------
+    bool
+        True only for a matching, healthy manager invocation.
+    """
+    if not seen or (seen.active, seen.result) != ("active", "success"):
+        return False
+    return seen.matches(identity)
+
+
 def claim(
     store: WorkerStore, attempt: Attempt, identity: str, seen: Observation | None
 ) -> bool:
@@ -28,9 +41,7 @@ def claim(
     bool
         True only for the process winning this invocation.
     """
-    if not seen or (seen.active, seen.result) != ("active", "success"):
-        return False
-    if not seen.matches(identity):
+    if not _active_invocation(seen, identity):
         return False
     with store.transaction():
         if store.worker(attempt.job) != Worker(attempt, identity):
@@ -38,13 +49,24 @@ def claim(
         run = recover(store, attempt.job)
         if run.state is not State.QUEUED:
             return False
-        if store.cancelling(attempt.job):
-            store.record(attempt.job, transition(run, State.CANCELLED).state, None)
-            store.save_worker(Worker(attempt, identity))
-            return False
-        store.record(attempt.job, transition(run, State.RUNNING).state, None)
+        state = State.CANCELLED if store.cancelling(attempt.job) else State.RUNNING
+        store.record(attempt.job, transition(run, state).state, None)
         store.save_worker(Worker(attempt, identity))
-    return True
+    return state is State.RUNNING
+
+
+def _owns_stop(current: Worker, attempt: Attempt, identity: str) -> bool:
+    """Match the stopping process to the attempt before recording its result.
+
+    Returns
+    -------
+    bool
+        Whether a nonempty invocation identifies this exact attempt.
+    """
+    return bool(identity) and (current.attempt, current.invocation) == (
+        attempt,
+        identity,
+    )
 
 
 def finalize(store: WorkerStore, attempt: Attempt, identity: str, stop: Stop) -> bool:
@@ -59,9 +81,7 @@ def finalize(store: WorkerStore, attempt: Attempt, identity: str, stop: Stop) ->
         return False
     with store.transaction():
         current = store.worker(attempt.job)
-        if not current or current.attempt != attempt:
-            return False
-        if not identity or current.invocation != identity:
+        if current is None or not _owns_stop(current, attempt, identity):
             return False
         if current.stop is not None:
             return current.stop == stop
@@ -86,6 +106,28 @@ def _deny(store: WorkerStore, attempt: Attempt) -> None:
         store.save_worker(Worker(attempt, denied=True))
 
 
+def _reserve_worker(store: WorkerStore, attempt: Attempt) -> bool:
+    """Close the cancellation race between submission and manager dispatch.
+
+    Returns
+    -------
+    bool
+        True if the job is still queued and the worker was reserved.
+    """
+    with store.transaction():
+        if recover(store, attempt.job).state is not State.QUEUED:
+            return False
+        store.save_worker(Worker(attempt))
+    return True
+
+
+def _accept(store: WorkerStore, attempt: Attempt, reply: Accepted) -> None:
+    """Bind the manager receipt only if no concurrent worker has claimed it."""
+    with store.transaction():
+        if store.worker(attempt.job) == Worker(attempt):
+            store.save_worker(Worker(attempt, reply.invocation))
+
+
 def supervise(
     store: WorkerStore, host: Supervisor, request: Request, expected: Manager
 ) -> Verdict | Refusal:
@@ -103,15 +145,11 @@ def supervise(
     attempt = Attempt(job)
     reply = Start.UNCERTAIN
     if receipt.created:
-        with store.transaction():
-            if recover(store, job).state is not State.QUEUED:
-                return Verdict.UNKNOWN
-            store.save_worker(Worker(attempt))
+        if not _reserve_worker(store, attempt):
+            return Verdict.UNKNOWN
         reply = host.start(attempt)
         if isinstance(reply, Accepted):
-            with store.transaction():
-                if store.worker(job) == Worker(attempt):
-                    store.save_worker(Worker(attempt, reply.invocation))
+            _accept(store, attempt, reply)
     seen = host.inspect(attempt)
     if reply is Start.DENIED and getattr(seen, "load", None) == "not-found":
         _deny(store, attempt)
@@ -133,6 +171,28 @@ def _interrupt(store: WorkerStore, current: Worker) -> None:
         store.record(job, transition(run, target).state, None)
 
 
+def _service_gone(current: Worker, seen: Observation) -> bool:
+    """Classify a manager observation against the recorded invocation.
+
+    Returns
+    -------
+    bool
+        Whether a finalizer, collection or matching inactive service proves loss.
+    """
+    inactive = seen.matches(current.invocation) and seen.active in {
+        "inactive",
+        "failed",
+    }
+    return any((seen.load == "not-found", inactive, current.stop))
+
+
+def _interrupt_current(store: WorkerStore, current: Worker) -> None:
+    """Discard a stale observation when another process advanced the attempt."""
+    with store.transaction():
+        if store.worker(current.attempt.job) == current:
+            _interrupt(store, current)
+
+
 def _reconcile(
     store: WorkerStore, current: Worker, seen: Observation | None
 ) -> Verdict:
@@ -149,13 +209,6 @@ def _reconcile(
         return Verdict.UNKNOWN
     if not current.invocation or not seen:
         return verdict
-    gone = seen.load == "not-found"
-    inactive = seen.matches(current.invocation) and seen.active in {
-        "inactive",
-        "failed",
-    }
-    if any((gone, inactive, current.stop)):
-        with store.transaction():
-            if store.worker(job) == current:
-                _interrupt(store, current)
+    if _service_gone(current, seen):
+        _interrupt_current(store, current)
     return verdict

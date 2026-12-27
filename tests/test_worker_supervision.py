@@ -348,3 +348,25 @@ def test_replacement_during_inspection(host: ManagerFixture, claimed: Attempt) -
             assert _launch(store, host) is Verdict.UNKNOWN, "Stale loss trusted"
         assert store.worker(claimed.job) == replacement, "Replacement not exercised"
         assert recover(store, claimed.job).state is State.RUNNING, "Stale interruption"
+
+
+def test_cancel_after_receipt_before_reservation(host: ManagerFixture) -> None:
+    """A fresh receipt cannot dispatch after a concurrent queued cancellation."""
+    from khufu.application import supervision
+    from khufu.application.lifecycle import cancel
+
+    with ledger(host.path) as store:
+        receipt = submit(store, _REQUEST, _OWNER, _OWNER)
+        assert not isinstance(receipt, Refusal), "Expected durable submission"
+        assert receipt.created, "Replay would bypass reservation"
+        job = receipt.job.job
+        stop = mock.Mock()
+        with ledger(host.path) as writer:
+            assert cancel(writer, job, stop) is State.CANCELLED, "Not cancelled"
+        stop.assert_not_called()
+        # Resume the original caller at the return from its completed submit.
+        with mock.patch.object(supervision, "submit", return_value=receipt):
+            assert _launch(store, host) is Verdict.UNKNOWN, "Invented a service verdict"
+        assert not host.calls, "Dispatched a cancelled job"
+        assert store.worker(job) is None, "Reserved a worker after cancellation"
+        assert recover(store, job).state is State.CANCELLED, "Lost cancellation"
