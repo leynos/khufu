@@ -1,0 +1,18 @@
+# serializer version: 1
+# name: test_metadata
+  tuple(
+    tuple(
+      'plan.create.request',
+      'plan.create.result',
+    ),
+    tuple(
+      'contract',
+      'smoke',
+      'integration',
+    ),
+    tuple(
+      'run.create.request',
+      'run.create.result',
+    ),
+  )
+# ---

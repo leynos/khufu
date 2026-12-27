@@ -1,0 +1,221 @@
+"""Generate a Cyclopts parser without invoking application operations.
+
+Build leaf signatures from descriptors.COMMANDS so help and argument
+binding share one inventory. The CLI protocol consumes the resulting
+Request and owns output routing and shell status.
+"""
+
+import dataclasses as dc
+import inspect
+import typing as typ
+
+import cyclopts
+
+from khufu.cli.descriptors import COMMANDS, Command, Parameter, validate
+from khufu.cli.examples import matches
+from khufu.domain.profiles import SETTINGS
+
+if typ.TYPE_CHECKING:
+    import collections.abc as cabc
+
+
+@dc.dataclass(frozen=True, slots=True)
+class Request:
+    """A parsed intent, never a receipt or authorization."""
+
+    command: Command
+    values: dict[str, str | bool | int]
+
+
+def _binding(param: Parameter, required: frozenset[str]) -> inspect.Parameter:
+    """Preserve positional-only identifiers and explicit keyword flags.
+
+    Returns
+    -------
+    inspect.Parameter
+        A Cyclopts-annotated binding for the generated signature.
+    """
+    option = cyclopts.Parameter(
+        name=param.flag,
+        negative=False,
+        choices=param.choices or None,
+    )
+    kind = (
+        inspect.Parameter.KEYWORD_ONLY
+        if param.flag
+        else inspect.Parameter.POSITIONAL_ONLY
+    )
+    default = False if param.kind is bool else None
+    annotations: dict[type, object] = {
+        str: typ.Annotated[str, option],
+        bool: typ.Annotated[bool, option],
+        int: typ.Annotated[int, option],
+    }
+    return inspect.Parameter(
+        param.name,
+        kind,
+        default=inspect.Parameter.empty if param.name in required else default,
+        annotation=annotations[param.kind],
+    )
+
+
+def _leaf(item: Command) -> cabc.Callable[..., Request]:
+    """Build a pure request constructor and its parser-visible signature.
+
+    Returns
+    -------
+    Callable
+        A constructor bound to this descriptor alone.
+
+    Raises
+    ------
+    ValueError
+        If the parameters cannot form a valid signature.
+    """
+    try:
+        signature = inspect.Signature([
+            _binding(p, item.required) for p in item.parameters
+        ])
+    except ValueError as exc:
+        msg = f"Invalid parameter order: {item.path}"
+        raise ValueError(msg) from exc
+
+    def construct(*args: object, **kwargs: object) -> Request:
+        """Bind only the arguments supplied by the caller.
+
+        Returns
+        -------
+        Request
+            The selected command and its typed inputs.
+        """
+        return Request(item, dict(signature.bind(*args, **kwargs).arguments))
+
+    construct.__dict__["__signature__"] = signature
+    return construct
+
+
+def _preflight(items: tuple[Command, ...]) -> None:
+    """Validate all definitions and path collisions before parser allocation.
+
+    Raises
+    ------
+    ValueError
+        If descriptors conflict or an example declaration is missing.
+    """
+    paths = set()
+    groups = {item.path[:-1] for item in items}
+    for item in items:
+        validate(item)
+        if item.path in paths or item.path in groups:
+            msg = f"Duplicate command: {item.path}"
+            raise ValueError(msg)
+        paths.add(item.path)
+
+
+def _register(items: tuple[Command, ...]) -> cyclopts.App:
+    """Register validated paths beneath one root.
+
+    Returns
+    -------
+    cyclopts.App
+        An application whose leaves only construct requests.
+    """
+    # Materialize every signature before Cyclopts receives any command.
+    leaves = [(item, _leaf(item)) for item in items]
+    app = cyclopts.App(name="khufu", version_flags=())
+    groups = {(): app}
+    for item, leaf in leaves:
+        parent = item.path[:-1]
+        if parent not in groups:
+            group = cyclopts.App(name=parent[0], version_flags=())
+            app.command(group)
+            groups[parent] = group
+        groups[parent].command(leaf, name=item.path[-1])
+    return app
+
+
+class NoOperationError(ValueError):
+    """The parser selected help in place of a command."""
+
+
+def parse_request(app: cyclopts.App, tokens: cabc.Sequence[str]) -> Request:
+    """Parse ordinary command tokens without printing diagnostics or exiting.
+
+    For example, parsing ["doctor", "--json"] records a JSON request.
+    Unknown options, missing values and repeated flags propagate
+    cyclopts.CycloptsError from the parser, including RepeatArgumentError.
+
+    Returns
+    -------
+    Request
+        The command and explicitly bound arguments.
+
+    Raises
+    ------
+    NoOperationError
+        If help was requested instead of a command.
+    """
+    function, bound, _ = app.parse_args(tokens, print_error=False, exit_on_error=False)
+    if function == app.help_print:
+        msg = "Expected an operation, not help"
+        raise NoOperationError(msg)
+    return function(*bound.args, **bound.kwargs)
+
+
+def build_app(items: tuple[Command, ...] = COMMANDS) -> cyclopts.App:
+    """Build a parser from validated descriptors and check every example.
+
+    For example, build_app() registers the complete Khufu command tree.
+
+    Returns
+    -------
+    cyclopts.App
+        The generated parser.
+    """
+    _preflight(items)
+    app = _register(items)
+    for item in items:
+        _check_examples(app, item)
+    return app
+
+
+def _check_examples(app: cyclopts.App, item: Command) -> None:
+    """Check exact bindings, distinguishing booleans from integers.
+
+    Raises
+    ------
+    ValueError
+        If the parser rejects an example or returns unexpected arguments.
+    """
+    msg = f"Invalid command example: {item.path}"
+    for tokens, expected in zip(item.examples, item.expected, strict=True):
+        try:
+            request = parse_request(app, tokens)
+        except (cyclopts.CycloptsError, ValueError) as exc:
+            raise ValueError(msg) from exc
+        if request.command is not item or not matches(request.values, expected):
+            raise ValueError(msg)
+
+
+def argument_pointer(exc: Exception) -> str | None:
+    """Identify an allowlisted parser field without echoing rejected text.
+
+    Returns
+    -------
+    str | None
+        For example, a failed --cpu conversion points to /cpu.
+    """
+    argument = getattr(exc, "argument", None)
+    key = getattr(getattr(argument, "field_info", None), "name", None)
+    return setting_pointer(key)
+
+
+def setting_pointer(key: object) -> str | None:
+    """Map recognized settings to their public locations.
+
+    Returns
+    -------
+    str | None
+        For example, cpu becomes /cpu and unknown input is omitted.
+    """
+    return f"/{key}" if key in SETTINGS else None

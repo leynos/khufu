@@ -12,6 +12,18 @@ accepted = []
 
 [patterns]
 ignore = [
+  # Match the exact console keyword and version 1.0 wire fields.
+  '(?m)^ +file=stream, force_terminal=False, color_system=None, width=100$',
+  '(?m)^ +_strings\(outcome\.artifacts, outcome\.warnings\),$',
+  '(?m)^ +\{"artifacts": "private"\},$',
+  '(?m)^ +"artifacts": \[\],$',
+  '(?m)^ +"artifacts": \["report"\],$',
+  '(?m)^ +artifacts=\("report",\),$',
+  # Preserve the version 1.0 wire key in design section 10.2.
+  '(?m)^ +"artifacts": strings,$',
+  '(?m)^ +artifacts: tuple\[str, \.\.\.\] = \(\)$',
+  '(?m)^ +artifacts=outcome\.artifacts,$',
+  "(?m)^ +'artifacts': list[(]\\[$",
   # The vendored uv_gate.py lists uv's short flags (-U, -P, -n) as the string
   # "UPn"; the file is byte-for-byte canonical, so exempt that one line.
   '(?m)^FORBIDDEN_SHORT = "UPn"$',

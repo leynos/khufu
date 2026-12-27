@@ -1,0 +1,411 @@
+# 1.4.2. Deliver a single machine response per request
+
+Status: IMPLEMENTED. Local integration passed. See PR #64 for hosted review.
+
+## Purpose and conformance basis
+
+An automation client must distinguish a rejected command from an accepted job
+without scraping terminal text. Pipe an invalid request into the installed
+parser boundary and expect exit 2, empty stdout and one safe JSON error on
+stderr. A successful result uses only stdout. Roadmap 1.4.2 depends on 1.4.1.
+Follow Khufu design sections 5.1–5.3 and 10.1–10.4, especially table 4, ADR
+0001 and the fixed substrate in ADR 0002. Preserve all accepted decisions.
+
+## Context and orientation
+
+Base roadmap-1.4.2 on roadmap-1.4.1 at
+`eb9badedfc7e02fc79561023271a3f44400add8d`. Recheck the parent before
+publication. Read AGENTS.md, docs/contents.md, docs/repository-layout.md,
+docs/developers-guide.md, docs/users-guide.md and the 1.4.1 ExecPlan. In
+khufu/cli/registry.py, build_app constructs Cyclopts commands from
+khufu/cli/descriptors.py. parse_request suppresses automatic printing and
+exits. It returns a bound Request or raises. The registry includes json and
+no_input and has examples for both proving grounds. No service yet executes
+their plans. Reuse this parser and leave command execution with later tasks.
+
+## Constraints and non-goals
+
+Keep library callers independent of global streams. No cluster access, workflow
+simulation in production, new engine, user prompt, logging callback, terminal
+dependency or runtime dependency. Preserve existing help behaviour separately
+from invalid input. Do not claim a working deployment command or install a
+placeholder that reports successful operations. Leave pagination, byte budgets
+and summary truncation to 1.4.3, introspection to 1.4.4 and application
+discovery to 1.5.1. Preserve cursor and truncation fields now.
+
+## Proof sketch and verification plan
+
+Model an invocation as argv, output terminal state and one application outcome.
+Assume writable streams and a caller that returns data without writing
+directly. Represent an outcome as either success (including submission) or a
+classified error. The renderer must choose one channel, one document and one
+exit. Build complete JSON before any write. Therefore serialization failure can
+still select a safe internal error without leaving a partial success. An
+operating system write failure cannot promise delivery. Never retry by
+appending a second document.
+
+Establish three properties. First, a closed mapping assigns every category one
+table 4 exit, independently checked against literal expected values. Second,
+parsing failure cannot call an operation. Disable Cyclopts printing and exit
+handling before parsing, and discard raw exception strings and unknown inputs.
+Third, decoding the selected stream produces exactly one versioned object of
+the appropriate shape. Validate emitted bytes against independent schema
+expectations, with negative controls for extra properties, wrong status,
+omitted fields and wrongly typed values. Finite enumeration and Hypothesis
+suffice. No solver or Rust packaging change is justified.
+
+## EP-M1. Implement and verify the protocol boundary
+
+First add failing tests under tests/ for a missing boundary and record the
+failure. Add version 1.0 envelope definitions in khufu/schemas and a pure
+classification and serialization path. Success records command, request and
+applicable job and environment identities, result, artefacts, warnings,
+truncated and next_cursor. Distinguish accepted from succeeded. Errors carry
+code, field, safe received value, allowed set, retryable and message, with
+applicable job, step and safe suggested argv. Reject non-finite numbers. Cover
+exit 0 and errors 2 through 10, 70 and 130 with their exact meanings from table
+4. In particular distinguish interrupted work from client SIGINT.
+
+In khufu/cli implement the stream boundary around the generated parser. Use
+explicit JSON or non-terminal stdout to select machine mode even when parsing
+fails. Use static summaries on human stdout and human progress on stderr. Keep
+machine output free of prompts, colour, incidental diagnostics and child text.
+Preserve the parser's no-print and no-exit arguments. Handle known input errors
+separately from internal defects. Share a typed
+`khufu.cli.protocol.invoke(argv, operation, *, stdout, stderr) -> int` boundary
+with 1.4.4. The operation takes a registry Request and returns a typed success
+or failure. Only the CLI renders the outcome. Keep payload schema versions
+independent of envelope version 1.0. Omit inapplicable job and environment
+identifiers. Exercise accepted as a schema variant only. Do not simulate jobs.
+Pass parsed requests to a recording operation in tests. Document the reusable
+entry point and limits in the developer and user guides.
+
+Exercise pytest, pytest-bdd and focused syrupy snapshots for success,
+submission and failure, coupled with semantic assertions. Generate malformed
+argv by inserting a guaranteed unknown flag into valid root and nested
+requests, including Unicode, control characters, empty values and generated
+credential canaries. Cover missing commands, missing option values, invalid
+enums, explicit JSON on a terminal and implicit JSON through pipes. Require
+exit 2 for invalid input and zero operation calls. Reject raw and decoded
+canaries without echoing them in a failure. Require the exact other stream to
+be empty. Check the pure taxonomy separately, including worker interruption
+(10) and client SIGINT (130). Include arbitrary token sequences alongside the
+guaranteed-invalid flag strategy. For unrestricted inputs distinguish
+legitimate commands and help from parser errors. Cover help, version flags,
+mixed terminal states and explicit JSON after an invalid token. Never print
+Cyclopts help into a machine error. Inspect the pre-serialization record for
+canaries. Non-finite or unsupported internal values must select exit 70 and a
+single safe stderr error with no partial stdout. Use a real child interpreter
+with closed stdin, captured pipes and a deadline to expose unexpected prompts,
+exits and ANSI bytes.
+
+Temporarily enable Cyclopts error printing in the actual parser and require the
+bad-argv test to fail for extra output. Separately omit a required envelope
+field and require schema rejection. Restore only these edits and repeat green.
+Check positive parser calls for both registry examples
+`plan create --app episodic --suite smoke --json` and the Ghillie equivalent.
+Record the application, suite and JSON binding before returning a test result.
+This qualifies installed parser bindings only. No live consumer acceptance
+follows.
+
+## Concrete steps and acceptance
+
+Use the managed environment, clean Git environment and CPython 3.14. The
+designated gate runner logs each command separately with pipefail and tee. Run
+the focused command before and after each change. Run the remaining commands
+sequentially from the worktree root at milestone completion.
+
+```sh
+export UV_PYTHON=3.14
+uv run --locked pytest -q tests/test_protocol*.py
+make fmt
+make check-fmt
+make typecheck
+make lint
+make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+git diff --check
+uv build --wheel --out-dir build/protocol-wheel
+sha256sum build/protocol-wheel/*.whl
+uv venv --python 3.14 build/protocol-wheel/.venv
+UV_PROJECT_ENVIRONMENT=build/protocol-wheel/.venv uv sync --locked --no-dev --no-build --no-install-project
+uv pip install --no-deps --python build/protocol-wheel/.venv/bin/python build/protocol-wheel/*.whl
+build/protocol-wheel/.venv/bin/python -I tests/protocol_wheel.py
+```
+
+Create tests/protocol_wheel.py as a standard-library verification harness
+following docs/scripting-standards.md. Verify installed package origin, absence
+of espresso, both bindings and malformed input through the same boundary. Fail
+unless all three observations occur. Record the exact parent, candidate,
+digest, commands, results and negative controls. Require all gates to pass and
+the hostile cases to reach their assertions before ticking the roadmap. Include
+the plan and evidence in a PR targeting roadmap-1.4.1.
+
+## Tolerances, risks and recovery
+
+Measure with `git diff --numstat origin/roadmap-1.4.1` after staging. The
+registry precedent uses two implementation modules and a test module. Allow
+1520 net code and test lines including the wheel harness and fixtures, 90 guide
+and roadmap lines excluding this plan, no configuration changes and at most 400
+lines per code file. Reassess before expanding. A schema validator dependency
+requires checking the lock and recording a separate rationale. If a parser
+exception escapes, minimize the input without preserving sensitive values and
+add a regression before repair. If a parent changes, integrate it without
+rewriting published history and repeat the gates. Use fresh owned wheel output
+on retries. Revert this increment in dependency order if needed. No persistent
+or cluster state needs reversal.
+
+## Progress
+
+- [x] 27 December 2026. Reconciled the registry and Wyvern findings.
+- [x] Review and revise the plan under the marathon mandate.
+- [x] Commit the approved checkpoint at ee0314a.
+- [x] Implement EP-M1 and verify the installed parser boundary.
+- [x] Complete repository gates with 310 tests on the initial registry.
+- [x] Verified the integrated registry with 332 tests and full local gates at
+      `30e89bac5b69ddc8d7eb67e4c278c537b13bccea` against `6a36275`.
+      Hosted Actions 52114893789 and 52114893782 passed.
+- [x] Repaired four review findings and verified the isolated wheel.
+- [x] Local gates passed with 349 tests on the repaired protocol at
+      `80ac8ccfd089f8d2665e3c3df1ebea14feb86964`.
+- [x] Verified the installed wheel after integrating the registry signature
+      repair from `eb9bade`.
+- [x] Local gates with 350 tests and hosted runs 52117874987 and 52117874964
+      passed at `fd8dc487d5ff0884977f04ea08e9eb28a5c0643b` against `eb9bade`.
+- [x] Reproduced review 8121944982 and verified the corrected installed wheel.
+- [x] Local gates with 358 tests and hosted runs 52120427536 and 52120427542
+      passed at `53ff379448f69494047a4cf6f2db5cba75598e47`.
+
+- [x] Integrated candidate `8e02c9378c5056256c3977bcc4efb94be4abce2d` with
+      parent `1803e94ea5d6a91a48cadad21db3b39250fbcc61` passed the local
+      gate sequence above with 394 tests. Hosted runs 52124316693 and
+      52124316799 passed for this revision.
+- [x] Help-path JSON switches at `68cfecc731beb00a10df0f8c0b91c11ac6ac066b`
+      passed the local gates with 413 tests and hosted runs 52125818774 and
+      52125818764. The installed probe and switch controls are recorded below.
+- [ ] Renew integrated gates and hosted review after the pre-merge repairs.
+
+## Surprises & discoveries
+
+The existing parser already suppresses Cyclopts printing and exits. Preserve
+that boundary and prove suppression with a failure-inducing control.
+
+## Decision log
+
+Keep the output boundary callable before service handlers exist. Exercise the
+generated parser with test operations and never manufacture a production plan.
+
+## Outcomes & retrospective
+
+The initial focused run failed to import khufu.cli.protocol. Enabling Cyclopts
+printing defeated four cases with unsolicited terminal output. Removing
+schema_version defeated all seven input cases. After restoring both edits, 27
+focused tests and three snapshots passed. Focused Ruff and ty checks passed.
+The CPython 3.14.7 candidate from the working tree above ee0314a produced wheel
+SHA-256 `e0bd6dda6778b701fab122e44471ad0a9619cc84e98b2b949032abd54b16db1d`. The
+isolated harness printed both consumer smoke bindings and confirmed invalid
+input rejection. This checks parser bindings only.
+
+A second child process exercised real streams with closed stdin. It exited 2,
+wrote zero stdout bytes and returned one INVALID_ARGUMENTS error on stderr.
+
+```sh
+timeout 10 build/protocol-wheel/.venv/bin/python -I -c '
+import sys
+from khufu.cli.protocol import invoke
+sys.exit(invoke(["plan", "create", "--unknown"], lambda r: None, stdout=sys.stdout, stderr=sys.stderr))
+' </dev/null
+```
+
+## Revision note
+
+Initial draft incorporates Wyvern recommendations on the channel matrix,
+malformed argv, negative controls and installed consumer examples.
+
+Expert review clarified ADR 0002, the shared operation signature, optional
+identities, schema version separation and the distinction between accepted data
+and job execution. It also broadened the parser, terminal, redaction and
+serialization failure controls.
+
+The initial 310 tests and local gates passed. The integrated spelling check
+then flagged the wire key in the tracked serializer and two snapshots. Preserve
+the exact section 10.2 spelling with three line-specific exceptions. Allow
+these configuration changes and the generated spelling configuration without
+changing the vocabulary or the dependency set.
+
+Integrate the revised example and package validation from #62 at 6a36275.
+Measure the scoped changes against that parent. Recheck the parser bindings and
+closed-input child against a fresh installation before publication.
+
+The integrated wheel in `build/protocol-integrated` has SHA-256
+`77347d8aca49911fd2eef1a34e5092f87343c5d19416a298ffc26b56e96d9cf4`. After a
+locked runtime sync and reinstall, the isolated harness with closed stdin
+reported both smoke bindings and invalid input rejection (exit 0).
+
+Review 8121426579 requires ordinary exception containment, generated leaf help,
+strict outer record validation and independent schema controls for successful
+and accepted responses. The revised total of 882 code and test lines fits the
+original 900. Extend the spelling exceptions with five exact lines for the wire
+fields and the console keyword. Keep the guide budget unchanged. Validate
+before serialization, including the human path. Preserve the operation API and
+the separate interrupt classification.
+
+Before repair 15 new cases failed. All 44 focused cases and three snapshots
+then passed. The two success witnesses compare each field including JSON types.
+Deleting any field, changing the status, adding an extra field or substituting
+zero for false was detected. Ruff, ty and pinned duplication passed. CodeScene
+scored all four changed Python files 10.00.
+
+The isolated wheel under `build/protocol-match` has SHA-256
+`e7ab091758aec78b1a078042755609361a59b6c1301714ce4009367f4d84561b`. With closed
+stdin the installed harness confirmed both consumer bindings and invalid input
+rejection. A second isolated child requested `plan create --help` and returned
+one JSON document with the suite option and smoke choice, no escape sequence
+and empty stderr.
+
+The integrated wheel in `build/protocol-parent-80ac8cc` has SHA-256
+`329f3df49548ce0299e5d1654277c283a57deea33c60863adc4abffc651c78f8`. With the
+signature repair from `eb9bade`, the locked runtime installation passed the
+closed-input probe for Episodic and Ghillie smoke bindings and invalid input
+rejection. The separate help child returned JSON with the suite option and
+smoke choice, no terminal decoration and empty stderr.
+
+Review 8121944982 requires repeatable real pipe checks, malformed vectors
+starting with complete commands, and direct inspection of the record reaching
+JSON serialization. Increase the code and test allowance from 900 to 1050 lines
+to include the isolated child, input controls and parser regressions. The delta
+against `eb9bade` is 965 net Python lines and 61 fixture lines. The registry
+now signals missing operations with a specific subtype so that unexpected
+binding faults remain internal errors. Only the prefix before the first `--`
+selects flags. The parser receives the complete vector.
+
+Six regressions failed before the repair. All 52 focused tests and three
+snapshots then passed. Ruff and ty passed and CodeScene scored all five changed
+Python files 10.00. The wheel built using the commands above under
+`build/protocol-delimiter` has SHA-256
+`155c3f2f5c1ea2f79f168ceb79335b67c66e79f0c66e2c1a9aa9806c349987dc`. The
+isolated harness verified both smoke bindings and launched two children with
+closed stdin and ten-second deadlines. The invalid option returned 2 with one
+safe diagnostic on stderr. Leaf help returned 0 with generated suite choices on
+stdout. Neither child invoked an operation.
+
+The integrated repair passed the full local gates with 358 tests and four
+snapshots. The first run exceeded a Hypothesis deadline while creating a
+temporary import tree. A private runtime temporary directory and
+`make test PYTEST_XDIST_WORKERS=1` passed with unchanged assertions and
+deadlines.
+
+Review 8122322398 identified a gap in the independent error witness. A mutation
+from JSON `false` to `0` escaped the Python equality comparison. The new
+negative control failed before repair. Compare canonical JSON to retain type
+distinctions and check a second emitted error with every optional field
+populated against an independent literal. The additional test increases the
+allowance from 1050 to 1080 lines. The delta against `eb9bade` is 1011 net
+Python lines and 61 fixture lines. All 54 focused tests and three snapshots
+passed. Ruff and ty passed and CodeScene scored the test file 10.00. The
+runtime and installed wheel code are unchanged.
+
+## Pre-merge review at `d109357`
+
+The original terminal tests did not distinguish a plain failure from JSON. Add
+exact invalid-input and operation-failure messages, explicit JSON assignment
+and every exit category. Generate outer wire types in a separate test module to
+keep each file under 400 lines. This exposed an unhashable status reaching the
+set membership test. Require string status before that lookup. Budget 1300 net
+code and fixture lines for the observer, generated properties and negative
+controls. The measured total is 1219 net Python lines plus 61 fixture lines
+against `eb9bade`.
+
+Keep the invocation signature and allow callers to bind the operation,
+request-ID factory and an optional diagnostic observer together. The generated
+app is constructed once per binding, with no constructor argument for an
+alternative parser. Help and parsing receive the same app. The observer gets a
+fixed error code, canonical command and failure stage. Forwarding raw
+exceptions or using exception logging could expose messages or traceback data
+before redaction. Observer failures leave the public response intact. The
+independent canary control still observes the JSON serialization boundary.
+
+Both request-ID cases failed before introducing the binding. All 83 focused
+tests and three snapshots passed after repair. In isolated memory, substituting
+JSON for the terminal message, ignoring flag assignments, disabling fault
+reporting and bypassing individual failure-field checks each failed its
+corresponding witness. All 14 mutations were detected. Ruff, ty, the pinned
+DF12 rules and Vulture passed. CodeScene scored the five changed files 10.00.
+The wheel probe above using `build/protocol-premerge` confirmed both consumer
+bindings, invalid input and generated help on closed stdin. The SHA-256 was
+`c478d9575aa961b14b3443638313df137a3686cd22b56736fcea1c8d29e55798`.
+
+## Assigned help switches after review 8122954622
+
+Integrate parent `4ecb884b101a13bb13236b3e0ddcaeab3a11e239` and use the
+Cyclopts boolean converter for help controls and terminal JSON selection.
+Reject repeated and malformed controls before dispatch. Preserve the literal
+option boundary. A valid false assignment keeps human terminal output while
+pipes always receive JSON. Invalid JSON switches select machine diagnostics.
+Increase the code and fixture allowance to 1400 lines for these controls and
+regressions. The delta is 1319 net Python lines and 61 fixture lines.
+
+Ten cases failed before repair. The focused command above passed all 98 tests
+with three snapshots. Ruff, ty, DF12 lint, Vulture and CodeScene passed. Both
+changed modules scored 10.00. The installed probe under
+`build/protocol-help-flags` passed with wheel SHA-256
+`2a93ddd3a56fb0ccd12fd00bdc435294f27b1f28b5a6427e60ba1c9535c2efca`. Run the
+following command separately for each switch vector on a pipe with closed stdin.
+
+```sh
+build/protocol-help-flags/.venv/bin/python -I tests/protocol_wheel.py --child doctor --help --json=true </dev/null
+```
+
+With a ten-second child deadline both `--json=true` and `--json=false` gave
+exit 0, generated help on stdout and empty stderr. Both `--json=maybe` and
+`--json --json` returned exit 2 with only an input error on stderr.
+
+## Pre-merge controls on parent ad787c3
+
+Exercise two ordinary `doctor` calls without an injected identifier factory. In
+separate Python processes, substitute an empty string and a constant
+`req_0123456789abcdef` in the loaded protocol module before running
+`tests/test_protocol.py::test_default_request_id`. The first mutant failed the
+format assertion and the second failed the freshness assertion. These controls
+check individual calls without promising global uniqueness.
+
+The schema controls now check the real missing-command response before
+corrupting copies. An explicit accepted example prevents the arbitrary-token
+property from passing on universal rejection. The focused protocol run passed
+99 tests and three snapshots. Ruff, ty, DF12 Pylint, Nose and Skylos passed.
+CodeScene scored the test module 10.00.
+
+The manual probe in the developers' guide passed in
+`build/protocol-wheel.o9Fqep` with wheel SHA-256
+`d3318fb0544629f635e6851f5e1fdaf807cf61d48d2a3d422dc11b5ea369802e`. It checked
+both consumer bindings, help and invalid input through isolated imports. Against
+`ad787c39ebb2a7177c1e2e96fe0c36998b838d37`, the task uses 1398 net code and
+fixture lines and 67 guide and roadmap lines.
+
+## Module documentation and generated routing checks
+
+At `d0d87c9`, 414 tests and hosted runs 52127379902 and 52127379922 passed. The
+pre-merge review identified terse module descriptions and three remaining input
+families covered only by fixed examples. Before implementation, allow 1520 net
+code and fixture lines against `ad787c3`, up from 1400. The current 1398 lines
+leave two spare. Reserve 122 for seven expanded module descriptions and
+generated delimiter, repeated control and Boolean conversion checks. Move the
+default request identifier check beside the other wire properties to keep each
+module below 400 lines. Preserve the existing fixed examples.
+
+Each module now states its role at the parser, wire or verification boundary.
+The literal property checks exact identifiers and terminal routing after the
+delimiter. The control sequence oracle compares unique names with argument
+count and uses Cyclopts Boolean conversion for assignments. On terminals, the
+assignment property checks the resulting help format. Retain the fixed tables,
+including flags on both sides of help.
+
+Three separate in-memory mutations ignored the delimiter, accepted duplicates
+and forced JSON respectively. Each new property failed its corresponding
+control with exit 1. After restoration, all 102 focused tests and three
+snapshots passed. Ruff, ty, DF12 Pylint and Nose passed. CodeScene scored all
+seven changed modules 10.00. The measured total against `ad787c3` is 1458 net
+Python lines and 61 fixture lines, or 1519 of 1520.

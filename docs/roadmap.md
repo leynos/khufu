@@ -154,7 +154,7 @@ and agent context while keeping machine output and errors stable. Its outcome
 is the headless contract every later command inherits. See khufu-design.md
 §§9-10.
 
-- [ ] 1.4.1. Implement the command descriptor registry and Cyclopts
+- [x] 1.4.1. Implement the command descriptor registry and Cyclopts
   registration generated from it.
   - Requires 1.3.2.
   - Record effect class, parameters, enums, schemas, asynchronous behaviour,
@@ -163,7 +163,7 @@ is the headless contract every later command inherits. See khufu-design.md
   - See khufu-design.md §5.3 and §10.1.
   - Success: CI fails when a descriptor introduces a banned alias or an
     inconsistent flag name.
-- [ ] 1.4.2. Implement the success and error envelopes, exit taxonomy, and
+- [x] 1.4.2. Implement the success and error envelopes, exit taxonomy, and
   output-channel rules.
   - Requires 1.4.1.
   - Emit exactly one JSON document on stdout in machine mode, one structured
@@ -172,19 +172,19 @@ is the headless contract every later command inherits. See khufu-design.md
   - See khufu-design.md §§10.2-10.4.
   - Success: Hypothesis-generated malformed argv always yields a
     schema-valid error envelope with an exit code from the taxonomy.
-- [ ] 1.4.3. Implement bounded responses: list pagination, log line and byte
+- [x] 1.4.3. Implement bounded responses: list pagination, log line and byte
   limits, and the 64 KiB structural summary cap with cursors.
   - Requires 1.4.2.
   - Success: no response exceeds its bound, and no truncation produces
     invalid JSON.
-- [ ] 1.4.4. Implement `khufu agent-context` and `khufu skill-path`.
+- [x] 1.4.4. Implement `khufu agent-context` and `khufu skill-path`.
   - Requires 1.4.1.
   - Default to a bounded index; expand with `--command`, `--application`,
     and `--detail`.
   - Validate packaged `SKILL.md` examples against the generated surface.
   - See khufu-design.md §10.5.
   - Success: a skill example that names an unknown flag fails CI.
-- [ ] 1.4.5. Implement profiles with documented precedence and value
+- [x] 1.4.5. Implement profiles with documented precedence and value
   provenance.
   - Requires 1.4.2.
   - Support `khufu profile create`, `update`, `get`, `list`, and `delete`;

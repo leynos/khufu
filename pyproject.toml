@@ -12,6 +12,9 @@ dependencies = [
     "femtologging==0.2.0b1",
 ]
 
+[project.scripts]
+khufu = "khufu.console:main"
+
 [dependency-groups]
 dev = [
     "pytest",
@@ -26,6 +29,7 @@ dev = [
     "pytest-xdist",
     "pytest-bdd==9.0.1",
     "hypothesis==6.170.42",
+    "syrupy>=7.0.4",
 ]
 
 [tool.ruff]
