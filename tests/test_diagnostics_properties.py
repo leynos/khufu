@@ -1,0 +1,109 @@
+"""Generate adversarial diagnostic names, encodings and worker histories."""
+
+import json
+import urllib.parse as urls
+from unittest import mock
+
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+
+from khufu.adapters import diagnostics as adapter
+from khufu.application.diagnostics import Event, serialize
+
+# Independent contract inventory so dropping a suffix also fails the test.
+_SUFFIXES = [
+    "token",
+    "password",
+    "credential",
+    "credentials",
+    "secret",
+    "authorization",
+    "clientcertificate",
+    "clientcertificatedata",
+    "clientkey",
+    "clientkeydata",
+    "certificateauthoritydata",
+    "apikey",
+    "accesskey",
+    "privatekey",
+    "privatekeydata",
+    "passwordhash",
+    "passphrase",
+    "sessionkey",
+    "secretkey",
+    "secretkeydata",
+    "databaseurl",
+    "valkeyurl",
+]
+
+
+@pytest.mark.parametrize("suffix", _SUFFIXES)
+@given(
+    prefix=st.text(max_size=20),
+    separator=st.sampled_from(["_", "-", ".", " ", ""]),
+    casing=st.integers(min_value=0, max_value=2**24 - 1),
+)
+def test_sensitive_suffix(
+    suffix: str, prefix: str, separator: str, casing: int
+) -> None:
+    """Every suffix omits both direct fields and named bindings."""
+    key = prefix + separator.join(
+        char.upper() if casing & (1 << index) else char
+        for index, char in enumerate(suffix)
+    )
+    binding = {"name": key, "value": "omit"}
+    event = Event("safe", {key: "omit", "bindings": [binding], "step": "kept"})
+    assert json.loads(serialize(event))["fields"] == {
+        "bindings": [{}],
+        "step": "kept",
+    }, "Unexpected field retention"
+
+
+@given(
+    left=st.text(),
+    right=st.text(),
+    tail=st.binary(min_size=8, max_size=16),
+    escape=st.sampled_from(["%2B", "%2b", "+"]),
+)
+def test_mixed_escapes(left: str, right: str, tail: bytes, escape: str) -> None:
+    """Quoted credentials are removed even in keys with arbitrary neighbours."""
+    secret = "marker/:+" + tail.hex()
+    quoted = left + "marker%2f%3A" + escape + tail.hex() + right
+    event = Event(quoted, {"safe": "present", quoted: quoted})
+    record = json.loads(serialize(event, (secret,)))
+    assert record["fields"]["safe"] == "present", "Safe sibling lost"
+    for text in (record["message"], *record["fields"], *record["fields"].values()):
+        assert secret not in urls.unquote(text), "Decoded credential survived"
+        assert tail.hex() not in text, "Credential suffix survived"
+
+
+@given(actions=st.lists(st.sampled_from(["emit", "drop", "close"]), max_size=24))
+def test_worker_history(actions: list[str]) -> None:
+    """Only accepted writes reach the logger and the first close drains once."""
+    logger = mock.Mock()
+    stream = mock.Mock(failed=False)
+    with (
+        mock.patch.object(adapter.femto, "FemtoLogger", return_value=logger),
+        mock.patch.object(adapter, "_Stream", return_value=stream),
+    ):
+        worker = adapter.Diagnostics()
+        closed = False
+        healthy = True
+        writes = 0
+        for action in [*actions, "emit", "close", "close", "emit"]:
+            if action == "close":
+                assert worker.close() is healthy, "Close lost sticky state"
+                closed = True
+                continue
+            logger.configure_mock(**{"get_dropped.return_value": int(action == "drop")})
+            if healthy and not closed:
+                writes += 1
+                healthy = action != "drop"
+            assert worker.emit("probe") is (healthy and not closed), (
+                "Emission state diverged"
+            )
+            assert logger.info.call_count == writes, "Unexpected write"
+        logger.flush_handlers.assert_called_once()
+        logger.clear_handlers.assert_called_once()
+        stream.handler.close.assert_called_once()

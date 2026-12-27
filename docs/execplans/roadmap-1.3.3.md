@@ -32,7 +32,7 @@ output. The serializer cannot infer arbitrary secrets from untrusted prose.
 ## Tolerances
 
 Measure staged net lines against 529931e with
-`git diff --cached --numstat 529931e`. Allow 850 code lines including tests and
+`git diff --cached --numstat 529931e`. Allow 950 code lines including tests and
 features, 70 documentation lines excluding this plan, no configuration changes.
 Reassess before expanding scope or budget. Keep each file below 400 lines.
 
@@ -204,3 +204,30 @@ uv run --locked pytest tests/test_diagnostics*.py -q --tb=no
 Ruff and ty passed. CodeScene scored both test modules 10.00. Against
 `529931e`, the net change is 391 production lines, 373 diagnostic test lines,
 53 behavioural test lines and five feature lines, totalling 822 of 850.
+
+## Generated coverage after assessment 8122067680
+
+At `baf7dbb`, 287 tests passed on one worker with unchanged deadlines. Hosted
+runs 52118892649 and 52118892713 passed. Assessment 8122067680 preceded the
+additional property checks requested at pre-merge review.
+
+Reassess before implementation. The existing nested property varies the
+credential bytes while keeping field names and lifecycle fixed. The real worker
+checks sample specific encodings. Retain them and allow up to 128 additional
+test lines for an independent suffix inventory, mixed escapes in arbitrary
+surrounding text and keys, and generated worker operations. This raises the
+total from 850 to 950 against `529931e`, including all five feature lines. No
+production, configuration or dependency changes are planned.
+
+The new module exercises all 22 suffixes with generated prefixes, separators
+and casing in direct fields and named bindings. Mixed percent escapes appear in
+keys, messages and values. The worker model counts attempted logger writes,
+checks sticky drop failure, and requires one drain across repeated closes and
+refusal after close. Existing real worker examples remain unchanged.
+
+Five mutations failed their targeted properties. They removed the Valkey URL
+suffix, bypassed text masking, reset health on emit, accepted writes after
+close and repeated the drain. After restoration,
+`uv run --locked pytest -q tests/test_diagnostics*.py --tb=short` passed 60
+tests. Ruff and ty passed and CodeScene scored the new module 10.00. The 109
+additional lines bring the total including features to 931 of 950.
