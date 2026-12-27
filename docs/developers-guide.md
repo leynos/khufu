@@ -382,8 +382,10 @@ allowed. The check does not analyse attribute access at runtime.
 The 33 commands in [design section 9](khufu-design.md#9-command-surface) are
 registered from `khufu.cli.descriptors.COMMANDS`. Use the same records for
 introspection and workflow examples. The parser constructs a request without
-dispatching application code. To inspect a smoke-plan request in a prepared
-development environment, run the following command.
+dispatching application code. If the parser selects help instead of a command,
+`parse_request` raises `khufu.cli.registry.NoOperationError`, a subclass of
+`ValueError`. To inspect a smoke-plan request in a prepared development
+environment, run the following command.
 
 ```sh
 uv run --locked python - <<'PY'
@@ -448,4 +450,21 @@ the observer or write diagnostics to the result streams.
 Run `uv run --locked pytest -q tests/test_protocol*.py` after protocol changes.
 Review the stable snapshots and the independent classifications in those tests.
 The isolated wheel probe in `tests/protocol_wheel.py` checks both consumer
-bindings without running a job.
+bindings without running a job. This is a manual gate outside `make test`. From
+the repository root, use a fresh directory, install the locked runtime
+dependencies and run the installed package with isolated imports and closed
+standard input.
+
+```sh
+mkdir -p build
+out=$(mktemp -d "$PWD/build/protocol-wheel.XXXXXX")
+uv build --wheel --out-dir "$out"
+uv venv --python 3.14 "$out/.venv"
+UV_PROJECT_ENVIRONMENT="$out/.venv" uv sync --locked --no-dev --no-build --no-install-project
+uv pip install --no-deps --python "$out/.venv/bin/python" "$out"/*.whl
+timeout 15 "$out/.venv/bin/python" -I tests/protocol_wheel.py </dev/null
+```
+
+The probe must exit zero after checking both smoke bindings, invalid input and
+generated help. Keep `Request`, `Exit` and suggested arguments in the CLI
+adapter. Translate domain outcomes into envelope records there.

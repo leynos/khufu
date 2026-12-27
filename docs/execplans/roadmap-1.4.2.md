@@ -183,6 +183,10 @@ or cluster state needs reversal.
       parent `1803e94ea5d6a91a48cadad21db3b39250fbcc61` passed the local
       gate sequence above with 394 tests. Hosted runs 52124316693 and
       52124316799 passed for this revision.
+- [x] Help-path JSON switches at `68cfecc731beb00a10df0f8c0b91c11ac6ac066b`
+      passed the local gates with 413 tests and hosted runs 52125818774 and
+      52125818764. The installed probe and switch controls are recorded below.
+- [ ] Renew integrated gates and hosted review after the pre-merge repairs.
 
 ## Surprises & discoveries
 
@@ -358,3 +362,25 @@ build/protocol-help-flags/.venv/bin/python -I tests/protocol_wheel.py --child do
 With a ten-second child deadline both `--json=true` and `--json=false` gave
 exit 0, generated help on stdout and empty stderr. Both `--json=maybe` and
 `--json --json` returned exit 2 with only an input error on stderr.
+
+## Pre-merge controls on parent ad787c3
+
+Exercise two ordinary `doctor` calls without an injected identifier factory. In
+separate Python processes, substitute an empty string and a constant
+`req_0123456789abcdef` in the loaded protocol module before running
+`tests/test_protocol.py::test_default_request_id`. The first mutant failed the
+format assertion and the second failed the freshness assertion. These controls
+check individual calls without promising global uniqueness.
+
+The schema controls now check the real missing-command response before
+corrupting copies. An explicit accepted example prevents the arbitrary-token
+property from passing on universal rejection. The focused protocol run passed
+99 tests and three snapshots. Ruff, ty, DF12 Pylint, Nose and Skylos passed.
+CodeScene scored the test module 10.00.
+
+The manual probe in the developers' guide passed in
+`build/protocol-wheel.o9Fqep` with wheel SHA-256
+`d3318fb0544629f635e6851f5e1fdaf807cf61d48d2a3d422dc11b5ea369802e`. It checked
+both consumer bindings, help and invalid input through isolated imports. Against
+`ad787c39ebb2a7177c1e2e96fe0c36998b838d37`, the task uses 1398 net code and
+fixture lines and 67 guide and roadmap lines.
