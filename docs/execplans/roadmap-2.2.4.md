@@ -104,9 +104,10 @@ warranted.
 - Missing and degraded managers are tested separately. Missing manager fails
   before persistence with exit code `3` and no queued job. A degraded but
   reachable manager is not treated as absent. Lingering status emits the
-  documented warning without repair. A reachable manager that denies start is
-  tested after commit and yields the legal interruption/reconciliation path to
-  failed with exit code `7`.
+  documented warning without repair. This acceptance criterion depends on
+  integrating and verifying the 2.1.1 diagnostic. It remains open. A reachable
+  manager that denies start is tested after commit and yields the legal
+  interruption/reconciliation path to failed with exit code `7`.
 - A similarly named foreign unit, a unit with missing invocation identity,
   and a unit with mismatched identity are each reported as orphan/ambiguous.
   Tests prove Khufu neither signals nor adopts them.
@@ -338,8 +339,8 @@ worker cgroup and the clean environment. Service
 retained invocation `26d6c8e1e6d54384a411bfd306b9509e` after observer exit
 `-15`. The reopened ledger contained `success` and `0` after release. The unit
 was collected and the fixture directory removed. No cluster, image, published
-package, application operation or consumer adoption is claimed. Lingering
-diagnostics remain in the separate doctor implementation.
+package, application operation or consumer adoption is claimed. This witness
+does not verify the lingering warning. That acceptance criterion remains open.
 
 ### Initial focused checks
 
@@ -504,3 +505,65 @@ tests but covered only 8,164 of 8,424 project lines. Naming expected values
 keeps the assertions readable and separates checks from their failure text. The
 revised focused run passed 70 cases. The full coverage gate remains
 authoritative.
+
+### Assessment 8126858120 on 27 December 2026
+
+At `87280971d65625367b228b2abcd57989ffff71bf` the integrated local gates
+reported 809 tests and five snapshots, with 97.32% instrumented project
+coverage. Hosted [CI](https://github.com/leynos/khufu/actions/runs/52147870177)
+and [Act validation](https://github.com/leynos/khufu/actions/runs/52147870167)
+passed on this head. Those results precede the following repair.
+
+Bind each observation to both the attempt record and the job state before
+inspection. Revalidate under the writer reservation before recording loss. A
+claim can leave the worker row identical while moving the job from queued to
+running. Never hold the reservation across a manager call. Persist a definitive
+denial in the existing version 4 flag before inspection. Only a confirmed
+absence authorizes the legal failure transitions. Unavailable or foreign
+observations do not authorize a new dispatch, claim or signal.
+
+Generate all declared service results and interruption categories and require
+their coverage. Verify rejection of inconsistent identity against an actual
+held service. The lingering diagnostic belongs to 2.1.1. Draft PR #78 has
+separate source evidence only. Keep that warning acceptance outstanding until
+its behaviour is verified on the combined tree.
+
+### Review repair evidence
+
+The three regression cases failed at `8728097`. Both delayed absence reads
+interrupted the winning claim, including the case with an unchanged worker row.
+Replay after an unavailable inspection lost the denial. The repaired runtime
+tree `793be18c2d7d034c872369ada9480290795cb907` kept the winning job running
+and retained the denial across reopen, a foreign observation and eventual
+collection. Version 4 needs no migration.
+
+The following focused command passed 78 cases. The state machine generates the
+full state and identity matrix, all declared service results, missing and
+partial events, manager loss and denial in each example. Removing failed units,
+signal results or lost finalization independently trips its coverage assertions.
+
+```sh
+uv run --locked pytest -q tests/test_worker_supervision.py tests/test_supervision*.py tests/test_systemd_commands.py
+```
+
+Repeat the installed user-service witness above with
+`b=build/supervision-review` and a private directory in the marathon lease.
+CPython 3.14.7 loaded the isolated wheel with SHA-256
+`02011487093e1bfa2bee5d94c76fbb29a874c3afc7c98c2f038606daf155d68e`. The first
+witness passed but removing its outer directory failed because using it for the
+build left an empty uv lock. Remove that owned lock after uv exits and keep the
+build temporary directory separate. The repeat on systemd 257 passed through
+collection and directory removal. Service
+`khufu-job-aa459bf9191be48a3b6c8d130e47e20090b7f57355daa042bf0ce1e74b4b6b3a-a1.service`
+retained invocation `9a87cf1005994e27920a0e04cb1b146a` after observer exit
+`-15`. The real held unit was observed against deliberately missing and
+conflicting receipts. Both classifications were orphaned and both attempted
+finalizations were rejected without changing the running job. No foreign
+service was created or signalled. Reopening confirmed event
+`67ec2027a4a24fdc910500d1ae897d82` with success and zero status.
+
+Independent checks on the separate draft PR #78 at head `e684f9a` with staged
+tree `7f187abedf1eef377d7e7bc3b886cc6d7131a433` passed four doctor cases and
+one snapshot. They cover the `loginctl` query, a degraded reachable manager
+with lingering disabled and a successful result with one warning. This is
+source evidence only. Integrated and installed warning evidence remains open.

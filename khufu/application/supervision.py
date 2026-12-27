@@ -12,6 +12,7 @@ from khufu.domain.submission import Refusal
 from khufu.domain.supervision import Accepted, Attempt, Start, Verdict, Worker
 
 if typ.TYPE_CHECKING:
+    from khufu.domain.jobs import Run
     from khufu.domain.submission import Manager, Request
     from khufu.domain.supervision import Observation, Stop
     from khufu.ports.supervision import Supervisor, WorkerStore
@@ -61,23 +62,26 @@ def finalize(store: WorkerStore, attempt: Attempt, identity: str, stop: Stop) ->
         if current.stop is not None:
             return current.stop == stop
         store.save_worker(dc.replace(current, stop=stop))
-        _interrupt(store, current)
+        _interrupt(store, current, recover(store, attempt.job))
     return True
 
 
-def _deny(store: WorkerStore, attempt: Attempt) -> None:
-    """Commit a definite failure through the legal state path in one transaction."""
+def _dispatch(store: WorkerStore, host: Supervisor, attempt: Attempt) -> None:
+    """Commit launch intent and the first authoritative response separately."""
+    intent = Worker(attempt)
     with store.transaction():
-        run = recover(store, attempt.job)
-        if (
-            store.worker(attempt.job) != Worker(attempt)
-            or run.state is not State.QUEUED
-        ):
-            return
-        for target in (State.INTERRUPTED, State.RECONCILING, State.FAILED):
-            run = transition(run, target)
-            store.record(attempt.job, target, None)
-        store.save_worker(Worker(attempt, denied=True))
+        store.save_worker(intent)
+    reply = host.start(attempt)
+    if reply is Start.UNCERTAIN:
+        return
+    receipt = (
+        Worker(attempt, reply.invocation)
+        if isinstance(reply, Accepted)
+        else Worker(attempt, denied=True)
+    )
+    with store.transaction():
+        if store.worker(attempt.job) == intent:
+            store.save_worker(receipt)
 
 
 def supervise(
@@ -94,56 +98,49 @@ def supervise(
     if isinstance(receipt, Refusal):
         return receipt
     job = receipt.job.job
-    attempt = Attempt(job)
-    reply = Start.UNCERTAIN
     if receipt.created:
-        with store.transaction():
-            store.save_worker(Worker(attempt))
-        reply = host.start(attempt)
-        if isinstance(reply, Accepted):
-            with store.transaction():
-                if store.worker(job) == Worker(attempt):
-                    store.save_worker(Worker(attempt, reply.invocation))
-    seen = host.inspect(attempt)
-    if reply is Start.DENIED and getattr(seen, "load", None) == "not-found":
-        _deny(store, attempt)
+        _dispatch(store, host, Attempt(job))
     current = store.worker(job)
     if not current:
         return Verdict.UNKNOWN
-    return _reconcile(store, current, seen)
+    # A claim changes the job state but can leave the worker row identical.
+    prior = recover(store, job).state
+    seen = host.inspect(current.attempt)
+    return _reconcile(store, current, prior, seen)
 
 
-def _interrupt(store: WorkerStore, current: Worker) -> None:
-    """Preserve unresolved effects on worker loss, for example _interrupt(db, owner)."""
+def _interrupt(store: WorkerStore, current: Worker, run: Run) -> None:
+    """Preserve unresolved effects, for example _interrupt(db, owner, run)."""
     job = current.attempt.job
-    run = recover(store, job)
-    if run.state in {State.QUEUED, State.RUNNING}:
+    if current.denied and run.state is State.QUEUED:
+        for target in (State.INTERRUPTED, State.RECONCILING, State.FAILED):
+            run = transition(run, target)
+            store.record(job, target, None)
+    elif run.state in {State.QUEUED, State.RUNNING}:
         store.record(job, transition(run, State.INTERRUPTED).state, None)
 
 
 def _reconcile(
-    store: WorkerStore, current: Worker, seen: Observation | None
+    store: WorkerStore, current: Worker, prior: State, seen: Observation | None
 ) -> Verdict:
-    """Reconcile verified service loss without guessing an application outcome.
+    """Apply manager evidence only to the same worker and job state.
 
     Returns
     -------
     Verdict
-        The service verdict or uncertainty during a pending claim.
+        The service verdict or uncertainty when the observation became stale.
     """
     verdict = current.classify(seen)
     job = current.attempt.job
-    if verdict is Verdict.LIVE and recover(store, job).state is not State.RUNNING:
-        return Verdict.UNKNOWN
-    if not current.invocation or not seen:
+    if verdict is Verdict.LIVE:
+        if prior is not State.RUNNING or store.worker(job) != current:
+            return Verdict.UNKNOWN
         return verdict
-    gone = seen.load == "not-found"
-    inactive = seen.matches(current.invocation) and seen.active in {
-        "inactive",
-        "failed",
-    }
-    if any((gone, inactive, current.stop)):
-        with store.transaction():
-            if store.worker(job) == current:
-                _interrupt(store, current)
+    if not current.confirmed_loss(seen):
+        return verdict
+    with store.transaction():
+        run = recover(store, job)
+        if store.worker(job) != current or run.state is not prior:
+            return Verdict.UNKNOWN
+        _interrupt(store, current, run)
     return verdict

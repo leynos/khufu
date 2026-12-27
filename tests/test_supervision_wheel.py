@@ -17,11 +17,11 @@ from khufu.adapters.ledger import ledger
 from khufu.adapters.ledger_schema import restore_digest
 from khufu.application.jobs import recover
 from khufu.application.ledger import append
-from khufu.application.supervision import supervise
+from khufu.application.supervision import finalize, supervise
 from khufu.domain.jobs import State
 from khufu.domain.ledger import Digest, Environment, Idempotency, Plan
 from khufu.domain.submission import Manager, Request
-from khufu.domain.supervision import Attempt, Stop, Verdict
+from khufu.domain.supervision import Attempt, Stop, Verdict, Worker
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -97,6 +97,25 @@ async def _disconnect(directory: Path, attempt: Attempt) -> int:
     return status
 
 
+def _identity_controls(host: adapter.UserServices, attempt: Attempt) -> None:
+    """Challenge the held invocation with missing and conflicting receipts."""
+    seen = host.inspect(attempt)
+    assert seen, "Held unit unavailable"
+    stale = "a" * 32 if seen.invocation != "a" * 32 else "b" * 32
+    with ledger(host.directory) as store:
+        current = store.worker(attempt.job)
+        assert current, "Missing receipt"
+        assert current.classify(seen) is Verdict.LIVE, "Lost service"
+        for identity in (None, stale):
+            candidate = Worker(attempt, identity)
+            assert candidate.classify(seen) is Verdict.ORPHAN, "Adopted held unit"
+            stop = Stop("success", "0", "c" * 32)
+            assert not finalize(store, attempt, identity or "", stop), "Stale event"
+        assert store.worker(attempt.job) == current, "Receipt changed"
+        assert recover(store, attempt.job).state is State.RUNNING, "Stale stop"
+    print("missing and foreign receipts rejected")
+
+
 def _detach(host: adapter.UserServices, attempt: Attempt) -> None:
     """Terminate only this process's child while the service remains held."""
     _properties(attempt)
@@ -154,6 +173,7 @@ def _exercise(host: adapter.UserServices, uid: int) -> None:
             _wait((directory / "ready").exists)
             held = supervise(store, host, req, owner)
             assert held is Verdict.LIVE, "Barrier released too early"
+            _identity_controls(host, attempt)
             _detach(host, attempt)
         finally:
             (directory / "release").touch()

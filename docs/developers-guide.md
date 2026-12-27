@@ -766,6 +766,12 @@ permits one start after the worker intent commits. A replay only inspects the
 deterministic unit. A crash before dispatch leaves an uncertain reservation.
 Never infer permission to launch from a missing service.
 
+Use `Worker.confirmed_loss` to distinguish evidence of loss from an uncertain
+service result. Keep manager calls outside writer transactions. Recheck the
+worker record and job state before applying an inspection. The existing denial
+flag survives a failed inspection, so replay can finish the failure path after
+confirming absence without starting another service.
+
 Version 3 adds the `workers` table to the existing ledger, preserving versions
 1 and 2 through additive migration. Back up the database before upgrading. Keep
 a compatible reader when rolling back. The `WorkerStore` port extends the

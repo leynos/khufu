@@ -146,6 +146,22 @@ class Worker:
                 return Verdict.LIVE
         return self._outcome()
 
+    def confirmed_loss(self, seen: Observation | None) -> bool:
+        """Check loss evidence, for example worker.confirmed_loss(seen).
+
+        Returns
+        -------
+        bool
+            True for confirmed absence after denial or verified worker loss.
+        """
+        if seen is None:
+            return False
+        if seen.load == "not-found":
+            return self.denied or bool(self.invocation)
+        if not seen.matches(self.invocation):
+            return False
+        return self.stop is not None or seen.active in {"inactive", "failed"}
+
     def _outcome(self) -> Verdict:
         """Read terminal evidence independently of manager collection.
 

@@ -346,3 +346,53 @@ def test_replacement_during_inspection(host: ManagerFixture, claimed: Attempt) -
             assert _launch(store, host) is Verdict.UNKNOWN, "Stale loss trusted"
         assert store.worker(claimed.job) == replacement, "Replacement not exercised"
         assert recover(store, claimed.job).state is State.RUNNING, "Stale interruption"
+
+
+@pytest.mark.parametrize("recorded", [False, True])
+def test_claim_during_absence(host: ManagerFixture, *, recorded: bool) -> None:
+    """A claim between inspection and reconciliation invalidates prior absence."""
+    from khufu.domain.supervision import Worker
+
+    host.reply = Accepted(_ID) if recorded else Start.UNCERTAIN
+    host.seen = _ACTIVE if recorded else _ABSENT
+    with ledger(host.path) as store:
+        assert _launch(store, host) is Verdict.UNKNOWN, "Unexpected initial claim"
+        (attempt,) = host.calls
+
+        def delayed_absence(task: Attempt) -> Observation:
+            """Return the earlier observation only after a competing claim.
+
+            Returns
+            -------
+            Observation
+                Absence before dispatch or claim.
+            """
+            with ledger(host.path) as worker:
+                if not recorded:
+                    with worker.transaction():
+                        worker.save_worker(Worker(task, _ID))
+                assert claim(worker, task, _ID, _ACTIVE), "Competing claim failed"
+            return _ABSENT
+
+        with mock.patch.object(host, "inspect", side_effect=delayed_absence):
+            assert _launch(store, host) is Verdict.UNKNOWN, "Stale observation trusted"
+        assert store.history(attempt.job) == (State.RUNNING,), "Live job interrupted"
+
+
+def test_denial_without_inspection(host: ManagerFixture) -> None:
+    """Persist refusal before an unavailable inspection and reconcile on replay."""
+    host.reply = Start.DENIED
+    with (
+        ledger(host.path) as store,
+        mock.patch.object(host, "inspect", return_value=None),
+    ):
+        assert _launch(store, host) is Verdict.UNKNOWN, "Unavailable treated as absent"
+    (attempt,) = host.calls
+    with ledger(host.path) as reader:
+        host.seen = _ACTIVE
+        assert _launch(reader, host) is Verdict.ORPHAN, "Foreign service accepted"
+        assert not reader.history(attempt.job), "Foreign service caused a transition"
+        host.seen = _ABSENT
+        assert _launch(reader, host) is Verdict.DENIED, "Definite denial lost"
+        assert recover(reader, attempt.job).state is State.FAILED, "Denial unresolved"
+        assert len(host.calls) == 1, "Denied start retried"
