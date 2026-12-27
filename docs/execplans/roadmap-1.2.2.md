@@ -145,3 +145,9 @@ After adding assertion diagnostics, the sequential repository gates passed on
 27 December 2026 with 142 tests. The audit excluded unpublished Khufu. The
 observed chart bindings and the upstream mismatch remain source and rendering
 evidence only.
+
+Review correction on 27 December 2026. The original source record omitted the
+empty username and the position of the encoded Valkey password. The new test
+failed on the missing URI template, then all five focused tests passed with a
+synthetic encoded component. The template preserves the helper's password-only
+authentication and contains no credentials.

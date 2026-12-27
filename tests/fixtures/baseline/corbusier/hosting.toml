@@ -99,3 +99,5 @@ transform = "Decode base64 and percent-encode with no safe delimiters"
 scheme = "redis"
 host = "valkey-corbusier.corbusier.svc.cluster.local"
 port = 6379
+# The empty username before the colon selects password-only authentication.
+uri_template = "{scheme}://:{encoded_password}@{host}:{port}"

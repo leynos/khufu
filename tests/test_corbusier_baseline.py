@@ -1,6 +1,12 @@
-"""Protect Corbusier's historical operator and Secret contracts."""
+"""Protect Corbusier operator hosting and application Secret bindings.
+
+Read the historical hosting fixture to verify namespace separation, the
+Valkey API discrepancy and both credential paths. These tests complement
+the real Helm render without installing controllers or reading Secrets.
+"""
 
 import tomllib
+import urllib.parse
 from pathlib import Path
 
 import pytest
@@ -69,3 +75,20 @@ def test_trace_secret_binding(
     )
     assert source["name"] == instance["name"] + suffix, "Wrong source Secret"
     assert source["field"] == field, "Wrong source key"
+
+
+def test_valkey_uri_uses_password_only_authentication() -> None:
+    """Preserve the empty username and encoded password position."""
+    record = tomllib.loads(RECORD.read_text(encoding="utf-8"))
+    source = record["application"]["secret"]["sources"]["VALKEY_URL"]
+    cache = record["cache"]
+    host = f"{cache['name']}.{cache['namespace']}.svc.cluster.local"
+    rendered = source["uri_template"].format(
+        scheme=source["scheme"],
+        encoded_password=urllib.parse.quote("probe@/", safe=""),
+        host=source["host"],
+        port=source["port"],
+    )
+    assert rendered == f"redis://:probe%40%2F@{host}:6379", (
+        "Valkey requires an empty username and a percent-encoded password"
+    )
