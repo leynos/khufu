@@ -1,6 +1,6 @@
 # 2.2.2. Implement pure job and step state machines
 
-Status: IMPLEMENTED. Review repair awaiting integrated checks.
+Status: IMPLEMENTED. Integrated locally. Formal review remains open.
 
 This task defines which job and step transitions are legal and how each
 external step is recorded across interruption. Success is observable when
@@ -454,3 +454,32 @@ uv run --locked pytest -q tests/test_job*.py tests/test_step_intents.py \
 All nine local gates passed on the review repair, including 607 tests and five
 snapshots. The state machine and durable history checks satisfy 2.2.2. The
 predecessor and this change still require review before landing.
+
+### Integration with the independent ledger reader
+
+Merged the changes from `40de32ff6f52642063349fc7dae58ea21d760fea` into
+`7bdadc442ff30f84236fe939441001c30784c002`. The reader verifies both version 2
+history declarations and a WAL database without attempting migration. The read
+port exposes history and the combined port alone can record a change. Recovery
+accepts a read port. Advancing a job still validates and records its change
+within the reserved writer transaction. Both migration failure and contention
+identify version 2.
+
+The first focused authorizer test exposed a raw SQLite exception (exit 1). The
+history query now translates that failure before leaving the reader. The test
+requires the bounded diagnosis inside the read-only context. A version 1
+database and a version 2 database missing the history index both remained
+byte-for-byte unchanged on refused reads. The migration test then used a writer
+to upgrade the version 1 graph and recover the original job.
+
+The following focused run passed 204 tests (exit 0). Ruff, ty, DF12, Pylint,
+Skylos, Vulture and Nose checks passed during integration. Hosted runs
+52131781138 and 52131781226 passed for `7bdadc4`. Integrating `40de32f` then
+passed all nine local gates with 624 tests and five snapshots. Logs are in
+`/tmp/<target>-khufu-pr60-22-2-sqlite-repair.out`. Hosted checks for that
+integration are separate.
+
+```sh
+uv run --locked pytest -q tests/test_job*.py tests/test_step_intents.py \
+  tests/test_ledger*.py tests/test_import_boundaries*.py --tb=short
+```

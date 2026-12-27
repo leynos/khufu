@@ -1,4 +1,9 @@
-"""Transactional record storage required by the ledger service."""
+"""Define the capabilities required by application ledger operations.
+
+The SQLite ledger adapter implements read and write access. Application
+append requires only a writer, and object resolution accepts a callable
+reader without taking ownership of its storage.
+"""
 
 import typing as typ
 
@@ -31,7 +36,7 @@ class ObjectReader(typ.Protocol):
         ...
 
 
-class Ledger(typ.Protocol):
+class LedgerWriter(typ.Protocol):
     """Expose one transaction at a time per connection."""
 
     def transaction(self) -> contextlib.AbstractContextManager[None]:
@@ -48,6 +53,10 @@ class Ledger(typ.Protocol):
         """Append a record within a transaction."""
         ...
 
+
+class LedgerReader(typ.Protocol):
+    """Observe committed identities independently of the writer."""
+
     def lookup[T: Record](self, kind: type[T], *identity: Digest) -> T | None:
         """Read a record by its primary identity.
 
@@ -55,6 +64,11 @@ class Ledger(typ.Protocol):
         -------
         T | None
             The requested row if present.
+
+        Raises
+        ------
+        LedgerError
+            Malformed identity or inaccessible row.
         """
         ...
 
@@ -67,6 +81,11 @@ class Ledger(typ.Protocol):
         -------
         tuple[T, ...]
             Plans or resources in digest order.
+
+        Raises
+        ------
+        LedgerError
+            Invalid environment relation or inaccessible child rows.
         """
         ...
 
@@ -77,6 +96,11 @@ class Ledger(typ.Protocol):
         -------
         tuple[Step, ...]
             All steps for this job in digest order.
+
+        Raises
+        ------
+        LedgerError
+            Unavailable step history for the selected job.
         """
         ...
 
@@ -87,6 +111,8 @@ class Ledger(typ.Protocol):
         -------
         tuple[Artefact, ...]
             All artefacts for this event in digest order.
+
+        An invalid event reference or unreadable evidence raises LedgerError.
         """
         ...
 
@@ -97,11 +123,12 @@ class Ledger(typ.Protocol):
         -------
         tuple[Event, ...]
             Related records in stable order.
-        """
-        ...
 
-    def record(self, job: Digest, change: Change, event: Digest | None) -> None:
-        """Append a change in the same transaction as the step event."""
+        Raises
+        ------
+        LedgerError
+            Invalid job reference or unreadable event history.
+        """
         ...
 
     def history(self, job: Digest) -> tuple[Change, ...]:
@@ -117,4 +144,12 @@ class Ledger(typ.Protocol):
         LedgerError
             If the job is unknown or has unclassified legacy evidence.
         """
+        ...
+
+
+class Ledger(LedgerReader, LedgerWriter, typ.Protocol):
+    """Combine capabilities for transactions that read before writing."""
+
+    def record(self, job: Digest, change: Change, event: Digest | None) -> None:
+        """Append a change in the same transaction as the step event."""
         ...

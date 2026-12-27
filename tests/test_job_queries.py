@@ -5,7 +5,7 @@ import typing as typ
 
 import pytest
 
-from khufu.adapters.ledger import ledger
+from khufu.adapters.ledger import ledger, read_ledger
 from khufu.application.jobs import advance, recover
 from khufu.domain import jobs as j
 from khufu.domain.ledger import Digest, LedgerError
@@ -21,18 +21,19 @@ def test_read_only(tmp_path: Path) -> None:
         enqueue(store)
         advance(store, JOB, j.State.RUNNING)
         active = advance(store, JOB, FIRST)
-        db = store._db
+    with read_ledger(tmp_path) as reader:
+        db = reader._db
         assert not db.in_transaction, "Writer still active"
         before = db.total_changes
         statements: list[str] = []
         db.set_trace_callback(statements.append)
-        assert recover(store, JOB) == active, "Replay lost the current attempt"
-        assert store.history(JOB) == (j.State.RUNNING, FIRST), "Wrong history"
+        assert recover(reader, JOB) == active, "Replay lost the current attempt"
+        assert reader.history(JOB) == (j.State.RUNNING, FIRST), "Wrong history"
         missing = Digest.of(b"missing")
         with pytest.raises(LedgerError, match="unavailable job history"):
-            store.history(missing)
+            reader.history(missing)
         with pytest.raises(LedgerError, match="unavailable job history"):
-            recover(store, missing)
+            recover(reader, missing)
         assert db.total_changes == before, "Query changed stored rows"
         assert not db.in_transaction, "Query left a transaction open"
         commands = {sql.split()[0].upper() for sql in statements}
@@ -60,14 +61,10 @@ def test_read_failure(tmp_path: Path) -> None:
         enqueue(writer)
         advance(writer, JOB, j.State.RUNNING)
 
-    def read_denied() -> None:
-        """Leave the ledger context through the SQLite failure."""
-        with ledger(tmp_path) as store:
-            store._db.set_authorizer(authorize)
-            store.history(JOB)
-
-    with pytest.raises(LedgerError, match=r"^ledger unavailable$"):
-        read_denied()
+    with read_ledger(tmp_path) as reader:
+        reader._db.set_authorizer(authorize)
+        with pytest.raises(LedgerError, match=r"^ledger unavailable$"):
+            reader.history(JOB)
     assert denied, "SQLite did not reach the protected read"
-    with ledger(tmp_path) as reopened:
+    with read_ledger(tmp_path) as reopened:
         assert reopened.history(JOB) == (j.State.RUNNING,), "Failed read lost state"

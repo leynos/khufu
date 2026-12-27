@@ -1,14 +1,20 @@
-"""Observe the ledger through application-level operations."""
+"""Check the independent observer boundary after a writer exits.
+
+The behaviour scenario reopens an environment committed through append.
+Generated inputs also verify the digest identity used for lookups.
+"""
 
 from pathlib import Path
 
 import hypothesis as hyp
+import pytest
 from hypothesis import strategies as st
 from pytest_bdd import given, scenario, then, when
 
-from khufu.adapters.ledger import ledger
+from khufu.adapters.ledger import ledger, read_ledger
 from khufu.application.ledger import append
 from khufu.domain.ledger import Digest, Environment
+from tests.ledger_refusal import require_refusal
 
 
 @scenario("features/ledger.feature", "An observer reopens a committed environment")
@@ -41,7 +47,7 @@ def read_back(tmp_path: Path, original: Environment) -> Environment | None:
     Environment | None
         The stored row if present.
     """
-    with ledger(tmp_path) as store:
+    with read_ledger(tmp_path) as store:
         return store.lookup(Environment, original.environment)
 
 
@@ -59,3 +65,48 @@ def test_hash_identity(value: bytes) -> None:
     assert Digest.of(value).value == hashlib.sha256(value).digest(), (
         "Digest algorithm changed"
     )
+
+
+def test_read_only(tmp_path: Path) -> None:
+    """Observe committed WAL frames without writes or a checkpoint."""
+    import sqlite3
+
+    from khufu.domain import ledger as m
+
+    ref = Digest.of(b"reader")
+    owner = Environment(ref)
+    with ledger(tmp_path) as writer:
+        append(writer, owner)
+        files = [tmp_path / "ledger.db", tmp_path / "ledger.db-wal"]
+        before = [p.read_bytes() for p in files]
+        with read_ledger(tmp_path) as reader:
+            assert reader.lookup(Environment, ref) == owner, "WAL frame missing"
+            assert not reader.owned(m.Plan, ref), "Invented plan"
+            assert not reader.events(ref), "Invented event"
+            assert not reader.steps(ref), "Invented step"
+            assert not reader.artefacts(ref), "Invented artefact"
+            with pytest.raises(sqlite3.OperationalError, match="readonly"):
+                reader._db.execute("DELETE FROM environments")
+            with pytest.raises(m.LedgerError, match="ledger query failed"):
+                reader.lookup(Environment)
+        assert [p.read_bytes() for p in files] == before, "Observer wrote data"
+
+
+def test_missing_reader(tmp_path: Path) -> None:
+    """Read-only access has no authority to initialize a ledger."""
+    for root in (tmp_path / "absent", tmp_path):
+        require_refusal(root, "ledger missing", read_only=True)
+    assert not list(tmp_path.iterdir()), "Reader created state"
+
+
+@pytest.mark.parametrize(
+    ("payload", "reason"),
+    [(b"", "unsupported ledger settings"), (b"invalid" * 80, "ledger unavailable")],
+)
+def test_uninitialized_reader(tmp_path: Path, payload: bytes, reason: str) -> None:
+    """Readers never initialize an empty database or replace a corrupt one."""
+    path = tmp_path / "ledger.db"
+    path.touch(mode=0o600)
+    path.write_bytes(payload)
+    require_refusal(tmp_path, reason, read_only=True)
+    assert path.read_bytes() == payload, "Reader changed database"

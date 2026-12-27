@@ -465,3 +465,53 @@ uv run --locked pytest tests/test_ledger*.py tests/test_import_boundaries*.py -q
 
 All six changed Python files scored 10.00 in CodeScene. Repeat integrated and
 hosted gates before accepting this repair.
+
+### Assessment 8123870263 and reader boundary
+
+For `a56a877d332cb5a30b1766c2915c1ce1dba2cbf8`, the integration lead reported
+exit 0 for each of `make fmt`, `make check-fmt`, `make typecheck`, `make lint`,
+`make test` (541 tests), `make test-workflow-contracts`, `make audit`
+(excluding the unpublished project), `make markdownlint` and `make nixie`.
+Hosted
+[Act validation](https://github.com/leynos/khufu/actions/runs/52129099411) and
+[CI](https://github.com/leynos/khufu/actions/runs/52129099400) succeeded. These
+results cover the previous repair only.
+
+The next repair preserves the busy classification and identifies migration v1.
+Check all foreign keys independently, exercise SQLite constraints, reject
+schema drift, and verify that read access never creates a missing database or
+changes its contents. Split read and write capabilities at the port. Read-only
+SQLite must still observe committed WAL frames. Never use immutable mode
+against a live database. Reuse the existing write transaction and connection
+boundary for application services that require both capabilities.
+
+The migration contention and caller exception tests failed before the repair
+(pytest exit 1). A competing connection now holds a real writer reservation.
+The opener reports `ledger migration v1 busy`, preserving version 0 with no
+partial tables. Setup failure translation ends before yielding the connection.
+The caller's own operating system exception keeps its type. The following
+focused check passed 137 tests (exit 0).
+
+```sh
+uv run --locked pytest tests/test_ledger*.py tests/test_import_boundaries*.py -q --tb=short
+```
+
+A process-local control removed each of the seven foreign keys independently.
+For plans, jobs, steps, inventories, idempotency, events and artefacts, both
+the corresponding orphan insert and the independent SQLite declaration check
+caught the mutation. Removing the environment digest width or event kind
+constraint separately caused the corresponding invalid insert to succeed and
+the test to fail. The controls did not change tracked schema declarations.
+
+The read-only connection rejected direct deletion and preserved database and
+existing WAL bytes across all five queries. A missing database or parent
+directory remained absent. A cold read may require SQLite's own coordination
+files. The tests deliberately allow that effect while forbidding database
+initialization, migration and writes. The path checks reject tmpfs, and the
+alias assertions require the exact original directory entries even for a
+symlink at the main database name.
+
+The review also suggested an optional logging observer. This increment keeps
+bounded failure messages and does not add a separate telemetry interface. The
+nine local gates above passed with 557 tests and five snapshots on the review
+repair based on `a56a877`. Hosted checks remain pending.

@@ -1,4 +1,8 @@
-"""Canonical schema and exact version verification for local storage."""
+"""Describe the ledger's closed SQLite schema.
+
+The ledger adapter uses these declarations both to initialize storage and to
+refuse schema drift on reopen. Value codecs preserve the domain vocabulary.
+"""
 
 import dataclasses as dc
 import typing as typ

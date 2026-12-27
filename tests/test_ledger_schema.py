@@ -1,4 +1,8 @@
-"""Probe the actual on-disk schema, with independent column expectations."""
+"""Inspect SQLite declarations independently of the ledger adapter.
+
+Use raw connections to check stored constraints and migration rollback.
+The refusal helper ensures unsupported files never reach a caller.
+"""
 
 import contextlib
 import sqlite3
@@ -24,6 +28,24 @@ COLUMNS = {
 }
 
 
+FOREIGN_KEYS = {
+    "environments": set(),
+    "plans": {("environments", "environment", None, "NO ACTION")},
+    "jobs": {
+        ("plans", "plan", None, "NO ACTION"),
+        ("plans", "environment", None, "NO ACTION"),
+    },
+    "inventories": {("environments", "environment", None, "NO ACTION")},
+    "steps": {("jobs", "job", None, "NO ACTION")},
+    "idempotency": {
+        ("jobs", "job", "job", "NO ACTION"),
+        ("jobs", "environment", "environment", "NO ACTION"),
+    },
+    "events": {("steps", "step", None, "NO ACTION")},
+    "artefacts": {("events", "event", "event", "NO ACTION")},
+}
+
+
 def test_schema(tmp_path: Path) -> None:
     """Reject extra storage fields even when their names sound harmless."""
     with (
@@ -44,6 +66,11 @@ def test_schema(tmp_path: Path) -> None:
             actual = [row[1:] for row in rows]
             expected = _declarations(name, fields, tables[name])
             assert actual == expected, "Column declaration drift"
+            keys = db.execute(
+                'SELECT "table","from","to",on_delete FROM pragma_foreign_key_list(?)',
+                (name,),
+            )
+            assert set(keys) == FOREIGN_KEYS[name], "Foreign key drift"
 
 
 def _check_history(db: sqlite3.Connection, ddl: str) -> None:
@@ -95,10 +122,6 @@ def _declarations(
         key = index if index <= widths.get(name, 1) else 0
         kind = "INTEGER" if field in {"sequence", "kind"} else "BLOB"
         expected.append((field, kind, int(field != "sequence"), None, key, 0))
-        if kind == "BLOB":
-            assert f"CHECK(length({field})=32)" in ddl, "Unbounded digest"
-    if name == "events":
-        assert "CHECK(kind IN (1,2))" in ddl, "Open event vocabulary"
     assert ddl.endswith(" STRICT"), "SQLite type enforcement disabled"
     return expected
 
@@ -217,3 +240,44 @@ def test_complete_record_mapping() -> None:
     assert TABLES.keys() == set(kinds), "Incomplete record mapping"
     names = {table.name for table in TABLES.values()}
     assert len(names) == len(kinds), "Two records share a table"
+
+
+def test_busy_migration(tmp_path: Path) -> None:
+    """Hold the writer reservation across another connection's migration."""
+    path = tmp_path / "ledger.db"
+    path.touch(mode=0o600)
+    with contextlib.closing(sqlite3.connect(path)) as rival:
+        rival.execute("PRAGMA journal_mode=WAL")
+        rival.execute("BEGIN IMMEDIATE")
+        require_refusal(tmp_path, reason=r"^ledger migration v2 busy$")
+        assert rival.execute("PRAGMA user_version").fetchone() == (0,), (
+            "Version changed"
+        )
+        assert not rival.execute("SELECT * FROM sqlite_schema").fetchall(), (
+            "Partial schema"
+        )
+
+
+def test_constraint_enforcement(tmp_path: Path) -> None:
+    """SQLite must enforce digest widths and reject unknown event kinds."""
+    with (
+        ledger(tmp_path),
+        contextlib.closing(sqlite3.connect(tmp_path / "ledger.db")) as db,
+    ):
+        with pytest.raises(sqlite3.IntegrityError, match="CHECK constraint failed"):
+            db.execute("INSERT INTO environments VALUES (?)", (bytes(31),))
+        with pytest.raises(sqlite3.IntegrityError, match="CHECK constraint failed"):
+            db.execute(
+                "INSERT INTO events(event,step,kind) VALUES (?,?,3)",
+                (bytes(32), bytes(32)),
+            )
+
+
+def test_schema_drift(tmp_path: Path) -> None:
+    """Reject an altered v2 declaration even when the version still matches."""
+    path = tmp_path / "ledger.db"
+    with ledger(tmp_path), contextlib.closing(sqlite3.connect(path)) as db:
+        db.execute("ALTER TABLE inventories ADD COLUMN extra BLOB")
+    before = path.read_bytes()
+    require_refusal(path.parent, "unsupported ledger schema")
+    assert path.read_bytes() == before, "Schema drift was silently repaired"
