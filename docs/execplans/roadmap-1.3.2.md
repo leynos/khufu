@@ -1,6 +1,7 @@
 # 1.3.2. Enforce Khufu package boundaries
 
-Status: IMPLEMENTED locally. Local gates passed. Hosted checks pending.
+Status: IMPLEMENTED. Local and hosted gates passed at `d2ac7a2`. PR #58 must
+land before the final integration check.
 
 ## Purpose and conformance basis
 
@@ -195,3 +196,8 @@ command builder is exposed.
 Integrating `ea08372` into `529931e` passed the nine local Make gates with 393
 tests, including the 84 import-boundary checks in lint. Logs are at
 `/tmp/<target>-roadmap132-ea08372.out`.
+
+The integration of `27f286a` into `4d8a38d` produced `d2ac7a2` and retained the
+lockfile in the mutation test workspace. Local gates passed. Hosted CI
+52141992540 passed with 84 boundary checks and 393 tests. Act Validation
+52141992641 passed on the same head.
