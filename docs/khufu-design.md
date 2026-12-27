@@ -410,15 +410,19 @@ Khufu never conceals it by installing a host package.
 
 #### Version 1 decoding rules
 
-The decoder accepts only the tables and fields described here. Unknown keys
-fail at the containing table's JSON Pointer with the local alternatives. The
-pointer omits untrusted key text even for valid identifier spellings. Known
-fields and validated dynamic names retain their locations. Every table is
-closed except the variable names under `environment`. Version 1 requires the
-integer version, application ID, image and chart from the example. Values
-overlays default to an empty list. The four binding paths in the example are
-required. Each path is a dot-separated sequence of chart keys. The optional
-`ingress_enabled` and `ingress_host` binding paths must occur together.
+The decoder accepts only the tables and fields described here. The fixed
+forbidden fields from §4.2 are `chart_version`, `cluster_engine`,
+`controller_image`, `kind`, `lifecycle_hook`, `operator`, `raw_manifest` and
+`readiness_algorithm`. Report the first matching constant in that order at its
+exact field pointer. Other unknown keys fail at the containing table's JSON
+Pointer with the local alternatives. Never copy untrusted key text into
+diagnostics, even when it resembles a known name. Known fields and validated
+dynamic names retain their locations. Every table is closed except the variable
+names under `environment`. Version 1 requires the integer version, application
+ID, image and chart from the example. Values overlays default to an empty list.
+The four binding paths in the example are required. Each path is a
+dot-separated sequence of chart keys. The optional `ingress_enabled` and
+`ingress_host` binding paths must occur together.
 
 Application, check, database and owner identifiers start with a lowercase ASCII
 letter or digit and continue with lowercase letters, digits, underscores or
@@ -819,17 +823,24 @@ immutable artefacts under XDG cache, and short-lived sockets and locks under
 XDG runtime storage.
 
 The ledger stores environments, plans, jobs, steps, resource inventories,
-idempotency keys, events, and artefact references. It never stores secret
-values or credential-bearing command input. Large bounded logs and reports live
-in protected files, not unbounded rows.
+idempotency keys, events, artefact references and ordered job history. Schema
+version 2 preserves every version 1 table and row, adding the history table and
+an index on job identity and sequence for ordered reads. The ledger never
+stores secret values or credential-bearing command input. Large bounded logs
+and reports live in protected files.
 
 The [local ledger adapter](developers-guide.md#local-ledger-storage) checks the
 schema before enabling WAL. Each write reserves the writer at transaction start
 with a 500 ms busy timeout. A reader can open an initialized ledger without
-reserving the writer. Schema version 1 accepts only typed digests for
+reserving the writer. Schema version 2 accepts only typed digests for
 identities and relationships. A sequence number orders immutable intent and
 outcome events. A reader can enumerate per-environment plan and inventory
-references and resolve their immutable objects by verified content digest. This
+references. A separate `ObjectReader` port supplies private object bytes. The
+application verifies the content digest before returning those bytes. The
+inventory key pairs the resource digest with its environment because identical
+content can occur in multiple environments. Ownership must still be verified
+against the live target. Recovery starts with a job ID and enumerates all
+steps, including those without events, and each event's evidence digests. This
 excludes general payload columns. The schema alone cannot certify the
 provenance of arbitrary digest bytes.
 
@@ -838,6 +849,21 @@ provenance of arbitrary digest bytes.
 Submission transactionally creates or finds a job by its scope-qualified
 idempotency key. Reusing a key with a different plan hash is a conflict (exit
 `5`).
+
+The submission map associates each environment, canonical operation and caller
+key with a single job and its frozen plan. SQLite reserves the writer before
+lookup. A missing entry adds the job and mapping together. For an existing
+entry, following the job's plan reference suffices to decide replay or conflict
+without copying its digest into the mapping. Neither branch writes any history,
+so even a repeat after completion preserves the original state. A uniqueness
+collision rolls back both inserts before one fresh lookup. Without a matching
+mapping the caller receives an integrity failure.
+
+The ledger port resolves scoped submissions, supplies new job identities and
+stores reservations. The adapter checks the integrity of each link. The
+application coordinates the transaction and returns a domain receipt or
+refusal. The CLI alone translates these outcomes into public acknowledgements
+and error envelopes.
 
 ### 11.3. Supervision
 
@@ -913,6 +939,11 @@ can neither contain an outcome without an intent nor remove a prior attempt
 during retry. The proof assumes a valid ledger and the application service as
 the writer. It says nothing about whether an external system accepted a request
 whose outcome is missing.
+
+Reopening the ledger is a read. A running job with an unresolved intent stays
+running until worker loss is established and interruption is recorded. A new
+reader then observes the need for reconciliation. The worker must classify the
+effect before considering replay.
 
 ### 11.5. Cancellation
 

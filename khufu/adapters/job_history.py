@@ -4,7 +4,7 @@ import sqlite3
 
 from khufu.adapters.ledger_schema import bind_digest
 from khufu.domain import jobs as j
-from khufu.domain.ledger import Digest, LedgerError
+from khufu.domain.ledger import Digest, Event, LedgerError
 
 HISTORY = (
     "CREATE TABLE job_history (sequence INTEGER PRIMARY KEY,"
@@ -62,10 +62,32 @@ def record(
             ids,
         )
         return
+    _record_effect(db, ids, change, _checked_event(job, change, event))
+
+
+def _checked_event(
+    job: Digest, change: j.Intent | j.Observation, event: Digest | None
+) -> Event:
+    """Check the attempt binding before looking up the stored event.
+
+    Returns
+    -------
+    Event
+        The expected fingerprint, step and kind.
+
+    Raises
+    ------
+    LedgerError
+        If no fingerprint matches the supplied attempt.
+    """
     if event is None:
         message = "missing ledger event"
         raise LedgerError(message)
-    _record_effect(db, ids, change, event)
+    expected = j.effect_event(job, change)
+    if event != expected.event:
+        message = "unrelated ledger event"
+        raise LedgerError(message)
+    return expected
 
 
 def _identity(
@@ -98,9 +120,22 @@ def _record_effect(
     db: sqlite3.Connection,
     ids: tuple[bytes, bytes, bytes],
     change: j.Intent | j.Observation,
-    event: Digest,
+    event: Event,
 ) -> None:
-    """Bind the matching version 1 event to its classified history row."""
+    """Bind the matching version 1 event to its classified history row.
+
+    Raises
+    ------
+    LedgerError
+        If the event is absent, belongs to another step or has the wrong kind.
+    """
+    fingerprint = bind_digest(event.event)
+    if not db.execute(
+        "SELECT 1 FROM events WHERE event=? AND step=? AND kind=?",
+        (fingerprint, ids[1], event.kind.value),
+    ).fetchone():
+        message = "unrelated ledger event"
+        raise LedgerError(message)
     if isinstance(change, j.Intent):
         db.execute(
             "INSERT INTO job_history(job, step, attempt, event, action, effect, "
@@ -108,7 +143,7 @@ def _record_effect(
             "?, ?, ?, ?)",
             (
                 *ids,
-                bind_digest(event),
+                fingerprint,
                 change.effect.value,
                 bind_digest(change.inputs),
                 bind_digest(change.observer),
@@ -122,7 +157,7 @@ def _record_effect(
             "evidence) VALUES (?, ?, ?, ?, 'outcome', ?, ?)",
             (
                 *ids,
-                bind_digest(event),
+                fingerprint,
                 change.result.value,
                 bind_digest(change.evidence),
             ),

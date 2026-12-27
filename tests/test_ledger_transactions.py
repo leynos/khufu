@@ -15,6 +15,8 @@ from tests.ledger_worker import run_writer
 if typ.TYPE_CHECKING:
     from pathlib import Path
 
+    from khufu.ports.ledger import Ledger
+
 
 def test_graph(tmp_path: Path) -> None:
     """Prove foreign keys, rollback and cross-connection uniqueness."""
@@ -50,12 +52,46 @@ def test_graph(tmp_path: Path) -> None:
             append(second, owner)
 
 
+def _canary_graph(db: Ledger, identity: m.Digest) -> tuple[object, ...]:
+    """Exercise all eight record shapes with the same hashed input.
+
+    Returns
+    -------
+    tuple[object, ...]
+        The complete graph read back through the typed port.
+    """
+    records = (
+        m.Environment(identity),
+        m.Plan(identity, identity),
+        m.Job(identity, identity, identity),
+        m.Step(identity, identity),
+        m.Inventory(identity, identity),
+        m.Idempotency(identity, identity, identity, identity),
+        m.Event(identity, identity, m.EventKind.INTENT),
+        m.Artefact(identity, identity),
+    )
+    append(db, *records)
+    rows = (
+        db.lookup(m.Environment, identity),
+        db.lookup(m.Plan, identity, identity),
+        db.lookup(m.Job, identity),
+        db.lookup(m.Step, identity),
+        db.lookup(m.Inventory, identity, identity),
+        db.lookup(m.Idempotency, identity, identity, identity),
+        db.lookup(m.Event, identity),
+        db.lookup(m.Artefact, identity, identity),
+    )
+    if rows != records:
+        pytest.fail("Incomplete canary round trip")
+    return rows
+
+
 def test_canary(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     """Observe files during WAL activity, including shared memory."""
     secret = b"canary:/" + secrets.token_bytes(24)
     identity = m.Digest(secret)
     with ledger(tmp_path) as db:
-        append(db, m.Environment(identity))
+        rows = _canary_graph(db, identity)
         with pytest.raises(m.LedgerError, match="invalid ledger identity") as raised:
             append(db, m.Environment(m.Digest._restore(secret[:-1])))
         files = list(tmp_path.iterdir())
@@ -68,11 +104,7 @@ def test_canary(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
             "Private mode missing"
         )
         data = b"".join(file.read_bytes() for file in files)
-        data += str((
-            db.lookup(m.Environment, identity),
-            raised.value,
-            caplog.text,
-        )).encode()
+        data += str((rows, raised.value, caplog.text)).encode()
         for value in (
             secret,
             base64.b64encode(secret),
@@ -123,3 +155,43 @@ def test_required_transaction(tmp_path: Path) -> None:
     with ledger(root) as reopened:
         row = reopened.lookup(m.Environment, owner.environment)
         assert row == owner, "Retry did not persist"
+
+
+def test_competing_key(tmp_path: Path) -> None:
+    """A competing submission cannot steal the key after a busy retry."""
+    env, plan, first, second, scope, key = map(
+        m.Digest.of, (b"owner", b"plan", b"winner", b"loser", b"scope", b"key")
+    )
+    winner = m.Idempotency(env, scope, key, first)
+    loser = m.Idempotency(env, scope, key, second)
+    candidate = m.Job(second, plan, env)
+    with ledger(tmp_path) as writer, ledger(tmp_path) as rival:
+        append(writer, m.Environment(env), m.Plan(plan, env), m.Job(first, plan, env))
+        with writer.transaction():
+            writer.insert(winner)
+            with pytest.raises(m.LedgerError, match="ledger busy"):
+                append(rival, candidate, loser)
+        with pytest.raises(m.LedgerError, match="transaction failed"):
+            append(rival, candidate, loser)
+        actual = rival.lookup(m.Idempotency, env, scope, key)
+        assert actual == winner, "Key changed owners"
+        assert rival.lookup(m.Job, second) is None, "Losing submission persisted"
+        append(rival, candidate, m.Idempotency(env, first, key, second))
+
+
+def test_inventory_scope(tmp_path: Path) -> None:
+    """Shared content does not transfer or erase an environment's reference."""
+    a, b, resource = map(m.Digest.of, (b"alpha", b"beta", b"shared"))
+    left = m.Inventory(resource, a)
+    right = m.Inventory(resource, b)
+    with ledger(tmp_path) as db:
+        append(db, m.Environment(a), m.Environment(b), left)
+        with pytest.raises(m.LedgerError, match="invalid environment relation"):
+            db.owned(typ.cast("type[m.Plan]", m.Step), a)
+        assert not db.owned(m.Inventory, b), "Shared content implied ownership"
+        append(db, right)
+        with pytest.raises(m.LedgerError, match="transaction failed"):
+            append(db, left)
+    with ledger(tmp_path) as reader:
+        assert reader.lookup(m.Inventory, resource, a) == left, "First owner lost"
+        assert reader.owned(m.Inventory, b) == (right,), "Inventory scopes leaked"

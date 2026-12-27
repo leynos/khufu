@@ -370,3 +370,98 @@ still run. The record union must map completely to distinct storage tables.
 A process-local mutation that opened an implicit transaction inside insert
 failed the missing-transaction assertion. The unmodified code passed the same
 case under SlipCover. All five changed test files scored 10.00 in CodeScene.
+
+### Integrated candidate and assessment 8123060042
+
+PR #71 at `59f8c60b16742082bc337aee99bcbfb4f2ed28eb` passed the following local
+commands in order. Each exited 0. The test target used one worker.
+
+- `make fmt`
+- `make check-fmt`
+- `make typecheck`
+- `make lint` (84 boundary tests)
+- `make test` (507 tests and five snapshots)
+- `make test-workflow-contracts`
+- `make audit` (unpublished local `khufu-cli` omitted by the auditor)
+- `make markdownlint`
+- `make nixie`
+
+The hosted
+[Act validation](https://github.com/leynos/khufu/actions/runs/52124869924) and
+[CI](https://github.com/leynos/khufu/actions/runs/52124869938) both reported
+success on that head. These results precede the review repair.
+
+The mount, fresh-process recovery and shared-content inventory tests failed on
+the assessed head. The repair qualifies the nearest existing backing mount
+before creation and preserves checks for links and repositories along the
+entire path. A controlled mount classification models a local mount under an
+unsupported ancestor. It does not establish a new host qualification.
+
+Version 1 is still unpublished. The inventory key now includes the environment
+because the resource digest addresses content without encoding proven live
+ownership. The exact schema check refuses earlier experimental definitions. Do
+not reuse an experimental database as migration evidence for task 2.2.2. Use
+the corrected version 1 definition as its predecessor. The scoped idempotency
+key and operation conflict policy are unchanged for task 2.2.3.
+
+Starting with only a job identity, the reader discovers a pending step and
+resolves both redacted evidence objects by event. Separate connections contend
+for the same key with distinct job identities. The loser sees the busy result,
+then the uniqueness failure on retry, without persisting its job. A different
+scope permits the same key. Independent declaration checks cover SQL types,
+nullability, defaults, key positions, hidden columns, digest widths, event
+kinds and strict tables. All eight record shapes round-trip in the canary test.
+
+```sh
+uv run --locked pytest tests/test_ledger*.py tests/test_import_boundaries*.py -q --tb=short
+```
+
+The command exited 0 with 119 tests. The two-worker SlipCover command above
+with output `build/ledger-coverage-rev.xml` exited 0 with 35 tests. Production
+ledger coverage was 309/314 lines and 55/58 branches. Three isolated mutations
+each exited 1 in the corresponding test. These relaxed the artefact digest
+width, made the scoped key depend on job identity and logged a generated canary
+in Base64. The mutation harness discarded captured output. Repeat integrated
+gates and hosted checks for this revision.
+
+### Assessment 8123505263 and object recovery
+
+For PR #71 at `3bddabbfea36f2f28d8f3192e1609b241ced63dd` the local commands
+below each exited 0 in order. The test target ran with `PYTEST_XDIST_WORKERS=1`
+in the environment.
+
+- `make fmt`
+- `make check-fmt`
+- `make typecheck`
+- `make lint`
+- `make test` (520 tests)
+- `make test-workflow-contracts`
+- `make audit` (the local project remains unpublished)
+- `make markdownlint`
+- `make nixie`
+
+The hosted
+[Act validation](https://github.com/leynos/khufu/actions/runs/52126762184) and
+[CI](https://github.com/leynos/khufu/actions/runs/52126762062) succeeded on
+this head. These results precede the following repair.
+
+Integrated `d3ea0e3d6641997b0da1a746b9a8d006ef013a88` before editing. The
+relative object directory and migration diagnostic regressions both failed on
+the integrated base (pytest exit 1). The shared path check now rejects relative
+paths and parent traversal before checking the entire ancestry. The storage
+adapter validates location and permissions. The application verifies bytes from
+the `ObjectReader` port against the expected identity. This keeps the same
+digest guarantee when a test substitutes a reader.
+
+An injected second schema statement failure reports
+`ledger migration v1 transaction failed` without exposing SQL or row contents.
+The rollback test reopens version 0 with no partial tables. Bypassing digest
+verification in a process-local mutation failed the substitute reader test
+(exit 1). The following focused command passed 121 tests (exit 0).
+
+```sh
+uv run --locked pytest tests/test_ledger*.py tests/test_import_boundaries*.py -q --tb=short
+```
+
+All six changed Python files scored 10.00 in CodeScene. Repeat integrated and
+hosted gates before accepting this repair.

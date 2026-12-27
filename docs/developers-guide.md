@@ -377,6 +377,33 @@ concrete adapters outside them. The domain check includes explicit imports of
 asynchronous subprocess APIs. Importing an unrelated asyncio primitive is
 allowed. The check does not analyse attribute access at runtime.
 
+## Constructing infrastructure probes
+
+Use the named operations in `khufu.adapters.commands` inside the command
+adapter. The private cuprum catalogue permits four programs. The constructors
+limit each program to an approved operation. `podman_info()` requests JSON
+engine information and `kind_version()` requests the version. Neither command
+chooses a provider. Cluster queries take an explicit target.
+
+```python
+from khufu.adapters.commands import ClusterTarget, namespace_query, release_status
+
+target = ClusterTarget("/private/preview", "kind-example")
+namespace = namespace_query(target, "episodic")
+status = release_status(target, "reports", "ghillie")
+assert namespace.argv[-2:] == ("--context", "kind-example")
+assert status.argv[-2:] == ("--kube-context", "kind-example")
+```
+
+Construction performs no process or filesystem I/O. The config path remains a
+single argument even with spaces. Never concatenate a shell string or expose a
+general command builder. Keep cuprum objects inside the adapter. Add one typed
+constructor per new operation and assert the complete argument vector in
+`tests/test_command_builders.py`. Check malformed inputs, option injection and
+conflicts with the ambient kubeconfig. A validated name and absolute path alone
+cannot authorize a mutation. Verify file privacy and authenticate the cluster
+separately before any future mutation.
+
 ## Command descriptors
 
 The 33 commands in [design section 9](khufu-design.md#9-command-surface) are
@@ -499,18 +526,50 @@ environment and plan. Steps belong to jobs. Events belong to steps and link to
 content-addressed artefacts. A key is unique per environment and operation
 scope, and must point to a job in that environment. Relationships restrict
 parent deletion. Use a forward migration to add new state fields, never an
-unbounded text or JSON payload. Transition logic belongs to roadmap 2.2.2 and
-submission to 2.2.3.
+unbounded text or JSON payload. Sections below describe the job history and
+submission APIs.
 
-To recover a job, use `store.lookup(Job, job_id)` and `store.events(job_id)`.
-The latter returns intents and outcomes in insertion order across steps. Use
+Start recovery with `store.lookup(Job, job_id)`. Enumerate every step with
+`store.steps(job_id)`, including steps with no events. Read intents and
+outcomes in insertion order across steps with `store.events(job_id)`. For each
+event, discover its evidence with `store.artefacts(event.event)`. Use
 `store.owned(Plan, environment)` or `store.owned(Inventory, environment)` to
-enumerate each scope. Stage immutable, redacted plan and resource objects
-before appending their references. Name each private file with its lowercase
-SHA-256 hex digest in a dedicated local object directory. The storage adapter's
-`ledger_location.resolve` checks the permissions and digest before returning
-bytes. Refuse missing or mismatched objects. Resolving a record does not
-authorize cluster mutation.
+enumerate each environment's references. These four two-digest relations share
+a private reader for child and parent pairs in the closed schema. Use a
+separate reader when ordering depends on sequence, as for events.
+
+Inventory lookup requires both identities, as in
+`store.lookup(Inventory, resource, environment)`. Two environments can
+reference identical content. Neither the digest nor a scoped reference proves
+live resource ownership. Verify the authenticated cluster, resource identity
+and ownership before acting on a reference.
+
+Stage immutable, redacted plan and resource objects before appending their
+references. Name each private file with its lowercase SHA-256 hex digest in a
+dedicated local object directory. Both state and object directories require
+absolute paths without parent traversal. The filesystem adapter checks every
+ancestor for symlinks and repository markers before it reads private bytes.
+
+At composition time bind the object directory to the filesystem reader. Use the
+same `ObjectReader` port for plans, inventory and evidence. A test may
+substitute a reader. The application always verifies the digest before it
+returns bytes. For example, with the job above and a configured directory,
+resolve the reviewed plan as follows.
+
+```python
+from functools import partial
+
+from khufu.adapters.ledger_location import read_object
+from khufu.application.ledger import resolve
+
+reader = partial(read_object, directory)
+reviewed = resolve(reader, job.plan)
+```
+
+Refuse missing or mismatched objects. Resolving a record does not authorize
+cluster mutation. If schema creation fails with
+`ledger migration v2 transaction failed`, preserve the database and sidecars.
+The diagnostic identifies the failed migration without exposing row contents.
 
 Both `Digest(identity)` and `Digest.of(identity)` hash their inputs, including
 32-byte inputs. Only the internal decoder restores stored bytes directly. This
@@ -518,12 +577,15 @@ boundary cannot defend against a process modifying its own Python objects or
 making unsupported direct writes to the database.
 
 State requires a private 0700 directory and 0600 files. The Linux adapter uses
-mount IDs from procfs and accepts ext4, XFS, Btrfs, F2FS and ZFS. Unknown
-mounts, links and Git repositories are refused. Keep the parent directory
-hierarchy trusted and stable during use. Path checks cannot protect against
-concurrent replacement by another process with the same permissions. Do not
-repair a failed migration by deleting the database. Preserve all SQLite
-sidecars and restore from a verified backup if needed.
+mount IDs from procfs and accepts ext4, XFS, Btrfs, F2FS and ZFS. It checks the
+nearest existing directory before creation, then qualifies the directory and
+existing files individually. An unsupported ancestor mount may contain a
+separate supported mount. All ancestors remain subject to symlink and Git
+repository checks. Keep the parent directory hierarchy trusted and stable
+during use. Path checks cannot protect against concurrent replacement by
+another process with the same permissions. Do not repair a failed migration by
+deleting the database. Preserve all SQLite sidecars and restore from a verified
+backup if needed.
 
 ## Recording job and step progress
 
@@ -537,9 +599,14 @@ Use `khufu.application.jobs.advance` for one transition and `recover` to read
 the state by job identity. A job starts queued. The service reserves the writer
 before replaying prior transitions. For an intent or an observation, it writes
 the existing ledger event and classified history row in the same transaction.
-The history is the sole source of current state. Only after a successful commit
-may an executor start its effect. For example, with a registered step in a
-running job, the following records an observation.
+The service and storage adapter share `khufu.domain.jobs.effect_event`. The
+fingerprint hashes the job, step and attempt digests in that order, followed by
+one byte for the event kind. The adapter verifies step ownership, recomputes
+the fingerprint and requires the stored event to have the expected step and
+kind. It rejects a mismatch before classifying the event. The history is the
+sole source of current state. Only after a successful commit may an executor
+start its effect. For example, with a registered step in a running job, the
+following records an observation.
 
 ```python
 from khufu.application.jobs import advance
@@ -564,3 +631,84 @@ worker from a lost worker or tell whether an external effect ran.
 An invalid transition raises `TransitionError` with reason `illegal_transition`
 and appends nothing. The storage port and replay reducer are shared by future
 workers and observers. Neither launches commands.
+
+### Internal job submission
+
+Use `khufu.application.submission.submit` for reservation and replay. The
+caller supplies the registered plan, the submitting descriptor's canonical path
+and a digest of the caller key. For example, both Episodic and Ghillie use
+`("run", "create")`, hashed as `run.create`. Their environment digests keep the
+key spaces independent. The manager evidence is a trusted input from the
+caller. Absent evidence or a mismatch in user or environment returns
+`USER_MANAGER_UNAVAILABLE` before storage access.
+
+A new receipt represents a committed queued job. An identical request returns
+the same job with `created=False`. The injected ledger provides
+`find_submission`, `new_job_id` and `reserve_submission` under the same writer
+transaction. The adapter verifies the referenced environment and plan before
+replay. Reuse these methods for submissions so a new operation cannot insert a
+job without its key.
+
+The service returns a domain `Receipt` or `Refusal`. At the transport boundary,
+use `khufu.cli.submission.acknowledgement` to encode a receipt as `accepted` and
+`khufu.cli.submission.failure` to classify a refusal. Observe the job
+separately to determine its outcome. A changed plan yields
+`IDEMPOTENCY_CONFLICT` (exit 5). A busy writer returns retryable `LEDGER_BUSY`.
+A uniqueness collision without a resolvable winner returns `LEDGER_INTEGRITY`.
+Both storage failures use exit 7. The service performs no manager probe or
+dispatch and has no public command in this increment.
+
+## Freezing image inputs
+
+Use `khufu.adapters.frozen.freeze(source, workspace, settings)` before handoff
+to an asynchronous worker. Supply an existing private local workspace outside
+the context, a normalized recipe path and public build arguments. Never pass
+credentials through build arguments. Keep the returned reservation private.
+Only the image plan is public. Reuse this adapter and the single Podman
+catalogue across applications.
+
+```python
+from pathlib import Path
+from khufu.adapters.frozen import freeze
+from khufu.domain.images import Inputs
+
+def prepare_image(source: Path, workspace: Path):
+    return freeze(source, workspace, Inputs("linux/amd64", "Dockerfile"))
+```
+
+The version-one hash starts with the ASCII bytes `khufu-build-v1` and a NUL
+byte. Subsequent fields each start with an unsigned eight-byte big-endian byte
+count. Text uses UTF-8. Write platform, recipe path and effective ignore bytes,
+then sorted tuples of `arg`, key and value. Visit directories top-down in
+sorted order. Within each directory emit all immediate children in sorted name
+order before visiting its subdirectories. Each record contains `entry`,
+relative POSIX path, type, four-byte big-endian permission bits and payload.
+The payload is empty for a directory, the literal target for a link and exact
+bytes for a file. The recipe is a regular file in this stream. Modes, additions
+and untracked inputs therefore affect the identity. No timestamp or Git
+revision substitutes for content.
+
+The staging matcher targets Podman 5.8.2 with Buildah 1.43.1. With an explicit
+recipe, check its appended `.dockerignore` and `.containerignore` names first,
+then root `.containerignore` and `.dockerignore`, in that order. Use the first
+existing file. Root-relative slash patterns support shell globs, recursive
+double stars and ordered exceptions. Excluded directories are pruned. Keep
+exceptions in traversable parents. Backslash escapes and parent traversal are
+unsupported. Nested ignore files are ordinary inputs. Explicitly exclude `.git`
+and nested caches when appropriate. Keep the recipe and effective rules in the
+permitted set. The stage must reproduce both.
+
+Call `khufu.application.images.execute(store, job, step, frozen)` on a running
+job with its registered step. It verifies source and stage before recording
+intent. The adapter verifies again immediately before Podman. The worker must
+own the private stage exclusively while the engine reads it. The adapter does
+not make the filesystem immutable against another process with the same UID.
+Treat a stale stage as a refusal and create a fresh plan. Never refresh a
+queued job behind the caller's back.
+
+The ledger links intent to the fingerprint and attempt-specific image name. The
+outcome references the independently confirmed image ID. Keep the reservation
+and its ID file until the owner records the receipt and finishes using the
+image. An unresolved intent forbids automatic replay. Observe it through the
+existing job reconciliation path. Never infer success from a tag. The future
+export path is reserved only. This task does not export archives.

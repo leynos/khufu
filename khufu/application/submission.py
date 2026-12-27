@@ -1,0 +1,62 @@
+"""One internal submission boundary shared by all verified environments.
+
+The Ledger port resolves scoped mappings under a writer transaction.
+khufu.domain.submission.decide compares the requested and stored plans.
+Only committed receipts and domain refusals reach the caller. The CLI
+renders acknowledgements separately, and worker dispatch belongs to the
+supervisor.
+"""
+
+import typing as typ
+
+from khufu.domain import ledger as m
+from khufu.domain.submission import Decision, Manager, Receipt, Refusal, Request, decide
+
+if typ.TYPE_CHECKING:
+    from khufu.ports.ledger import Ledger
+
+
+def _reserve(store: Ledger, request: Request, *, reread: bool) -> Receipt | Refusal:
+    """Reserve the writer before deciding whether creation is required.
+
+    Returns
+    -------
+    Receipt | Refusal
+        Only committed job identities leave the transaction.
+    """
+    with store.transaction():
+        existing = store.find_submission(request)
+        decision = decide(request, existing[1] if existing else None)
+        if decision is Decision.CONFLICT:
+            return Refusal.IDEMPOTENCY_CONFLICT
+        if existing:
+            return Receipt(existing[0], created=False)
+        if reread:
+            return Refusal.LEDGER_INTEGRITY
+        job = store.reserve_submission(request, store.new_job_id())
+        if job is None:
+            return Refusal.PLAN_NOT_FOUND
+        return Receipt(job, created=True)
+
+
+def submit(
+    store: Ledger, request: Request, expected: Manager, observed: Manager | None
+) -> Receipt | Refusal:
+    """Reserve or replay a job, for example submit(store, request, owner, probe).
+
+    Returns
+    -------
+    Receipt | Refusal
+        Committed identity or a classified failure. No worker starts.
+    """
+    if observed != expected or expected.environment != request.plan.environment:
+        return Refusal.USER_MANAGER_UNAVAILABLE
+    try:
+        try:
+            return _reserve(store, request, reread=False)
+        except m.LedgerUniqueError:
+            return _reserve(store, request, reread=True)
+    except m.LedgerBusyError:
+        return Refusal.LEDGER_BUSY
+    except m.LedgerError:
+        return Refusal.LEDGER_FAILURE

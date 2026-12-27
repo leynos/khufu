@@ -19,9 +19,36 @@ from hypothesis.stateful import (
 from khufu.adapters.ledger import ledger
 from khufu.application import jobs as service
 from khufu.domain import jobs as j
-from khufu.domain.job_transitions import transition
 from khufu.domain.ledger import Digest, EventKind
 from tests.job_fixture import FIRST, JOB, STEP, enqueue, observed
+from tests.job_oracle import predict
+
+_SCENARIOS = (
+    j.State.CANCELLED,
+    j.State.TIMED_OUT,
+    j.State.SUCCEEDED,
+    j.State.FAILED,
+    *j.Result,
+)
+_REQUIRED = {
+    "enqueue",
+    "running",
+    "cancelled",
+    "timed_out",
+    "succeeded",
+    "failed",
+    "interrupted",
+    "reconciling",
+    "intent",
+    "outcome",
+    "terminal rejection",
+    "permitted retry",
+    "refused retry",
+    "SUCCESS",
+    "FAILURE",
+    "ABSENT",
+    "AMBIGUOUS",
+}
 
 
 class JobMachine(RuleBasedStateMachine):
@@ -31,15 +58,64 @@ class JobMachine(RuleBasedStateMachine):
         """Open an independent private ledger for each generated example."""
         super().__init__()
         self.resources = contextlib.ExitStack()
-        path = Path(self.resources.enter_context(tempfile.TemporaryDirectory()))
-        self.store = self.resources.enter_context(ledger(path))
+        self.root = Path(self.resources.enter_context(tempfile.TemporaryDirectory()))
+        self.store = self.resources.enter_context(ledger(self.root / "random"))
         self.expected = j.Run()
         self.accepted: list[j.Change] = []
 
-    @initialize()
-    def queue(self) -> None:
-        """Start in an empty queued graph."""
+    @initialize(schedule=st.permutations(_SCENARIOS), identity=st.integers(1, 255))
+    def queue(self, schedule: list[j.State | j.Result], identity: int) -> None:
+        """Generate all required branches before arbitrary single-step histories."""
+        random_store = self.store
+        seen: set[str] = set()
+        for index, scenario in enumerate(schedule):
+            with ledger(self.root / str(index)) as self.store:
+                self._begin()
+                seen.add("enqueue")
+                self.job_edge(j.State.RUNNING)
+                if isinstance(scenario, j.State):
+                    self._finish(scenario, seen)
+                else:
+                    self._recover(scenario, identity, seen)
+                seen.update(
+                    item.value for item in self.accepted if isinstance(item, j.State)
+                )
+        assert seen >= _REQUIRED, "Required generated categories were not exercised"
+        self.store = random_store
+        self._begin()
+
+    def _begin(self) -> None:
+        """Start a new independent graph for the generated prefix or suffix."""
+        self.accepted.clear()
+        self.expected = j.Run()
         enqueue(self.store)
+        self.check_history()
+
+    def _finish(self, terminal: j.State, seen: set[str]) -> None:
+        """Generate a terminal edge and verify that the job stays closed."""
+        self.job_edge(terminal)
+        self.job_edge(j.State.RUNNING)
+        assert self.accepted == [j.State.RUNNING, terminal], "Terminal restarted"
+        seen.add("terminal rejection")
+
+    def _recover(self, result: j.Result, identity: int, seen: set[str]) -> None:
+        """Observe a lost attempt and classify permission for a fresh attempt."""
+        self.record_intent(0)
+        self.job_edge(j.State.INTERRUPTED)
+        self.job_edge(j.State.RECONCILING)
+        self.observe(result, use_current=True)
+        assert self.accepted[1] == FIRST, "Intent was not accepted"
+        assert self.accepted[-1] == observed(result), "Observation ignored"
+        seen.update(("intent", "outcome", result.name))
+        self.job_edge(j.State.RUNNING)
+        self.retry()
+        retry = j.RetryRequest(STEP, FIRST.attempt)
+        permitted = retry in self.accepted
+        assert permitted == (result is j.Result.FAILURE), "Retry policy bypassed"
+        seen.add("permitted retry" if permitted else "refused retry")
+        self.record_intent(identity)
+        expected_count = 2 if result in {j.Result.ABSENT, j.Result.FAILURE} else 1
+        assert len(self.expected.attempts) == expected_count, "Attempt count changed"
 
     @rule(target_state=st.sampled_from(list(j.State)))
     def job_edge(self, target_state: j.State) -> None:
@@ -55,7 +131,7 @@ class JobMachine(RuleBasedStateMachine):
     @rule(result=st.sampled_from(list(j.Result)), use_current=st.booleans())
     def observe(self, result: j.Result, *, use_current: bool) -> None:
         """Submit observations both for the current attempt and stale identities."""
-        current = self.expected.latest(STEP)
+        current = self.expected.attempts[-1] if self.expected.attempts else None
         item = observed(result)
         if current and use_current:
             item = dc.replace(item, attempt=current.intent.attempt)
@@ -69,9 +145,8 @@ class JobMachine(RuleBasedStateMachine):
     def apply_change(self, change: j.Change) -> None:
         """Compare full histories on rejection and exact replay on acceptance."""
         before = self.store.events(JOB)
-        try:
-            expected = transition(self.expected, change)
-        except j.TransitionError:
+        expected = predict(self.expected, change)
+        if expected is None:
             with pytest.raises(j.TransitionError, match="illegal_transition"):
                 service.advance(self.store, JOB, change)
             assert self.store.events(JOB) == before, "Rejected event persisted"
@@ -112,45 +187,12 @@ def test_machine() -> None:
     )
 
 
-@pytest.mark.parametrize(
-    "terminal",
-    [j.State.CANCELLED, j.State.TIMED_OUT, j.State.SUCCEEDED, j.State.FAILED],
-)
-def test_terminal_rules(terminal: j.State) -> None:
-    """Drive the same rules through each ordinary terminal and reject restart."""
+def test_maximum_identity_prefix() -> None:
+    """Check all branches at the largest identity before the next job starts."""
     machine = JobMachine()
     try:
-        machine.queue()
-        machine.job_edge(j.State.RUNNING)
-        machine.job_edge(terminal)
-        machine.job_edge(j.State.RUNNING)
-        assert machine.accepted == [j.State.RUNNING, terminal], "Terminal restarted"
-    finally:
-        machine.teardown()
-
-
-@pytest.mark.parametrize("result", list(j.Result))
-def test_recovery_rules(result: j.Result) -> None:
-    """Require every observation category and both retry decisions to execute."""
-    machine = JobMachine()
-    try:
-        machine.queue()
-        machine.job_edge(j.State.RUNNING)
-        machine.record_intent(0)
-        machine.job_edge(j.State.INTERRUPTED)
-        machine.job_edge(j.State.RECONCILING)
-        machine.observe(result, use_current=True)
-        assert machine.accepted[-1] == observed(result), "Observation ignored"
-        machine.job_edge(j.State.RUNNING)
-        machine.retry()
-        machine.record_intent(1)
-        if result is j.Result.AMBIGUOUS:
-            assert machine.expected.state is j.State.INDETERMINATE, "Replayed ambiguity"
-        retry = j.RetryRequest(STEP, FIRST.attempt)
-        assert (retry in machine.accepted) == (result is j.Result.FAILURE), (
-            "Retry policy bypassed"
-        )
-        expected_count = 2 if result in {j.Result.ABSENT, j.Result.FAILURE} else 1
-        assert len(machine.expected.attempts) == expected_count, "Attempt count changed"
+        machine.queue(list(reversed(_SCENARIOS)), 255)
+        assert not machine.accepted, "Previous job history leaked into the next job"
+        machine.check_history()
     finally:
         machine.teardown()

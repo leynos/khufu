@@ -148,9 +148,11 @@ print(contract.application)
 
 With the Corbusier example, this prints `corbusier`. Invalid contracts raise
 `ContractError` from `khufu.schemas.contract_fields`. Its `failure.field`
-contains a JSON Pointer such as `/chart/values/0` for the first overlay.
-Unknown keys report the containing table and valid alternatives in
-`failure.allowed`. The empty pointer identifies the document root. See the
+contains a JSON Pointer such as `/chart/values/0` for the first overlay. For a
+fixed forbidden field, `failure.field` identifies that field, for example
+`/services/postgres/operator`. For other unknown keys, `failure.field`
+identifies the containing table. The empty pointer identifies the document root.
+`failure.allowed` contains only the valid alternatives. See the
 [version 1 decoding rules](khufu-design.md#version-1-decoding-rules) for
 optional check IDs, health endpoints, storage and ingress fields.
 
@@ -284,7 +286,10 @@ stdout selects machine mode even when stderr is a terminal.
 
 Requesting help for a command such as `plan create --help` shows the generated
 options and choices without starting an operation. In machine mode, read the
-text from `result.help` and the matching paths from `result.commands`.
+text from `result.help` and the matching paths from `result.commands`. On a
+terminal, `doctor --help --json=true` selects JSON and `--json=false` keeps the
+plain help text. Piped output always uses JSON. Invalid assignments and
+repeated switches fail before dispatch.
 
 Non-interactive use is the default: ordinary commands do not prompt, and
 missing inputs fail before side effects. JSON is the non-TTY default and is
@@ -639,3 +644,18 @@ suite runs unchanged.
 Run `make clean` to remove local build and cache outputs, including `.venv`,
 `.uv-cache`, `.uv-tools`, Python cache directories, coverage outputs, and Rust
 `target` output when the Rust extension is enabled.
+
+## Frozen image inputs
+
+Image builds use a private copy of the selected working directory. Review
+uncommitted and untracked files as well as tracked files. Use the effective
+Podman ignore file to exclude credentials, local caches and unrelated data. A
+changed input or damaged copy prevents the queued build from starting. Create a
+new plan for the changed content.
+
+The worker uses local rootless Podman with a unique, fully qualified image tag.
+Base images must already be present. The source fingerprint identifies what was
+staged. The image ID identifies the actual build result. A successful build
+alone does not import an image into kind or establish application readiness.
+The installed library exposes this step to workers. There is no standalone
+image build command.

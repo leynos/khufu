@@ -1,0 +1,315 @@
+"""Verify the frozen input set, build identity and interruption boundaries."""
+
+import dataclasses as dc
+import typing as typ
+from concurrent.futures import ThreadPoolExecutor
+from unittest import mock
+
+import pytest
+from cmd_mox import CmdMox, Invocation
+from hypothesis import given
+from hypothesis import strategies as st
+
+from khufu.adapters import frozen
+from khufu.adapters.frozen import Frozen, freeze
+from khufu.adapters.ledger import ledger
+from khufu.application.images import execute
+from khufu.application.jobs import advance, recover
+from khufu.domain import images, jobs
+from khufu.domain.images import Entry, Inputs, StaleBuildError, fingerprint
+from tests.job_fixture import JOB, STEP, enqueue
+
+if typ.TYPE_CHECKING:
+    from pathlib import Path
+
+
+PARAMS = Inputs("linux/amd64", "Dockerfile", (("TARGET", "preview"),))
+IID = "sha256:" + "4" * 64
+
+
+@pytest.fixture
+def source(tmp_path: Path) -> Path:
+    """Create a small working context.
+
+    Returns
+    -------
+    Path
+        Root containing the recipe, untracked data and links.
+    """
+    root = tmp_path / "src"
+    root.mkdir()
+    (root / "Dockerfile").write_bytes(b"FROM scratch\nCOPY . /\n")
+    (root / "dirty").write_bytes(b"modified")
+    (root / "untracked").write_bytes(b"untracked")
+    (root / "nested").mkdir()
+    (root / "nested/link").symlink_to("../dirty")
+    return root
+
+
+def test_parallel(tmp_path: Path, source: Path) -> None:
+    """Identical input content still requires disjoint reservations."""
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        a, b = list(pool.map(lambda _: freeze(source, tmp_path, PARAMS), range(2)))
+    assert a.plan.fingerprint == b.plan.fingerprint, "Unstable digest"
+    assert a.stage != b.stage, "Shared stage"
+    assert a.plan.name != b.plan.name, "Shared name"
+    assert a.archive != b.archive, "Shared archive"
+    assert not a.archive.exists(), "Premature export"
+    assert (a.stage / "nested/link").is_symlink(), "Link flattened"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "untracked",
+        "dirty",
+        "Dockerfile",
+        "addition",
+        "rename",
+        "delete",
+        "mode",
+        "symlink",
+        "ignore",
+    ],
+)
+def test_inputs(tmp_path: Path, source: Path, change: str) -> None:
+    """Each independent source mutation must invalidate the plan."""
+    first = freeze(source, tmp_path, PARAMS)
+    dirty = source / "dirty"
+    match change:
+        case "rename":
+            dirty.rename(source / "moved")
+        case "delete":
+            (source / "untracked").unlink()
+        case "mode":
+            dirty.chmod(0o700)
+        case "symlink":
+            (source / "nested/link").unlink()
+            (source / "nested/link").symlink_to("../untracked")
+        case "ignore":
+            (source / ".dockerignore").write_bytes(b"untracked")
+        case _:
+            (source / change).write_bytes(b"other")
+    with pytest.raises(StaleBuildError):
+        first.verify()
+
+
+@pytest.mark.parametrize("stage", [True, False])
+def test_prebuild(tmp_path: Path, source: Path, *, stage: bool) -> None:
+    """An altered stage or source cannot reach the first external effect."""
+    frozen = freeze(source, tmp_path, PARAMS)
+    target = frozen.stage if stage else source
+    (target / "untracked").write_bytes(b"replacement")
+    with (
+        ledger(tmp_path / "state") as store,
+        mock.patch.object(
+            type(frozen), "build", side_effect=AssertionError("Premature build")
+        ) as sentinel,
+    ):
+        enqueue(store)
+        advance(store, JOB, jobs.State.RUNNING)
+        with pytest.raises(StaleBuildError):
+            execute(store, JOB, STEP, frozen)
+        sentinel.assert_not_called()
+        assert not recover(store, JOB).attempts, "Unexpected intent"
+
+
+def test_reject_escape(tmp_path: Path, source: Path) -> None:
+    """An external symlink is never read into a context."""
+    (source / "escape").symlink_to(tmp_path)
+    with pytest.raises(ValueError, match="link"):
+        freeze(source, tmp_path, PARAMS)
+
+
+def test_settings(tmp_path: Path, source: Path) -> None:
+    """Both platform and public argument changes invalidate the old identity."""
+    original = freeze(source, tmp_path, PARAMS).plan.fingerprint
+    other = dc.replace(PARAMS, platform="linux/arm64")
+    plain = dc.replace(PARAMS, arguments=())
+    assert original != freeze(source, tmp_path, other).plan.fingerprint, (
+        "Platform omitted"
+    )
+    assert original != freeze(source, tmp_path, plain).plan.fingerprint, "Args omitted"
+
+
+def test_ignore_order(tmp_path: Path, source: Path) -> None:
+    """Reproduce the observed root and recipe-specific precedence."""
+    names = (
+        "Dockerfile.dockerignore",
+        "Dockerfile.containerignore",
+        ".containerignore",
+        ".dockerignore",
+    )
+    for n, name in enumerate(names):
+        (source / name).write_text(f"hide{n}\n*.py[cod]\n", encoding="utf-8")
+        (source / f"hide{n}").touch()
+    (source / ".git").mkdir()
+    (source / ".git/description").touch()
+    (source / "test.pyc").touch()
+    (source / "nested/test.pyc").touch()
+    (source / "nested/.containerignore").write_bytes(b"test.pyc")
+    for n, name in enumerate(names):
+        stage = freeze(source, tmp_path, PARAMS).stage
+        expected = {f"hide{i}" for i in range(len(names)) if i != n}
+        assert {file.name for file in stage.glob("hide*")} == expected, (
+            "Wrong ignore precedence"
+        )
+        assert not (stage / "test.pyc").exists(), "Root glob lost"
+        assert (stage / "nested/test.pyc").is_file(), "Nested rules applied"
+        assert (stage / ".git/description").is_file(), "Unexpected VCS filter"
+        (source / name).unlink()
+
+
+@pytest.mark.parametrize("exit_code", [0, 9])
+def test_command(tmp_path: Path, source: Path, exit_code: int) -> None:
+    """Inspect committed intent from the real intercepted build boundary."""
+    frozen = freeze(source, tmp_path, PARAMS)
+    plan = frozen.plan
+    iid = frozen.stage.parent / "iid"
+    state = tmp_path / "state"
+    args = (
+        "--remote=false",
+        "build",
+        "--pull=never",
+        "--platform",
+        "linux/amd64",
+        "--file",
+        str(frozen.stage / "Dockerfile"),
+        "--tag",
+        plan.name,
+        "--iidfile",
+        str(iid),
+        "--build-arg=TARGET=preview",
+        str(frozen.stage),
+    )
+    inspect = ("--remote=false", "image", "inspect", "--format", "{{.Id}}", plan.name)
+    seen = []
+
+    def intercept(call: Invocation) -> tuple[str, str, int]:
+        """Simulate only the two expected command responses.
+
+        Returns
+        -------
+        tuple[str,str,int]
+            A command response without invoking an engine.
+        """
+        seen.append(tuple(call.args))
+        if tuple(call.args) == args:
+            with ledger(state) as reader:
+                attempt = recover(reader, JOB).attempts[0]
+                assert attempt.phase is jobs.Phase.INTENT_RECORDED, (
+                    "Effect before intent"
+                )
+            if not exit_code:
+                iid.write_text(IID, encoding="ascii")
+            return "", "canary", exit_code
+        return IID[7:] + "\n", "", 0
+
+    with ledger(state) as store, CmdMox() as mox:
+        enqueue(store)
+        advance(store, JOB, jobs.State.RUNNING)
+        mox.mock("podman").with_stdin("").times(1 if exit_code else 2).runs(intercept)
+        mox.replay()
+        identity = execute(store, JOB, STEP, frozen)
+    assert seen == ([args] if exit_code else [args, inspect]), "Build vectors changed"
+    assert identity == (None if exit_code else IID), "Image identity drift"
+    assert plan.fingerprint != IID[7:], "Source digest used as image ID"
+    with ledger(state) as reader:
+        result = recover(reader, JOB).attempts[0].outcome
+        assert result is not None, "Missing observed outcome"
+        assert result.result == (
+            jobs.Result.FAILURE if exit_code else jobs.Result.SUCCESS
+        ), "Wrong result"
+
+
+def test_interrupted(tmp_path: Path, source: Path) -> None:
+    """A lost response must not be interpreted as a known failure."""
+    frozen = freeze(source, tmp_path, PARAMS)
+    with ledger(tmp_path / "state") as store:
+        enqueue(store)
+        advance(store, JOB, jobs.State.RUNNING)
+        with (
+            mock.patch.object(type(frozen), "build", side_effect=KeyboardInterrupt),
+            pytest.raises(KeyboardInterrupt),
+        ):
+            execute(store, JOB, STEP, frozen)
+        assert recover(store, JOB).attempts[0].outcome is None, "Invented observation"
+        with pytest.raises(jobs.TransitionError):
+            execute(store, JOB, STEP, frozen)
+
+
+@given(st.binary(max_size=250), st.text(alphabet="ab/", min_size=1, max_size=30))
+def test_framing(payload: bytes, name: str) -> None:
+    """A byte moved across field boundaries cannot alias another record."""
+    first = Entry(name, "file", 0o600, b"x" + payload)
+    second = dc.replace(first, path=name + "x", payload=payload)
+    assert fingerprint(PARAMS, b"", [first]) != fingerprint(PARAMS, b"", [second]), (
+        "Framing lost"
+    )
+
+
+def test_simultaneous(tmp_path: Path, source: Path) -> None:
+    """Each worker verifies a separate identity against its own reservation."""
+    builds = [freeze(source, tmp_path, PARAMS) for _ in range(2)]
+    ids = {b.plan.name: str(i) * 64 for i, b in enumerate(builds, 1)}
+
+    def intercept(call: Invocation) -> tuple[str, str, int]:
+        """Associate each mock reply with the submitted tag.
+
+        Returns
+        -------
+        tuple
+            Identity for the exact tag.
+        """
+        args = call.args
+        if args[1] == "build":
+            target = next(
+                b for b in builds if b.plan.name == args[args.index("--tag") + 1]
+            )
+            assert args[-1] == str(target.stage), "Crossed contexts"
+            (target.stage.parent / "iid").write_text(
+                ids[target.plan.name], encoding="ascii"
+            )
+            return "", "", 0
+        return ids[args[-1]], "", 0
+
+    def worker(build: Frozen) -> str | None:
+        """Submit against an independent worker ledger.
+
+        Returns
+        -------
+        str | None
+            Verified image identifier.
+        """
+        with ledger(build.stage.parent / "state") as store:
+            enqueue(store)
+            advance(store, JOB, jobs.State.RUNNING)
+            return execute(store, JOB, STEP, build)
+
+    with CmdMox() as mox, ThreadPoolExecutor(max_workers=2) as pool:
+        mox.mock("podman").times(4).runs(intercept)
+        mox.replay()
+        results = list(pool.map(worker, builds))
+    assert results == ["sha256:" + identity for identity in ids.values()], (
+        "Wrong worker result"
+    )
+
+
+def test_changed_tag(tmp_path: Path, source: Path) -> None:
+    """Refuse reuse and mismatched observations of an existing reservation."""
+    build = freeze(source, tmp_path, PARAMS)
+    iid = build.stage.parent / "iid"
+    iid.write_text(IID, encoding="ascii")
+    with pytest.raises(StaleBuildError):
+        Frozen.build(build)
+    with CmdMox() as mox:
+        mox.mock("podman").returns(stdout="9" * 64)
+        mox.replay()
+        with pytest.raises(RuntimeError, match="identity mismatch"):
+            frozen._verify_identity(build.plan, iid)
+
+
+def test_duplicate_argument() -> None:
+    """Reject duplicate names before a later value can shadow the first."""
+    with pytest.raises(ValueError, match="Duplicate build argument"):
+        images._arguments((("X", "one"), ("X", "two")))
