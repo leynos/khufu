@@ -860,6 +860,11 @@ enumerates all steps, including those without events, and each event's evidence
 digests. This excludes general payload columns. The schema alone cannot certify
 the provenance of arbitrary digest bytes.
 
+The version 1 schema indexes artefact references by event and then digest.
+Recovery can enumerate one event's evidence in digest order without scanning
+unrelated references. The digest-first primary key still supports direct
+lookup. Both access modes verify the index declaration before exposing data.
+
 ### 11.2. Submission and idempotency
 
 Submission transactionally creates or finds a job by its scope-qualified

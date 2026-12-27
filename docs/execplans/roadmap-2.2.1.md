@@ -618,3 +618,39 @@ reservation controls. The 97.38% coverage result belongs to the earlier
 `990d3b7` candidate. This task does not establish a consumer job submission
 flow. PR #66 remains open. Verify the landed base, integrated head, required
 checks and formal review before merge.
+
+### PR 71 inline review 5067243155
+
+At `22750312e44cb1f283f386a8f3ec96e6290e1b84`, test the actual recovery query
+with event-owned evidence and unrelated references. Require an indexed search
+for populated and empty events. Keep the existing primary key and lookup
+argument order. Include the event-leading index in the initial, unpublished
+version 1 declaration and its exact verification. Reject any mismatched
+development schema without silently modifying it. Leave version 2 for the
+existing history migration.
+
+Before repair the actual observer query scanned the covering primary-key index.
+Both index shape controls also failed (three failures, pytest exit 1). The
+initial transaction now creates `artefacts_by_event` on `(event, digest)`
+before publishing version 1. Its exact declaration participates in schema
+verification. The two open modes refuse omitted and reversed indexes without
+changing database bytes. An invalid index declaration rolled back all tables
+and the version marker. A retry then initialized the empty database.
+
+The regression traces the actual observer queries for a populated and an empty
+event. It checks ordered results with a digest shared across events, then
+requires an indexed search without an additional sort for each query. With
+30,000 additional unrelated references, both lookups together reached zero
+SQLite progress callbacks at an interval of 100 instructions. Removing the
+index on that disposable connection produced 1,831 callbacks and a scan. The
+control preserved identical results. These local instruction counts illustrate
+the difference and are not timing thresholds.
+
+```sh
+uv run --locked pytest -q tests/test_ledger_artefacts.py --tb=short
+uv run --locked pytest tests/test_ledger*.py tests/test_import_boundaries*.py -q --tb=short
+```
+
+The focused suite passed 154 tests (exit 0). Ruff, ty, Pylint, DF12,
+interrogate, Skylos, Vulture and Nose passed. CodeScene scored each of the
+three changed Python modules 10.00. Full gates and review remain pending.

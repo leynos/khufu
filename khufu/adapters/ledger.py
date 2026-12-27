@@ -11,6 +11,7 @@ import typing as typ
 
 from khufu.adapters.ledger_location import prepare
 from khufu.adapters.ledger_schema import (
+    ARTEFACT_INDEX,
     TABLES,
     bind_digest,
     decode_event,
@@ -269,6 +270,7 @@ def _configure(db: sqlite3.Connection, store: _Store) -> None:
         if not verify(db):
             for table in TABLES.values():
                 db.execute(table.ddl())
+            db.execute(ARTEFACT_INDEX)
             db.execute("PRAGMA user_version=1")
 
 

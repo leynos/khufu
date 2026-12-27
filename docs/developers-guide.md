@@ -570,6 +570,15 @@ enumerate each environment's references. These four two-digest relations share
 a private reader for child and parent pairs in the closed schema. Use a
 separate reader when ordering depends on sequence, as for events.
 
+For event evidence, `store.artefacts(event_id)` searches the covering
+`artefacts_by_event` index on `(event, digest)`. It returns only matching
+references in digest order. Primary lookup keeps the original `(digest, event)`
+argument order. The index belongs to the initial version 1 schema. A database
+made by an earlier unpublished build without the index fails verification.
+Preserve that database and its sidecars for inspection. Use a fresh private
+directory for a new development ledger. Opening a ledger never silently repairs
+a missing or altered index.
+
 Inventory lookup requires both identities, as in
 `store.lookup(Inventory, resource, environment)`. Two environments can
 reference identical content. Neither the digest nor a scoped reference proves

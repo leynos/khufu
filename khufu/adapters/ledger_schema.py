@@ -86,6 +86,9 @@ TABLES: dict[type[model.Record], _Table] = {
 }
 
 
+ARTEFACT_INDEX = "CREATE INDEX artefacts_by_event ON artefacts(event,digest)"
+
+
 def verify(db: sqlite3.Connection) -> int:
     """Reject alien schema objects, including triggers, before enabling WAL.
 
@@ -105,6 +108,8 @@ def verify(db: sqlite3.Connection) -> int:
         for row in db.execute("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL")
     }
     expected = set(map(_Table.ddl, TABLES.values())) if version else set()
+    if version:
+        expected.add(ARTEFACT_INDEX)
     if version not in {0, 1} or actual != expected:
         message = "unsupported ledger schema"
         raise model.LedgerError(message)
