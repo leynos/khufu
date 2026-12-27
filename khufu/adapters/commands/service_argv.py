@@ -64,6 +64,7 @@ def worker_argv(directory: Path, attempt: Attempt) -> tuple[str, ...]:
         "--user",
         "--service-type=exec",
         "--collect",
+        "--json=short",
         f"--unit={attempt.unit}",
         f"--property=TimeoutStopSec={FINALIZER_SECONDS}s",
         "--property=ExecStopPost=" + " ".join(finalizer),
