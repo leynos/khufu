@@ -1,0 +1,12 @@
+# serializer version: 1
+# name: test_diagnostic
+  tuple(
+    'HOST_TRUST_REQUIRED',
+    list([
+      'checks',
+      'declarations',
+      'alembic-upgrade',
+      'entrypoint',
+    ]),
+  )
+# ---

@@ -68,12 +68,30 @@ class Health:
 
 
 @dc.dataclass(frozen=True, slots=True)
+class Check:
+    """A closed, inert declaration identified within one application."""
+
+    identifier: str
+    category: str
+    dependencies: tuple[str, ...]
+    executor: str
+    deadline_seconds: int
+    required: bool
+    result_schema: str
+    artefacts: tuple[str, ...]
+    entrypoint: str | None
+    image: str | None
+    secret_refs: tuple[str, ...]
+
+
+@dc.dataclass(frozen=True, slots=True)
 class Checks:
     """Inert check identifiers, never command lines."""
 
     migrations: tuple[str, ...]
     fixtures: tuple[str, ...]
     functional: tuple[str, ...]
+    ordered: tuple[Check, ...]
 
 
 @dc.dataclass(frozen=True, slots=True)

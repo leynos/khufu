@@ -396,6 +396,12 @@ and vocabulary before returning a Cyclopts app. A submitted job has separate
 execution and observation timeouts. Neither a parsed force flag nor a
 descriptor grants authority to act.
 
+Declare the expected typed values alongside each example in the descriptor. For
+instance, `example("--limit 100 --json", limit=100, json=True)` supplies the
+option tokens and their separate expectations. Include only explicitly supplied
+values. The registry checks command ownership, key sets, values and exact
+Python types. Consumers continue to read token tuples from `Command.examples`.
+
 Add each command to the independent effect and submission expectations in
 `tests/test_command_registry.py`. Run
 `uv run --locked pytest -q tests/test_command_registry.py`. Keep the syrupy
@@ -443,3 +449,17 @@ input-error taxonomy. Pass that failure to the existing renderer without
 including raw parser exceptions or rejected values. Exercise the installed
 witness in the [ExecPlan](execplans/roadmap-1.5.1.md) separately from live
 application qualification.
+
+### Planning trusted checks
+
+Reuse `khufu.schemas.contract.decode` for check declarations. Its
+`khufu.schemas.checks` helper preserves the category arrays and produces a
+deterministic topological order. Missing dependencies and cycles report the
+offending edge. Each reference has exactly one matching declaration.
+
+Pass the decoded contract, verified full application commit ID and explicit
+reviewed `HostApproval` values to `khufu.application.checks.plan_checks`.
+Approval equality includes application, revision and every immutable field of
+the declaration. The returned `PlannedChecks` retains only consumed approvals.
+Never derive approvals from the input contract. Treat `HOST_TRUST_REQUIRED` as
+a policy refusal (exit 6). Planning has no execution port.

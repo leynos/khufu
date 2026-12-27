@@ -5,7 +5,7 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current.
 
-Status: APPROVED (review corrections incorporated; implementation not started)
+Status: IMPLEMENTED (integrated candidate, full gates pending)
 
 Branch: `roadmap-1.5.3`
 
@@ -111,12 +111,14 @@ those boundaries. No comparable 1.5.3 budget revision history exists yet.
 
 - [x] Read roadmap 1.5.3 and design §6.3.
 - [x] Inspect the 1.5.1 plan and establish its application contract boundaries.
-- [ ] Review this plan for architectural fit, test reachability, and consumer
+- [x] Review this plan for architectural fit, test reachability, and consumer
   impact.
-- [ ] Implement declaration parsing and validation with red/green tests.
-- [ ] Implement reviewed-plan host trust and pre-effect refusal.
-- [ ] Verify consumer fixtures, negative controls, gates, wheel, and installed
+- [x] Implement declaration parsing and validation with red/green tests.
+- [x] Implement reviewed-plan host trust and pre-effect refusal.
+- [x] Verify consumer fixtures, negative controls, wheel, and installed
   candidate behaviour.
+- [x] Local gates passed after integration with `b910a10`, including 421 tests
+      and six snapshots with one pytest worker. Track hosted results on the PR.
 
 ## Surprises & discoveries
 
@@ -136,8 +138,36 @@ those boundaries. No comparable 1.5.3 budget revision history exists yet.
 
 ## Outcomes & retrospective
 
-Not started. Record delivered declarations, authorization behaviour, consumer
-witnesses, test results, and remaining limitations here.
+The predecessor accepted an unresolved Ghillie reference. The focused
+missing-declaration regression failed before implementation. The decoder now
+checks a one-to-one mapping between category lists and declaration tables.
+Planning compares immutable reviewed declarations before returning any host
+request. There is no execution port.
+
+The test fixtures are typed representations for Episodic
+`93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c` and Ghillie
+`bbdfa6177783d620ec905c1f3171669bdb07c6a1`. These characterize the documented
+host migration, series profile assertion and deterministic report at the
+contract boundary. They do not prove execution or adoption.
+
+On the working tree based on `bb339c2`, the following commands passed.
+
+```sh
+uv run --locked pytest -q tests/test_checks.py tests/test_application_contract.py tests/test_contract_discovery.py
+uv build --wheel --out-dir build/check-wheel
+uv venv --python 3.14 build/check-wheel/.venv
+uv pip install --no-deps --python build/check-wheel/.venv/bin/python build/check-wheel/*.whl
+```
+
+The 71 tests included two snapshots. Bypassing the membership check failed
+`test_trust` with implicit permission. Returning declaration order directly
+failed the cycle case in `test_bad_declaration`. All 24 focused tests passed
+after restoration. Ruff, ty and CodeScene passed on the new modules. The
+isolated interpreter with `-I` decoded both fixture byte streams, verified
+policy refusal for Episodic without approval, then consumed its exact approval
+and returned migration before profile creation. Ghillie planned the report
+without host approval. The wheel SHA-256 was
+`78e168bdbdcec7134452b71b61c96569390a48ecc7edf512790a31e723135016`.
 
 ## Verification plan
 
@@ -302,3 +332,19 @@ Never record plaintext credentials or unbounded logs.
   paths. Removed Cuprum execution from scope and made infrastructure lifecycle
   capabilities invalid in the schema. Approved for implementation within the
   stated tolerances.
+
+## Integrated candidate verification
+
+Integration with `b910a109bf9bcaac402a57558307da61af469b64` exposed a snapshot
+lint failure. Ambrleaks classified a JSON Pointer as a filesystem path. The
+test now asserts the complete pointer directly and snapshots the ordered field
+segments alongside the refusal code. The pinned Ambrleaks scan of `tests`,
+Ruff, ty and all 71 focused tests passed, including two snapshots. CodeScene
+scored the changed test module 10.00.
+
+Repeat the wheel commands above with `build/check-integrated` as the output
+directory. The installed wheel had SHA-256
+`00cc52aeb9e036f926fc9a7931ab47e4d648a22d3dcc9d9478f46011638ef2c5`. The
+isolated interpreter verified the exact Episodic refusal pointer, then the
+approved migration before profile creation, and the Ghillie deterministic
+report without host approval.

@@ -5,6 +5,7 @@ import re
 import tomllib
 
 from khufu.domain import contract as model
+from khufu.schemas.checks import checks
 from khufu.schemas.contract_fields import (
     ContractError,
     Table,
@@ -179,24 +180,6 @@ def _storage(table: Table) -> model.Storage:
     return model.Storage(table.strings("writable_paths", container_path), persistent)
 
 
-def _checks(table: Table) -> model.Checks:
-    """Read identifiers without authorizing any operation.
-
-    Returns
-    -------
-    model.Checks
-        Check references by category.
-    """
-    categories = tuple(field.name for field in dc.fields(model.Checks))
-    table.closed(*categories)
-    return model.Checks(
-        *(
-            table.strings(key, lambda text: bool(re.fullmatch(_ID, text)))
-            for key in categories
-        )
-    )
-
-
 def _document(data: bytes) -> Table:
     """Separate malformed TOML from unknown schema versions.
 
@@ -248,14 +231,15 @@ def decode(data: bytes) -> model.Contract:
     image.closed("context", "dockerfile")
     services = root.child("services", optional=True)
     services.closed("postgres", "cache")
+    variables = _variables(root.child("environment", optional=True), services)
     return model.Contract(
         root.text("application", _ID),
         model.Image(image.path("context"), image.path("dockerfile")),
         _chart(root.child("chart")),
         _postgres(services),
         _cache(services),
-        _variables(root.child("environment", optional=True), services),
+        variables,
         _health(root.child("health", optional=True)),
-        _checks(root.child("checks", optional=True)),
+        checks(root.child("checks", optional=True), variables),
         _storage(root.child("storage", optional=True)),
     )

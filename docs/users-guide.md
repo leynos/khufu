@@ -178,6 +178,37 @@ Host execution is trusted code, not a sandbox, so the reviewed plan is where
 that trust is granted and the design (§6.3) defines the boundary. No template
 expression evaluates arbitrary Python.
 
+For each ID in the migrations, fixtures or functional lists, supply one
+matching declaration. For example, Ghillie's report assertion uses the
+following shape when its database variable is declared in the environment.
+
+```toml
+[checks]
+functional = ["deterministic-report"]
+
+[checks.declarations.deterministic-report]
+category = "functional"
+dependencies = []
+executor = "job"
+deadline_seconds = 90
+required = true
+result_schema = "json-v1"
+artefacts = ["report"]
+secret_refs = ["GHILLIE_DATABASE_URL"]
+```
+
+Dependencies name other checks and must form an acyclic graph. Declare both
+dependencies and expected artefact IDs even when empty. Use positive integral
+seconds and a Boolean required flag. Select `exit-v1` or `json-v1`. Job checks
+may specify a test image with a SHA-256 digest and environment Secret
+references. Host checks instead require an opaque `entrypoint` ID. IDs use
+lowercase letters, digits, underscores and hyphens, start with a letter or
+digit and contain at most 128 characters.
+
+The current service validates and plans these declarations only. Changing a
+host declaration or application revision requires fresh approval. A consumer
+cannot grant itself trust in TOML.
+
 ## Workspace and profiles
 
 Two further inputs select how a contract runs:
@@ -280,6 +311,10 @@ Registration alone does not provide an executable service for every command. An
 invalid command or option returns exit 2. In machine mode the error code is
 `INVALID_ARGUMENTS` and the response omits the original argument text. A piped
 stdout selects machine mode even when stderr is a terminal.
+
+Requesting help for a command such as `plan create --help` shows the generated
+options and choices without starting an operation. In machine mode, read the
+text from `result.help` and the matching paths from `result.commands`.
 
 Non-interactive use is the default: ordinary commands do not prompt, and
 missing inputs fail before side effects. JSON is the non-TTY default and is

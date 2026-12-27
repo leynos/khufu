@@ -4,45 +4,54 @@ from pathlib import Path
 
 from pytest_bdd import given, parsers, scenarios, then, when
 
-from tests.import_boundaries import violations
+from tests.import_boundaries import scan
 
 scenarios("features/import_boundaries.feature")
 
 
 @given(
-    parsers.parse("a {layer} module importing {dependency}"), target_fixture="module"
+    parsers.parse("a {layer} module importing {dependency}"), target_fixture="package"
 )
-def example_import(layer: str, dependency: str) -> tuple[Path, str]:
+def example_import(tmp_path: Path, layer: str, dependency: str) -> Path:
     """Build the example module from the requested layer and dependency.
 
     Returns
     -------
-    tuple[Path, str]
+    Path
     """
-    paths = {"domain": "domain/plan.py", "terminal": "tui/inspect.py"}
+    paths = {
+        "domain": "domain/plan.py",
+        "terminal": "tui/inspect.py",
+        "nested": "domain/jobs/__init__.py",
+    }
     sources = {
         "an adapter": "from khufu.adapters import cluster",
+        "a relative adapter": "from ...adapters import cluster",
+        "an aliased logger": "def start():\n    import logging as log",
         "espresso": "import espresso",
     }
-    return Path(paths[layer]), sources[dependency]
+    package = tmp_path / "khufu"
+    module = package / Path(paths[layer])
+    module.parent.mkdir(parents=True)
+    module.write_text(sources[dependency], encoding="utf-8")
+    return package
 
 
 @when("its imports are checked", target_fixture="problems")
-def inspect_module(module: tuple[Path, str]) -> tuple[str, ...]:
+def inspect_module(package: Path) -> tuple[str, ...]:
     """Run the lint rule.
 
     Returns
     -------
     tuple[str, ...]
     """
-    return violations(*module)
+    return scan(package)
 
 
-@then("the adapter dependency is reported")
-def check_adapter(problems: tuple[str, ...]) -> None:
-    """Identify the exact outward edge."""
-    expected = ("khufu/domain/plan.py:1: domain imports khufu.adapters",)
-    assert problems == expected, "Expected an adapter violation"
+@then(parsers.parse('the only diagnostic is "{diagnostic}"'))
+def check_diagnostic(problems: tuple[str, ...], diagnostic: str) -> None:
+    """Match the exact source location and resolved dependency."""
+    assert problems == (diagnostic,), "Unexpected boundary diagnostics"
 
 
 @then("no boundary is crossed")

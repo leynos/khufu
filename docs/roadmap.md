@@ -163,7 +163,7 @@ is the headless contract every later command inherits. See khufu-design.md
   - See khufu-design.md §5.3 and §10.1.
   - Success: CI fails when a descriptor introduces a banned alias or an
     inconsistent flag name.
-- [ ] 1.4.2. Implement the success and error envelopes, exit taxonomy, and
+- [x] 1.4.2. Implement the success and error envelopes, exit taxonomy, and
   output-channel rules.
   - Requires 1.4.1.
   - Emit exactly one JSON document on stdout in machine mode, one structured
@@ -214,7 +214,7 @@ that discovery and planning consume. See khufu-design.md §6 and §13.1.
   - Requires 1.5.1.
   - Success: a floating or non-matching toolchain pin fails with a stable
     error code.
-- [ ] 1.5.3. Implement the check declaration and trust model.
+- [x] 1.5.3. Implement the check declaration and trust model.
   - Requires 1.5.1.
   - Require ID, category, dependencies, executor, finite deadline, required
     status, result schema, and expected artefacts; require explicit trust
