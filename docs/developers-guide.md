@@ -519,10 +519,30 @@ and ownership before acting on a reference.
 
 Stage immutable, redacted plan and resource objects before appending their
 references. Name each private file with its lowercase SHA-256 hex digest in a
-dedicated local object directory. The storage adapter's
-`ledger_location.resolve` checks the permissions and digest before returning
-bytes. Refuse missing or mismatched objects. Resolving a record does not
-authorize cluster mutation.
+dedicated local object directory. Both state and object directories require
+absolute paths without parent traversal. The filesystem adapter checks every
+ancestor for symlinks and repository markers before it reads private bytes.
+
+At composition time bind the object directory to the filesystem reader. Use the
+same `ObjectReader` port for plans, inventory and evidence. A test may
+substitute a reader. The application always verifies the digest before it
+returns bytes. For example, with the job above and a configured directory,
+resolve the reviewed plan as follows.
+
+```python
+from functools import partial
+
+from khufu.adapters.ledger_location import read_object
+from khufu.application.ledger import resolve
+
+reader = partial(read_object, directory)
+reviewed = resolve(reader, job.plan)
+```
+
+Refuse missing or mismatched objects. Resolving a record does not authorize
+cluster mutation. If schema creation fails with
+`ledger migration v1 transaction failed`, preserve the database and sidecars.
+The diagnostic identifies the failed migration without exposing row contents.
 
 Both `Digest(identity)` and `Digest.of(identity)` hash their inputs, including
 32-byte inputs. Only the internal decoder restores stored bytes directly. This

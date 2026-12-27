@@ -102,7 +102,7 @@ def test_partial_migration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     statements = iter(["CREATE TABLE partial(x)", "invalid ddl"])
     with monkeypatch.context() as patch:
         patch.setattr(adapter._Table, "ddl", lambda _: next(statements))
-        require_refusal(tmp_path, "transaction failed")
+        require_refusal(tmp_path, "^ledger migration v1 transaction failed$")
     assert not list(statements), "Second schema statement never attempted"
     with (
         contextlib.closing(sqlite3.connect(path)) as restored,

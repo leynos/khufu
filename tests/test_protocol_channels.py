@@ -184,15 +184,22 @@ def test_human_error(argv: list[str], exit_code: int, message: str) -> None:
     assert err.getvalue() == message + "\n", "Wrong terminal message"
 
 
-def test_explicit_json_value() -> None:
-    """A boolean assignment also selects the machine channel."""
+@pytest.mark.parametrize("enabled", [True, False])
+def test_explicit_json_value(*, enabled: bool) -> None:
+    """A boolean assignment controls machine output on a terminal."""
     out, err = Terminal(), io.StringIO()
     status = invoke(
-        ["doctor", "--json=true"], lambda _: Success({}), stdout=out, stderr=err
+        ["doctor", f"--json={str(enabled).lower()}"],
+        lambda _: Success({}),
+        stdout=out,
+        stderr=err,
     )
     assert status == 0, "JSON flag rejected"
     assert not err.getvalue(), "Unexpected error"
-    assert json.loads(out.getvalue())["command"] == "doctor", "Human output"
+    if enabled:
+        assert json.loads(out.getvalue())["command"] == "doctor", "Human output"
+    else:
+        assert out.getvalue() == "doctor succeeded\n", "Machine mode forced"
 
 
 @pytest.mark.parametrize("classification", list(Exit))
@@ -248,3 +255,48 @@ def test_one_generated_parser() -> None:
     assert json.loads(result.getvalue())["command"] == "doctor", "Help state leaked"
     assert context.app is parser, "Generated parser replaced"
     assert not err.getvalue(), "Unexpected error"
+
+
+@pytest.mark.parametrize("terminal", [True, False])
+@pytest.mark.parametrize(
+    "flag", ["--json=true", "--json=1", "--json=false", "--json=no"]
+)
+def test_assigned_help(flag: str, *, terminal: bool) -> None:
+    """Respect boolean values on terminals and force JSON on pipes."""
+    operation = mock.Mock()
+    out, err = Terminal() if terminal else io.StringIO(), io.StringIO()
+    status = invoke(["doctor", "--help", flag], operation, stdout=out, stderr=err)
+    operation.assert_not_called()
+    assert status == 0, "Assigned flag blocked help"
+    assert not err.getvalue(), "Unexpected diagnostic"
+    text = out.getvalue()
+    if not terminal or flag in {"--json=true", "--json=1"}:
+        document = json.loads(text)
+        assert document["command"] == "help", "Wrong command"
+        text = document["result"]["help"]
+    assert text.startswith("Usage:"), "Expected generated help"
+    assert "--json" in text, "Missing generated flag"
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [
+        ["--json="],
+        ["--json=maybe"],
+        ["--json", "--json"],
+        ["--json=false", "--json=true"],
+        ["--json=true", "--no-input=bad"],
+        ["--json=true", "--no-input", "--no-input"],
+    ],
+)
+def test_invalid_help_flags(flags: list[str]) -> None:
+    """Invalid assignments and repeated controls must not bypass validation."""
+    operation = mock.Mock()
+    out, err = Terminal(), io.StringIO()
+    status = invoke(["doctor", *flags, "--help"], operation, stdout=out, stderr=err)
+    operation.assert_not_called()
+    assert status == 2, "Bad help request accepted"
+    assert not out.getvalue(), "Help leaked on failure"
+    assert json.loads(err.getvalue())["error"]["code"] == "INVALID_ARGUMENTS", (
+        "Wrong failure"
+    )

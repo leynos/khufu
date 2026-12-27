@@ -16,6 +16,20 @@ if typ.TYPE_CHECKING:
     )
 
 
+class ObjectReader(typ.Protocol):
+    """Supply private bytes to the application for content verification."""
+
+    def __call__(self, reference: Digest, /) -> bytes:
+        """Read a single object by its declared identity.
+
+        Returns
+        -------
+        bytes
+            Unverified object contents.
+        """
+        ...
+
+
 class Ledger(typ.Protocol):
     """Expose one transaction at a time per connection."""
 
