@@ -20,6 +20,9 @@ class Profiles:
     def names(self) -> tuple[str, ...]:
         """List only public identifiers for discovery and pagination.
 
+        Propagate UnsafeStorageError for invalid storage and OSError for
+        other filesystem failures.
+
         Returns
         -------
         tuple[str, ...]
@@ -31,6 +34,10 @@ class Profiles:
         self, name: str | None = None, **layers: cabc.Mapping[str, object]
     ) -> model.Effective:
         """Explain the effective profile, e.g. get("local", flags={"cpu": 2}).
+
+        Propagate InvalidProfileError for invalid names or settings and
+        MissingProfileError for an absent selection. Reading a selected
+        profile may also propagate UnsafeStorageError or OSError.
 
         Returns
         -------
@@ -79,7 +86,7 @@ class Profiles:
             """Preserve concurrent edits to unrelated keys."""
             _existing(records, key).update(checked)
 
-        self.store.change(patch)
+        self.store.change(patch, create=False)
 
     def delete(self, name: str) -> None:
         """Delete a single existing profile, for example delete("local")."""
@@ -90,7 +97,7 @@ class Profiles:
             _existing(records, key)
             del records[key]
 
-        self.store.change(remove)
+        self.store.change(remove, create=False)
 
 
 def _existing(records: model.Records, name: str) -> model.Settings:

@@ -13,6 +13,7 @@ from pytest_bdd import given, scenarios, then, when
 from khufu import console
 from khufu.adapters.profiles import FileProfiles
 from khufu.application.profiles import Profiles
+from khufu.cli.descriptors import COMMANDS
 from khufu.cli.profiles import effective
 from khufu.cli.protocol import invoke
 from khufu.cli.registry import build_app, parse_request
@@ -45,13 +46,25 @@ def _command(*args: str, expected: int = 0, canary: str = "") -> dict:
     dict
         The decoded envelope.
     """
+    return _machine("profile", *args, expected=expected, canary=canary)
+
+
+def _machine(*args: str, expected: int = 0, canary: str = "") -> dict:
+    """Check machine output for profile commands and inventory queries.
+
+    Returns
+    -------
+    dict
+        A bounded envelope on the expected stream.
+    """
     out, err = io.StringIO(), io.StringIO()
-    status = invoke(["profile", *args], console.dispatch, stdout=out, stderr=err)
+    status = invoke(list(args), console.dispatch, stdout=out, stderr=err)
     if canary and canary in out.getvalue() + err.getvalue():
         pytest.fail("Credential reached console output")
-    assert status == expected, "Unexpected profile exit"
+    assert status == expected, "Unexpected command exit"
     response, other = (err, out) if expected else (out, err)
     assert not other.getvalue(), "Mixed streams"
+    assert len(response.getvalue().encode()) <= 65536, "Oversized response"
     return json.loads(response.getvalue())
 
 
@@ -171,7 +184,8 @@ def test_invalid_requests(monkeypatch: pytest.MonkeyPatch) -> None:
     _command("create", "local", expected=5)
     _command("update", "local", expected=2)
     _preferences(monkeypatch, cpu="unknown")
-    _command("get", "--cpu", "1", expected=2)
+    error = _command("get", "--cpu", "1", expected=2)["error"]
+    assert error["field"] == "/cpu", "Environment error lost its location"
 
 
 def test_bad_storage(tmp_path: Path) -> None:
@@ -187,3 +201,103 @@ def test_uncertain_write(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Non
     refuse_directory_sync(monkeypatch, tmp_path)
     _command("create", "local", expected=10)
     assert _command("get", "local")["result"]["profile"] == "local", "Lost write"
+
+
+@pytest.mark.parametrize("detail", [(), ("--detail",)])
+def test_large_context(tmp_path: Path, detail: tuple[str, ...]) -> None:
+    """Page the real 76,026-byte store without dropping command metadata."""
+    names = tuple(f"p{index:031d}" for index in range(2000))
+    FileProfiles(tmp_path).change(
+        lambda records: records.update({name: {} for name in names})
+    )
+    assert (tmp_path / "khufu/profiles.json").stat().st_size == 76026, (
+        "Wrong store size"
+    )
+    args = ["agent-context", *detail, "--limit", "200"]
+    cursor = []
+    commands, profiles = [], []
+    for _ in range(12):
+        body = _machine(*args, *cursor)
+        commands.extend(item["name"] for item in body["result"]["commands"])
+        profiles.extend(body["result"]["profiles"])
+        if not body["truncated"]:
+            break
+        cursor = ["--cursor", body["next_cursor"]]
+    else:
+        pytest.fail("Inventory did not terminate")
+    assert cursor, "Missing continuation"
+    expected = [" ".join(item.path) for item in COMMANDS]
+    assert commands == expected, "Command metadata lost"
+    assert tuple(profiles) == names, "Profile names lost"
+
+
+def _terminal(*extra: str) -> list[str]:
+    """Run the actual writer on a Linux pseudo-terminal.
+
+    Returns
+    -------
+    list[str]
+        Lines observed on the terminal master.
+    """
+    master, slave = os.openpty()
+    err = io.StringIO()
+    try:
+        with os.fdopen(slave, "w") as out:
+            assert out.isatty(), "Terminal required"
+            argv = ["profile", "list", "--limit", "1", *extra]
+            status = invoke(argv, console.dispatch, stdout=out, stderr=err)
+            assert status == 0, "List failed"
+            assert not err.getvalue(), "Unexpected diagnostic"
+            os.set_blocking(master, False)
+            return os.read(master, 4096).decode().splitlines()
+    finally:
+        os.close(master)
+
+
+def test_terminal_page() -> None:
+    """Show only the selected names and cursor on an interactive stream."""
+    assert _terminal() == ["No profiles."], "Unclear empty listing"
+    _command("create", "episodic")
+    _command("create", "ghillie")
+    name, continuation = _terminal()
+    assert name == "episodic", "Selected public name absent"
+    assert continuation.startswith("--cursor v1."), "Missing continuation"
+    assert _terminal(*continuation.split()) == ["ghillie"], "Wrong final page"
+
+
+@pytest.mark.parametrize(
+    ("flag", "value", "pointer"),
+    [
+        ("--cpu", "0", "/cpu"),
+        ("--memory-mib", "zero", "/memory_mib"),
+        ("--disk-mib", "2147483648", "/disk_mib"),
+        ("--deadline-seconds", "0", "/deadline_seconds"),
+        ("--delivery", "bogus", "/delivery"),
+    ],
+)
+def test_bad_field(flag: str, value: str, pointer: str) -> None:
+    """Only allowlisted setting names may appear in error locations."""
+    error = _command("get", flag, value, expected=2)["error"]
+    assert error["field"] == pointer, "Wrong profile field"
+    assert error["received"] is None, "Reflected input"
+
+
+@pytest.mark.parametrize(
+    "args", [("update", "absent", "--cpu", "2"), ("delete", "absent")]
+)
+def test_absent_edit(tmp_path: Path, args: tuple[str, ...]) -> None:
+    """Failed edits on a fresh host must leave no configuration directory."""
+    error = _command(*args, expected=4)["error"]
+    assert error["code"] == "PROFILE_MISSING", "Wrong missing target diagnostic"
+    assert not list(tmp_path.iterdir()), "Absent edit created storage"
+
+
+def test_invalid_inventory(tmp_path: Path) -> None:
+    """Inspection refuses invalid storage without changing or disclosing it."""
+    _command("create", "local")
+    path = tmp_path / "khufu/profiles.json"
+    original = secrets.token_hex(12)
+    path.write_text(original, encoding="utf-8")
+    error = _machine("agent-context", expected=6, canary=original)["error"]
+    assert error["code"] == "CONTEXT_INVENTORY_UNAVAILABLE", "Wrong context diagnostic"
+    assert path.read_text(encoding="utf-8") == original, "Inspection changed storage"

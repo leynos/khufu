@@ -13,10 +13,12 @@ from pytest_bdd import given, scenarios, then, when
 from khufu.cli.agent_context import Inventory, agent_context
 from khufu.cli.descriptors import COMMANDS
 from khufu.cli.registry import build_app, parse_request
+from khufu.schemas.envelope import Exit, Failure, Success, encode
 from khufu.skills.workflow import skill_path
 
 if typ.TYPE_CHECKING:
     from syrupy.assertion import SnapshotAssertion
+
 
 APP = build_app()
 EMPTY = Inventory()
@@ -54,7 +56,20 @@ def test_default_payload_size(flags: list[str]) -> None:
 def test_expanded_plan(snapshot: SnapshotAssertion) -> None:
     """Pin the projection and independently verify meaningful parameters."""
     result = _read("--command", "plan create")
-    assert result == snapshot, "Unexpected public shape"
+    command = json.loads(json.dumps(result))["commands"][0]
+    schema = command["request_schema"]
+    assert schema["required"] == ["app", "suite"], "Lost mandatory fields"
+    assert schema["properties"]["dry_run"] == {
+        "type": "boolean",
+        "x-cli-flag": "--dry-run",
+    }, "Dry run lost"
+    assert schema["properties"]["suite"]["enum"] == [
+        "contract",
+        "smoke",
+        "integration",
+    ], "Suite drift"
+    assert schema["additionalProperties"] is False, "Unknown parameters accepted"
+    assert command == snapshot, "Unexpected public shape"
     assert (
         "smoke" in json.loads(json.dumps(result))["commands"][0]["enums"]["--suite"]
     ), "Lost smoke"
@@ -71,6 +86,22 @@ def test_details() -> None:
         for tokens in record["examples"]:
             parsed = parse_request(APP, tokens)
             assert parsed.command is item, "Example bound to another command"
+    assert {key for key, entry in records.items() if entry["cluster_write"]} == {
+        "environment create",
+        "environment update",
+        "environment delete",
+        "run create",
+        "jobs resume",
+        "jobs cancel",
+    }, "Incorrect cluster effects"
+    assert records["report get"]["local_write"], "File delivery omitted"
+    assert records["jobs cancel"]["cluster_write"], "Owned job termination omitted"
+    assert records["jobs cancel"]["network"], "Cluster reconciliation omitted"
+    assert records["jobs cancel"]["execution"], "Process cancellation omitted"
+    assert not records["jobs cancel"]["submits"], "Cancellation submitted a new job"
+    assert not records["endpoint create"]["cluster_write"], (
+        "Forwarding changes no cluster resources"
+    )
     assert records["environment delete"]["cluster_write"], "Cluster effect omitted"
     assert records["jobs prune"]["destructive"], "Destructive effect omitted"
     assert not records["jobs prune"]["cluster_write"], "Prune cannot delete clusters"
@@ -99,6 +130,25 @@ def test_application_selection(
     inventory = Inventory(("episodic", "ghillie"))
     result = _read("--application", "ghillie", *command, *detail, inventory=inventory)
     assert result["applications"] == ["ghillie"], "Application filter ignored"
+
+
+@pytest.mark.parametrize("detail", [(), ("--detail",)])
+@pytest.mark.parametrize(
+    "value",
+    ["", "unknown", "\x1bhostile", "界" * 22000],
+    ids=["empty", "absent", "control", "oversized"],
+)
+def test_known_application_bad_command(detail: tuple[str, ...], value: str) -> None:
+    """Reach command validation after an application has resolved."""
+    with pytest.raises(ValueError, match=r"^Unknown command selection$"):
+        _read(
+            "--application",
+            "ghillie",
+            "--command",
+            value,
+            *detail,
+            inventory=Inventory(("ghillie",)),
+        )
 
 
 @pytest.mark.parametrize("selector", ["--command", "--application"])
@@ -251,3 +301,31 @@ def check_consumers(plans: list[dict[str, str | bool | int]]) -> None:
         {"app": app, "suite": "smoke", "json": True} for app in ("episodic", "ghillie")
     ]
     assert plans == expected, "Unexpected workflow arguments"
+
+
+def test_wire_schemas() -> None:
+    """Compare projected variants with actual serialized envelopes."""
+    data = json.loads(json.dumps(_read("--command", "logs get")))
+    fields = data["commands"][0]["request_schema"]["properties"]
+    assert fields["limit"]["type"] == "integer", "Incorrect page size type"
+    success, error = data["response_schema"]["oneOf"]
+    for status in ("accepted", "succeeded"):
+        wire = json.loads(
+            encode(Success({}, status=status), command="logs.get", request_id="req")
+        )
+        assert set(success["required"]) == wire.keys(), "Success shape drift"
+        assert wire["status"] in success["properties"]["status"]["enum"], (
+            "Missing status"
+        )
+        assert (
+            success["properties"]["schema_version"]["const"] == wire["schema_version"]
+        ), "Version drift"
+    problem = Failure(Exit.INVALID_INPUT, "INVALID_SELECTION", "Unknown selection")
+    wire = json.loads(encode(problem, command="", request_id=""))
+    assert set(error["required"]) == wire.keys(), "Error shape drift"
+    nested = error["properties"]["error"]
+    assert set(nested["required"]) == wire["error"].keys(), "Error body drift"
+    assert nested["properties"]["retryable"]["type"] == "boolean", (
+        "Wrong retryable type"
+    )
+    assert error["properties"]["status"]["const"] == wire["status"], "Wrong status"

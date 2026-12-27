@@ -1,5 +1,6 @@
 """Translate sparse request values and allowlisted host preferences."""
 
+import dataclasses as dc
 import json
 import re
 import typing as typ
@@ -13,8 +14,6 @@ if typ.TYPE_CHECKING:
 
     from khufu.application.profiles import Profiles
     from khufu.cli.registry import Request
-
-_KEYS = (*model.BUDGETS, "delivery")
 
 
 def _environment(env: cabc.Mapping[str, str]) -> model.Settings:
@@ -31,7 +30,7 @@ def _environment(env: cabc.Mapping[str, str]) -> model.Settings:
         A numeric setting has invalid syntax or exceeds ten digits.
     """
     values: model.Settings = {}
-    for key in _KEYS:
+    for key in model.SETTINGS:
         raw = env.get(f"KHUFU_{key.upper()}")
         if raw is None:
             continue
@@ -40,7 +39,7 @@ def _environment(env: cabc.Mapping[str, str]) -> model.Settings:
         elif re.fullmatch(r"[0-9]{1,10}", raw):
             values[key] = int(raw)
         else:
-            raise model.InvalidProfileError
+            raise model.InvalidProfileError(key)
     return values
 
 
@@ -52,7 +51,7 @@ def _flags(request: Request) -> dict[str, object]:
     dict[str, object]
         For example, --cpu 4 supplies only the cpu field.
     """
-    return {key: request.values[key] for key in _KEYS if key in request.values}
+    return {key: request.values[key] for key in model.SETTINGS if key in request.values}
 
 
 class Explanation(typ.TypedDict):
@@ -79,6 +78,23 @@ def effective(
     return {"profile": name, "settings": settings}
 
 
+class _Names(Page):
+    """Render a terminal listing only after the shared selector bounds it."""
+
+    def result(self, items: list[object], cursor: str | None) -> Success:
+        """Show the selected names and any continuation.
+
+        Returns
+        -------
+        Success
+            The standard machine page with its public terminal summary.
+        """
+        lines = [str(name) for name in items] or ["No profiles."]
+        if cursor:
+            lines.append(f"--cursor {cursor}")
+        return dc.replace(super().result(items, cursor), summary="\n".join(lines))
+
+
 def handle(
     request: Request, profiles: Profiles, env: cabc.Mapping[str, str]
 ) -> Success | Page:
@@ -97,7 +113,7 @@ def handle(
     operation = request.command.path[1]
     if operation == "list":
         names = profiles.names()
-        return Page(names, json.dumps(names))
+        return _Names(names, json.dumps(names))
     if operation == "get":
         result = effective(request, profiles, env)
         return Success(dict(result), summary=json.dumps(result))

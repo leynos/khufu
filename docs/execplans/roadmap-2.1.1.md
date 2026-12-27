@@ -5,7 +5,8 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current.
 
-Status: APPROVED (review corrections incorporated; implementation not started)
+Status: IN PROGRESS. Integrated the qualified parent `82eb4b9` locally. Local
+gates passed. Isolated host qualification remains open.
 
 Branch: `roadmap-2.1.1`
 
@@ -103,10 +104,16 @@ logging frameworks.
 
 - [x] Read roadmap 2.1.1 and governing host preflight and session design.
 - [x] Read the 1.3.3 diagnostics and 1.3.4 command-catalogue plans.
-- [ ] Review exact probe catalogue and observation coverage.
-- [ ] Integrate actual 1.3.3 and 1.3.4 candidate revisions in dependency order.
-- [ ] Implement pure finding evaluation and read-only probe orchestration.
-- [ ] Verify non-mutation, safe output, and installed command behaviour.
+- [x] Review exact probe catalogue and observation coverage.
+- [x] Integrate the 1.3.3 and 1.3.4 candidate revisions through `82eb4b9`.
+- [x] Implement pure finding evaluation and read-only probe orchestration.
+- [x] Verify the controlled command inventory and cold installed behaviour.
+- [x] Record the active engine observations and host qualification limits.
+- [ ] Qualify versions and capacity against the actual platform lock.
+- [x] Preserve profile and context routing when adding doctor dispatch.
+- [x] Repeat installed warm and cold host observations on the integrated tree.
+- [ ] Renew integrated gates and project coverage after the host failure tests.
+- [ ] Establish strict host isolation separately from shared-host observations.
 
 ## Surprises & discoveries
 
@@ -130,8 +137,9 @@ logging frameworks.
 
 ## Outcomes & retrospective
 
-Not started. Record delivered probes, supported versions, host-only evidence,
-negative-control outcomes, and remaining limitations here.
+Controlled host checks and initial installed evidence are recorded below. Both
+prerequisite pull requests remain open. No downstream cluster execution or
+version qualification is claimed.
 
 ## Probe catalogue and observation sources
 
@@ -344,3 +352,232 @@ command output in the plan.
   catalogue. Added per-observation unavailable findings, exit 3 failures, full
   CmdMox inventory/error-path coverage, real installed rootless-host evidence,
   and a separate cold-start safety case. Approved for implementation.
+
+## EP-M1 integration evidence and revised tolerances
+
+The planning checkpoint `897ec2a` follows `7ab48c1`. The implementation
+worktree temporarily overlays only the production package from catalogue
+`23f94bdd25834f4be181a4752a64059596d6b3bd` and diagnostics
+`34cedc0ac3c6a7bae1cf443ac09c7ce71bde40be`. The overlays are integration
+inputs, not landed dependencies. Reconcile the actual parent before publication.
+
+The catalogue provides pure builders and no command runner. CmdMox is absent
+from the project environment. Under the marathon mandate the lead approved a
+development-only locked CmdMox wheel and a revised allowance of 1200 net
+implementation and test lines plus the measured lock change. This covers the
+read-only catalogue additions, probe and policy separation, command effects and
+negative controls. Retain the file, runtime dependency and guide limits.
+
+ADR 0003 explicitly makes missing lingering a warning. A degraded but reachable
+manager is usable. Design sections 7.1 and 8.1 defer numeric version and
+capacity qualification to the platform lock. Do not invent thresholds or
+certify observed versions solely because they parse. Preserve the existing
+error schema. On exit 3 put safe bounded observations in the received string
+and stable finding codes with actionable remediation in the message.
+
+Both #61 and #63 target `529931eb137668f33d00e1c690b7aa3b6991e7dc`. The shared
+catalogue keeps the existing project and adds one project for systemctl and
+loginctl. The locked CmdMox 0.2.0 development wheel adds one manifest line and
+24 lock lines. The session vectors are
+`systemctl --user show --property=SystemState` and
+`loginctl show-user UID -p Linger -p UserStopDelayUSec`. The latter may omit
+the delay. The adapter reports that absence without substituting a default. The
+manager's private socket and the session bus are independent evidence. Check
+for an existing logind process and avoid calling loginctl if absent.
+
+## EP-M2 and EP-M3 observations
+
+The first test failed during collection because the adapter was missing. CmdMox
+0.2.0 shares one mock per executable. Two registrations for Podman overwrote
+the first expected vector, so the test now checks both invocations in order and
+resolves each response from the independent expected vectors. The catalogue
+rejects a namespace query before execution.
+
+On the first installed run the actual kubectl client reported both its own
+release and a second Kustomize line. A new CmdMox case reproduced the missing
+version observation before the parser was corrected to read the first line. The
+temporary cold home stayed empty. The active engine's own subprocesses opened
+local files for writing. Do not equate read-only commands with a proof of zero
+incidental host I/O.
+
+The lead extended the three-round repair tolerance for final type narrowing,
+Vulture and installed qualification. This leaves the interfaces, file count and
+revised line budget unchanged. Doctor calls the shared `serialize(Event)` API
+directly for the public report. It does not publish an additional log record.
+The 1.3.3 extraction of diagnostic publishing preserves that API.
+
+## EP-M3 installed evidence
+
+The controlled run passed 67 cases including one snapshot. This included
+`tests/test_doctor.py`, `tests/test_console_context.py`, the production import
+scan and the package substrate check. Replacing the actual kubectl client flag
+with `--unlisted` failed `test_probes` at vector index 3 before execution.
+Restoring the builder passed the same test. Focused Ruff, ty, Pylint, DF12,
+Vulture, interrogation, spelling and duplication passed. CodeScene scored all
+nine changed Python files 10.00. The implementation uses 14 files outside the
+plan, 1127 net code and fixture lines, 25 configuration lines and 51 guide
+lines, excluding the staged parent overlays.
+
+The following commands built and installed the working candidate above
+`897ec2a` with the two recorded prerequisite overlays. The wheel SHA-256 was
+`4e94d242809f6be9f08faf6425bab8556bb469a12acce92bd6542c46d71c2c68`.
+
+```sh
+export UV_PYTHON=3.14
+d=build/doctor-qualified
+uv build --wheel --out-dir "$d"
+uv venv --python 3.14 "$d/.venv"
+UV_PROJECT_ENVIRONMENT="$d/.venv" uv sync --locked --no-dev --no-build --no-install-project
+uv pip install --no-deps --python "$d/.venv/bin/python" "$d"/*.whl
+sha256sum "$d"/*.whl
+busctl --no-pager list --acquired
+busctl --user --no-pager list --acquired
+PYTHONDONTWRITEBYTECODE=1 "$d/.venv/bin/khufu" doctor --json </dev/null
+```
+
+The Python 3.14.7 environment had existing owners for login1 and the user
+systemd manager, an existing engine database, a live pause process and an
+active run directory. The warm command reported Podman 5.8.2, kind 0.32.0,
+kubectl 1.36.2 and Helm 4.1.1. It returned exit 3 with 5008 stderr bytes. The
+failing check was disabled IPv4 forwarding. The effective stop delay and the
+user slice memory pressure policy were unavailable. No remediation ran.
+
+The cold probe used a private empty home and absent XDG subdirectories with the
+session bus address removed. An explicit remote Podman endpoint caused exit 3
+with 5247 stderr bytes. The only tools executed were kind, kubectl and Helm. No
+XDG entry was created. Repeating without a remote override or JSON flag
+produced exit 3, empty stdout, 5227 stderr bytes and no ANSI escapes or home
+entries. Both cases used closed stdin.
+
+The host harness compared process identities and immediate file metadata in the
+engine, Khufu and systemd runtime directories before and after each run. It
+inspected `strace -f` events in memory for execution, connect, open, directory
+creation, removal and rename. Neither run showed an IPv4 or IPv6 connection, a
+systemd-run invocation or new tracked service processes. The cold case had zero
+write-capable opens. Warm tool descendants made 35 write-capable opens
+including 33 with create flags. Create flags do not prove new files. The
+repeated observation showed concurrent changes under the shared transient scope
+directory in both runs. No change was seen in the other monitored paths. This
+cannot prove an unchanged host or attribute all concurrent activity. Retain the
+strict host qualification and platform-lock checks as outstanding evidence.
+
+## Integrated candidate verification
+
+The updated working candidate combines PR #70 at
+`6cf4f82f020a3e3cfb319c4d3005a9ff09f9cf03`, the PR #63 diagnostics at
+`1328b2322118f46b70fca6c4c2d41349f2beeb92` and the PR #61 catalogue at
+`23f94bdd25834f4be181a4752a64059596d6b3bd`. The staged diagnostic modules match
+the new parent including the extracted publication service. These are working
+integration inputs. Actual branch ancestry and whole-repository gates still
+require verification. The focused run added `tests/test_diagnostics*.py` to the
+prior selection. All 170 tests and the snapshot passed. Ruff, ty and Skylos
+passed. The nine measured Python files each scored 10.00 in CodeScene.
+
+Repeating the installed procedure in `build/doctor-6cf4f82` produced wheel
+SHA-256 `49d212417cc12e53826526d8a9f78dc553665dcb193c6ac37e74ca7a0f1b778c`.
+Both service names were already acquired. The closed-input probes reproduced
+the preceding tool versions, exit 3 and stderr sizes of 5247 bytes for a remote
+override, 5227 bytes for a cold local home and 5008 bytes for the existing
+engine. Neither cold home gained any entries. The warm host's sole failed check
+was IPv4 forwarding. Neither traced run showed network connects over IPv4 or
+IPv6 or any change to the tracked process identities. No monitored metadata
+changed on the remote-override run. The warm observation again saw 35
+write-capable opens, 33 with create flags, and four transient directory
+metadata differences. The earlier host qualification limits still apply.
+
+## Qualified parent integration
+
+The merge target `82eb4b9f843754681cd449b3c82dbc769d11a167` includes the
+command catalogue at `23f94bdd25834f4be181a4752a64059596d6b3bd`, diagnostic
+publication at `fbf3daa02f028728d5810655a9dfcb2d73865f6c` and profiles at
+`5f5d696ccdb1eb0b65736c7cc3530e0d2c9b9ee3`. Verify ancestry using
+`git merge-base --is-ancestor` for each input. The staged merge preserves the
+separate inventory and profile handlers. The doctor case does not open a
+profile store. The preceding installed host results belong to earlier trees.
+
+Reconstructing the earlier combined work from its saved index and unstaged plan
+produced the same tree as replaying the isolated doctor patch on the old
+overlay. The replay on the new parent had identical changed lines before the
+following test adjustment. The integrated run passed 312 tests and two
+snapshots with this command.
+
+```sh
+uv run --locked pytest -q tests/test_doctor.py tests/test_command_builders*.py tests/test_console_context.py \
+  tests/test_profiles*.py tests/test_diagnostics*.py tests/test_context_pages.py tests/test_installed_context.py \
+  tests/test_protocol_wheel.py --tb=short
+```
+
+Nose then flagged the environment override shared in shape with the catalogue
+test fixture. Scope the remote endpoint to the mocked query using
+`mock.patch.dict`. All 141 doctor, catalogue and console tests and one snapshot
+passed again. Ruff, ty, DF12 Pylint, Skylos and Nose passed. CodeScene scored
+all nine changed Python modules 10.00. The task has 14 files outside the plan,
+1129 net code and fixture lines, 25 configuration lines and 51 guide lines
+against the merge target.
+
+## Host failure controls on the integrated parent
+
+The initial integrated run passed 836 tests and eight snapshots. Project-only
+coverage measured 6667 of 6892 lines, 96.74%, below the 96.99% threshold.
+Before expanding, the lead approved 1250 net code and fixture lines for
+negative cases covering incomplete cgroup information, filesystem errors,
+ambiguous local engines, session identity and malformed subordinate ranges.
+Keep 14 files outside this plan and retain all coverage and timing gates.
+
+Run the focused checks from the branch root.
+
+```sh
+uv run --locked --with slipcover==1.1.0 python -m slipcover --branch --xml \
+  --out build/sc-doctor-extra.xml -m pytest -n 1 -q tests/test_doctor.py --tb=short
+```
+
+All 40 tests and one snapshot passed. The focused run reached every runtime
+line in the host adapters, host commands, policy and doctor test module. Only
+type-checking imports remained uncovered there. This measurement requires a
+separate project-wide rerun. Ruff, ty, Pylint, DF12 lint, Vulture, Skylos and
+Nose passed. CodeScene scored the 399-line test module 10.00. The task uses
+1238 net code and fixture lines against `82eb4b9`.
+
+## Installed doctor on the qualified integration
+
+Export the index with `git checkout-index -a --prefix="$out/source/"` into a
+fresh directory in the lease. Apply the earlier isolated wheel build and
+installation commands from that export. The source tree was
+`596cde2f4aa47b128876a3b991b70c57a7ce27ee` and the package tree was
+`4fce089ced4081ffc91d4e877caf2244e1bdf188`. All 37 installed Python files
+matched their staged counterparts. The wheel SHA-256 was
+`f0463aa4cc32dd8ab453a7df5ab0d614730bb71aa0d98b9a98629760cf0f6d54`.
+
+Repeat the closed-input doctor procedure above from outside the checkout under
+CPython 3.14.7. Run three passes of the remote override, isolated cold home and
+existing local store cases. Each returned exit 3, empty stdout and one bounded
+error with 38 findings. The remote override and cold home emitted 5247 and 5227
+bytes respectively. Both skipped Podman and session queries, leaving the
+private homes empty. The warm run emitted 5012 bytes and reported only
+`IP_FORWARD_UNSUPPORTED` as failed. It observed rootless Podman 5.8.2, kind
+0.32.0, kubectl 1.36.2 and Helm 4.1.1. No remediation ran.
+
+The final trace joined unfinished system calls by process before counting.
+Neither cold case opened a file successfully for writing. The warm trace
+reported 36 write-capable open attempts, 33 with create flags, and three
+directory creation attempts that returned `EEXIST`. No traced process made an
+IPv4 or IPv6 connection or invoked sudo or systemd-run. The acquired login and
+user-manager owners stayed stable. Shared systemd metadata changed and earlier
+runs also saw transient process and engine metadata changes. These observations
+cannot establish absence of file creation or service activity on an isolated
+host.
+
+The staged package and wheel contain no `platform.lock.toml`. Design section
+7.1 requires qualified versions and evidence references. Task 3.1.1 owns
+packaging and depends on 2.1.2, which requires this prerequisite report. Retain
+compatibility qualification as a later obligation. The observed versions and
+capacities supply no support thresholds or lock digest.
+
+### Doctor verification against 82eb4b9
+
+The staged tree `d55088ec` combining `897ec2a` with `82eb4b9` passed the nine
+local Make gates, including 849 tests and eight snapshots. Instrumentation
+passed all 849 tests and measured 6,772 of 6,966 tracked lines (97.22%). The
+logs are at `/tmp/<target>-roadmap211-d55088e.out` and
+`/tmp/coverage-roadmap211-d55088e.out`. These results do not resolve the host
+observation limits above.

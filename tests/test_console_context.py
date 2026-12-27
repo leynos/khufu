@@ -81,15 +81,22 @@ def test_console_invalid(
 ) -> None:
     """Reject malformed selections without exposing the original input."""
     err = _invoke(capsys, 2, "agent-context", *detail, *flags, value)
-    assert len(err.encode()) < 1024, "Unbounded diagnostic"
+    _assert_selection_error(err)
+
+
+def _assert_selection_error(err: str) -> None:
+    """Require one bounded, fixed diagnostic for every rejected selector."""
+    assert len(err.encode()) < 1024, "Oversized error"
+    assert "\x1b" not in err, "Terminal control"
     error = json.loads(err)["error"]
-    assert error["code"] == "INVALID_SELECTION", "Inconsistent selection error"
-    assert error["received"] is None, "Reflected selector"
+    assert error["code"] == "INVALID_SELECTION", "Wrong classification"
+    assert error["message"] == "Unknown command or application.", "Reflected selectors"
+    assert error["received"] is None, "Leaked selection"
 
 
 def test_unimplemented(capsys: pytest.CaptureFixture[str]) -> None:
     """A parsed operation without a handler cannot announce success."""
-    err = _invoke(capsys, 4, "doctor")
+    err = _invoke(capsys, 4, "jobs", "list")
     assert json.loads(err)["error"]["code"] == "COMMAND_UNAVAILABLE", "Wrong failure"
 
 
@@ -101,3 +108,43 @@ def test_missing_resource(
     err = _invoke(capsys, 4, "skill-path")
     assert str(tmp_path) not in err, "Private directory exposed"
     assert json.loads(err)["error"]["code"] == "SKILL_UNAVAILABLE", "Wrong failure"
+
+
+@pytest.mark.parametrize("detail", [(), ("--detail",)])
+@pytest.mark.parametrize(
+    "command",
+    ["plan create", "", "unknown", "\x1bhostile", "界" * 22000],
+    ids=["known", "empty", "absent", "control", "oversized"],
+)
+@pytest.mark.parametrize(
+    "application",
+    ["", "unknown", "\x1bhostile", "界" * 22000],
+    ids=["empty", "absent", "control", "oversized"],
+)
+def test_both_selectors(
+    capsys: pytest.CaptureFixture[str],
+    detail: tuple[str, ...],
+    command: str,
+    application: str,
+) -> None:
+    """Even hostile values in both selectors yield one fixed error."""
+    err = _invoke(
+        capsys,
+        2,
+        "agent-context",
+        "--command",
+        command,
+        "--application",
+        application,
+        *detail,
+    )
+    _assert_selection_error(err)
+
+
+def test_skill_location(capsys: pytest.CaptureFixture[str]) -> None:
+    """Resolve the actual skill using the successful console path."""
+    out = _invoke(capsys, 0, "skill-path")
+    path = console.workflow.skill_path()
+    assert json.loads(out)["result"]["path"] == str(path), "Unexpected resource"
+    assert path.is_file(), "Missing skill"
+    assert path.name == "SKILL.md", "Wrong file"

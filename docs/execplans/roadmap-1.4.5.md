@@ -1,6 +1,8 @@
 # 1.4.5. Persist host profiles and explain effective settings
 
-Status: EP-M2 implemented. Local and installed checks passed.
+Status: PR #70 passed local gates (674 tests) and hosted checks at `17068fd`
+with parent `d5ce180`. The subsequent review repairs passed focused checks.
+Repeat candidate gates and confirm the landed predecessors before merging.
 
 ## Purpose and conformance basis
 
@@ -46,9 +48,9 @@ activity, application discovery or release claims.
 
 Measure staged additions minus deletions with
 `git diff --cached --numstat 57c3717`, excluding ExecPlans and adjusting the
-comparison for integrated predecessors. Allow 1600 code lines for domain and
-services (275), storage (325), CLI and composition (190), tests and installed
-probes (710) and 100 contingency. Allow 60 configuration lines for packaging,
+comparison for integrated predecessors. Allow 1900 code lines for domain and
+services (290), storage (365), CLI and composition (270), tests and installed
+probes (930) and 45 contingency. Allow 60 configuration lines for packaging,
 lock metadata and fixtures, including 15 contingency, and 130 documentation
 lines for both guides, design and roadmap, including 20 contingency. Keep each
 module within 400 lines. Reassess before expanding a category.
@@ -227,7 +229,25 @@ domain and storage work and record the precise integration dependency.
 - [x] EP-M1. The checkpoint at `282972b` passed 361 local tests.
 - [x] EP-M2. Integrate and verify installed commands and examples.
 - [x] EP-M2. All local gates passed with 520 tests on the integration with
-      `fae73df`. Track hosted evidence on the task PR.
+      `fae73df`. Runs 52121187910 and 52121187890 passed at `7ab48c1`.
+- [x] Verify the four review repairs with focused and installed checks.
+- [x] All local gates passed with 600 tests at
+      `436f023155753aa7636484c4cbdf00daf4b620cc`.
+      [Act Validation](https://github.com/leynos/khufu/actions/runs/52124407147)
+      and [CI](https://github.com/leynos/khufu/actions/runs/52124407146)
+      passed on the same head.
+- [x] Local gates passed with 646 tests at
+      `6cf4f82f020a3e3cfb319c4d3005a9ff09f9cf03`.
+      [Act Validation](https://github.com/leynos/khufu/actions/runs/52127027545)
+      and [CI](https://github.com/leynos/khufu/actions/runs/52127027527)
+      passed at that revision.
+- [x] Integrated local gates passed with 674 tests at
+      `17068fd391851c3f9e23cc93057d3b5feecea169`.
+      [Act Validation](https://github.com/leynos/khufu/actions/runs/52128339324)
+      and [CI](https://github.com/leynos/khufu/actions/runs/52128339428)
+      passed on the same head.
+- [ ] Repeat gates and hosted checks for the review repairs.
+- [ ] Confirm the landed predecessors and renew the pre-merge assessment.
 
 ## Surprises & discoveries
 
@@ -299,7 +319,7 @@ share a typed example. Selection on parsed plan and run requests consults only
 explicit inputs and allowlisted environment variables. No application operation
 or deployment is claimed.
 
-The combined profile, context, registry and import checks passed 264 tests and
+The earlier profile, context, registry and import checks passed 264 tests and
 three snapshots. After extracting a shared directory sync fault and environment
 fixture, the following command passed 63 tests and one snapshot.
 
@@ -323,3 +343,177 @@ integrated predecessor the task uses 765 production lines and 707 test lines,
 including the feature and snapshot, totalling 1472 of 1600. Reallocated 60
 lines from CLI to installed and behavioural tests to cover isolation, page
 continuation, indeterminate writes and malformed storage without new scope.
+
+## Review 8122436038
+
+Reassess the original 1472 lines to permit up to 1800 before editing. The
+increase covers four concrete gaps. Preserve the full agent context metadata
+when paging profile names from a valid 2,000-record store using the shared
+cursor path. Verify human output after page selection. Provide fixed JSON
+Pointers for invalid settings without echoing input. Exercise installed
+failures at exits 2, 4, 5 and 6 with one undecorated diagnostic and no stdout.
+Repeat the integrated checks after reconciling predecessors.
+
+All eight new regression cases failed at `7ab48c1`. The repaired console keeps
+the whole command projection as metadata while the shared page selector bounds
+public names. Both the ordinary and detailed queries traversed the first two
+pages of a 76,026-byte store with 2,000 names and stayed within 65,536 bytes
+per envelope. A Linux pseudo-terminal displayed the empty list, the first name
+with a continuation and the final name. Invalid settings use allowlisted
+pointers at parser, environment and domain validation boundaries.
+
+The following focused run passed 265 tests and seven snapshots.
+
+```sh
+uv run --locked pytest tests/test_profiles*.py tests/test_console_context.py tests/test_agent_context.py \
+  tests/test_protocol.py tests/test_protocol_channels.py tests/test_command_registry.py tests/test_bounds.py -s -q
+```
+
+Installed SHA-256
+`97d1607a69f017eb3a383001b10f66c24bb7f22464059022e34c4b7a86ded26c` passed all
+success operations plus invalid input, missing profile, duplicate name and
+unsafe file mode. Each failure had the expected exit and error code, empty
+stdout and one undecorated JSON diagnostic on stderr. All seven changed Python
+files scored 10.00 in CodeScene. Ruff, ty, DF12 Pylint, Skylos and Nose passed.
+Against `fae73df`, 804 production and 805 test lines total 1609 of 1800,
+including the feature and snapshot. The updated 1.4.4 projection adds response
+metadata. Renew these checks with its actual integrated head.
+
+## Reconcile the 1.4.4 review revision
+
+Integrated `97410e713904330bc966ffcfcc15e8f0a9d511b3`. Preserve the option
+delimiter handling and narrow NoOperationError classification alongside the
+allowlisted setting pointers. Compact the two typed plan examples with their
+independent command strings and expected application names. The combined
+descriptor module now has 399 lines.
+
+The first run passed 345 tests and failed the expanded plan snapshot because
+the parent now publishes request schemas. The snapshot change adds only the
+optional string selector `--profile`. The installed wheel checks the plan and
+run selectors, budget and delivery metadata, both pagination controls and the
+response schema via the detailed index. The following run passed 346 tests and
+seven snapshots.
+
+```sh
+uv run --locked pytest tests/test_profiles*.py tests/test_console_context.py tests/test_agent_context.py \
+  tests/test_protocol.py tests/test_protocol_channels.py tests/test_command_registry.py \
+  tests/test_registry_validation.py tests/test_bounds.py -s -q --tb=short
+```
+
+The installed wheel SHA-256 was
+`de63e0936f806e12acd99daee6cbb3ce449514aa7408504cf0a6e2215193d263`. CodeScene
+scored the descriptor, protocol and installed probe 10.00. Ruff, ty, DF12
+Pylint, Nose and Skylos passed. The integrated comparison includes 797
+production lines and 830 test lines, totalling 1627 of 1800. Renew candidate
+gates before publication.
+
+## Predecessor reconciliation
+
+Candidate `4d18103` passed 598 tests and hosted validation. Its installed probe
+checks failure exits and context metadata. Separate tests exercise
+pseudo-terminal listing, 2,000-profile pagination and field pointers.
+Integrating `9d35e6f` brings in pagination revision `061195b`. Both
+predecessors still require review and landing before this branch can merge.
+
+## Review of the integrated inventory
+
+Rebuilding the immutable `436f023` archive with `uv build --wheel` produced
+SHA-256 `de63e0936f806e12acd99daee6cbb3ce449514aa7408504cf0a6e2215193d263`.
+Integrate `44bfc8bfe6a0295849e9de6e8d0cb28e5b5bf9ac`, which includes
+`a03bd1b8ab83c28e9f542864fa329c8c8ffdd6be`. The updated context selector uses
+one cursor across commands and both public ID collections. Two large store
+tests and the installed probe initially assumed profiles would appear on the
+first default page. Follow all pages across the 2,000-profile store in both
+views. The installed probe requests an explicit 200-record page to check the
+combined command schemas and both consumer names.
+
+The saved Unit Architecture check on comment 8122360241 applies to the older
+head. Move profile list summaries into the selected page and retain the
+inherited agent context summary. The protocol is independent of profile
+settings and command names. Resolve the configuration root in the console.
+Document propagated storage and policy exceptions on the port and service. Keep
+the transaction callback because uniqueness checks and publication must operate
+on the same locked snapshot. A new domain regression initially failed because
+invalid settings carried a wire pointer. Retain the closed setting identifier
+and format its pointer only at the CLI boundary.
+
+No release step is assigned by this change. The project has no published
+release to migrate from. The users' guide records the commands, profile
+variables, storage location, errors and paging behaviour. Revisit migration
+guidance when the release boundary exists.
+
+The focused integration run passed 473 tests and seven snapshots. A prior run
+hit the Hypothesis deadline in the package-tree property. The final candidate
+passed it without changing the property or its deadline. The installed profile
+wheel had SHA-256
+`ff0a250ecd89d504ba47e2b50eb449c7871c2e7d1fb24b511d9d9a2cdc655aa7`. The scoped
+comparison totals 832 production and 846 test lines, below the 1,800-line
+allowance. Reproduce the integration witness with:
+
+```sh
+uv run --locked pytest tests/test_profiles*.py tests/test_console_context.py tests/test_context_pages.py \
+  tests/test_agent_context.py tests/test_protocol.py tests/test_protocol_channels.py tests/test_command_registry.py \
+  tests/test_registry_validation.py tests/test_bounds.py tests/test_import_boundaries.py -s -q --tb=short
+```
+
+## Reuse the installed interpreter after d5ce180
+
+Integrate `d5ce1804d02dbb8aaf267851a91b78f54346197d`. The console supplies
+validated names to the same context selector used by the index. The final
+profile page uses the actual emitted strings for budgeting. The profile and
+context witnesses now share the `installed_python` context manager but still
+build and install independently. Each produced SHA-256
+`5074bc09678e7f2df708f3ce3d494b6b923394e4bff40ba455aacc972c5d5a5b`. The focused
+run used bounds and page identity checks in place of the earlier registry and
+import checks. It passed 260 tests and three snapshots, reconstructing both
+2,000-profile inventories and exact page boundaries. The scoped comparison
+totals 832 production and 837 test lines.
+
+```sh
+uv run --locked pytest tests/test_profiles*.py tests/test_{console_context,context_pages,installed_context}.py \
+  tests/test_{agent_context,bounds,page_identity}.py -s -q --tb=short
+```
+
+## Review repairs after 17068fd
+
+The initial controls reproduced two unwanted directory creations on missing
+edits and a profile diagnostic on invalid context inventory. The store now
+separates acquisition of a locked directory from snapshot encoding. Existing
+edits require an existing directory. Inspection has its own read-only path and
+diagnostic. A lock test probes actual contention with a non-blocking request
+before releasing the held directory. The timeout bounds a missing signal.
+In-memory mutations replaced update with creation, ignored deletion and omitted
+the lock. All three corresponding controls failed as expected.
+
+The focused command above then passed 266 tests and three snapshots. Both
+installed witnesses reported wheel SHA-256
+`82504107a179f996f0d0c431185964dc6726d3862068bfe14c9ec4f76d2b292b`. CodeScene
+reported no findings for the adapter, console or lock test against `d5ce180`.
+The revised 1900-line allowance covers the writer policy, separate handlers and
+deterministic checks. Staged Python and snapshot changes against that parent
+total 902 production and 906 test lines (1808 overall).
+
+Review 8123805925 identified newer predecessor revisions of PRs #65 and #67.
+Reconcile the landed changes, including pagination and error handling, before
+the final integrated run. Renew the testing and unit architecture assessment
+against that candidate.
+
+## Integrated review repairs with 2307dd0
+
+Both predecessor revisions named in assessment 8123805925 are ancestors of
+`2307dd0d3963889e083e804f70a467010540fdee`. PR #65 subsequently advanced to
+`58d8854`. Reconcile its landed changes before final verification. The two
+pre-merge errors on the previous head concern testing and unit architecture.
+The missing edit, lock contention and invalid inventory controls above exercise
+the separate profile and inventory paths. Renew that assessment after pushing.
+
+Nose detected duplicate diagnostic assertions after integration. The profile
+and inventory tests now share one machine assertion for stream selection, exit
+status, canary exclusion and encoded byte bounds. Documenting storage recovery
+in the adapters uses five contingency lines for the storage budget. The
+comparison with `2307dd0` totals 910 production and 907 test lines.
+
+Pinned Nose 0.20.0, Ruff, ty and Pylint passed. Adding `tests/test_protocol.py`
+to the focused command above passed 325 tests and six snapshots. Both installed
+probes reported wheel SHA-256
+`0bb2d3efdbc575739d5c016fdb7b96d106615bc458f6db4e4f56a3f07e9b7fb4`.

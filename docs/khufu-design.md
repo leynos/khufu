@@ -260,9 +260,13 @@ design.
 ```plaintext
 khufu/
   domain/          # Contract, Plan, Step, Check, Result, ownership rules
-  application/     # plan, submit, reconcile, collect, delete
+  application/     # plan, submit, reconcile, collect, delete, publish diagnostics
+    diagnostics.py # redact and serialize Event objects before sink dispatch
+    publication.py # publish_diagnostic returns the original outcome and sink acceptance
   ports/           # typed Protocol boundaries
+    diagnostics.py # DiagnosticSink for serialized, redacted observations
   adapters/
+    diagnostics.py # explicitly owned femtologging worker
     commands/      # cuprum catalogue and typed command builders
     cluster/       # the fixed kind/rootless Podman implementation
     helm/          # lock-aware direct Helm execution
@@ -774,8 +778,10 @@ the machine result channel.
 names, effect classes, available profiles, and application IDs. `--command`,
 `--application`, and `--detail` expand individual contracts. Metadata covers
 local-state writes, cluster writes, destructive effects, execution and network
-requirements, valid enums, idempotency semantics, and examples. It never loads
-every chart value or Secret path into an agent's context.
+requirements, valid enums, idempotency semantics, and examples. Profile names
+use the shared pagination contract. Each continuation preserves the command
+metadata and remains bound to the selected index. The index never loads every
+chart value or Secret path into an agent's context.
 
 ## 11. Durable jobs and concurrency
 

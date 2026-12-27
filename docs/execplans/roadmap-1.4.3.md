@@ -1,6 +1,7 @@
 # 1.4.3. Bound complete responses and resume ordered results
 
-Status: IMPLEMENTED locally. Integrated gates and hosted review pending.
+Status: Awaiting integrated verification. PR #65 at `4269b5d` passed local and
+hosted checks. Renew these for the repair and after #64 lands.
 
 ## Purpose and conformance basis
 
@@ -14,7 +15,7 @@ principle 5, and retain ADR 0002's substrate.
 ## Context and orientation
 
 Start on roadmap-1.4.3 at parent roadmap-1.4.2,
-`fd8dc487d5ff0884977f04ea08e9eb28a5c0643b`. Read AGENTS.md, docs/contents.md,
+`53ff379448f69494047a4cf6f2db5cba75598e47`. Read AGENTS.md, docs/contents.md,
 docs/repository-layout.md, docs/developers-guide.md, docs/users-guide.md and
 the 1.4.2 ExecPlan. In khufu/cli/descriptors.py the shared page parameters are
 limit and cursor. The registry produces a Request. In khufu/cli/protocol.py
@@ -133,7 +134,7 @@ worktree root.
 
 ```sh
 export UV_PYTHON=3.14
-uv run --locked pytest -q tests/test_bounds*.py tests/test_protocol*.py
+uv run --locked pytest -q tests/test_bounds*.py tests/test_page_identity.py tests/test_protocol*.py
 make fmt
 make check-fmt
 make typecheck
@@ -179,7 +180,28 @@ dependency order if needed. No persistent state requires rollback.
 - [x] Implement EP-M1 and verify the installed candidate.
 - [x] Verify the integrated protocol with 84 focused tests, four snapshots
       and a fresh installed wheel on parent `fd8dc48`.
-- [ ] Complete integrated repository gates and PR verification.
+- [x] Integrated repository gates passed with 390 tests at
+      `e8ad3f0a0565c299b8fe3fdffba77c3b1ca90921` on parent `fd8dc48`.
+      Hosted Actions 52118406828 and 52118406813 passed on that head.
+- [x] Local gates passed with 397 tests after review 8121989170, before
+      integration with the revised protocol parent.
+- [x] Verified the installed wheel and 99 focused tests against `53ff379`.
+- [x] Local gates passed after integration with `53ff379`, including 405 tests
+      and five snapshots. Track hosted results on the PR.
+- [x] Integrated `d109357` at `061195b`. All local gates passed with 407 tests.
+      Hosted runs 52122645122 and 52122644991 passed. See the candidate and
+      package digests below.
+- [x] Verify review 8122727841 through the generated parser and an installed
+      wheel, including report reconstruction.
+- [x] Verify `a03bd1b` against `8e02c93` with 448 tests, five snapshots and
+      both hosted workflows.
+- [x] Integrate `68cfecc` and enforce a stable encoded replay budget.
+- [x] Local gates at `4269b5d2174a6c2e10936d5a2f31e6be7f0a4639` passed with
+      470 tests and five snapshots. Hosted Act Validation 52126609272 passed
+      on attempt one and
+      CI 52126609310 passed on attempt two after a dictionary bootstrap issue.
+- [ ] Renew integrated gates and complete PR verification after the
+      predecessor lands.
 
 ## Surprises & discoveries
 
@@ -235,3 +257,244 @@ byte returned a 205-byte `RESPONSE_TOO_LARGE` error with exit 70. A
 bytes. An integer truncation flag and an operation assertion each returned a
 198-byte `INTERNAL_ERROR` with exit 70. All opposite streams remained empty.
 This evidence qualifies the installed library only.
+
+Review 8121989170 demonstrated a gap between measured and delivered bytes. All
+six new wrapper cases failed before repair. The machine writer now uses the
+binary buffer when available to preserve UTF-8 and a single LF. Text-only sinks
+retain the framed string contract. The mixed-size property alternates large
+escaped Unicode records with short strings. Each input fits the record count
+limit but needs several pages by byte size. It checks every encoded page,
+replay, forward progress, ordered recovery and final cursor removal.
+
+After repair 91 focused tests and four snapshots passed. Ruff, ty, the pinned
+DF12 checks and duplication passed. CodeScene scored both files 10.00. The
+wheel in `build/bounds-wrapper-e8ad3f0` had SHA-256
+`f5842c527a0db071fb588d42712f6f6c3f7577c879d32b28aa0a432a590509af`. The
+isolated harness passed both consumer bindings, continuation and invalid input
+rejection. With CRLF translation and either UTF-8 or UTF-16 configured, the
+underlying byte buffers received exactly 65,535 and 65,536 bytes on success. A
+65,537-byte response instead produced a 205-byte error with exit 70. The
+opposite stream remained empty in all six runs.
+
+Integration with `53ff379` combines the two-page listing and real child pipe
+checks. Both smoke bindings and listing pages now reuse a single successful
+response decoder. The harness rejected a combined three-condition guard at lint
+time. Splitting the checks and sharing the decoder restored the focused Ruff,
+ty and duplication checks and CodeScene 10.00. The integrated bounds and
+protocol tests passed 99 cases and four snapshots.
+
+The wheel in `build/bounds-merged-53ff379` had SHA-256
+`842152dd060a9b6f3f3155f7501ef79aaac7fc06da32ee8b682b383a1b9fbce7`. The
+isolated harness passed both smoke bindings, paged reconstruction, generated
+help and safe malformed input rejection with closed stdin. The six physical
+buffer cases repeated the exact byte counts recorded above.
+
+## Review 8122727841 and acceptance record
+
+The reviewed candidate `061195b20e3f96fcb40ade6b15ffb4ff2b1d9796` integrated
+`d109357cc5276208fb5fbd7a07edb10b16a77881`. The latter changed the independent
+error oracle in tests/test_protocol.py. Python equality had treated JSON false
+and numeric zero as equal. Test `test_schema_controls` now corrupts retryable
+with zero and `test_populated_error` checks every optional error field. All 407
+local tests passed, as did formatting, type checking, lint, workflow contracts,
+audit excluding the unpublished project, Markdown and Mermaid validation.
+CodeScene delta was clear. GitHub reported success for
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52122645122) and
+[CI](https://github.com/leynos/khufu/actions/runs/52122644991) at that exact
+revision.
+
+The package tree at that commit is `a85783914524abbeb87a048a62a9fac44d5ec864`.
+The integration changed only tests relative to `3c41e4b`. The prior wheel digest
+`842152dd060a9b6f3f3155f7501ef79aaac7fc06da32ee8b682b383a1b9fbce7` was
+rechecked. All 17 packaged Khufu files matched the reviewed Git blobs byte for
+byte. This verifies reuse of the earlier wheel for the same package contents,
+without asserting a new build at the reviewed commit.
+
+The new report test first reproduced exit 2 on a valid second-page request. A
+second control reproduced exit 0 with an unusable cursor on a command without
+pagination. Reuse the registry's limit and cursor options on report get. The
+command adapter `khufu.cli.paging.resolve_response` now resolves an already
+computed operation exactly once and checks continuation capability before
+returning a selected page. It delegates to the existing pure selector for the
+entire byte budget, query binding, progress and terminal-page policy. A client
+can reconstruct all 21 checks while keeping report identity, suite and warnings
+stable. Changing the identifier rejects the cursor. The query tests also cover
+malformed producer data and preservation of caller-owned records and metadata.
+
+The following run passed 162 tests and five snapshots.
+
+```sh
+uv run --locked pytest -q tests/test_bounds*.py tests/test_protocol*.py \
+  tests/test_command_registry.py tests/test_registry_validation.py --tb=short
+```
+
+The fresh wheel under `build/bounds-summary.UrYEKv` had SHA-256
+`9d9fffa65104f3b3fa54e60971c79e507d86c949065be584501a21a547293831`. The
+isolated installed probe with closed stdin exited zero after verifying both
+smoke bindings, list and report continuations, terminal cursor removal, input
+rejection and generated help. This is library protocol evidence. Console
+dispatch and report production remain separately owned. Ruff, ty, DF12 Pylint,
+Skylos and Nose passed. CodeScene scored all six changed Python modules 10.00.
+The working change against `d109357` uses 811 net code and test lines including
+fixtures, within the 900-line allowance.
+
+## Integrating the revised protocol parent
+
+Reconciled the review repair with `8e02c9378c5056256c3977bcc4efb94be4abce2d`.
+Keep the parent's generated parser, request identifier factory and private
+error observer. After operation dispatch, select and render the page using a
+single supplied identifier. Report producer faults at the render stage. The
+command adapter receives the parsed request and the same canonical command used
+for the envelope.
+
+That revision used a short injected identifier and a terminal report page of
+exactly 65,536 bytes. Substituting a longer identifier only during selection
+caused the expected failure with exit 70. After restoration the focused bounds,
+protocol and registry run above passed 197 tests and five snapshots. Ruff, ty,
+DF12 Pylint, Nose and Skylos passed and all six changed Python modules scored
+10.00 in CodeScene.
+
+The installed wheel in `build/bounds-parent.EgtMOv` had SHA-256
+`e9276d80e833291246ce26389cf53339c02e4ef5795a016ac16456b50898b802`. The
+isolated probe verified both smoke bindings, list and report continuation, help
+and invalid input rejection. Against this parent the staged task uses 832 net
+code and fixture lines and 65 guide and roadmap lines.
+
+At `a03bd1b8ab83c28e9f542864fa329c8c8ffdd6be`, local formatting, type, lint,
+test, workflow, audit, Markdown and Mermaid gates passed, including 448 tests
+and five snapshots. Hosted Act Validation 52125041764 and CI 52125041697 passed
+on that head.
+
+## Review 8123099352 and replay identity
+
+Merged `68cfecc731beb00a10df0f8c0b91c11ac6ac066b` with the parent's assigned
+flag handling intact. Fresh identifiers must preserve the default JSON cost of
+22 bytes for pageable results. Otherwise a cursor can return a different prefix
+or fail at the wire ceiling. Reject a producer mismatch before output.
+
+Before the fix, three replay cases failed in
+`uv run --locked pytest tests/test_page_identity.py -q`. A short identifier, a
+long one and a 20-character identifier containing an escaped character all
+violated the contract. The tests reuse the cursor after rejection and require a
+fresh valid identifier to recover the same 65,536-byte page.
+
+The focused bounds, identity, protocol and registry run passed 219 tests and
+five snapshots. Ruff, ty, DF12 Pylint, Nose and Skylos passed. CodeScene scored
+all four checked modules 10.00. The installed isolated wheel under
+`build/bounds-id.jJirv2` had SHA-256
+`58ed893ce83aca3c2c3ef3511ca52286dcd474b7cf9781d023b6fa9384db4625`. The probe
+verified both smoke bindings, continued listings and reports, help and invalid
+input handling. The integration uses 890 net code and fixture lines and 72
+guide and roadmap lines. See the completed entry for `4269b5d` above.
+
+## Review 8123497605 and pre-merge findings
+
+Integrate `d0d87c9e60b5dd8016550b0f3c481e9f5ec28997`. The selector and CLI
+regressions for an embedded carriage return both failed before repair. The
+focused command with the replay suite then passed 157 tests and four snapshots.
+
+Reassess to 1130 net code and fixture lines and 120 guide and roadmap lines
+before adding automated wheel installation and child-process coverage, the
+revision mismatch control and private observer checks. Keep configuration and
+dependencies unchanged. The installed protocol is this increment's executable
+boundary. [PR #67](https://github.com/leynos/khufu/pull/67) owns the console
+entry point. Preserve the version 1.0 error record, which omits command and
+request ID. Retain the canonical command on the private observer instead.
+
+The revision mismatch assertion and all three private observer assertions
+failed before repair. With an unchanged revision the selector accepted the
+producer's changed records. A mismatched revision returned `STALE_PAGE` and
+exit 5. The observer received each fixed paging fault even when it raised,
+without changing either public stream.
+
+The automated wheel test failed against the earlier probe. It now builds and
+installs the candidate, then exercises listing and report continuations across
+child processes with real pipes, closed input and isolated imports. A
+65,536-byte success passed. One extra byte yielded a bounded error. A large
+conflict retained exit 5. The same probe verified the Episodic and Ghillie
+parser bindings. No consumer workloads ran.
+
+The revised focused command passed 161 tests and four snapshots. Ruff, ty, DF12
+Pylint, Nose and Skylos passed. CodeScene scored all five checked modules
+10.00. The separate installed probe under `build/bounds-premerge.36FCS0` passed
+with wheel SHA-256
+`fa3951d14c2778cde32d9946ef9fd246d432e4f6acd6d9c54cb557fb94e778a1`. Against
+`d0d87c9` the task uses 1068 net code and fixture lines and 93 guide and
+roadmap lines. Renew repository gates, hosted checks and pre-merge review
+before landing.
+
+## Continuation reservation and terminal review
+
+All nine local gates passed on the integration of `4f0f1c6`, with 479 tests.
+The audit excluded the unpublished local project. Reassess the 1130-line
+ceiling before adding exact reservation, page recovery and human output checks.
+Allow 1180 net Python and fixture lines against `4f0f1c6`. The starting 1067
+lines leave 113 lines for these checks and clarification of the wire contract.
+Keep the 120-line guide and roadmap allowance.
+
+Design section 10.1 defines response caps, list limits and log defaults as CLI
+protocol rules. Page describes a wire projection for that boundary. It does not
+participate in domain transitions. Command descriptors declare options and
+examples. The wire selector owns the effective limits and measures the actual
+envelope including its identity and cursor. Retain one source of byte
+accounting and keep domain objects independent of it. Producers authorize reads
+and supply revisions. The selector checks continuity only.
+
+Two identical log records of 65,197 ASCII characters require a continuation
+after the first. Its envelope fills 65,536 bytes including LF. One character
+less leaves one spare byte. One character more fits only as a terminal line, so
+the selector must refuse the pair before the overflow fallback can mask a bad
+reservation. A short leading item provides an earlier continuation point for
+the separate recovery check. Accounting for its three bytes shifts the
+threshold to 65,194. At 65,195 the first page contains one fewer item, and
+replay still recovers all three in order.
+
+Vary the measured initial token length in memory by one byte while keeping the
+emitted token unchanged. Both directions failed two targeted assertions. The
+restored candidate passed 14 focused checks, including the terminal summary and
+the failure message for a command without continuation support. The existing
+machine test checks the corresponding stable error code. Ruff, ty, Pylint, DF12
+lint and Nose passed. CodeScene scored the four modules 10.00. The total
+including fixtures is 1147 of 1180 lines.
+
+On the integration of `4f0f1c6` into `3721f17`, all nine local gates passed
+with 487 tests and five snapshots, including the cursor reservation controls.
+
+## Installed probe coverage on 0269781
+
+Hosted run 52132163621 passed the installed protocol scenario but measured
+95.93% against 97.99% with a one-point tolerance. Run SlipCover 1.1.0 with
+branch XML and two pytest workers on the wheel test. The parent imports
+`tests/protocol_wheel.py` for capture, but the isolated installed interpreter
+executes the probe. The report shows only 35 of 138 lines reached there and all
+38 reached in the calling test.
+
+Reassess before implementation. At 1147 lines the 1180 ceiling leaves 33. Allow
+1260 net code and fixture lines against `4f0f1c6` for direct binding and pipe
+validation tests and deliberate fault injection. Retain the actual wheel build,
+isolated installation and child checks. Leave measurement, thresholds and
+production code unchanged.
+
+Test the probe itself using the real protocol with controlled in-process
+streams. Require both consumer markers and correct complete replay before
+introducing faults. Reject changed bindings, failed invocation, lost records,
+first and final page diagnostics, one extra byte, swapped channels, changed
+classification, echoed input, redirected help and terminal decoration.
+
+```sh
+uv run --locked --with slipcover==1.1.0 python -m slipcover --branch --xml \
+  --out build/sc43.xml -m pytest -n 2 -q tests/test_protocol_wheel.py --tb=short
+```
+
+All eleven cases passed, including the independent installed-wheel test.
+SlipCover reported 109 of 138 probe lines reached, up by 74, and 98 of 98 in
+the calling test. This focused measurement does not establish the hosted
+repository percentage. Ruff, ty, Pylint, DF12 lint and Nose passed. CodeScene
+scored the test 10.00. The change totals 1241 of 1260 lines with fixtures.
+
+Project-only SlipCover measured 3737 of 3816 lines, 97.93% against the 97.99%
+baseline, within the one-point tolerance. The separate documentation gate
+reported 99.5%. Focused interrogate identified the two nested fault injectors.
+After documenting both, all ten definitions in the module passed. The final
+code and fixture total is 1254 of 1260 lines after configuring mocks at
+construction.

@@ -1,0 +1,284 @@
+"""Read bounded Linux metadata without probing write access by mutation."""
+
+import contextlib
+import os
+import stat
+import sys
+import typing as typ
+from pathlib import Path
+
+if typ.TYPE_CHECKING:
+    from khufu.domain.preflight import Readings
+
+_MAX = 262144
+_BASE = Path("/sys/fs/cgroup")
+
+
+def read(path: Path) -> str | None:
+    """Read a small regular file, treating missing or unsafe evidence as absent.
+
+    Returns
+    -------
+    str | None
+        A complete text record, never a partial file.
+    """
+    with contextlib.suppress(OSError, UnicodeError):
+        if path.is_file():
+            with path.open(encoding="utf-8") as source:
+                data = source.read(_MAX + 1)
+            if len(data) <= _MAX:
+                return data.strip()
+    return None
+
+
+def _counter(value: str | None) -> int | None:
+    """Parse at most one unsigned 64-bit decimal counter.
+
+    Returns
+    -------
+    int | None
+        Counter or unavailable.
+    """
+    digits = value or ""
+    if digits.isdecimal() and len(digits) <= len(str(2**64 - 1)):
+        return int(digits)
+    return None
+
+
+def _valid_range(start: str, count: str) -> bool:
+    """Check that the positive subordinate range fits Linux identifiers.
+
+    Returns
+    -------
+    bool
+        True if the range does not overflow.
+    """
+    low, size = _counter(start), _counter(count)
+    if not low or not size:
+        return False
+    return low + size <= 2**32 - 1
+
+
+def subordinate(data: str | None, owners: set[str]) -> str | bool | None:
+    """Match numeric IDs and login names, excluding malformed or empty ranges.
+
+    Returns
+    -------
+    str | bool | None
+        Mapping evidence or the reason it could not be established.
+    """
+    if data is None:
+        return None
+    ranges = [
+        line.partition(":")[2]
+        for line in data.splitlines()
+        if line.partition(":")[0] in owners
+    ]
+    if not ranges:
+        return "missing"
+    for entry in ranges:
+        start, _, count = entry.partition(":")
+        if _valid_range(start, count):
+            return True
+    return "invalid"
+
+
+def directory(path: Path, uid: int, *, private: bool) -> str | bool | None:
+    """Reject symlinks, wrong ownership and group or public write access.
+
+    Returns
+    -------
+    str | bool | None
+        True for writable directories or a fixed failure reason.
+    """
+    if not path.is_absolute():
+        return "missing"
+    with contextlib.suppress(OSError):
+        if not path.exists():
+            return "missing"
+        info = path.lstat()
+        unsafe = 0o077 if private else 0o022
+        if any((
+            not stat.S_ISDIR(info.st_mode),
+            info.st_uid != uid,
+            info.st_mode & unsafe,
+        )):
+            return "unsafe"
+        return (
+            True
+            if os.access(path, os.W_OK | os.X_OK, effective_ids=True)
+            else "not_writable"
+        )
+    return None
+
+
+def _space(path: Path) -> int | None:
+    """Check available bytes for the invoking user without allocating space.
+
+    Returns
+    -------
+    int | None
+        Available bytes on this filesystem.
+    """
+    with contextlib.suppress(OSError):
+        fs = os.statvfs(path)
+        return fs.f_bavail * fs.f_frsize
+    return None
+
+
+def _xdg(uid: int, home: Path) -> Readings:
+    """Check all XDG roots independently, without creating implicit defaults.
+
+    Returns
+    -------
+    Readings
+        Directory status and available bytes for each existing safe root.
+    """
+    result: Readings = {}
+    paths = {
+        "RUNTIME": Path(os.environ.get("XDG_RUNTIME_DIR", "")),
+        "STATE": Path(os.environ.get("XDG_STATE_HOME", home / ".local/state")),
+        "CACHE": Path(os.environ.get("XDG_CACHE_HOME", home / ".cache")),
+    }
+    for key, path in paths.items():
+        valid = directory(path, uid, private=key == "RUNTIME")
+        result["XDG_" + key] = valid
+        if valid is True:
+            result["DISK_" + key] = _space(path)
+    return result
+
+
+def _remaining(current: Path, maximum: int) -> int | None:
+    """Apply one ancestor's PID budget to the current upper bound.
+
+    Returns
+    -------
+    int | None
+        Free slots or unavailable.
+    """
+    limit = read(current / "pids.max")
+    if limit == "max":
+        return maximum
+    allowed = _counter(limit)
+    used = _counter(read(current / "pids.current"))
+    if allowed is None or used is None:
+        return None
+    return min(maximum, max(allowed - used, 0))
+
+
+def _hierarchy() -> Path | None:
+    """Accept only a relative suffix inside the unified hierarchy.
+
+    Returns
+    -------
+    Path | None
+        The current process location beneath the cgroup mount.
+    """
+    location = read(Path("/proc/self/cgroup")) or ""
+    if not location.startswith("0::/"):
+        return None
+    relative = Path(location[4:])
+    if relative.is_absolute() or ".." in relative.parts:
+        return None
+    return relative
+
+
+def _capacity() -> int | None:
+    """Calculate the smallest applicable process allowance, including ancestors.
+
+    Returns
+    -------
+    int | None
+        Remaining cgroup allowance capped by the kernel identifier limit.
+    """
+    maximum = _counter(read(Path("/proc/sys/kernel/pid_max")))
+    relative = _hierarchy()
+    if maximum is None or relative is None:
+        return None
+    current = _BASE
+    for component in relative.parts:
+        current /= component
+        maximum = _remaining(current, maximum)
+        if maximum is None:
+            return None
+    return maximum
+
+
+def _cgroups(uid: int) -> Readings:
+    """Examine delegation on the user manager rather than the observer's scope.
+
+    Returns
+    -------
+    Readings
+        Unified hierarchy, delegated controller and pressure policy observations.
+    """
+    mounts = read(Path("/proc/self/mountinfo"))
+    result: Readings = {"PID_CAPACITY": _capacity()}
+    if mounts:
+        result["CGROUP_V2"] = any(
+            " - cgroup2 " in line and " /sys/fs/cgroup " in line
+            for line in mounts.splitlines()
+        )
+    user = _BASE / "user.slice" / f"user-{uid}.slice" / f"user@{uid}.service"
+    controllers = read(user / "cgroup.controllers")
+    if controllers is not None:
+        result["DELEGATED_CONTROLLERS"] = {"cpu", "memory", "pids"} <= set(
+            controllers.split()
+        )
+        result["DELEGATION"] = os.access(
+            user / "cgroup.subtree_control", os.W_OK, effective_ids=True
+        )
+    return result
+
+
+def _kernel() -> Readings:
+    """Inspect local network and kernel limits without sending any traffic.
+
+    Returns
+    -------
+    Readings
+        Independent counters and network observations.
+    """
+    result: Readings = {}
+    for key in ("max_user_instances", "max_user_watches", "max_queued_events"):
+        result["INOTIFY_" + key.upper()] = _counter(
+            read(Path("/proc/sys/fs/inotify") / key)
+        )
+    forwarding = _counter(read(Path("/proc/sys/net/ipv4/ip_forward")))
+    if forwarding is not None:
+        result["IP_FORWARD"] = forwarding == 1
+    routes = read(Path("/proc/net/route"))
+    if routes:
+        result["NETWORK"] = any(
+            line.split()[1:2] == ["00000000"] for line in routes.splitlines()[1:]
+        )
+    return result
+
+
+def local(uid: int, home: Path) -> Readings:
+    """Read identity, kernel and XDG facts without invoking a tool.
+
+    Returns
+    -------
+    Readings
+        Evidence including unavailable observations.
+    """
+    passwd = read(Path("/etc/passwd")) or ""
+    names = {
+        line.split(":")[0]
+        for line in passwd.splitlines()
+        if line.split(":")[2:3] == [str(uid)]
+    }
+    owners = {str(uid), *names}
+    result: Readings = {
+        "PLATFORM": sys.platform == "linux",
+        "ROOTLESS_USER": uid != 0,
+        "SUBUID": subordinate(read(Path("/etc/subuid")), owners),
+        "SUBGID": subordinate(read(Path("/etc/subgid")), owners),
+        "REBOOT": "interrupted",
+    }
+    if names:
+        name = next(iter(names))
+        with contextlib.suppress(OSError):
+            result["LINGERING"] = (Path("/var/lib/systemd/linger") / name).is_file()
+    return result | _xdg(uid, home) | _cgroups(uid) | _kernel()

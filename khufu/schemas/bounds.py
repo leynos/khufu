@@ -1,4 +1,10 @@
-"""Select bounded records from an authorized immutable revision."""
+"""Select complete records for the bounded version 1.0 wire response.
+
+The CLI protocol passes Page outcomes to select_page, which uses the envelope
+encoder to budget items and bind continuation cursors to the same revision.
+wire_size counts UTF-8 bytes including LF against WIRE_LIMIT (65,536 bytes).
+TOO_LARGE reports an indivisible record or metadata that cannot fit.
+"""
 
 import dataclasses as dc
 import hashlib
@@ -12,10 +18,11 @@ if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
 WIRE_LIMIT = 65_536
+_ID_WIDTH = len(json.dumps("req_" + "0" * 16))
 _LIST_MAX = 200
 _TOKEN = re.compile(r"v1\.([0-9a-f]{16})\.([0-9a-f]{64})\.[0-9a-f]{64}")
 _INVALID = Failure(Exit.INVALID_INPUT, "INVALID_PAGE", "Invalid limit or cursor.")
-_STALE = Failure(Exit.CONFLICT, "STALE_PAGE", "Source changed. Restart the query.")
+_STALE = Failure(Exit.CONFLICT, "STALE_PAGE", "Revision mismatch. Restart the query.")
 TOO_LARGE = Failure(
     Exit.INTERNAL, "RESPONSE_TOO_LARGE", "Response exceeds the byte limit."
 )
@@ -23,7 +30,7 @@ TOO_LARGE = Failure(
 
 @dc.dataclass(frozen=True, slots=True)
 class Page:
-    """Supply complete records and a revision that also covers metadata.
+    """Supply complete records and a producer-owned revision covering metadata.
 
     For example, Page(("episodic", "ghillie"), "apps-1") exposes two items.
     """
@@ -33,6 +40,17 @@ class Page:
     _: dc.KW_ONLY
     key: str = "items"
     metadata: Success = dc.field(default_factory=lambda: Success({}))
+
+    @staticmethod
+    def record_cost(item: object, prior: list[object], *, logs: bool) -> int:
+        """Measure the bytes this entry adds to the selected array.
+
+        Returns
+        -------
+        int
+            Escaped JSON bytes and the comma after an earlier entry.
+        """
+        return _cost(item, logs=logs) - int(not prior)
 
     def result(self, items: list[object], cursor: str | None) -> Success:
         """Attach the selected records without mutating shared metadata.
@@ -148,7 +166,7 @@ def _cost(record: object, *, logs: bool) -> int:
     ValueError
         If a log item is not a single line.
     """
-    is_line = isinstance(record, str) and "\n" not in record
+    is_line = isinstance(record, str) and "\n" not in record and "\r" not in record
     if logs and not is_line:
         msg = "Expected complete log lines without terminators"
         raise ValueError(msg)
@@ -172,10 +190,10 @@ def _take(page: Page, query: _Query, start: int, budget: int) -> Success | Failu
     continuation = budget - len(query.token(start)) + 3
     items: list[object] = []
     fitting = 0
-    used = -1
+    used = 0
     for index in range(start, min(len(records), start + query.limit)):
         item = records[index]
-        used += _cost(item, logs=query.logs)
+        used += page.record_cost(item, items, logs=query.logs)
         if used > budget:
             break
         if index + 1 == len(records):
@@ -193,14 +211,33 @@ def select_page(
 ) -> Success | Failure:
     """Apply parsed page controls before emitting a response.
 
-    For example, select_page(Page([], "r"), "app.list", {}, "req")
+    For example, select_page(Page([], "r"), "app.list", {}, "req_0123456789abcdef")
     returns an empty final listing.
 
     Returns
     -------
     Success | Failure
         A complete page or a classified error.
+
+    Raises
+    ------
+    ValueError
+        A custom request identifier changes the encoded replay budget.
+
+    Notes
+    -----
+    The producer must authorize access before constructing the page and
+    change the revision whenever records, ordering or metadata change.
+    Cursor checks establish continuity only. Limits and exit classifications
+    belong to this wire projection, outside the domain model.
+    Producer errors propagate to the protocol before writing either stream.
+    The encoder raises TypeError for a non-serializable record or metadata
+    and ValueError for non-finite numbers or circular references. Invalid
+    logical log lines also raise ValueError.
     """
+    if len(request_id) > _ID_WIDTH or len(json.dumps(request_id)) != _ID_WIDTH:
+        msg = "Expected a fixed-width encoded request identifier"
+        raise ValueError(msg)
     query = _query(page, command, values)
     if isinstance(query, Failure):
         return query

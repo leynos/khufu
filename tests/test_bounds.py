@@ -6,16 +6,19 @@ import json
 import typing as typ
 from unittest import mock
 
+import hypothesis
 import pytest
-from hypothesis import given
 from hypothesis import strategies as st
 
-from khufu.cli.protocol import invoke
+from khufu.cli.protocol import Invocation, invoke
 from khufu.schemas.bounds import Page, select_page
 from khufu.schemas.envelope import Exit, Failure, Success, encode
 
 if typ.TYPE_CHECKING:
     from syrupy.assertion import SnapshotAssertion
+
+
+_REQUEST = "req_" + "0" * 16
 
 
 def _invoke(
@@ -43,7 +46,7 @@ def _invoke(
 @pytest.mark.parametrize("limit", [0, -1, False, True, 201, 1.5, "20"])
 def test_invalid_limit(limit: object) -> None:
     """Reject bool and non-integer controls before reading any record."""
-    result = select_page(Page([], "r"), "app.list", {"limit": limit}, "req")
+    result = select_page(Page([], "r"), "app.list", {"limit": limit}, _REQUEST)
     assert isinstance(result, Failure), "Invalid limit accepted"
     assert result.exit == 2, "Wrong failure classification"
 
@@ -72,7 +75,11 @@ def test_binding(snapshot: SnapshotAssertion) -> None:
     assert stable == snapshot, "Final page metadata changed"
     _invoke(page, "jobs", "list", *common, expected=2)
     _invoke(page, "app", "list", "--limit", "19", *common, expected=2)
-    _invoke(Page([], "new"), "app", "list", *common, expected=5)
+    stale = _invoke(Page([], "new"), "app", "list", *common, expected=5)
+    assert stale["error"]["code"] == "STALE_PAGE", "Expected revision mismatch"
+    assert "revision mismatch" in stale["error"]["message"].lower(), "Vague mismatch"
+    changed = _invoke(Page(range(23), "rev"), "app", "list", *common)
+    assert changed["result"]["items"] == [20, 21, 22], "Producer owns the revision"
 
 
 def test_log_query() -> None:
@@ -130,7 +137,9 @@ def _token(offset: int) -> str:
 )
 def test_bad_token(token: object) -> None:
     """Reject invalid offsets even when their checksums are consistent."""
-    result = select_page(Page(range(21), "rev"), "app.list", {"cursor": token}, "r")
+    result = select_page(
+        Page(range(21), "rev"), "app.list", {"cursor": token}, _REQUEST
+    )
     assert isinstance(result, Failure), "Invalid token accepted"
     assert result.exit == 2, "Invalid cursor was not input error"
 
@@ -138,33 +147,54 @@ def test_bad_token(token: object) -> None:
 def test_reposition() -> None:
     """An in-range offset only selects from the caller's authorized sequence."""
     page = Page(range(21), "rev")
-    result = select_page(page, "app.list", {"cursor": _token(3)}, "r")
+    result = select_page(page, "app.list", {"cursor": _token(3)}, _REQUEST)
     assert isinstance(result, Success), "Valid position rejected"
     assert result.result["items"] == list(range(3, 21)), "Wrong position"
 
 
-@given(st.lists(st.text(max_size=35), max_size=50), st.integers(1, 12))
+@hypothesis.given(st.lists(st.text(max_size=35), max_size=50), st.integers(1, 12))
 def test_reconstruction(items: list[str], limit: int) -> None:
     """Replaying pages must recover duplicates, Unicode and ordering exactly."""
+    _recover(items, limit)
+
+
+@hypothesis.settings(max_examples=20, deadline=None)
+@hypothesis.given(st.lists(st.integers(3000, 4800), min_size=3, max_size=8))
+def test_byte_reconstruction(lengths: list[int]) -> None:
+    """Force byte-limited continuation even when the row limit cannot bind."""
+    items = [value for n in lengths for value in ("🙂" * n, str(n))]
+    count = _recover(items, 20)
+    assert count >= len(lengths), "Large records must force separate pages"
+
+
+def _recover(items: list[str], limit: int) -> int:
+    """Assert replay and recovery of every record within the wire budget.
+
+    Returns
+    -------
+    int
+        Number of responses required to reconstruct the input.
+    """
     page = Page(items, "r")
     controls: dict[str, object] = {"limit": limit}
     recovered = []
-    for _ in range(len(items) + 1):
-        result = select_page(page, "app.list", controls, "r")
+    for count in range(1, len(items) + 2):
+        result = select_page(page, "app.list", controls, _REQUEST)
         assert isinstance(result, Success), "Unexpected rejection"
-        replay = select_page(page, "app.list", controls, "s")
+        wire = encode(result, command="app.list", request_id=_REQUEST) + "\n"
+        assert len(wire.encode()) <= 65536, "Oversized page"
+        replay = select_page(page, "app.list", controls, "req_" + "1" * 16)
         assert result == replay, "Replay changed"
         values = result.result["items"]
         assert isinstance(values, list), "Missing items"
         recovered.extend(values)
         if not result.truncated:
             assert result.next_cursor is None, "Trailing cursor"
-            break
+            assert recovered == items, "Lost or repeated records"
+            return count
         assert values, "No progress"
         controls["cursor"] = result.next_cursor
-    else:
-        pytest.fail("Non-terminating continuation")
-    assert recovered == items, "Lost or repeated records"
+    return pytest.fail("Continuation did not terminate")
 
 
 @pytest.mark.parametrize("size", [65535, 65536, 65537])
@@ -207,11 +237,12 @@ def test_giant_record() -> None:
     args = ("logs", "get", "--job", "job")
     _invoke(Page([text], "rev"), *args, expected=70)
     _invoke(Page([], "rev", metadata=Success({}, warnings=(text,))), *args, expected=70)
-    _invoke(Page(["one\ntwo"], "rev"), *args, expected=70)
+    for separator in ("\n", "\r", "\r\n"):
+        _invoke(Page([f"one{separator}two"], "rev"), *args, expected=70)
 
 
 def test_encoded_overhead() -> None:
-    """Escaped UTF-8 data and cursor overhead can bind before the line limit."""
+    """Escaped UTF-8 data can exhaust the byte budget before the line limit."""
     line = '🙂"\t' * 2500
     page = Page([line, line], "r")
     args = ("logs", "get", "--job", "job")
@@ -224,15 +255,17 @@ def test_encoded_overhead() -> None:
 def test_empty_line_bound() -> None:
     """Count separators and empty JSON strings against the byte limit."""
     records = mock.MagicMock()
+    # Exhaustion would fail the operation if it tried to scan the entire source.
     records.configure_mock(**{
         "__len__.return_value": 50000,
-        "__getitem__.return_value": "",
+        "__getitem__.side_effect": iter([""] * 22000),
     })
     page = Page(records, "logs")
     result = _invoke(page, "logs", "get", "--job", "job", "--limit", "1000000000")
-    assert records.__getitem__.call_count < 22000, "Excessive scan"
     assert result["truncated"], "Missing continuation"
-    assert 20000 < len(result["result"]["items"]) < 22000, "Unexpected size"
+    lines = result["result"]["items"]
+    assert 20000 < len(lines) < 22000, "Unexpected size"
+    assert set(lines) == {""}, "Empty lines changed"
 
 
 @pytest.mark.parametrize("limit", [99, 100, 101])
@@ -244,3 +277,114 @@ def test_log_limit(limit: int) -> None:
     expected = ["message"] * limit
     assert body["result"]["items"] == expected, "Wrong log length"
     assert body["next_cursor"], "Missing log continuation"
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-16"])
+@pytest.mark.parametrize("size", [65535, 65536, 65537])
+def test_wrapper_bytes(encoding: str, size: int) -> None:
+    """Inspect actual framed bytes below a newline-translating text wrapper."""
+    empty = encode(Success({"x": ""}), command="doctor", request_id="req_" + "0" * 16)
+    payload = "x" * (size - len(empty) - 1)
+    out = io.BytesIO()
+    err = io.BytesIO()
+    with (
+        io.TextIOWrapper(out, encoding=encoding, newline="\r\n") as stdout,
+        io.TextIOWrapper(err, encoding=encoding, newline="\r\n") as stderr,
+    ):
+        status = invoke(
+            ["doctor"], lambda _: Success({"x": payload}), stdout=stdout, stderr=stderr
+        )
+        stdout.flush()
+        stderr.flush()
+        selected, other = (out, err) if size <= 65536 else (err, out)
+        assert not other.getvalue(), "Wrong stream"
+        wire = selected.getvalue()
+    assert len(wire) <= 65536, "Physical overflow"
+    assert wire.endswith(b"}\n"), "Expected one LF"
+    body = json.loads(wire.decode("utf-8"))
+    if size <= 65536:
+        assert status == 0, "Fitting payload rejected"
+        assert len(wire) == size, "Translation changed byte length"
+        assert body["result"]["x"] == payload, "Payload changed"
+    else:
+        assert status == 70, "Oversized payload accepted"
+        assert body["error"]["code"] == "RESPONSE_TOO_LARGE", "Wrong fallback"
+
+
+def test_summary_continuation() -> None:
+    """Recover a report's checks with its identity and warnings on each page."""
+    checks = [{"step": index} for index in range(21)]
+    metadata = Success({"suite": "smoke"}, job_id="job_a", warnings=("partial",))
+    page = Page(checks, "revision", key="checks", metadata=metadata)
+    args = ("report", "get", "report_a", "--json")
+    first = _invoke(page, *args)
+    assert first["truncated"], "Missing summary continuation"
+    assert first["result"]["checks"] == checks[:20], "Wrong summary prefix"
+    resume = ("--cursor", first["next_cursor"])
+    last = _invoke(page, *args, "--limit", "20", *resume)
+    assert last["result"]["checks"] == checks[20:], "Missing final check"
+    assert not last["truncated"], "Terminal summary truncated"
+    assert last["next_cursor"] is None, "Trailing summary continuation"
+    for body in (first, last):
+        assert body["result"]["suite"] == "smoke", "Lost metadata"
+        assert body["job_id"] == "job_a", "Wrong job"
+        assert body["warnings"] == ["partial"], "Lost warning"
+    _invoke(page, "report", "get", "report_b", *resume, expected=2)
+
+
+def test_unusable_continuation() -> None:
+    """A producer cannot advertise an option the command cannot parse."""
+    body = _invoke(Page(range(21), "rev"), "doctor", expected=70)
+    assert body["error"]["code"] == "CONTINUATION_UNAVAILABLE", "Unusable cursor"
+
+
+@pytest.mark.parametrize(
+    ("command", "record", "error"),
+    [
+        ("report.get", float("nan"), ValueError),
+        ("report.get", object(), TypeError),
+        ("logs.get", "one\ntwo", ValueError),
+        ("logs.get", "one\rtwo", ValueError),
+    ],
+)
+def test_invalid_producer(command: str, record: object, error: type[Exception]) -> None:
+    """Surface malformed records before writing any partial result."""
+    with pytest.raises(error):
+        select_page(Page([record], "rev"), command, {}, _REQUEST)
+
+
+def test_read_only() -> None:
+    """Leave caller-owned inputs untouched when a page is selected."""
+    records = [{"value": "a"}, {"value": "b"}]
+    metadata = Success({"suite": "smoke"})
+    page = Page(records, "r", metadata=metadata)
+    operation = mock.Mock(return_value=page)
+    out, err = io.StringIO(), io.StringIO()
+    status = invoke(["app", "list", "--limit", "1"], operation, stdout=out, stderr=err)
+    assert status == 0, "Page rejected"
+    operation.assert_called_once()
+    assert not err.getvalue(), "Unexpected diagnostic"
+    assert json.loads(out.getvalue())["result"]["items"] == records[:1], "Wrong slice"
+    assert records == [{"value": "a"}, {"value": "b"}], "Records mutated"
+    assert page.metadata == Success({"suite": "smoke"}), "Metadata mutated"
+
+
+@pytest.mark.parametrize(
+    ("outcome", "code"),
+    [
+        (Page(range(21), "r"), "CONTINUATION_UNAVAILABLE"),
+        (Page(["x" * 70000], "r"), "RESPONSE_TOO_LARGE"),
+        (Success({"private": "x" * 70000}), "RESPONSE_TOO_LARGE"),
+    ],
+)
+def test_observe_render_fault(outcome: Page | Success, code: str) -> None:
+    """A failed private observer cannot replace the bounded public error."""
+    expected = _invoke(outcome, "doctor", expected=70)
+    observer = mock.Mock(side_effect=RuntimeError("private"))
+    context = Invocation(lambda _: outcome, report_error=observer)
+    out, err = io.StringIO(), io.StringIO()
+    status = invoke(["doctor"], context, stdout=out, stderr=err)
+    assert status == 70, "Wrong internal failure category"
+    assert not out.getvalue(), "Partial response"
+    observer.assert_called_once_with(code, "doctor", "render")
+    assert json.loads(err.getvalue()) == expected, "Observer changed public output"

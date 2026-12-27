@@ -4,6 +4,7 @@ import dataclasses as dc
 import typing as typ
 
 from khufu.cli.descriptors import COMMANDS, Command, Effect
+from khufu.schemas.envelope import response_schema
 
 if typ.TYPE_CHECKING:
     from khufu.cli.registry import Request
@@ -17,6 +18,32 @@ class Inventory:
     profiles: tuple[str, ...] = ()
 
 
+def _request_schema(item: Command) -> dict[str, object]:
+    """Describe the parsed arguments without evaluating a command.
+
+    Returns
+    -------
+    dict[str,object]
+        A closed JSON Schema with null flags for positional parameters.
+    """
+    kinds: dict[type, str] = {str: "string", bool: "boolean", int: "integer"}
+    properties = {}
+    for parameter in item.parameters:
+        field: dict[str, object] = {
+            "type": kinds[parameter.kind],
+            "x-cli-flag": parameter.flag,
+        }
+        if parameter.choices:
+            field["enum"] = parameter.choices
+        properties[parameter.name] = field
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": sorted(item.required),
+        "additionalProperties": False,
+    }
+
+
 def _contract(item: Command) -> dict[str, object]:
     """Explain potential effects before any dry run or authorization.
 
@@ -27,10 +54,11 @@ def _contract(item: Command) -> dict[str, object]:
     """
     return {
         "schemas": item.schemas,
+        "request_schema": _request_schema(item),
         "execution": item.execution,
         "network": item.network,
-        "local_write": item.effect != Effect.READ,
-        "cluster_write": item.submits,
+        "local_write": item.local_write,
+        "cluster_write": item.cluster_write,
         "destructive": item.effect == Effect.DESTRUCTIVE,
         "submits": item.submits,
         "idempotency": "scoped key, conflict on changed plan hash"
@@ -99,11 +127,16 @@ def agent_context(
     applications = (
         sorted(set(inventory.applications)) if application is None else [application]
     )
+    detail = options.get("detail") is True
+    selector = options.get("command")
     return {
-        "schema_versions": {"agent-context": "1.0"},
-        "commands": _commands(
-            options.get("command"), detail=options.get("detail") is True
+        **(
+            {"response_schema": response_schema()}
+            if detail or selector is not None
+            else {}
         ),
+        "schema_versions": {"agent-context": "1.0"},
+        "commands": _commands(selector, detail=detail),
         "profiles": sorted(set(inventory.profiles)),
         "applications": applications,
     }

@@ -4,38 +4,86 @@ import json
 import os
 import sys
 import typing as typ
+from pathlib import Path
 
+from khufu.adapters.doctor import inspect_host
 from khufu.adapters.profiles import FileProfiles
+from khufu.application.doctor import diagnose
 from khufu.application.profiles import Profiles
 from khufu.cli import profiles as commands
 from khufu.cli.agent_context import Inventory, agent_context
 from khufu.cli.protocol import invoke
+from khufu.cli.registry import setting_pointer
 from khufu.domain import profiles as model
 from khufu.ports.profiles import IndeterminateWriteError, UnsafeStorageError
+from khufu.schemas.bounds import Page
 from khufu.schemas.envelope import Exit, Failure, Success
 from khufu.skills import workflow
 
 if typ.TYPE_CHECKING:
+    import collections.abc as cabc
+
     from khufu.cli.registry import Request
-    from khufu.schemas.bounds import Page
 
 
-def _context(request: Request, profiles: Profiles) -> Success | Failure:
+class _ContextPage(Page):
+    """Partition a shared page into the public arrays without adding fields."""
+
+    @staticmethod
+    def record_cost(item: object, prior: list[object], *, logs: bool) -> int:
+        """Measure only the emitted string or command in its destination array.
+
+        Returns
+        -------
+        int
+            Exact cost including a comma only within the same contiguous group.
+        """
+        same_group = prior and type(prior[-1]) is type(item)
+        value = item[0] if isinstance(item, tuple) else item
+        return Page.record_cost(value, prior if same_group else [], logs=logs)
+
+    def result(self, items: list[object], cursor: str | None) -> Success:
+        """Restore the three arrays after the shared selector bounds the records.
+
+        Returns
+        -------
+        Success
+            The public page with the original continuation.
+        """
+        fields = dict(self.metadata.result)
+        fields["commands"] = [item for item in items if isinstance(item, dict)]
+        fields["applications"] = [item for item in items if isinstance(item, str)]
+        fields["profiles"] = [item[0] for item in items if isinstance(item, tuple)]
+        summary = json.dumps({**fields, "next_cursor": cursor}, separators=(",", ":"))
+        return Success(
+            fields, summary=summary, truncated=cursor is not None, next_cursor=cursor
+        )
+
+
+_EMPTY = Inventory()
+
+
+def _context(request: Request, inventory: Inventory = _EMPTY) -> Page | Failure:
     """Supply public inventory only when its providers are installed.
 
     Returns
     -------
-    Success | Failure
+    Page | Failure
         The public index or a fixed selection diagnostic.
     """
-    inventory = Inventory(profiles=profiles.names())
     try:
         index = agent_context(request, inventory)
     except ValueError:
         return Failure(
             Exit.INVALID_INPUT, "INVALID_SELECTION", "Unknown command or application."
         )
-    return Success(index, summary=json.dumps(index, separators=(",", ":")))
+    revision = json.dumps(index, sort_keys=True)
+    commands = typ.cast("list[object]", index.pop("commands"))
+    applications = typ.cast("list[str]", index.pop("applications"))
+    profiles = typ.cast("list[str]", index.pop("profiles"))
+    # Tag profile IDs so equal names in distinct collections stay distinct.
+    records = [*commands, *applications, *((name,) for name in profiles)]
+    return _ContextPage(records, revision, metadata=Success(index))
 
 
 def _skill() -> Success | Failure:
@@ -55,27 +103,71 @@ def _skill() -> Success | Failure:
     return Success({"path": path}, summary=path)
 
 
-def _profiles(request: Request) -> Success | Failure | Page:
+def profile_root(env: cabc.Mapping[str, str]) -> Path:
+    """Choose the configuration root before constructing the file adapter.
+
+    Returns
+    -------
+    Path
+        An absolute XDG root or the current user's .config directory.
+
+    Examples
+    --------
+    >>> profile_root({"XDG_CONFIG_HOME": "/config"}) == Path("/config")
+    True
+    """
+    root = Path(env.get("XDG_CONFIG_HOME", ""))
+    return root if root.is_absolute() else Path.home() / ".config"
+
+
+def _service(env: cabc.Mapping[str, str]) -> Profiles:
+    """Bind the host store at the composition boundary.
+
+    Returns
+    -------
+    Profiles
+        Profile operations rooted at the selected configuration directory.
+    """
+    return Profiles(FileProfiles(profile_root(env)))
+
+
+def _inspect(request: Request, env: cabc.Mapping[str, str]) -> Page | Failure:
+    """Supply only public names to the context projection.
+
+    Returns
+    -------
+    Page | Failure
+        Context or a fixed diagnostic when the inventory cannot be trusted.
+    """
+    try:
+        inventory = Inventory(profiles=_service(env).names())
+    except UnsafeStorageError, OSError:
+        return Failure(
+            Exit.POLICY_REFUSAL,
+            "CONTEXT_INVENTORY_UNAVAILABLE",
+            "Cannot safely read inventory.",
+        )
+    return _context(request, inventory)
+
+
+def _profiles(
+    request: Request, env: cabc.Mapping[str, str]
+) -> Success | Failure | Page:
     """Keep host errors out of the protocol, including private path names.
 
     Returns
     -------
     Success | Failure | Page
-        An inventory, profile operation or fixed failure.
+        A profile operation or fixed failure.
     """
     try:
-        profiles = Profiles(FileProfiles.from_environment())
-        return (
-            _context(request, profiles)
-            if request.command.path == ("agent-context",)
-            else commands.handle(request, profiles, os.environ)
-        )
-    except model.InvalidProfileError:
+        return commands.handle(request, _service(env), env)
+    except model.InvalidProfileError as exc:
         return Failure(
             Exit.INVALID_INPUT,
             "INVALID_PROFILE",
             "Invalid profile input.",
-            field="/profile",
+            field=setting_pointer(exc.setting) or "/profile",
         )
     except model.MissingProfileError:
         return Failure(
@@ -108,9 +200,14 @@ def dispatch(request: Request) -> Success | Failure | Page:
     Success | Failure | Page
         The operation outcome for the shared renderer.
     """
+    env = os.environ
     match request.command.path:
-        case ("agent-context",) | ("profile", _):
-            return _profiles(request)
+        case ("doctor",):
+            return diagnose(inspect_host())
+        case ("agent-context",):
+            return _inspect(request, env)
+        case ("profile", _):
+            return _profiles(request, env)
         case ("skill-path",):
             return _skill()
         case _:

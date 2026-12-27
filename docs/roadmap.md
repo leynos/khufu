@@ -130,7 +130,7 @@ from the first live slice. See khufu-design.md §§5.3-5.4.
   - See khufu-design.md §§5.1-5.2.
   - Success: the boundary check runs in `make lint` and fails on a seeded
     violation.
-- [ ] 1.3.3. Implement the femtologging adapter with pre-handler redaction and
+- [x] 1.3.3. Implement the femtologging adapter with pre-handler redaction and
   explicit shutdown.
   - Requires 1.3.2.
   - Serialize application-owned event objects before handing them to
@@ -138,7 +138,7 @@ from the first live slice. See khufu-design.md §§5.3-5.4.
   - See khufu-design.md §5.3 and §13.3.
   - Success: a failing handler leaves command outcomes unchanged, and
     shutdown flushes without hanging under pytest's timeout.
-- [ ] 1.3.4. Implement the cuprum command catalogue and typed builders for
+- [x] 1.3.4. Implement the cuprum command catalogue and typed builders for
   `podman`, `kind`, `kubectl`, and `helm`.
   - Requires 1.3.2.
   - Expose no arbitrary `exec` entry point; restrict permitted subcommands
@@ -172,7 +172,7 @@ is the headless contract every later command inherits. See khufu-design.md
   - See khufu-design.md §§10.2-10.4.
   - Success: Hypothesis-generated malformed argv always yields a
     schema-valid error envelope with an exit code from the taxonomy.
-- [ ] 1.4.3. Implement bounded responses: list pagination, log line and byte
+- [x] 1.4.3. Implement bounded responses: list pagination, log line and byte
   limits, and the 64 KiB structural summary cap with cursors.
   - Requires 1.4.2.
   - Success: no response exceeds its bound, and no truncation produces

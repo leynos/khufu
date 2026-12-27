@@ -1,4 +1,9 @@
-"""Check actual protocol channels against independent expectations."""
+"""Check actual protocol channels against independent expectations.
+
+Drive khufu.cli.protocol.invoke with controlled operation results. Compare
+wire documents and shell statuses with independent examples so changes to
+the envelope encoder cannot silently redefine the expected contract.
+"""
 
 import io
 import json
@@ -7,11 +12,12 @@ import typing as typ
 from unittest import mock
 
 import pytest
-from hypothesis import given, settings
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from khufu.cli import protocol
 from khufu.cli.protocol import invoke
+from khufu.schemas import envelope
 from khufu.schemas.envelope import Exit, Failure, Success, encode
 
 if typ.TYPE_CHECKING:
@@ -33,14 +39,14 @@ def _check_input(text: str) -> None:
             "suggested_argv": ["khufu", "--help"],
         },
     }
-    assert json.loads(text) == expected, "Invalid input schema"
+    actual = json.dumps(json.loads(text), sort_keys=True)
+    assert actual == json.dumps(expected, sort_keys=True), "Invalid input schema"
     assert text.count("\n") == 1, "Extra output"
 
 
 def _reject(argv: list[str]) -> None:
     """Fail if invalid input causes an operation or produces extra output."""
-    out = io.StringIO()
-    err = io.StringIO()
+    out, err = io.StringIO(), io.StringIO()
     operation = mock.Mock()
     status = invoke(argv, operation, stdout=out, stderr=err)
     operation.assert_not_called()
@@ -59,16 +65,26 @@ def _reject(argv: list[str]) -> None:
         ["plan", "create", "--app"],
         ["plan", "create", "--app", "ghillie", "--suite", "wrong"],
         ["unknown", "--help"],
+        ["app", "get", "--help", "--", "bad"],
     ],
 )
 def test_bad_option(argv: list[str], capfd: pytest.CaptureFixture[str]) -> None:
     """Reject malformed input before dispatch with no parser side effects."""
     _reject(argv)
-    assert capfd.readouterr() == ("", ""), "Parser wrote directly to terminal"
+    captured = capfd.readouterr()
+    assert not captured.out, "Invalid command bypassed stdout routing"
+    assert not captured.err, "Invalid command bypassed stderr routing"
 
 
 @settings(max_examples=30, deadline=None)
-@given(st.sampled_from([["doctor"], ["plan", "create"]]), st.text())
+@given(
+    st.sampled_from([
+        ["doctor"],
+        ["plan", "create", "--app", "episodic", "--suite", "smoke"],
+        ["app", "get", "ghillie"],
+    ]),
+    st.text(),
+)
 def test_bad_tokens(prefix: list[str], suffix: str) -> None:
     """An unknown option cannot become an operation by varying its value."""
     _reject([*prefix, "--unknown=" + suffix, "--json"])
@@ -77,16 +93,36 @@ def test_bad_tokens(prefix: list[str], suffix: str) -> None:
 @settings(max_examples=35, deadline=None)
 @given(
     st.lists(
-        st.one_of(st.text(), st.sampled_from(["doctor", "--json", "--help"])),
+        st.one_of(
+            st.text(),
+            st.sampled_from([
+                "doctor",
+                "app",
+                "get",
+                "plan",
+                "create",
+                "--app",
+                "--suite",
+                "smoke",
+                "--",
+                "-h",
+                "--json",
+                "--help",
+                "--version",
+                "--no-input",
+            ]),
+        ),
         max_size=8,
     )
 )
+@example(["doctor"])
 def test_arbitrary_tokens(tokens: list[str]) -> None:
     """Any vector yields a valid request, help, or a structured input failure."""
     operation = mock.Mock(return_value=Success({}))
-    out = io.StringIO()
-    err = io.StringIO()
+    out, err = io.StringIO(), io.StringIO()
     status = invoke(tokens, operation, stdout=out, stderr=err)
+    if tokens == ["doctor"]:
+        assert status == 0, "Rejected a valid command"
     if status == 2:
         operation.assert_not_called()
         assert not out.getvalue(), "Unexpected result"
@@ -106,8 +142,8 @@ def test_arbitrary_tokens(tokens: list[str]) -> None:
 
 def test_canary(monkeypatch: pytest.MonkeyPatch) -> None:
     """Check the record before encoding and both streams without leaking inputs."""
-    probe = mock.Mock(wraps=encode)
-    monkeypatch.setattr(protocol, "encode", probe)
+    probe = mock.Mock(wraps=json.dumps)
+    monkeypatch.setattr(envelope, "json", mock.Mock(dumps=probe))
     secret = secrets.token_hex(18)
     err = io.StringIO()
     out = io.StringIO()
@@ -185,19 +221,66 @@ def test_variants(outcome: Success | Failure, snapshot: SnapshotAssertion) -> No
 
 @pytest.mark.parametrize(
     ("field", "value"),
-    [("extra", True), ("status", "succeeded"), ("schema_version", 1), ("error", None)],
+    [
+        ("extra", True),
+        ("status", "succeeded"),
+        ("schema_version", 1),
+        ("error", None),
+        ("retryable", 0),
+    ],
 )
 def test_schema_controls(field: str, value: object) -> None:
     """Check the independent error oracle against single-field corruptions."""
     err = io.StringIO()
-    invoke([], mock.Mock(), stdout=io.StringIO(), stderr=err)
+    status = invoke([], mock.Mock(), stdout=io.StringIO(), stderr=err)
+    assert status == 2, "Wrong exit for missing command"
+    _check_input(err.getvalue())
     body = json.loads(err.getvalue())
-    if value is None:
+    if field == "retryable":
+        body["error"][field] = value
+    elif value is None:
         del body[field]
     else:
         body[field] = value
     with pytest.raises(AssertionError, match="Invalid input schema"):
         _check_input(json.dumps(body) + "\n")
+
+
+def test_populated_error() -> None:
+    """Compare every optional error field and its JSON type on stderr."""
+    outcome = Failure(
+        Exit.INVALID_INPUT,
+        "BAD_SUITE",
+        "Unknown suite",
+        field="suite",
+        received="missing",
+        allowed=("smoke",),
+        retryable=True,
+        job_id="job_sample",
+        step="validate",
+        suggested_argv=("khufu", "doctor"),
+    )
+    out, err = io.StringIO(), io.StringIO()
+    status = invoke(["doctor"], lambda _: outcome, stdout=out, stderr=err)
+    assert status == 2, "Wrong exit"
+    assert not out.getvalue(), "Unexpected result"
+    expected = {
+        "schema_version": "1.0",
+        "status": "error",
+        "error": {
+            "code": "BAD_SUITE",
+            "message": "Unknown suite",
+            "field": "suite",
+            "received": "missing",
+            "allowed": ["smoke"],
+            "retryable": True,
+            "job_id": "job_sample",
+            "step": "validate",
+            "suggested_argv": ["khufu", "doctor"],
+        },
+    }
+    actual = json.dumps(json.loads(err.getvalue()), sort_keys=True)
+    assert actual == json.dumps(expected, sort_keys=True), "Invalid populated error"
 
 
 class UnexpectedError(Exception):
@@ -219,17 +302,31 @@ class UnexpectedError(Exception):
         {"result": ["private"]},
         {"result": {1: "private"}},
         {"summary": 1},
-        {"retryable": 1},
+        *(
+            {"failure": {key: value}}
+            for key, value in (
+                ("code", 1),
+                ("message", False),
+                ("field", 2),
+                ("received", []),
+                ("job_id", True),
+                ("step", {}),
+                ("retryable", 1),
+                ("allowed", ["a"]),
+                ("allowed", (1,)),
+                ("suggested_argv", ["arg"]),
+                ("suggested_argv", (False,)),
+            )
+        ),
     ],
 )
 def test_operation_defects(defect: Exception | dict[str, typ.Any]) -> None:
     """Contain application failures and serializable malformed records."""
     if isinstance(defect, Exception):
         operation = mock.Mock(side_effect=defect)
-    elif "retryable" in defect:
-        operation = mock.Mock(
-            return_value=Failure(Exit.CONFLICT, "private", "private", **defect)
-        )
+    elif "failure" in defect:
+        fields = {"code": "private", "message": "private"} | defect["failure"]
+        operation = mock.Mock(return_value=Failure(Exit.CONFLICT, **fields))
     else:
         defect.setdefault("result", {})
         operation = mock.Mock(return_value=Success(**defect))
@@ -263,9 +360,8 @@ def _check_success(text: str, *, accepted: bool) -> None:
 
 
 @pytest.mark.parametrize("accepted", [False, True])
-def test_success_schema(*, accepted: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_success_schema(*, accepted: bool) -> None:
     """Exercise exact emitted bytes and prove that the oracle detects drift."""
-    monkeypatch.setattr(protocol.secrets, "token_hex", lambda _: "sample")
     outcome = Success(
         {"ready": True},
         status="accepted" if accepted else "succeeded",
@@ -276,7 +372,10 @@ def test_success_schema(*, accepted: bool, monkeypatch: pytest.MonkeyPatch) -> N
     )
     out = io.StringIO()
     err = io.StringIO()
-    status = invoke(["doctor"], lambda _: outcome, stdout=out, stderr=err)
+    context = protocol.Invocation(
+        lambda _: outcome, request_id_factory=lambda: "req_sample"
+    )
+    status = invoke(["doctor"], context, stdout=out, stderr=err)
     assert status == 0, "Unexpected failure"
     assert not err.getvalue(), "Unexpected diagnostic"
     _check_success(out.getvalue(), accepted=accepted)

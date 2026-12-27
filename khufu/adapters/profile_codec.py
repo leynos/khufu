@@ -1,4 +1,8 @@
-"""Decode closed, versioned host profile documents."""
+"""Decode closed, versioned host profile documents.
+
+The file adapter uses this decoder for the ProfileStore port. Malformed or
+ambiguous records raise UnsafeStorageError before any edit can replace them.
+"""
 
 import json
 import typing as typ

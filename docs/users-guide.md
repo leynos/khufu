@@ -27,7 +27,7 @@ tested-example loader.
 
 ## Prerequisites
 
-The planned toolchain targets Linux with rootless container execution. Run
+The toolchain targets Linux with rootless container execution. Run
 `khufu doctor` before the first validation to classify the host rather than
 infer readiness from a distribution version. The design (§8.1) specifies these
 host checks:
@@ -46,6 +46,32 @@ Khufu never runs `sudo`, edits sysctls, changes global container configuration,
 or switches to rootful containers. When a prerequisite fails, `doctor` reports
 the supported value and a specific remediation that the maintainer applies
 explicitly.
+
+### Reading a doctor report
+
+Run `khufu doctor --json` without a cluster. A successful check returns
+`result.findings`. A failed prerequisite returns exit 3 and one error on
+stderr. Read `error.message` for the stable code, severity, observed value,
+supported value and action for every check. The `error.received` string
+summarizes the observations. Doctor does not apply the suggested fixes.
+
+- A missing executable requires the named tool on the invoking account's
+  `PATH`. Versions and positive resource counters are observations until a
+  platform lock qualifies them. An observed value alone does not establish
+  compatibility.
+- For a remote or ambiguous Podman connection, select the local rootless
+  engine explicitly outside Khufu. Doctor skips engine queries on a cold store.
+  Do not initialize a store merely to obtain a diagnostic.
+- A missing or unsafe XDG directory requires an existing directory owned by
+  the invoking account with safe permissions. Doctor inspects the metadata and
+  available bytes without a test write.
+- Manager presence and user bus reachability are separate checks. Missing
+  lingering warns that logout can interrupt jobs. A missing stop delay means
+  the host did not expose the effective value. Never infer logout survival from
+  an unavailable value. Reboot interrupts jobs regardless of lingering.
+- PID, inotify, controller and network findings describe local kernel state.
+  Ask the host administrator to review failed prerequisites. No test contacts a
+  Kubernetes API or sends network traffic to a remote host.
 
 The Python baseline for working on Khufu itself is `3.14` (minimum: `3.12`).
 
@@ -202,8 +228,16 @@ Use positive integers through 2147483647 for `--cpu` (CPU count),
 authorize writing a file. The corresponding environment variables are
 `KHUFU_CPU`, `KHUFU_MEMORY_MIB`, `KHUFU_DISK_MIB`, `KHUFU_DEADLINE_SECONDS` and
 `KHUFU_DELIVERY`. Create and update store only explicit settings. Update
-requires at least one setting. List returns names in `result.items` and accepts
-`--limit` and `--cursor`.
+requires at least one setting. Invalid settings identify the relevant field in
+the error, for example `/cpu` for a rejected CPU count.
+
+`profile list` returns names in `result.items`. On a terminal it prints one
+name per line followed by a `--cursor` argument if more names remain.
+`agent-context` pages the same names under `result.profiles` after the command
+index and application IDs. A page may end before reaching the profile names.
+Both accept `--limit` (default 20, maximum 200) and `--cursor`. For JSON
+output, pass `next_cursor` back to the same command with unchanged options
+until it is null. Restart from the first page if the profile inventory changes.
 
 Khufu uses `$XDG_CONFIG_HOME/khufu/profiles.json` or
 `$HOME/.config/khufu/profiles.json` when the configured root is absent or
@@ -213,9 +247,14 @@ missing name with 4, a conflict with 5 and unsafe storage with 6. After exit
 10, inspect the named profile or list before retrying. Replacement succeeded
 but its durability is uncertain.
 
+Updating or deleting a missing name leaves storage unchanged, even before the
+first profile exists. If the inventory cannot be read safely, `agent-context`
+exits with 6 and reports `CONTEXT_INVENTORY_UNAVAILABLE`. It leaves the
+original file untouched.
+
 ## Validation workflow
 
-The planned workflow is a check, a plan, and a run. `doctor` is read-only.
+The workflow starts with the read-only `doctor` check before planning a run.
 `plan create` freezes sources and effects into a typed, redacted plan and
 prints its plan ID. `run create` submits that frozen plan as a durable job and
 can wait for its verdict.
@@ -304,7 +343,10 @@ stdout selects machine mode even when stderr is a terminal.
 
 Requesting help for a command such as `plan create --help` shows the generated
 options and choices without starting an operation. In machine mode, read the
-text from `result.help` and the matching paths from `result.commands`.
+text from `result.help` and the matching paths from `result.commands`. On a
+terminal, `doctor --help --json=true` selects JSON and `--json=false` keeps the
+plain help text. Piped output always uses JSON. Invalid assignments and
+repeated switches fail before dispatch.
 
 Non-interactive use is the default: ordinary commands do not prompt, and
 missing inputs fail before side effects. JSON is the non-TTY default and is
@@ -369,13 +411,21 @@ library uses 65,536 bytes as the aggregate log budget. The complete JSON
 response including its newline also fits within 65,536 bytes. Escaped text and
 metadata can reduce the number of records on a page.
 
+The `report get` parser accepts the same `--limit` and `--cursor` options for a
+pageable summary. Keep the report identifier and delivery options unchanged
+between pages. This parser support does not provide a report producer.
+
 When `truncated` is true, pass `next_cursor` as `--cursor` on the same query
 with the same effective limit. A null cursor ends the sequence. An invalid
-limit or token returns `INVALID_PAGE` (exit 2). A changed source returns
-`STALE_PAGE` (exit 5). Restart from the beginning in that case. If an
-individual record cannot fit, `RESPONSE_TOO_LARGE` (exit 70) replaces the
-result. An oversized failure retains its shell category and drops excessive
-detail. No partial JSON is written.
+limit or token returns `INVALID_PAGE` (exit 2). A revision mismatch returns
+`STALE_PAGE` (exit 5). Restart from the beginning in that case. The producer
+must update its revision whenever the source changes. The cursor cannot detect
+changes under an unchanged revision. If an individual record cannot fit,
+`RESPONSE_TOO_LARGE` (exit 70) replaces the result. An oversized failure
+retains its shell category and drops excessive detail. A producer that attempts
+to return an unusable cursor fails with `CONTINUATION_UNAVAILABLE` (exit 70).
+Both exit 70 codes also reach the private diagnostic observer when configured.
+No partial JSON is written.
 
 ## Durable jobs
 
@@ -684,8 +734,13 @@ The candidate wheel includes a workflow skill. Its examples bind
 not run either application. The intended smoke checks exercise a series profile
 in Episodic and deterministic report generation in Ghillie.
 
-The command index describes potential effects before any dry run. It lists
-public profile names. Application IDs await workspace discovery. Use the
+The command index describes potential effects before any dry run. Public
+profile names are available now. Application discovery is pending. A page may
+have empty profile and application arrays even when later pages contain IDs.
+Follow `next_cursor` until `truncated` is false. Repeat the same filters and
+limit with `--cursor` and the returned token. The default limit is 20 total
+records. Commands come first, followed by application IDs and profile names.
+Concatenate each array separately. Restart if the source changes. Use the
 installed executable to inspect the index, then request the plan contract. The
 skill path points to a file that remains available after exit.
 
@@ -699,3 +754,11 @@ Use `--application` only with an advertised ID. Unknown selectors return exit
 2. A missing skill or a command without an implemented handler returns exit 4.
 In machine mode, read the successful payload from `result` on stdout and the
 error record from stderr. Piped output defaults to JSON.
+
+For a selected command, read `request_schema.properties` for the argument
+names, JSON types, enum choices and `x-cli-flag` spellings. A null flag marks a
+positional argument. The `required` array lists mandatory names. Expanded
+metadata includes a shared `response_schema` for the success and error
+envelopes. Its result object leaves operation-specific data open. Effects
+describe what a command can do, including file delivery and cancellation of
+owned Jobs. Availability still depends on the installed handlers.

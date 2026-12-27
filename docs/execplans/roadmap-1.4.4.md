@@ -1,6 +1,7 @@
 # 1.4.4. Expose command metadata and the installed workflow skill
 
-Status: IMPLEMENTED. Integrated local gates passed on the candidate below.
+Status: Awaiting integrated verification. Local and hosted gates passed at
+`9c6d539`. Renew gates and formal review after integrating `3721f17`.
 
 ## Purpose
 
@@ -45,12 +46,17 @@ can be empty. Never hard-code example applications as available.
 ## Tolerances
 
 Measure with `git diff --cached --numstat` against the integrated predecessor.
-Allow 350 implementation lines for descriptor facts, projection, resource
-lookup and dispatch, 450 lines for tests and snapshots, and 150 lines for skill
+Allow 465 implementation lines for descriptor facts, projection, resource
+lookup and dispatch, 875 lines for tests and snapshots, and 150 lines for skill
 and guides. Exclude this plan. Keep individual files under 400 lines. Reuse
 locked dependencies and existing CI. Reassess a breach, missing public dispatch
 interface or conflicting contract before proceeding. Record any revision here
 and obtain expert review for changed design assumptions.
+
+Review 8122161786 required concrete schema projection, independently checked
+effects and the missing Unicode and hostile selector combinations. The lead
+approved revising 350 production lines to 420 and 450 test lines to 610 to
+cover these requirements while keeping one descriptor and one wire renderer.
 
 ## Verification plan
 
@@ -140,7 +146,7 @@ codes with pipefail and bounded logs. A missing test or tool blocks its check.
 export UV_PYTHON=3.14
 git branch --show-current
 git status --short
-uv run --locked pytest -q tests/test_agent_context.py
+uv run --locked pytest -q tests/test_{agent_context,console_context,installed_context,context_pages}.py
 mkdir build/context-final
 uv build --wheel --out-dir build/context-final
 uv venv --python 3.14 build/context-final/.venv
@@ -200,18 +206,24 @@ for document, expanded in ((index, False), (detail, True)):
 assert "espresso" not in sys.modules
 PYTHON
 "$bin/python" -I - <<'PYTHON'
+import functools
 import io
 import json
-from khufu.cli.agent_context import Inventory, agent_context
-from khufu.cli.protocol import invoke
-from khufu.schemas.envelope import Success
+from khufu import console
+from khufu.cli.agent_context import Inventory
+from khufu.cli.descriptors import COMMANDS
 
 def render(detail, count):
+    inventory = Inventory(profiles=("界🚀" + "x" * count,))
+    operation = functools.partial(console._context, inventory=inventory)
+    args = ["agent-context", *detail, "--limit", str(len(COMMANDS))]
+    first, diagnostic = io.StringIO(), io.StringIO()
+    assert console.invoke(args, operation, stdout=first, stderr=diagnostic) == 0
+    assert not diagnostic.getvalue()
+    page = json.loads(first.getvalue())
+    assert page["truncated"] and not page["result"]["profiles"]
     stdout, stderr = io.StringIO(), io.StringIO()
-    inventory = Inventory(("x" * count,))
-    args = ["agent-context", *detail]
-    operation = lambda request: Success(agent_context(request, inventory))
-    code = invoke(args, operation, stdout=stdout, stderr=stderr)
+    code = console.invoke([*args, "--cursor", page["next_cursor"]], operation, stdout=stdout, stderr=stderr)
     return code, stdout.getvalue(), stderr.getvalue()
 
 for detail in ([], ["--detail"]):
@@ -222,10 +234,11 @@ for detail in ([], ["--detail"]):
         code, out, err = render(detail, target - overhead)
         if target <= 65536:
             assert code == 0 and not err and len(out.encode()) == target
-            assert json.loads(out)["result"]["applications"] == ["x" * (target - overhead)]
+            assert json.loads(out)["result"]["profiles"] == ["界🚀" + "x" * (target - overhead)]
         else:
             assert code == 70 and not out and len(err.encode()) <= 65536
             assert json.loads(err)["error"]["code"] == "RESPONSE_TOO_LARGE"
+        print(bool(detail), target, code, len(out.encode()), len(err.encode()))
 PYTHON
 ```
 
@@ -251,7 +264,27 @@ packaging regresses. Preserve predecessor work and unrelated changes.
 - [x] Verify the independent projection and packaged workflow.
 - [x] Complete EP-M1 and verify the installed console and wire limits.
 - [x] Integrated with `e8ad3f0`. All local gates passed, including 457 tests
-      with one pytest worker. Track hosted results on the task pull request.
+      with one pytest worker on `fae73dfe6941dd7946386d9d2a3771fe09649b0d`.
+      Hosted runs 52119413628 and 52119413494 passed on that head.
+- [x] 27 December 2026. Head `9d35e6f` integrated pagination stream repairs.
+      Local gates passed with 529 tests and both hosted runs passed.
+- [x] 27 December 2026. Parent `a03bd1b` made summary cursors addressable.
+      Integrated into the command index at `44bfc8b`.
+- [x] 27 December 2026. Head `44bfc8b` paged commands and inventory IDs and
+      declared local writes independently. Local gates passed with 574 tests
+      and both hosted runs passed.
+- [x] 27 December 2026. Parent `4269b5d` fixed request ID width across replay.
+      Integrated into the page accounting repair at `d5ce180`.
+- [x] 27 December 2026. Head `d5ce180` measured emitted records. All local
+      gates and both hosted runs passed. See the candidate evidence below.
+- [x] 27 December 2026. Head `9c6d539` recorded the paged index results.
+      Local gates passed with 602 tests. Hosted CI 52129474242 and Act
+      Validation 52129474280 passed. Assessment 8123865329 confirmed the
+      documentation repair and found no remaining in-scope omission.
+- [x] 27 December 2026. Integrated parent `3721f17` and repeated the focused
+      suite, installed executable checks and in-memory boundary probes.
+- [ ] Renew integrated gates and obtain formal review before merging after
+      the predecessor lands.
 
 ## Surprises & discoveries
 
@@ -347,3 +380,193 @@ Both expansions emitted exactly 65,535 and 65,536 bytes with exit zero and
 empty stderr. At 65,537 bytes each yielded exit 70, empty stdout and a 205-byte
 `RESPONSE_TOO_LARGE` error. These are installed library and console checks.
 Application execution remains outside this task.
+
+## Review corrections after fae73df
+
+Assessment 8122161786 identified incomplete effects, logical schema names
+without field definitions, and missing hostile selector and Unicode cases.
+Three regressions failed before repair. Report file delivery is a potential
+local write (§13.4). Cancellation can terminate owned Jobs (§11.5), while
+endpoint forwarding changes local state (§9). Submission alone cannot determine
+cluster writes. The independent classification test now covers the complete set
+of potential cluster writers.
+
+Project a closed request schema from each descriptor. The shared response
+schema lives beside the envelope encoder and appears once per expansion. Leave
+the operation-specific result object open. This build cannot certify the
+payload shapes of future operation handlers.
+
+On the repaired working tree the following focused command passed 210 tests and
+five snapshots. Ruff, ty and DF12 lint passed. All six changed Python files
+scored 10.00 in CodeScene.
+
+```sh
+uv run --locked pytest -q tests/test_{agent_context,console_context,command_registry,protocol,protocol_channels}.py
+```
+
+Repeated both installed probes above using `build/context-review67`. Wheel
+SHA-256 was `318656857a297e55ee3e50811e1ed8d2b4fbec6b7d0c137ac0eff7cfab547b66`.
+The index and detail emitted 1,699 and 22,533 bytes for 33 commands. Both
+passed the three wire sizes with a Unicode prefix including an astral
+character. The installed skill still bound both consumer plans.
+
+An independent host JSON Schema draft 2020-12 validator accepted all 33
+installed request schemas and their parsed examples. Unknown fields and omitted
+required arguments were rejected. The response schema accepted successful,
+accepted and failed envelopes and rejected a changed version on each. This
+external cross-check adds no project dependency.
+
+Relative to `e8ad3f0` the integrated changes total 348 production Python lines,
+591 test lines including snapshots and features, 89 guide and skill lines and
+three configuration lines. Full and hosted gates for the repair remain to be
+verified.
+
+## Parent integration and lint repair
+
+With parent `3c41e4b0b064c44b50a4ace05b35749331c14d22`, 527 tests passed before
+repair. Nose found duplicated selector diagnostics and spelling flagged the
+versioned wire key in the response schema. Consolidating the assertions applies
+the same fixed-message and terminal checks to every selector failure. An exact
+line exception preserves the envelope spelling.
+
+`make duplication`, `make spelling`, Ruff, ty and 264 focused tests passed,
+including six snapshots. CodeScene scored the console test module 10.00. Both
+installed probes passed using `build/context-integrated67`. The wheel SHA-256
+was `2b62ea4da04cd0a733997df22c567ee051a137e85c30ed8346e69ac564813bb5`. The 33
+commands occupied 1,699 bytes by default and 22,533 with detail. Both consumer
+skill examples and all six Unicode wire cases passed. Compared with the new
+parent, test lines total 593 and configuration lines total five.
+
+## Review of command continuation and local writes
+
+On `9d35e6f085892ac3035a29282f0d5013742fc8ae`, 529 local tests passed.
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52124075780) and
+[CI](https://github.com/leynos/khufu/actions/runs/52124075819) passed on that
+head. Assessment 8122965300 required continuation on the actual index and
+independent local-write declarations. The lead approved 465 production and 730
+test lines for these corrections. Integrate the shared writer at
+`a03bd1b8ab83c28e9f542864fa329c8c8ffdd6be`. Restore the generated spelling file
+from the parent and regenerate from the combined local rules.
+
+Three new continuation tests failed before repair. They now follow the real
+parser and shared page selector across both command views and inventories whose
+application and profile IDs overlap. The selector budgets whole records and
+binds the continuation to the complete revision. A separate test checks two
+identical highest effects can differ in local writes. Preserve report delivery
+as a local write with its delivery and paging controls.
+
+The focused context, console, registry, bounds and protocol suites passed 305
+cases and six snapshots. The wheel built under `build/context-page67` had
+SHA-256 `34a9666a2767747e8ec60e86ef9e7b11b6cdc9cbf7aae771431b10d43ab55794`.
+Outside the checkout with PYTHONPATH unset and closed stdin, the installed
+console returned 20 then 13 commands in exact registry order. The index pages
+occupied 1,287 and 830 bytes. Detail occupied 15,368 and 9,051 bytes. Both
+second calls used the first returned cursor with the same selectors and
+terminated without another cursor. Recheck integrated and hosted gates on the
+new head.
+
+## Exact context paging after review 8123223619
+
+At `44bfc8bfe6a0295849e9de6e8d0cb28e5b5bf9ac` the local run passed 574 tests.
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52125921027) and
+[CI](https://github.com/leynos/khufu/actions/runs/52125920875) passed. The
+older 1,692-byte measurement predates pagination. Integrate the shared protocol
+at `4269b5d2174a6c2e10936d5a2f31e6be7f0a4639`. The lead approved 875 test lines
+to cover the installed console and generated inventories required by the saved
+testing review. The scoped comparison now contains 406 production Python lines
+and 848 test lines.
+
+Four final-profile cases originally failed at 65,535 and 65,536 bytes. Two
+mixed-array cases also failed because moving to a new array added a phantom
+comma. Count only the emitted value and separators. Exercise the actual context
+handler and continuation in both the tests and installed probe. In each view, a
+profile yielding 65,537 bytes on its own final page returns exit 70 and a
+205-byte error with empty stdout. Both lower sizes succeed exactly. The
+installed skill now explains how to follow the cursor.
+
+The installed probe used `build/context-final67fix`, with SHA-256
+`c2ad874a22e30677dcb5d28513c14bc10bd47354eadc2e210dc4e9e75b266953`. The first
+index and detail pages held 20 commands each at 1,287 and 15,368 bytes. The
+ordinary test suite now runs `test_installed_context`, which installs the wheel
+and launches the isolated protocol probe. It checks the actual executable,
+valid and invalid selections, consumer bindings and the file returned by the
+skill command. A temporary always-missing skill outcome defeated
+`test_skill_location`. Generated pagination tests recover all three arrays and
+reject continuations across changed public inventories.
+
+The following run passed 285 tests and five snapshots. The pinned duplicate
+detector passed. The integrated gate and review results follow.
+
+```sh
+uv run --locked pytest tests/test_{agent_context,console_context,context_pages,installed_context}.py \
+  tests/test_{bounds,page_identity,protocol,protocol_channels}.py -q --tb=short
+```
+
+## Candidate evidence for d5ce180
+
+On 27 December 2026 the full candidate
+`d5ce1804d02dbb8aaf267851a91b78f54346197d` targeted
+`4269b5d2174a6c2e10936d5a2f31e6be7f0a4639`. Formatting, format checks,
+typechecking, lint, workflow contracts, Markdown lint, spelling and Mermaid
+validation passed. The test suite passed 602 tests and six snapshots. The audit
+found no known vulnerabilities in audited dependencies and excluded the
+unpublished local package. Both hosted checks passed on that head,
+[CI](https://github.com/leynos/khufu/actions/runs/52127734014) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52127733981).
+
+The installed executable returned 20 commands on each first page. The index
+occupied 1,287 bytes and detail occupied 15,368 bytes. A separate probe used
+the installed context handler and shared writer with in-memory streams. For
+both views, the final profile pages of 65,535 and 65,536 bytes exited zero with
+empty stderr. The 65,537-byte case exited 70 with empty stdout and a 205-byte
+error. These sizes include the terminating newline.
+
+The
+[assessment](https://github.com/leynos/khufu/pull/67#issuecomment-8123614344)
+confirmed the accounting, boundary tests and skill instructions. The
+[saved checks](https://github.com/leynos/khufu/pull/67#issuecomment-8122078726)
+reported nine passes, including all testing checks. The sole warning concerned
+stale developer documentation. This revision records the missing progress and
+gate evidence. Recheck that warning on the next head.
+
+## Integration with 3721f17
+
+Against `3721f17207433de1e0d7ef531eb7fc9ff9cf81a7`, keep the shared child
+process capture and ten-second deadline for both the installed console and
+isolated protocol fixtures. The focused run below passed 291 tests and five
+snapshots. Ruff, ty, DF12 Pylint, Nose and Skylos passed. CodeScene scored the
+three wheel test modules 10.00.
+
+```sh
+uv run --locked pytest tests/test_{agent_context,console_context,context_pages,installed_context}.py \
+  tests/test_{bounds,page_identity,protocol,protocol_channels,protocol_wheel}.py -q --tb=short
+```
+
+The wheel in `build/context-3721f17.e28lAL` had SHA-256
+`cddec6118c3760834708e137a0b6773383e8624d0436289e1723858dfe017bb4`. Both
+installed probes above passed. Outside the checkout, follow the returned cursor
+once for each console view, check a null terminal cursor and compare all 33
+names with the installed descriptors. Both views returned 20 and 13 commands.
+The first index and detail pages measured 1,287 and 15,368 bytes respectively.
+The earlier 1,692-byte figure described the unpaged index. Both installed
+handler probes with in-memory streams accepted 65,535 and 65,536 bytes. At
+65,537 each returned exit 70, empty stdout and 205 bytes on stderr. The skill
+matched the source and retained both consumer smoke plans.
+
+The change against this parent uses 406 net Python implementation lines, 851
+test and fixture lines and 115 skill and guide lines.
+
+Integrating `0269781` into `9c6d539` produced `28ef66f`. The test gate passed
+619 tests and six snapshots. The earlier claim that all nine gates passed was
+incorrect. Local lint recorded C0302 in
+`/tmp/lint-roadmap-1.4.4-roadmap-1.4.4-pr67-repair.out`.
+[Hosted CI](https://github.com/leynos/khufu/actions/runs/52133300296) reported
+the same failure. The protocol channel module contained 403 lines against the
+400-line limit.
+
+Naming the single-item page fixture and reusing the empty result reduced
+`tests/test_protocol_channels.py` to 396 lines. Pylint 4.0.9 checked the entire
+file with its ordinary rules enabled and scored 10.00. All 53 channel tests
+passed. Ruff, ty, Nose and CodeScene passed on the repair. All nine local gates
+passed after the repair with 619 tests and six snapshots. Logs are at
+`/tmp/<target>-roadmap144-c0302.out`. Hosted checks are separate.

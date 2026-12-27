@@ -1,4 +1,9 @@
-"""Generate a Cyclopts parser without invoking application operations."""
+"""Generate a Cyclopts parser without invoking application operations.
+
+Build leaf signatures from descriptors.COMMANDS so help and argument
+binding share one inventory. The CLI protocol consumes the resulting
+Request and owns output routing and shell status.
+"""
 
 import dataclasses as dc
 import inspect
@@ -8,6 +13,7 @@ import cyclopts
 
 from khufu.cli.descriptors import COMMANDS, Command, Parameter, validate
 from khufu.cli.examples import matches
+from khufu.domain.profiles import SETTINGS
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -128,10 +134,16 @@ def _register(items: tuple[Command, ...]) -> cyclopts.App:
     return app
 
 
+class NoOperationError(ValueError):
+    """The parser selected help in place of a command."""
+
+
 def parse_request(app: cyclopts.App, tokens: cabc.Sequence[str]) -> Request:
     """Parse ordinary command tokens without printing diagnostics or exiting.
 
     For example, parsing ["doctor", "--json"] records a JSON request.
+    Unknown options, missing values and repeated flags propagate
+    cyclopts.CycloptsError from the parser, including RepeatArgumentError.
 
     Returns
     -------
@@ -140,13 +152,13 @@ def parse_request(app: cyclopts.App, tokens: cabc.Sequence[str]) -> Request:
 
     Raises
     ------
-    ValueError
+    NoOperationError
         If help was requested instead of a command.
     """
     function, bound, _ = app.parse_args(tokens, print_error=False, exit_on_error=False)
     if function == app.help_print:
         msg = "Expected an operation, not help"
-        raise ValueError(msg)
+        raise NoOperationError(msg)
     return function(*bound.args, **bound.kwargs)
 
 
@@ -183,3 +195,27 @@ def _check_examples(app: cyclopts.App, item: Command) -> None:
             raise ValueError(msg) from exc
         if request.command is not item or not matches(request.values, expected):
             raise ValueError(msg)
+
+
+def argument_pointer(exc: Exception) -> str | None:
+    """Identify an allowlisted parser field without echoing rejected text.
+
+    Returns
+    -------
+    str | None
+        For example, a failed --cpu conversion points to /cpu.
+    """
+    argument = getattr(exc, "argument", None)
+    key = getattr(getattr(argument, "field_info", None), "name", None)
+    return setting_pointer(key)
+
+
+def setting_pointer(key: object) -> str | None:
+    """Map recognized settings to their public locations.
+
+    Returns
+    -------
+    str | None
+        For example, cpu becomes /cpu and unknown input is omitted.
+    """
+    return f"/{key}" if key in SETTINGS else None

@@ -9,6 +9,11 @@ khufu agent-context --json
 khufu agent-context --command "plan create" --detail --json
 ```
 
+Commands come before application IDs and profile names. While `truncated` is
+true, repeat the request with `--cursor` set to the returned `next_cursor`.
+Keep the filters and limit unchanged and collect each array across pages until
+`truncated` is false. Restart from the first page if the index changes.
+
 For Episodic, smoke validation should create and retrieve a series profile and
 verify the initial revision. For Ghillie, verify deterministic report creation
 and its report ID. A successful health probe alone proves neither behaviour.
