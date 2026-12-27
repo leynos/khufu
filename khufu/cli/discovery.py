@@ -11,22 +11,6 @@ if typ.TYPE_CHECKING:
     from khufu.domain.contract import Contract
 
 
-def _summary(contract: Contract) -> dict[str, object]:
-    """Describe capabilities without exposing paths or credential references.
-
-    Returns
-    -------
-    dict[str, object]
-        Stable public application metadata.
-    """
-    return {
-        "application": contract.application,
-        "schema_version": contract.schema_version,
-        "postgres": contract.postgres is not None,
-        "cache": contract.cache is not None,
-    }
-
-
 def listing(contracts: tuple[Contract, ...]) -> Page:
     """Return a revision-bound page, for example for app list.
 
@@ -35,7 +19,7 @@ def listing(contracts: tuple[Contract, ...]) -> Page:
     Page
         Complete items for the shared selector.
     """
-    records = tuple(map(_summary, contracts))
+    records = tuple(public_contract(item, summary_only=True) for item in contracts)
     revision = hashlib.sha256(json.dumps(records).encode()).hexdigest()
     return Page(records, revision)
 
@@ -53,12 +37,51 @@ def detail(contracts: tuple[Contract, ...]) -> Success | Failure:
             Exit.MISSING_RESOURCE, "APPLICATION_NOT_FOUND", "Unknown application."
         )
     (contract,) = contracts
-    result = _summary(contract)
+    result = public_contract(contract)
+    return Success(result, summary=json.dumps(result))
+
+
+def public_contract(
+    contract: Contract, *, summary_only: bool = False
+) -> dict[str, object]:
+    """Select safe facts for both app get and expanded agent context.
+
+    Returns
+    -------
+    dict[str, object]
+        Explicit fields only, excluding checkout paths and credential sources.
+    """
+    cache = contract.cache
+    postgres = contract.postgres
+    result: dict[str, object] = {
+        "application": contract.application,
+        "schema_version": contract.schema_version,
+        "postgres": postgres is not None,
+        "cache": cache is not None,
+    }
+    if summary_only:
+        return result
     result.update(
+        health={"live": contract.health.live, "ready": contract.health.ready},
+        cache_requirements={
+            "client_protocol": cache.client_protocol,
+            "topology": cache.topology,
+        }
+        if cache
+        else None,
+        postgres_requirements={
+            "instances": postgres.instances,
+            "storage": postgres.storage,
+        }
+        if postgres
+        else None,
+        persistence_required=contract.storage.persistence_required,
+        writable_mounts=len(contract.storage.writable_paths),
+        codecs={item.name: item.codec for item in contract.environment},
         chart_binding=contract.chart.bindings.application_secret,
         variables=[item.name for item in contract.environment],
         functional=contract.checks.functional,
         migrations=contract.checks.migrations,
         fixtures=contract.checks.fixtures,
     )
-    return Success(result, summary=json.dumps(result))
+    return result

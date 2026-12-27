@@ -16,7 +16,7 @@ from khufu.domain.workspace import Toolchain
 from khufu.schemas.bounds import Page, select_page
 from khufu.schemas.envelope import Success
 from khufu.schemas.workspace import decode
-from tests.discovery_state import checkout_state
+from tests.discovery_state import checkout_state, use_local_workspace
 from tests.test_console_context import _invoke
 from tests.test_contract_discovery import _checkout
 
@@ -30,13 +30,11 @@ def test_absent(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Only absence implies an empty inventory."""
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.delenv("KHUFU_WORKSPACE", raising=False)
+    local = use_local_workspace(monkeypatch, tmp_path)
     assert json.loads(_invoke(capsys, 0, "app", "list"))["result"]["items"] == [], (
         "Unexpected applications"
     )
-    _invoke(capsys, 4, "app", "get", "missing")
-    (tmp_path / "khufu.workspace.toml").write_bytes(b"")
+    local.write_bytes(b"")
     _invoke(capsys, 2, "app", "list")
 
 
@@ -67,7 +65,7 @@ release_lock_sha256 = "{PIN.release_lock_sha256}"
         encoding="utf-8",
     )
     monkeypatch.setenv("KHUFU_WORKSPACE", str(target))
-    monkeypatch.setattr(console, "selection", lambda: PIN)
+    monkeypatch.setattr(console, "selection", lambda _: PIN)
     return tmp_path
 
 
@@ -162,7 +160,8 @@ def test_invalid_sibling(
     assert err == snapshot, "Diagnostic changed"
     result = json.loads(_invoke(capsys, 0, "app", "get", "episodic"))["result"]
     assert result["functional"] == ["series-profile-create-read"], "Wrong operation"
-    _invoke(capsys, 4, "app", "get", "missing")
+    missing = json.loads(_invoke(capsys, 4, "app", "get", "missing"))["error"]
+    assert missing["code"] == "APPLICATION_NOT_FOUND", "Wrong missing app"
 
 
 def _alter_workspace(root: Path, before: bytes, after: bytes) -> None:
@@ -182,7 +181,7 @@ def test_pin_first(
     err = json.loads(_invoke(capsys, 5, "app", "get", "episodic"))["error"]
     assert err["code"] == "TOOLCHAIN_PIN_MISMATCH", "Wrong classification"
     assert err["field"] == "/toolchain/version", "Lost mismatched field"
-    monkeypatch.setattr(console, "selection", lambda: None)
+    monkeypatch.setattr(console, "selection", lambda _: None)
     missing = json.loads(_invoke(capsys, 2, "agent-context"))["error"]
     assert missing["code"] == "MISSING_TOOLCHAIN_IDENTITY", "Wrong selection error"
 
@@ -236,12 +235,10 @@ release_lock_sha256 = "{PIN.release_lock_sha256}"
 
 def test_unselected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A missing selection cannot attest its own workspace pin."""
-    for key in ("KHUFU_CANDIDATE_WHEEL", "KHUFU_CANDIDATE_RELEASE_LOCK"):
-        monkeypatch.delenv(key, raising=False)
-    assert console.selection() is None, "Unexpected fallback selection"
     monkeypatch.setenv("KHUFU_CANDIDATE_WHEEL", str(tmp_path))
+    assert console.selection({}) is None, "Read an ambient candidate"
     with pytest.raises(console.WorkspaceError):
-        console.selection()
+        console.selection({"KHUFU_CANDIDATE_WHEEL": str(tmp_path)})
 
 
 def test_sibling_mapping(workspace: Path) -> None:
@@ -251,3 +248,85 @@ def test_sibling_mapping(workspace: Path) -> None:
     absolute = source.checkout(str(workspace / "episodic"))
     expected = (workspace / "episodic" / ".khufu.toml").read_bytes()
     assert relative.read() == absolute.read() == expected, "Wrong mapped checkout"
+
+
+@pytest.mark.parametrize("name", ["episodic", "ghillie"])
+def test_public_contract(
+    workspace: Path, capsys: pytest.CaptureFixture[str], name: str
+) -> None:
+    """Expose the same selected public facts, excluding paths and Secret sources."""
+    first = name == "episodic"
+    variable = "DATABASE_URL" if first else "GHILLIE_DATABASE_URL"
+    expected = {
+        "application": name,
+        "schema_version": 1,
+        "postgres": True,
+        "cache": False,
+        "chart_binding": "existingSecretName"
+        if first
+        else "secrets.existingSecretName",
+        "variables": [variable],
+        "codecs": {variable: "postgresql-asyncpg-uri"},
+        "migrations": ["alembic-upgrade"] if first else [],
+        "fixtures": [],
+        "functional": [
+            "series-profile-create-read" if first else "deterministic-report"
+        ],
+        "health": {
+            "live": "/health/live" if first else "/health",
+            "ready": "/health/ready" if first else "/ready",
+        },
+        "postgres_requirements": {"instances": 1, "storage": "1Gi"},
+        "cache_requirements": None,
+        "persistence_required": False,
+        "writable_mounts": int(first),
+    }
+    result = json.loads(_invoke(capsys, 0, "app", "get", name))["result"]
+    assert result == expected, "Unexpected public contract"
+    selected = _invoke(
+        capsys, 0, "agent-context", "--application", name, "--limit", "60"
+    )
+    assert json.loads(selected)["result"]["application_contracts"] == [expected], (
+        "Application selection leaked another contract"
+    )
+
+
+def test_detailed_inventory(
+    workspace: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Follow continuations and prove metadata changes invalidate cursors."""
+    path = workspace / "ghillie" / ".khufu.toml"
+    extra = (
+        b'fixtures=["seed-reports"]\n[services.cache]\n'
+        b'client_protocol="redis"\ntopology="single-primary"\n'
+        b"[storage]\npersistence_required=true\n"
+    )
+    path.write_bytes(path.read_bytes() + extra)
+    items = json.loads(_invoke(capsys, 0, "app", "list"))["result"]["items"]
+    expected = [
+        json.loads(_invoke(capsys, 0, "app", "get", row["application"]))["result"]
+        for row in items
+    ]
+    assert expected[1]["cache_requirements"] == {
+        "client_protocol": "redis",
+        "topology": "single-primary",
+    }, "Lost cache requirements"
+    assert expected[1]["fixtures"] == ["seed-reports"], "Lost fixtures"
+    assert expected[1]["persistence_required"] is True, "Lost persistence"
+    args = ("agent-context", "--detail", "--limit", "7")
+    cursor = []
+    actual = []
+    for _ in range(len(COMMANDS)):
+        text = _invoke(capsys, 0, *args, *cursor)
+        assert len(text.encode()) <= 65536, "Oversized application page"
+        page = json.loads(text)
+        actual.extend(page["result"]["application_contracts"])
+        if not page["truncated"]:
+            break
+        cursor = ["--cursor", page["next_cursor"]]
+    else:
+        pytest.fail("No final page")
+    assert actual == expected, "Detail pages disagree with app get"
+    path.write_bytes(path.read_bytes().replace(b"=true", b"=false"))
+    issue = json.loads(_invoke(capsys, 5, *args, *cursor))["error"]
+    assert issue["code"] == "STALE_PAGE", "Stale application metadata"

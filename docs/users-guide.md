@@ -759,5 +759,13 @@ A missing workspace gives an empty inventory. A present workspace requires a
 matching selection before any checkout opens. An invalid sibling blocks the
 list and the inventory in agent context. Getting a single application reads
 only its checkout. The result includes the public chart binding, environment
-variable names and check identifiers. It omits credentials and checkout paths.
-Use the returned cursor with the same limit to continue a listing.
+variable names and codecs, check identifiers, health endpoints, PostgreSQL
+capacity, cache protocol and topology, writable mount count and persistence
+requirement. Credentials, Secret sources, mount paths and checkout paths stay
+private. An unknown ID returns `APPLICATION_NOT_FOUND` with exit 4.
+
+The default agent context lists application IDs. Use `--application` for one
+application or `--detail` for all applications. Follow the returned cursor with
+the same options and limit until the final page. The `application_contracts`
+array contains the same public details as `app get` and may begin on a later
+page.

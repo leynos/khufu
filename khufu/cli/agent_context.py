@@ -4,18 +4,21 @@ import dataclasses as dc
 import typing as typ
 
 from khufu.cli.descriptors import COMMANDS, Command, Effect
+from khufu.cli.discovery import public_contract
 from khufu.schemas.envelope import response_schema
 
 if typ.TYPE_CHECKING:
     from khufu.cli.registry import Request
+    from khufu.domain.contract import Contract
 
 
 @dc.dataclass(frozen=True, slots=True)
 class Inventory:
-    """Supply only public application and profile IDs from discovery."""
+    """Supply verified applications for explicit public projection."""
 
     applications: tuple[str, ...] = ()
     profiles: tuple[str, ...] = ()
+    contracts: tuple[Contract, ...] = ()
 
 
 def _request_schema(item: Command) -> dict[str, object]:
@@ -129,7 +132,16 @@ def agent_context(
     )
     detail = options.get("detail") is True
     selector = options.get("command")
+    expanded = {}
+    expand_applications = detail or application is not None
+    if inventory.contracts and expand_applications:
+        expanded["application_contracts"] = [
+            public_contract(contract)
+            for contract in inventory.contracts
+            if application is None or application == contract.application
+        ]
     return {
+        **expanded,
         **(
             {"response_schema": response_schema()}
             if detail or selector is not None

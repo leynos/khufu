@@ -638,14 +638,26 @@ containment or provenance checks in individual consumers.
 
 ## Selecting local discovery inputs
 
-The console composes `WorkspaceFile` with the explicit candidate adapter. That
-adapter checks the installed distribution inventory, package bytes and metadata
-against the wheel, then measures both the wheel and lock bytes. Only the
-resulting independent identity reaches `inspect_workspace`. This is a local
+The console supplies the workspace path and environment mapping to the
+discovery query. `WorkspaceFile.locate(path)` distinguishes absence from an
+inspection failure. For a present workspace,
+`khufu.adapters.candidate.selection(environment)` checks the installed
+distribution inventory, package bytes and metadata against the wheel, then
+measures the wheel and lock bytes. No selection yields `None`. A partial or
+inconsistent candidate raises `WorkspaceError` with `INVALID_CANDIDATE`. Only
+the independent identity reaches `inspect_workspace`. This is a local
 consistency check. A release must obtain independently verified estate metadata
 before supplying the same typed identity.
 
 Keep filtering inside the workspace service after pin comparison and before
 checkout construction. Route public records through the shared page selector.
-The listing revision covers the projected fields only. Agent context consumes
-the same validated application identifiers.
+The listing revision covers the projected fields only. In `khufu.cli.discovery`,
+`listing(contracts)` returns a page of summaries. `detail(contracts)` takes
+the zero or one matching contract from the service. It returns a success or an
+`APPLICATION_NOT_FOUND` failure. The projections consume validated records. Keep
+`public_contract` as the explicit field allowlist shared by `app get` and
+expanded agent context. Do not serialize domain records wholesale.
+
+The default context contains IDs. Expanded contexts paginate public contracts
+in a separate array alongside the other record groups. Include those records in
+the revision before page selection so changes invalidate continuations.

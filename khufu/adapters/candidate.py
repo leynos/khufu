@@ -2,13 +2,16 @@
 
 import hashlib
 import io
-import os
+import typing as typ
 import zipfile
 from importlib import metadata
 from pathlib import Path
 
 from khufu.domain.workspace import Toolchain
 from khufu.schemas.workspace import WorkspaceError
+
+if typ.TYPE_CHECKING:
+    import collections.abc as cabc
 
 
 def _read(name: str) -> bytes:
@@ -24,7 +27,7 @@ def _read(name: str) -> bytes:
     ValueError
         A directory or special file was selected.
     """
-    path = Path(os.environ[name])
+    path = Path(name)
     if not path.is_file():
         msg = "Invalid candidate file"
         raise ValueError(msg)
@@ -89,7 +92,7 @@ def _verify(wheel: zipfile.ZipFile, installed: metadata.Distribution) -> None:
             raise ValueError(msg)
 
 
-def selection() -> Toolchain | None:
+def selection(environment: cabc.Mapping[str, str]) -> Toolchain | None:
     """Verify local bytes, for example before opening a sibling repository.
 
     Returns
@@ -103,12 +106,12 @@ def selection() -> Toolchain | None:
         An explicit selection was incomplete or inconsistent.
     """
     if not {"KHUFU_CANDIDATE_WHEEL", "KHUFU_CANDIDATE_RELEASE_LOCK"}.intersection(
-        os.environ
+        environment
     ):
         return None
     try:
-        data = _read("KHUFU_CANDIDATE_WHEEL")
-        lock = _read("KHUFU_CANDIDATE_RELEASE_LOCK")
+        data = _read(environment["KHUFU_CANDIDATE_WHEEL"])
+        lock = _read(environment["KHUFU_CANDIDATE_RELEASE_LOCK"])
         installed = metadata.distribution("khufu-cli")
         with zipfile.ZipFile(io.BytesIO(data)) as wheel:
             _verify(wheel, installed)

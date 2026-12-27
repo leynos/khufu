@@ -1,16 +1,23 @@
 """Qualify installed metadata commands and consumer bindings without a checkout."""
 
+import asyncio
 import contextlib
 import hashlib
+import json
 import tempfile
+import types
 import typing as typ
 from pathlib import Path
 
+import cuprum
 import pytest
 
 from khufu.adapters import candidate
 from khufu.domain.workspace import Toolchain
 from khufu.schemas.workspace import WorkspaceError
+from tests import protocol_wheel
+from tests.discovery_state import checkout_state, guard, use_local_workspace
+from tests.test_contract_discovery import _checkout
 from tests.test_package_boundaries import ROOT, _builder, _require_success
 
 if typ.TYPE_CHECKING:
@@ -39,7 +46,6 @@ def installed_python(monkeypatch: pytest.MonkeyPatch) -> cabc.Generator[Path]:
         python = venv / "bin/python"
         install = uv("pip", "install", "--no-deps", "--python", str(python), str(wheel))
         _require_success(install, ROOT)
-        monkeypatch.delenv("PYTHONPATH", raising=False)
         yield python
 
 
@@ -47,21 +53,23 @@ def installed_python(monkeypatch: pytest.MonkeyPatch) -> cabc.Generator[Path]:
 def test_installed_context(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Run the isolated protocol probe from a directory without source imports."""
     with installed_python(monkeypatch) as python:
-        monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+        use_local_workspace(monkeypatch, tmp_path)
         probe = _builder(str(python))("-I", str(ROOT / "tests/protocol_wheel.py"))
         _require_success(probe, tmp_path)
-        _verify_candidate(python, monkeypatch)
+        _verify_candidate(python, monkeypatch, tmp_path)
 
 
-def _verify_candidate(python: Path, patch: pytest.MonkeyPatch) -> None:
+def _verify_candidate(python: Path, patch: pytest.MonkeyPatch, root: Path) -> None:
     """Bind the wheel to its own installation and detect changed package bytes."""
     site = python.parents[1] / "lib/python3.14/site-packages"
     (wheel,) = python.parents[2].glob("*.whl")
     lock = ROOT / "uv.lock"
-    patch.setenv("KHUFU_CANDIDATE_WHEEL", str(wheel))
-    patch.setenv("KHUFU_CANDIDATE_RELEASE_LOCK", str(lock))
+    environment = {
+        "KHUFU_CANDIDATE_WHEEL": str(wheel),
+        "KHUFU_CANDIDATE_RELEASE_LOCK": str(lock),
+    }
     patch.syspath_prepend(str(site))
-    _assert_invalid_candidate()
+    _assert_invalid_candidate(environment)
     patch.setattr(candidate, "__file__", str(site / "khufu/adapters/candidate.py"))
     expected = Toolchain(
         "khufu-cli",
@@ -69,15 +77,116 @@ def _verify_candidate(python: Path, patch: pytest.MonkeyPatch) -> None:
         hashlib.sha256(wheel.read_bytes()).hexdigest(),
         hashlib.sha256(lock.read_bytes()).hexdigest(),
     )
-    assert candidate.selection() == expected, "Wrong wheel or lock identity"
+    assert candidate.selection(environment) == expected, "Wrong wheel or lock identity"
+    for key, value in environment.items():
+        patch.setenv(key, value)
+    _check_apps(python, root, expected)
     member = site / "khufu/__init__.py"
     member.unlink()
     member.write_bytes(b"changed")
-    _assert_invalid_candidate()
+    _assert_invalid_candidate(environment)
 
 
-def _assert_invalid_candidate() -> None:
+def _assert_invalid_candidate(environment: dict[str, str]) -> None:
     """Require the same refusal for a foreign origin or changed content."""
     with pytest.raises(WorkspaceError) as error:
-        candidate.selection()
+        candidate.selection(environment)
     assert error.value.failure.code == "INVALID_CANDIDATE", "Wrong refusal"
+
+
+def _check_apps(python: Path, root: Path, pin: Toolchain) -> None:
+    """Probe the isolated installed CLI with trapped consumer checkouts."""
+    for name in ("episodic", "ghillie"):
+        checkout = _checkout(root / name, name)
+        (checkout / f"{name}.py").write_text(
+            "raise AssertionError('consumer import')", encoding="utf-8"
+        )
+        hook = checkout / "hook"
+        hook.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+        hook.chmod(0o700)
+    (root / "khufu.workspace.toml").write_text(
+        f"""schema_version = 1
+[applications]
+episodic = "episodic"
+ghillie = "ghillie"
+[toolchain]
+distribution = "khufu-cli"
+version = "{pin.version}"
+wheel_sha256 = "{pin.wheel_sha256}"
+release_lock_sha256 = "{pin.release_lock_sha256}"
+""",
+        encoding="utf-8",
+    )
+    _check_installed_context(python, root)
+    before = checkout_state(root)
+    items = _query(python, root, "app", "list")["result"]["items"]
+    assert [row["application"] for row in items] == ["episodic", "ghillie"], "Wrong IDs"
+    for row in items:
+        name = row["application"]
+        result = _query(python, root, "app", "get", name)["result"]
+        context = _query(
+            python, root, "agent-context", "--application", name, "--limit", "60"
+        )
+        assert context["result"]["application_contracts"] == [result], "Wrong details"
+    assert checkout_state(root) == before, "Discovery modified a checkout"
+    target = root / "ghillie/Dockerfile"
+    target.unlink()
+    target.symlink_to(root / "episodic/Dockerfile")
+    error = _query(python, root, "app", "list", status=2)["error"]
+    assert error["field"] == "/image/dockerfile", "Escape accepted"
+    safe = _query(python, root, "app", "get", "episodic")["result"]
+    assert safe["functional"] == ["series-profile-create-read"], "Read broken sibling"
+
+
+def _query(python: Path, root: Path, *args: str, status: int = 0) -> dict[str, typ.Any]:
+    """Run installed discovery outside the source checkout.
+
+    Returns
+    -------
+    dict
+        A single bounded response.
+    """
+    probe = _builder(str(python))("-IB", str(ROOT / "tests/discovery_state.py"), *args)
+    result = probe.run_sync(
+        context=cuprum.ExecutionContext(cwd=root), capture=True, echo=False
+    )
+    assert result.exit_code == status, "Unexpected installed status"
+    text, other = (
+        (result.stderr, result.stdout) if status else (result.stdout, result.stderr)
+    )
+    assert not other, "Unexpected output channel"
+    assert text, "Empty document"
+    assert text.count("\n") == 1, "Invalid response framing"
+    assert len(text.encode()) <= 65536, "Oversized installed response"
+    assert "\x1b" not in text, "Unexpected decoration"
+    return json.loads(text)
+
+
+@pytest.mark.parametrize(
+    "event", ["open", "socket.connect", "socket.getaddrinfo", "subprocess.Popen"]
+)
+def test_audit_guard(event: str) -> None:
+    """Check that the installed probe detects each prohibited operation."""
+    with pytest.raises(AssertionError, match=r"Unexpected|Unrelated"):
+        guard(event, ("/other/file",), "/other/")
+
+
+def _check_installed_context(python: Path, root: Path) -> None:
+    """Verify installed entry points against the mapped inventory on closed pipes."""
+    runtime = types.SimpleNamespace(
+        executable=str(python), prefix=str(python.parents[1])
+    )
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(protocol_wheel, "sys", runtime)
+        patch.setenv("KHUFU_WORKSPACE", str(root / "khufu.workspace.toml"))
+        patch.chdir(root)
+        assert asyncio.run(protocol_wheel._context()), "Invalid installed context"
+        selected = asyncio.run(
+            protocol_wheel._result(
+                "agent-context", "--application", "ghillie", "--limit", "60"
+            )
+        )
+        expected = asyncio.run(protocol_wheel._result("app", "get", "ghillie"))
+        assert selected["application_contracts"] == [expected], "Invalid selection"
+        with pytest.raises(RuntimeError, match="Installed invocation failed"):
+            asyncio.run(protocol_wheel._result("app", "get", "unknown"))

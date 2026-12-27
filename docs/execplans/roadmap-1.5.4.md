@@ -5,8 +5,8 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current.
 
-Status: IMPLEMENTED locally. Local integration passed. Hosted checks and review
-remain.
+Status: Review repair on the combined base. Restacking, integrated gates and
+review remain.
 
 Branch: `roadmap-1.5.4`
 
@@ -91,8 +91,8 @@ broader introspection surface. The reviewed 1.5.2 plan at `6479aa5` specifies
 workspace pin and mapping semantics. This task is narrower and should reuse its
 composition work and the 1.4.3 wire bounds.
 
-- Files: stop above 12 changed non-ExecPlan files.
-- Code: allow 350 production and 300 test lines per the selection decision.
+- Files: stop above 18 changed non-ExecPlan files.
+- Code: allow 450 production and 550 test lines after the review below.
 - Configuration: stop above 80 net lines.
 - Documentation: stop above 120 net lines, excluding ExecPlans.
 - Interface: stop if a second dispatcher or public execution API is needed.
@@ -504,3 +504,102 @@ Instrumentation before extracting the shared refusal assertion covered 5,917 of
 all nine Make gates passed on tree `68f35571`. The two invalid inputs still
 exercise separate calls and the shared assertion checks the exact diagnostic.
 Neither consumer has adopted a published package.
+
+## Review repair on b0b647c
+
+The lead approved 18 files, 450 production lines and 500 test lines for the
+disclosure, dependency injection and installed verification gaps identified by
+assessment `8125838786` and the pre-merge checks. The previous 12 files and 300
+test lines left no file slots and only two test lines for these controls. Keep
+the existing documentation and configuration limits.
+
+Test exact public details for both consumers, an unknown ID, a cache and a
+persistent workload. Share the public projection with selected and detailed
+agent context, keeping the default ID index and existing cursor bounds. Inject
+explicit environment values at the composition boundary. Validate the installed
+console with import, hook, network and sibling-read traps, a path escape and
+complete byte counts. Repeat qualification after restacking the revised
+parents. Keep the roadmap open until that evidence is complete.
+
+### Review repair evidence
+
+Both exact consumer assertions and the cache requirement assertion failed on
+the previous projection. Each of the 15 public fields was removed in turn from
+the repaired projection in a separate process. All 15 pytest runs failed the
+exact contract comparison. Substituting an incorrect missing ID code failed its
+independent assertion. The detailed context test follows every page and rejects
+a cursor after only the persistence requirement changes. The query receives a
+path and environment mapping at the composition boundary. The selection test
+supplies an empty mapping with an invalid ambient selection.
+
+Built the wheel from staged tree `ebcce915d0e4b723f8d4d298f2e8f5268448d3ab`,
+package subtree `49bc1ef8abf8ca7b27dc14ed47b5bac89dea91ff`. Subsequent test and
+documentation edits do not affect that package. Wheel SHA-256 was
+`63aa2ab6a5a94d8c89b9ca6c4c94c062c20b14300e5edc00af3f48ba19228ed7`. The lock
+digest was `b02b1f76eb9ba933200156b77814f4e80a8339ef92a281811a671da253581f88`.
+Installed into a new CPython 3.14 environment using the locked runtime only.
+The isolated probe used private copies of the pinned Episodic and Ghillie
+archives named above, with the corresponding contract fixtures, trapped modules
+and executable hooks. Run from their parent directory outside the source tree
+with `PYTHONPATH` unset and the candidate inputs set as above.
+
+```sh
+"$python" -IB "$probe" app list </dev/null
+for app in episodic ghillie; do
+  "$python" -IB "$probe" app get "$app" </dev/null
+  "$python" -IB "$probe" agent-context --application "$app" --limit 60 </dev/null
+done
+```
+
+Here `probe` is the absolute path to `tests/discovery_state.py`. The probe
+checks installed origin and traps process creation, DNS, connections and opens
+under the unrelated checkout during each get. The ordered list was 341 bytes.
+Episodic detail and context were 649 and 2,207 bytes. Ghillie detail and
+context were 637 and 2,194 bytes. Each exited zero with one undecorated record
+and an empty error stream. Both consumers retained their distinct binding,
+variable, functional check and readiness path. Replacing the private Ghillie
+Dockerfile with a symlink to the Episodic file gave exit 2, empty stdout and a
+214-byte error at `/image/dockerfile` for the list. The Episodic query still
+succeeded in 649 bytes. Restored the original file. These checks cover
+installed discovery only.
+
+The lead subsequently approved 550 test lines to exercise the installed
+metadata and smoke-binding probe from the measuring interpreter. This keeps the
+real executable on closed pipes and verifies that a missing application is
+rejected by the success-only reader. No coverage threshold changed. Against
+`09fed6c`, the repair totals 347 production and 525 test lines, 37 fixture
+lines and 56 guide lines across 14 files excluding this plan.
+
+Ruff format and lint, ty, Pylint and DF12 passed for the changed Python files.
+The focused run below passed 291 tests and four snapshots. SlipCover reported a
+pytest import rewrite warning. Full integrated coverage, hosted review and
+qualification against the restacked parents remain pending.
+
+```sh
+uv run --locked --with slipcover python -m slipcover --branch --json --out /tmp/79cov2.json -m pytest -q \
+  tests/test_installed_context.py tests/test_app_discovery.py tests/test_console_context.py \
+  tests/test_agent_context.py tests/test_context_pages.py tests/test_workspace*.py tests/test_import_boundaries*.py
+```
+
+### Requalification after extracting shared discovery logic
+
+Nose rejected the overlapping service projection and repeated workspace
+selection reset in `/tmp/lint-khufu-pr79-roadmap-1.5.4-b0b647c.out`. The public
+projection now selects service presence once and returns early for a list. Both
+tests use the same isolated working directory and environment setup. Against
+`09fed6c`, production and test totals are 340 and 539 net lines. Nose passed
+without suppressions. The same focused selection above under
+`uv run --locked pytest -q` passed 291 tests and four snapshots (exit 0,
+`/tmp/khufu-154-nose-focused.out`). Ruff, ty, Pylint, Interrogate, DF12 and
+Vulture passed. CodeScene scored the four changed files 10.00.
+
+Repeated the installed probe above in a new CPython 3.14 environment from
+staged tree `89f6b92556b158a2ed633e8fde1561f1f4eefbc1`, package subtree
+`6988e42100a87e0c68c9612f25a7a7301e82e012`. The new wheel SHA-256 was
+`44046395246e41d41364b780bf388dcc6d219ca7be2ca71cc7adc09817e44e16`. The lock
+digest was unchanged. Private copies of the previous pinned consumer fixtures
+passed the binding, variable, functional check, readiness and context
+comparisons. All five successful calls reproduced the byte counts above. The
+escaped Dockerfile still gave exit 2 with the same 214-byte diagnostic and
+field. The independent Episodic get still passed. Restored the original file in
+cleanup (exit 0, `/tmp/khufu-154-nose-wheel.out`). Full gates remain due.

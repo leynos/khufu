@@ -20,6 +20,23 @@ class WorkspaceFile:
         """Preserve the caller's original directory across subsequent changes."""
         self._file = path.absolute()
 
+    @classmethod
+    def locate(cls, path: Path) -> WorkspaceFile | None:
+        """Check an explicit path, for example WorkspaceFile.locate(path).
+
+        Returns
+        -------
+        WorkspaceFile | None
+            Only a genuinely absent file yields an empty inventory.
+
+        Filesystem errors other than absence propagate to the caller.
+        """
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            return None
+        return cls(path)
+
     def read(self) -> bytes:
         """Read only a regular workspace file.
 

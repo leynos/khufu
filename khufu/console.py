@@ -20,7 +20,16 @@ from khufu.schemas.workspace import WorkspaceError, inspection_failure
 from khufu.skills import workflow
 
 if typ.TYPE_CHECKING:
+    import collections.abc as cabc
+
     from khufu.cli.registry import Request
+    from khufu.domain.contract import Contract
+
+
+class _Expansion(typ.NamedTuple):
+    """Distinguish projected contracts from profile IDs for exact page costs."""
+
+    value: dict[str, object]
 
 
 class _ContextPage(Page):
@@ -40,7 +49,7 @@ class _ContextPage(Page):
         return Page.record_cost(value, prior if same_group else [], logs=logs)
 
     def result(self, items: list[object], cursor: str | None) -> Success:
-        """Restore the three arrays after the shared selector bounds the records.
+        """Restore the index arrays after the shared selector bounds the records.
 
         Returns
         -------
@@ -50,7 +59,11 @@ class _ContextPage(Page):
         fields = dict(self.metadata.result)
         fields["commands"] = [item for item in items if isinstance(item, dict)]
         fields["applications"] = [item for item in items if isinstance(item, str)]
-        fields["profiles"] = [item[0] for item in items if isinstance(item, tuple)]
+        fields["profiles"] = [item[0] for item in items if type(item) is tuple]
+        if "application_contracts" in fields:
+            fields["application_contracts"] = [
+                item.value for item in items if isinstance(item, _Expansion)
+            ]
         summary = json.dumps({**fields, "next_cursor": cursor}, separators=(",", ":"))
         return Success(
             fields, summary=summary, truncated=cursor is not None, next_cursor=cursor
@@ -80,6 +93,10 @@ def _context(request: Request, inventory: Inventory = _EMPTY) -> Page | Failure:
     profiles = typ.cast("list[str]", index.pop("profiles"))
     # Tag profile IDs so equal names in distinct collections stay distinct.
     records = [*commands, *applications, *((name,) for name in profiles)]
+    if "application_contracts" in index:
+        details = typ.cast("list[dict[str, object]]", index["application_contracts"])
+        index["application_contracts"] = []
+        records.extend(_Expansion(item) for item in details)
     return _ContextPage(records, revision, metadata=Success(index))
 
 
@@ -100,46 +117,62 @@ def _skill() -> Success | Failure:
     return Success({"path": path}, summary=path)
 
 
-def _discover(request: Request) -> Success | Failure | Page:
-    """Select an explicit local candidate before any checkout access.
+def _discover(
+    request: Request, path: Path, environment: cabc.Mapping[str, str]
+) -> Success | Failure | Page:
+    """Inspect an explicit workspace before projecting the requested operation.
 
     Returns
     -------
     Success | Failure | Page
         Public inventory, one application, or a classified failure.
     """
-    path = Path(os.environ.get("KHUFU_WORKSPACE", "khufu.workspace.toml"))
     identifier = request.values.get("identifier")
-    contracts = ()
     try:
-        path.lstat()
-    except FileNotFoundError:
-        pass
-    except OSError:
-        return WorkspaceError("").failure
-    else:
-        try:
-            contracts = inspect_workspace(
-                WorkspaceFile(path),
-                selection(),
+        source = WorkspaceFile.locate(path)
+        contracts = (
+            ()
+            if source is None
+            else inspect_workspace(
+                source,
+                selection(environment),
                 identifier=identifier if isinstance(identifier, str) else None,
             )
-        except (
-            workspace.MissingIdentityError,
-            workspace.PinMismatchError,
-            workspace.ApplicationMismatchError,
-            workspace.UnavailableWorkspaceError,
-        ) as error:
-            return inspection_failure(error)
-        except (WorkspaceError, ContractError) as error:
-            return error.failure
+        )
+    except OSError:
+        return WorkspaceError("").failure
+    except (
+        workspace.MissingIdentityError,
+        workspace.PinMismatchError,
+        workspace.ApplicationMismatchError,
+        workspace.UnavailableWorkspaceError,
+    ) as error:
+        return inspection_failure(error)
+    except (WorkspaceError, ContractError) as error:
+        return error.failure
+    return _project(request, contracts)
+
+
+def _project(
+    request: Request, contracts: tuple[Contract, ...]
+) -> Success | Failure | Page:
+    """Project validated contracts without opening the workspace again.
+
+    Returns
+    -------
+    Success | Failure | Page
+        The public result requested by the caller.
+    """
     match request.command.path:
         case ("app", "get"):
             return detail(contracts)
         case ("app", "list"):
             return listing(contracts)
         case _:
-            return _context(request, Inventory(tuple(c.application for c in contracts)))
+            return _context(
+                request,
+                Inventory(tuple(c.application for c in contracts), contracts=contracts),
+            )
 
 
 def dispatch(request: Request) -> Success | Failure | Page:
@@ -154,7 +187,9 @@ def dispatch(request: Request) -> Success | Failure | Page:
     """
     match request.command.path:
         case ("agent-context",) | ("app", "get" | "list"):
-            return _discover(request)
+            environment = os.environ
+            path = Path(environment.get("KHUFU_WORKSPACE", "khufu.workspace.toml"))
+            return _discover(request, path, environment)
         case ("skill-path",):
             return _skill()
         case _:
