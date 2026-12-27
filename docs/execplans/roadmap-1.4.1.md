@@ -360,3 +360,13 @@ A temporary in-memory parser replacement discarded tokens after the first
 complete plan request. All four new cases failed with the missing exception.
 The unmodified parser passed 64 focused tests and one snapshot using the
 command above. Record subsequent integrated results against their own head.
+
+## Integrated parser evidence
+
+At `ad787c39ebb2a7177c1e2e96fe0c36998b838d37`, all nine local gates exited 0.
+The suite passed 315 tests and one snapshot. The logs are
+`/tmp/*-khufu-pr60-14-1-parse-request2.out`. Hosted runs 52126652366 and
+52126652184 passed. The parser propagates Cyclopts errors. The docstring
+describes them in prose because Ruff rejects indirect exceptions in the Raises
+section. The remaining change only records this evidence. PR #60 must land
+before final integration verification and merge.
