@@ -1,0 +1,503 @@
+# 5.1.2. Run an owned foreground job without a user manager
+
+Status: APPROVED. Enable mutations only after 2.2.5 qualification.
+
+## Purpose / big picture
+
+A user without a usable systemd user session can keep a validation process open
+until it finishes. Its durable job and report say that closing or losing the
+process can interrupt execution. A fresh process can recover a lost attempt
+without repeating an uncertain effect. A reachable user manager continues to
+provide detached execution and independent observers.
+
+## Conformance basis
+
+Follow roadmap 5.1.2, accepted ADR 0003 (1.1.3), ADR 0002, terms of reference
+v0.1 dated 17 October 2026 and Khufu design sections 5, 9, 10.2–10.4, 11.1–11.6
+and 13. Inspect the corresponding documents in the qualified predecessor. Draft
+observations use roadmap-2.2.4 HEAD `875420a2b78d05f559cd91c9dcc2970d58ac98da`,
+staged tree `a448e7c7e33208243299fc46a1b69c832181a8c2` and runtime tree
+`8c95596f54aa7a3a3455ce1c3a51d7e164222a21`. These trees are review inputs. The
+implementation base is PR #76 at `7e5833d9b223d3ec421055871d2dca4a81cf9abc`.
+Its runtime tree matches that reviewed above. All nine local gates and the
+installed systemd witness passed. The PR remains open.
+
+The roadmap requires 1.1.3 and 2.2.4. EP-M1 can prepare pure policy and storage
+after both qualify. Require qualified 2.2.5 before enabling any mutation or
+exercising a foreground effect. Its per-environment lock, cancellation and
+observer interfaces are mandatory integration dependencies. EP-M2 and EP-M3
+need the actual shared operation from 2.4.2 and report producer from 2.5.1 for
+integrated acceptance. Use the same lock and observation API for both execution
+modes. Do not construct another engine, lock policy or report format if a
+downstream component has yet to land. Keep the core work independently testable
+and record the precise missing seam. Task 5.1.3 depends on this work. The
+estate manifest is independent.
+
+## Context and orientation
+
+The 2.2.4 draft uses `khufu/application/submission.py` for reservation.
+`submit` requires trusted matching manager evidence before touching storage.
+`khufu/application/supervision.py` dispatches a newly created receipt only. The
+writer commits the reservation before a separate attempt transaction. Replay
+can encounter a job with no worker row. That gap cannot establish foreground
+ownership. `khufu/ports/supervision.py` exposes the manager probe and worker
+store. The concrete probe in `khufu/adapters/commands/supervision.py` currently
+returns the same absent value for a bad bus override, root UID, timeout and
+missing manager. `khufu/worker.py` verifies cgroup and invocation identity. Its
+current production entry refuses to claim successful application execution. The
+successful 2.2.4 barrier fixture only exercises supervision.
+
+The v3 ledger records service details. `khufu/adapters/ledger.py` is already
+385 lines. Reuse the ledger port and extract cohesive persistence operations if
+needed. The existing submission and supervision services total 169 lines. The
+worker, supervisory model and four relevant test modules add 765 lines. Earlier
+1.3.1 expanded from 100 to 250 code lines for missing workflow checks. No
+comparable repeated increase for foreground work was found. Plan for migration,
+crash and installed-host witnesses from the outset.
+
+## Constraints
+
+Keep rootless Linux, private local SQLite storage, Cuprum command effects, the
+generated registry, a single worker operation and one response writer. Preserve
+existing ownership, resource and platform checks. No alternative provider,
+daemon, rootful fallback, nested scope, manager manipulation or unapproved
+public flag. Do not weaken detached checks or forge a Manager. Read-only
+commands never require a manager. Never include a PID, environment dump,
+credentials, rejected values or private paths in public diagnostics. Do not
+start a second worker after a timeout, lost start reply, denial, identity
+mismatch or duplicate submission. Do not modify accepted ADRs.
+
+## Tolerances (exception triggers)
+
+Set BASE to the verified immediate predecessor SHA. Use
+`git diff --cached --numstat "$BASE"` with all intended files staged and
+`git diff --numstat "$BASE"...HEAD` after committing. Count additions minus
+deletions independently by purpose. Exclude ExecPlans. Allow 1,500 code lines
+for selection and service integration (300), storage and recovery (300), tests
+and installed probes (700) and contingency (200). Allow 120 configuration lines
+for fixtures and schema declarations including 30 contingency and 160 prose
+lines for the guides, roadmap and design including 30 contingency. Executable
+workflow hunks and test harnesses count as code. No generated exclusions. Keep
+each code file within 400 lines. Reassess before exceeding a category, adding
+dependencies, changing the substrate or weakening a guard. If public selection
+semantics conflict with the accepted design, document the decision needed and
+continue independent verification.
+
+## Risks
+
+A generic failed probe can turn a configuration error into unintended local
+execution. Preserve distinct reasons and fail closed on ambiguous evidence. A
+live process can be mistaken for a lost one by a racing reader. Require
+exclusive lifetime evidence and a second transactional state check. A process
+killed with SIGKILL cannot run a finalizer. Recovery has to occur on a
+subsequent explicit reconciliation. Unexpected effect outcomes and missing
+reports remain visible. Never claim immediate guaranteed persistence by a dead
+process.
+
+## Verification plan
+
+Model a scoped key as mapping to one frozen plan and job. Each attempt has one
+immutable execution mode, an owner claim, ordered evidence and job state. The
+report reads its mode from the same persisted attempt. Existing jobs without
+reliable mode evidence stay explicitly unresolved. No service result or missing
+unit implies a foreground attempt.
+
+For a new request, validate the local owner, environment and plan. A reachable
+running or degraded user manager selects supervision even without lingering. A
+confirmed absent user session allows synchronous foreground execution. Preserve
+exit 3 without a queued job for root, unsafe bus selection, ambiguous probe
+failures and mismatched owner or environment. Follow the established doctor
+contract for distinguishing absence from uncertainty. Never treat a failed
+detached start as a fresh mode-selection opportunity.
+
+An atomic reservation publishes the key, job and durable mode together. Mode is
+not part of the idempotency key. A repeat with a changed plan returns exit 5.
+An exact replay preserves the original mode, history and job identity even
+across a manager change. No second effect can follow replay. Confirm these
+properties through an independent SQLite reader, racing callers and forced
+rollback between writes. Use the existing transaction boundary without nesting
+a second writer.
+
+### Ownership and lock order
+
+Use a stable, private, per-job Linux advisory lock to establish the lifetime of
+a foreground owner. Open descriptor-relative with no symlink following. Check
+file type, owner and permissions. Never unlink the lock underneath a contender.
+Neither lock descriptor passes to children. A PID or process group number alone
+proves no identity. Keep both locks distinct from the SQLite writer reservation.
+
+For every path requiring multiple locks acquire the job lifetime lock first,
+the 2.2.5 environment mutation lock second, and only then a short ledger writer
+transaction. Release in reverse order. A path needing only a subset keeps that
+order. Never acquire or wait for an OS lock while holding a database
+transaction. Never hold a transaction across external effects, probes, process
+waits or cancellation grace periods. Use finite deadlines. Read-only observers
+acquire neither OS lock.
+
+1. For a new foreground candidate allocate a prospective job identity through
+   the existing identity source. Acquire its lifetime lock, then reserve the
+   job, key and mode in a short writer transaction with no environment effect.
+   Confirm the committed ID matches the locked identity. On replay or conflict
+   release the unused claim. A replay never starts a worker.
+2. Keep the lifetime lock through terminal commit. Before state-sensitive
+   execution acquire the environment lock and recheck the attempt and any
+   cancellation request in a short transaction. Hold the environment lock for
+   the entire state-sensitive run, including outcome recording and
+   reconciliation. Before accepting a new effect, check for unresolved prior
+   work in the same environment. Refuse or defer a conflicting mutation pending
+   reconciliation even if a dead owner released its OS locks.
+3. Recovery reads a snapshot, releases the reader, and tries the original
+   lifetime lock non-blockingly. On contention the owner may still be alive. On
+   success obtain the environment lock, then re-read the attempt, mode and
+   state in a short writer transaction. Only a matching nonterminal foreground
+   attempt can be marked interrupted. Permission errors, missing evidence or
+   lock timeouts prove no loss. Never resolve a different job while holding
+   this job's claim. Release and restart in canonical order.
+4. An owner may die while its children or accepted external operations
+   survive. Establish descendant identity through the existing 2.2.5 ownership
+   mechanism and re-observe external effects. Stop only verified owned groups
+   with bounded grace. Ambiguous identities forbid signalling or replay.
+   Preserve indeterminate evidence and block unsafe mutation. Cancellation
+   first commits the durable request in a short transaction. Let the live owner
+   respond without waiting on its own lifetime lock. Reconcile a lost owner
+   through step 3. Cancellation never authorizes deletion or implies rollback.
+
+Assume cooperating local writers, private stable directories, OS lock release
+on process exit and SQLite atomicity. A fork that inherits a lock invalidates
+the loss argument. Exercise descriptor inheritance with a surviving child.
+
+The worker transitions queued to running, commits intent before effect, and
+records the observed result before terminal completion. Successful execution
+implies a durable outcome, never merely a process exit. Losing a queued or
+running owner records interrupted via legal transitions. A reader alone never
+mutates history. Recovery preserves pending intents and enters reconciliation
+before any retry. The two histories on either side of an unrecorded effect are
+indistinguishable until the real observer reports evidence. Preserve
+indeterminate outcomes for unsafe replay. A stale completion cannot alter a new
+attempt. These invariants follow by checking every legal transition and
+preserving ownership across commits. Hypothesis explores sequences. Real
+process tests exercise the OS assumptions. A solver over simulated locks would
+not establish the external guarantees.
+
+## Plan of work and milestones
+
+### EP-M1. Select and persist ownership through the existing submission path
+
+Before editing, verify the qualified 2.2.4 base and inspect its execution,
+storage and reporting seams through CodeGraph. Reconcile this plan with any
+changes. Start with failing selection and replay tests. Refine the probe's
+typed outcomes, keeping session effects in the adapter and the selection rule
+pure. Share the scoped reservation decision across modes. Persist the mode in a
+forward migration with strict fields, preserving existing service rows,
+histories and pending jobs. Exercise v3 reopen, interrupted migration, unknown
+future versions and independent reads before and after commit.
+
+Use a finite matrix of manager conditions and required refusals. Run the
+existing supervised witness unchanged. Inject a defect that equates every probe
+failure with session absence. Require the unsafe-override case to detect the
+incorrect reservation. Remove mode from the transaction in a temporary copy and
+require the fresh-reader invariant to fail. Restore both. Record the migration
+evidence, coverage and remaining integration seams.
+
+### EP-M2. Exercise owner loss and shared reporting
+
+Add failing tests in `tests/test_foreground_recovery.py` before connecting the
+existing worker body to the invoking process. Never put a test fixture entry
+point into production. Exercise process death after reservation, after intent,
+after the external effect but before observation, and after terminal commit. A
+controlled effect writes one marker under a private test directory. Use a
+bounded Cuprum child with an explicit barrier. Terminate only the exact test
+child. Reopen the ledger from another process and verify state before and after
+explicit reconciliation. A live control must retain its claim. Run two recovery
+contenders and require exactly one interruption on confirmed owner loss.
+Demonstrate a child alive after the parent dies using a test-only marker and
+bounded release barrier. Prove neither descriptor is inherited, a competing
+mutation cannot pass unresolved work, and unrelated processes remain untouched.
+Check queued and running cancellation, repeated requests, bounded graceful stop
+and an ignored stop requiring escalation under 2.2.5. Verify an interrupted
+cancellation reconciles before retry. Test same-key repeats while live, after
+interruption and after completion. Kill the owner immediately after terminal
+commit but before returning to the caller. Reopen and reconcile twice. The
+original terminal outcome, events, report fields, job ID and effect count must
+remain unchanged. During an unresolved effect the count cannot increase until
+policy and observation permit a new attempt. Run a concurrent supervised worker
+against the same environment and require serialization. An unrelated
+environment can proceed within global limits. Disable the lifetime check
+temporarily and require a live-owner test to fail.
+
+Use the shared 2.5.1 report model and actual job observation service. Agree the
+field names with the integrated producer before changing the public schema.
+Proposed fields are `execution.mode = "foreground"` and
+`execution.detached = false` on both job and report, with the stable warning
+`FOREGROUND_PROCESS_LOSS` explaining that losing the invoking process
+interrupts the job. Reuse equivalent existing fields if present. Assert the
+same job ID and recorded attempt, the exact typed values and warning in
+canonical JSON and corresponding JUnit properties. Read the stored report from
+a separate process after a manager state change. Compare both successful and
+failed outcomes. Do not invent a successful report for a killed job. If
+completion already persisted before the crash, retain its terminal result.
+Remove the warning temporarily and require the report assertion to fail.
+
+### Observer and owner behaviour
+
+Design sections 9 and 10.3 bind exit 130 to SIGINT interrupting a client while
+the worker continues. Exercise this with a detached observer and a separate
+observer of a foreground job. Verify the same worker still progresses. An
+independent `jobs get --wait --wait-timeout 1s` must exit 9 without cancelling,
+changing execution deadlines or terminating either worker. Exercise `--timeout`
+separately as the actual execution deadline. Use the existing bounded
+single-document channels on all observable outcomes.
+
+A foreground owner remains until completion. It cannot truthfully acknowledge
+detached submission or stop waiting while still running in the same process. On
+owner SIGINT preserve committed intents, reconcile owned children and record
+interrupted work when possible. A subsequent waiting observer sees exit 10 for
+interrupted or indeterminate work. SIGKILL itself returns no Khufu envelope. A
+later recovery process establishes the interruption.
+
+The design does not specify how a submitting foreground owner should honour an
+explicit observer-only timeout, or the immediate exit of an owner interrupted
+by SIGINT. First check whether the integrated 2.2.5 interface already settles
+these cases. Prefer a synchronous foreground submission and an explicit
+pre-effect input refusal for an incompatible observer deadline. For a caught
+owner interruption prefer exit 10 when work is interrupted. Use 130 only for a
+client interruption with a surviving worker. If the existing public contract
+instead requires a detached return or 130 for the owner, record the exact
+conflict and request owner adjudication before changing those semantics. No
+such decision is needed for storage or for independent observer tests.
+
+Add `tests/features/foreground.feature` with bindings in
+`tests/test_foreground_bdd.py` and keep these scenarios synchronized.
+
+```gherkin
+Feature: Foreground execution without a user manager
+  Scenario: Complete in the invoking process
+    Given a verified local session without a user manager
+    When the caller submits a valid job and remains alive
+    Then the job and report identify the same completed attempt
+    And both record execution.mode as foreground and execution.detached as false
+    And the report warning FOREGROUND_PROCESS_LOSS explains interruption on process loss
+
+  Scenario: Preserve the terminal commit when the reply is lost
+    Given a foreground job with a committed successful result
+    When its owner dies before replying and the same key is submitted again
+    Then the original job and result survive without another effect
+
+  Scenario: Expire a separate wait
+    Given a live foreground job and an independent waiting observer
+    When the observation deadline expires
+    Then the observer exits 9 and the same foreground owner continues
+
+  Scenario: Cancel a live owner with a surviving child
+    Given a foreground job with an identified running child
+    When the caller requests cancellation twice
+    Then a durable request precedes the bounded stop and reconciliation
+    And unrelated processes remain untouched
+
+  Scenario: Lose the owner with an unresolved effect
+    Given a foreground owner holding a committed step intent
+    When the owner dies and a fresh process reconciles the job
+    Then the job is interrupted and the intent remains available for observation
+
+  Scenario: Retain a detached worker after observer loss
+    Given a reachable degraded user manager and a verified running service
+    When the waiting observer exits
+    Then the same service invocation continues
+
+  Scenario: Distinguish an observer signal from owner loss
+    Given a live foreground job and a second process waiting for completion
+    When the waiting process receives SIGINT
+    Then the observer exits 130 and the foreground owner continues
+```
+
+### EP-M3. Qualify the installed wheel and report on real sessions
+
+Identify an already authorized Linux runner or session through the host
+inventory. Record the runner identity, account authority, isolation policy and
+access route without credentials. Prefer a provisioned CI runner with a
+documented non-login execution context and no user manager. Verify that the
+runner has an approved local filesystem for the ledger, CPython 3.14, the
+locked dependencies and the tools required for the chosen workload. Use the
+normal job or session interface only. Do not log into another account, modify a
+service or session, transfer private repository contents to an unapproved host,
+or remove environment variables to force absence. If no approved candidate
+exists, report the missing runner and request an authorized ephemeral non-root
+runner without user systemd. Proceed with the local fault matrix and managed
+control independently.
+
+Run the following checks within that job before the installed probe. Capture
+only the non-secret status, UID classification, socket-presence booleans and
+manager result. Corroborate manager absence with the runner's provisioning
+contract or a read-only observation of the matching user service on this host.
+A failed client call alone is inconclusive.
+
+```sh
+set -eu
+test "$(id -u)" -ne 0
+test "$(uname -s)" = Linux
+test ! -S "/run/user/$(id -u)/bus"
+test ! -S "/run/user/$(id -u)/systemd/private"
+if command -v systemctl >/dev/null; then
+  rc=0
+  timeout 5 systemctl --user is-system-running >/dev/null 2>&1 || rc=$?
+  test "$rc" -ne 0
+  test "$rc" -lt 124
+fi
+```
+
+A timeout, unexpected socket, conflicting observation, stale local override or
+degraded but reachable manager disqualifies this absence witness. Verify the
+classification again after the test. The commands observe a specific runner
+configuration and do not define production selection policy.
+
+Use an authorized non-root Linux account without a usable user systemd session.
+Independently establish manager absence and verify the actual adapter decision.
+A mocked manager, clearing bus variables on a managed host, hiding systemctl,
+or a deliberately invalid address does not qualify. Never disable a manager,
+edit lingering or disrupt another session. A rootless container without systemd
+can supplement absent-session coverage for the isolated process fixture. Do not
+present it as validation of host cluster prerequisites. If no qualifying host
+is available, record the specific missing witness and keep acceptance open.
+
+Build a wheel and run its installed code from outside the checkout with no
+source import path. The probe must use the shared service, actual session probe
+and real ledger. Require proof the process executing the bounded job is the
+invoking process, zero transient starts, completed work and an independent read
+of the recorded mode and warning. Repeat with an interrupted owner and exercise
+a managed-session control against the same wheel. Bound each child wait to 30
+seconds and the local witness to 180 seconds. Bound actual consumer runs by the
+reviewed frozen plan deadlines. A timeout blocks acceptance.
+
+Use the existing pinned Episodic and Ghillie contracts to check independent
+identities, the top-level and nested Secret bindings and their distinct
+functional check declarations. Keep contract observations separate from
+successful live application operations. For the downstream integration witness,
+use the existing installed plan/run and report flow from tasks 2.4.2 and 2.5.1
+against a qualified consumer. Record the exact consumer commit, platform lock
+digest, image identities, operation, status, report digest, recovery and
+teardown. If that path requires an unavailable host capability, preserve the
+concrete refusal and do not manufacture a passing report.
+
+## Concrete steps
+
+Use the verified task worktree. Record the initial failing assertion before
+each implementation. Run applicable focused tests after each repair. Set the
+private, absolute scratch lease path in `lease` from the active run. Keep build
+output outside /tmp. Run gates one at a time through the designated scrutineer,
+preserving exit statuses and bounded logs for each milestone.
+
+```sh
+set -eo pipefail
+export UV_PYTHON=3.14
+git branch --show-current
+git status --short --branch
+git rev-parse HEAD
+uv sync --locked
+uv run --locked pytest -q tests/test_foreground_selection.py tests/test_submission*.py
+uv run --locked pytest -q tests/test_foreground_recovery.py tests/test_foreground_bdd.py
+uv run --locked pytest -q tests/test_worker_supervision.py tests/test_supervision_state_machine.py
+make fmt
+make check-fmt
+make typecheck
+make lint
+make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+git diff --check
+```
+
+Create `tests/test_foreground_wheel.py` as a directly invoked qualification
+harness with a main guard. Follow docs/scripting-standards.md. Resolve its
+absolute path before leaving the checkout. Use a fresh private directory for
+each invocation. Install the same hashed wheel and locked runtime closure on
+each qualifying host. Verify the wheel digest again after transfer.
+
+```sh
+: "${lease:?set the private lease directory}"
+b=$(mktemp -d "$lease/foreground.XXXXXXXX")
+probe="$PWD/tests/test_foreground_wheel.py"
+uv build --wheel --out-dir "$b"
+sha256sum "$b"/*.whl
+uv venv --python 3.14 "$b/.venv"
+UV_PROJECT_ENVIRONMENT="$b/.venv" uv sync --locked --no-dev --no-build --no-install-project
+uv pip install --no-deps --python "$b/.venv/bin/python" "$b"/*.whl
+(cd "$b" && env -u PYTHONPATH timeout 180 .venv/bin/python -I "$probe" --require-absent-manager "$b")
+```
+
+On the managed control host repeat the 2.2.4 installed-service witness from its
+ExecPlan with this same wheel. Reuse the operative plan/run/report examples
+below after checking the integrated descriptor spellings. Supply the exact
+verified plan and report IDs from the preceding response, using the isolated
+consumer workspace and an unused non-sensitive request key.
+
+```sh
+khufu plan create --app episodic --suite smoke --json
+khufu run create --plan "$plan" --idempotency-key "$key" --wait --json
+khufu report get "$report" --deliver stdout --json
+```
+
+Require exit zero, one JSON document and empty stderr on success. Never infer
+report content from the job alone. Verify the installed executable origin
+before using these commands. Record any changes to example syntax and actual
+host setup before claiming acceptance.
+
+## Validation and acceptance
+
+Only mark 5.1.2 complete after a real foreground job, actual report with weaker
+durability, abrupt process loss, replay safety, detached control, and gates
+have succeeded. Keep consumer smoke evidence separate. Confirm no credential
+canaries in public output, ledger or retained evidence. Update the design, user
+and developer guides to describe the actual selection and recovery rules, then
+update the roadmap. Keep ADR 0003 unchanged.
+
+## Idempotence and recovery
+
+Reuse a caller key only for its original scoped plan. After interruption read
+the committed mode, owner and intent before any new action. Confirm ownership
+independently before cleaning up a test target. Do not replay a migration,
+delete an uncertain resource, signal another job, erase history or downgrade a
+ledger. Retain the compatible reader and use a reviewed forward migration for
+any correction. Roll back the code in reverse dependency order and retain all
+user records.
+
+## Progress
+
+- [x] 2026-12-27 15:55 UTC. Read the accepted decision, roadmap, design and
+  staged 2.2.4 supervision and submission contracts. Drafted in leased scratch.
+- [x] 2026-12-27 15:57 UTC. Revised the draft after peer review to require
+  2.2.5 before mutations and separate owner loss from observer interruption.
+- [x] Reviewed the verified predecessor runtime and incorporated independent
+  design review before the planning checkpoint.
+- [ ] EP-M1. Select and persist execution mode safely.
+- [ ] EP-M2. Verify loss and report semantics.
+- [ ] EP-M3. Qualify real sessions and the integrated report.
+
+## Surprises & discoveries
+
+The current session probe conflates absence with unsafe and inconclusive
+outcomes. The 2.2.4 real worker test verifies a finite fixture while the
+production entry has no connected application operation. A foreground fixture
+alone cannot close report acceptance.
+
+## Decision log
+
+Keep a single execution engine. Distinguish the foreground lifetime claim from
+a systemd invocation identity. Persist mode at reservation time so a missing
+service row cannot select an execution mode. Treat integrated report delivery
+as a concrete acceptance dependency without postponing independent ownership
+and storage work.
+
+## Outcomes & retrospective
+
+No foreground implementation or host qualification has occurred yet. The actual
+manager-free host, operation and report remain to be verified.
+
+## Revision note
+
+Recheck the integrated session policy and exact host commands before EP-M3.
+
+Peer review added a single lock order, surviving-descendant and post-commit
+crash controls, explicit report assertions, and the runner selection procedure.
+Validate the integrated CLI semantics before publication.
