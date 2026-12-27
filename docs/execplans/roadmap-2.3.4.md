@@ -1,0 +1,362 @@
+# 2.3.4. Characterize Episodic with a temporary PostgreSQL fixture
+
+Status: APPROVED. This task temporarily characterizes the existing Episodic
+database bootstrap and application behaviour while the shared deployment path
+is being proved. Success is observable when an isolated test-only PostgreSQL
+fixture reproduces the consumer's actual `DATABASE_URL`, migrations, database
+readiness, and a real application operation, and the public contract cannot
+select that fixture.
+
+## Conformance basis and dependency state
+
+Roadmap 2.3.4 depends on 2.3.3 and 1.2.1. It requires a test-only harness for
+the existing bootstrap, `DATABASE_URL`, and database-aware readiness. The public
+`.khufu.toml` schema must not select it, and roadmap 3.3.2 explicitly removes
+the fixture after shared CNPG parity is established.
+
+Follow Khufu design §§3.2, 4.1–4.2, 6.2, 7.2, 8.3–8.4, 9, 10.2–10.4, 11,
+12.1–12.2, 13–15 and 16, plus the terms of reference and context. Preserve
+accepted ADRs, particularly ADR 0002's rootless kind substrate and ADR 0004's
+shared typed service specifications. This fixture is a temporary extraction
+tool, not a PostgreSQL product capability.
+
+2.3.3 and 1.2.1 are prerequisites. Reconcile exact branch heads and acceptance
+evidence before integration. Keep the fixture out of public command
+descriptors, schemas, plans, installed API and production packaging. Do not
+make other consumers or future user contracts depend on it. If the task cannot
+be implemented without adding a public selectable capability, stop and record
+that conflict.
+
+## Actual Episodic behaviour to preserve
+
+Use the exact Episodic revision recorded in the 1.2.1 baseline and capture the
+revision in evidence. Preserve its existing local PostgreSQL bootstrap, the
+chart's named application Secret and `DATABASE_URL`, database migrations,
+database-aware readiness, writable object-store mount, and real application
+operation. The PostgreSQL fixture is confined to the designated extraction
+slice. It does not replace the chart's direct Secret binding or the separate
+ExternalSecret fixture. It does not change application semantics.
+
+At pinned Episodic revision `93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c`,
+`scripts/local_k8s/manifests.py::local_postgres_manifest` describes a
+local-only PostgreSQL Service and one-replica StatefulSet using
+`postgres:16-alpine`, `PGDATA=/var/lib/postgresql/data/pgdata`, and `emptyDir`.
+It parses the configured `DATABASE_URL` to derive the database, user and
+password. Its Pod readiness uses `pg_isready` with the decoded user and
+database, with a five-second initial delay and period and a three-second
+timeout. Preserve these as baseline facts; they are not public Khufu contract
+fields. Apply Secret material through stdin or a private process channel and
+canary-scan argv, stdout, stderr, logs, reports and ledger fields.
+
+Application readiness is a separate check: `episodic/api/runtime.py` builds the
+database probe with `SELECT 1`, and `HealthReadyResource.on_get` returns 200
+only when all checks pass, otherwise 503. It proves connectivity, not schema
+migration. Record the migration result/head and the application operation
+independently.
+
+Use the real domain operation represented by
+`tests/test_profile_template_api.py::test_profile_and_template_api_round_trip`:
+create a series profile and episode template through their API, assert both 201
+responses and the template's profile reference, update both, reject stale
+writes, and verify history plus the structured brief. The exact request and
+assertion details come from the pinned consumer source and tests. Do not call
+this a live #505 receipt; the baseline review found no such receipt. A separate
+`tests/test_episodic_baseline.py` preview witness also checks a temporary
+object-store write and profile persistence across an upgrade; only use that
+upgrade assertion if its exact pinned evidence is part of the task's candidate
+receipt.
+
+The test harness provisions an isolated PostgreSQL instance only inside the
+test-owned rootless kind cluster, outside the installed Khufu wheel. The
+harness returns only typed references and test-scoped readiness results. Secret
+values remain in Kubernetes Secret objects and the private test process
+environment. Never place plaintext credentials in plans, logs, reports, command
+arguments, ledger fields, snapshots, or evidence.
+
+For the direct chart path, the pinned local witness uses Secret
+`episodic-local`; the rendered Deployment must have one required `DATABASE_URL`
+`secretKeyRef` with key `database-url`. Confirm that binding against the exact
+consumer revision before implementation. Keep the separate ExternalSecret
+fixture as a distinct provisioning witness. Do not pass Secret bytes through
+Helm arguments or capture them in output.
+
+## Invariants and proof sketch
+
+- The fixture harness is test-only and cannot be selected by `.khufu.toml`,
+  parsed as a user option, called by installed public commands, or included in
+  the installed wheel. Inspect the built wheel to prove it contains no fixture
+  module or entry point.
+- PostgreSQL resources and credentials are owned by the test environment and
+  isolated namespace. Target identity is verified by 2.1.3 before every
+  mutation. Cleanup only touches the exact test-owned resources after their
+  ownership is verified.
+- The application receives the same `DATABASE_URL` semantics. Database
+  connectivity readiness and the migration head are separate observations; both
+  must pass before the domain operation.
+- The acceptance operation is a real Episodic domain operation using the
+  migrated database and writable object store: profile and template create,
+  update, stale-write rejection, history and structured-brief assertions. A
+  health endpoint or `SELECT 1` alone is not success.
+- The fixture is temporary, has no public rendering or selection path, and
+  has an explicit 3.3.2 removal target once CNPG parity is established.
+
+Model the fixture as a typed test-only capability with states absent, starting,
+ready, failed, and cleaned. The relation maps those states to namespace-scoped
+Kubernetes resources, Secret references, database schema state, application
+readiness, and teardown evidence. Correctness requires that only ready plus
+expected migrated schema enables the application operation; cleanup removes
+only recorded owned objects. Prove non-selectability with schema and
+installed-command rejection tests, and prove the real workflow with rootless
+kind. The finite harness lifecycle does not warrant a formal solver.
+
+Verification is non-vacuous only when the positive witness reaches every
+required part of the application operation and each fault control reaches its
+intended branch. Keep explicit coverage assertions for absent, starting, ready,
+failed and cleaned fixture states; a test skip or a filtered-away witness is a
+failure. Seed one representative defect per critical boundary: allow a public
+fixture selector, accept operation before the expected migration, and remove by
+resource name without checking ownership. The corresponding tests must reject
+each defect for that boundary's reason. Rootless-kind evidence is required for
+actual cluster identity and application behaviour; controlled fakes cannot
+prove those platform facts.
+
+Secret handling has a bounded evidence claim. Generated canaries scanned in
+argv, captured streams, logs, reports and ledger fields can show that those
+observed outputs did not contain the test secret. They cannot prove that no
+unobserved channel or arbitrary secret value can ever leak. Pair the canary
+checks with the data-flow boundary review: Secret bytes enter only Kubernetes
+Secret data and the private test process environment, while public results
+contain references and classifications only. Do not describe this as a
+universal proof of secret non-disclosure.
+
+## Behaviour scenarios
+
+Add the Khufu acceptance feature at
+`tests/features/episodic_postgres_extraction.feature` and bind it to pytest-bdd
+steps that invoke the pinned consumer operation. Keep the existing Episodic
+unit/API test as the domain assertion source. The acceptance behaviour is:
+
+```gherkin
+Feature: Preserve Episodic's database-backed profile and template operation
+
+  Scenario: Persist a profile and its episode template
+    Given the pinned Episodic image and chart use the test-owned database
+    And migrations report the expected schema head
+    And database-aware readiness is successful
+    When the client creates a series profile and an episode template
+    And updates both records and attempts a stale write
+    Then both create responses contain persisted IDs
+    And the template refers to the created profile
+    And the stale write is rejected
+    And history and the structured brief match the updated records
+
+  Scenario: Do not treat database connectivity as migration success
+    Given PostgreSQL accepts a connection but the expected migration is absent
+    When database-aware readiness and the migration check run
+    Then readiness may report connectivity only
+    And the migration check fails
+    And the application operation does not report success
+
+  Scenario: Clean up only the test-owned PostgreSQL fixture
+    Given a similarly named PostgreSQL resource is not owned by this test
+    When the test teardown runs
+    Then teardown leaves the foreign resource in place
+    And reports the cleanup outcome separately
+```
+
+Map these scenarios to the repository's existing pytest-bdd runner. Do not add
+a framework or treat the quoted scenarios as passing evidence by themselves.
+
+## Acceptance criteria
+
+- A repository-level source hazard test proves that public schema and
+  descriptor registries contain no PostgreSQL fixture selector or production
+  capability. Unknown or injected fixture fields fail validation with no side
+  effect.
+- A test-only harness starts an isolated PostgreSQL fixture with explicit
+  ownership labels and unique test identity, creates the exact application
+  Secret reference, and passes `DATABASE_URL` without exposing its value.
+- The original Episodic migration chain succeeds against the fixture, records
+  the expected head, and is repeat-safe. Application database-aware readiness
+  proves connectivity only; the independently recorded migration result gates
+  the domain operation.
+- The existing Episodic image and chart run against the fixture. The test
+  verifies database bootstrap, migration, writable object-store mount,
+  readiness, and the real profile/template API operation described above. The
+  evidence includes created IDs, template-to-profile linkage, updated records,
+  stale-write rejection, history and structured brief.
+- Negative controls cover absent PostgreSQL service, wrong Secret key,
+  unreachable endpoint, missing migration, stale schema, empty readiness
+  selection, wrong namespace/cluster identity, and a similarly named foreign
+  fixture. Each fails before a false ready/success result.
+- Cleanup tests cover normal completion, application failure, migration
+  failure, cancellation before and during startup, and interruption during
+  cleanup. Cleanup independently verifies the authenticated cluster identity,
+  namespace UID, exact Service and StatefulSet UIDs and test owner identity. It
+  never removes an unrecognized object by name alone. Cleanup evidence is
+  separate from the primary application result.
+- Installed-candidate evidence records exact Khufu wheel digest, Episodic
+  revision, original and built image identities, private target identity,
+  commands, migration head, application assertion, failure controls, and
+  teardown. Real rootless-kind execution is distinct from source fixtures and
+  controlled command tests.
+- Record the image's observed immutable `imageID`, not its existing tag alone.
+  Do not invent a platform-lock digest. Link one only if the 3.1.1 artefact has
+  produced and verified an exact lock receipt; otherwise record it as
+  unavailable and keep lock-qualified claims out of this task's evidence.
+- The fixture is marked test-only in source, packaging and documentation and
+  appears in the explicit future removal checklist for 3.3.2. No claim is made
+  that PostgreSQL is a supported Khufu service.
+
+## Non-goals
+
+This task does not add PostgreSQL to the public contract schema, make raw
+PostgreSQL a supported Khufu capability, change Episodic's application
+behaviour, replace CNPG, modify its operator pins, change Ghillie/Corbusier, or
+remove the fixture before 3.3.2 parity criteria pass. It does not claim CNPG
+equivalence from this raw fixture.
+
+## Milestones
+
+### M1. Capture the consumer baseline and public-boundary proof
+
+Record exact Episodic revision, image identity, chart values, Secret name and
+key, local PostgreSQL manifest facts, migration head, readiness predicate,
+writable mount, smoke suite, and the profile/template API operation. Inspect
+current public descriptors and `.khufu.toml` schema using CodeGraph. Define the
+test-only harness boundary and prove it is unreachable from public parsing,
+planning, and installed command metadata. Confirm 2.3.3 and 1.2.1 dependency
+receipts.
+
+Acceptance: a baseline table maps each behaviour to its source, existing test,
+fixture assertion, and later removal evidence. The public schema has a
+failure-inducing negative control for attempted fixture selection.
+
+### M2. Add red fixture, migration, and readiness tests
+
+Add tests for isolated resource ownership, private Secret reference, migration
+head, retry behaviour, database-aware readiness, and the profile/template
+application operation. Add negative controls for wrong key, missing service,
+wrong target, stale migration state and cleanup of a foreign object. Use
+generated credentials only in memory or test-owned Kubernetes Secrets and
+canary-scan all observable outputs.
+
+Acceptance: each negative test fails for the specific intended reason, and none
+can pass by health-only response or test skip.
+
+### M3. Implement the test-only extraction harness
+
+Implement the fixture in the test harness and its test-only dependencies, not
+in a Khufu runtime module. Keep it out of the public schema, registry,
+installed wheel and user guides. Start and inspect only test-owned PostgreSQL
+resources. Supply the actual application Secret reference and use the
+consumer's existing migrations/readiness path. Record per-resource identity and
+independently bounded cleanup outcome.
+
+Acceptance: fixture lifecycle tests pass and public schema/command tests
+continue to reject any attempt to select it.
+
+### M4. Prove rootless consumer behaviour
+
+Install the exact candidate wheel in an isolated CPython 3.14 environment and
+run the original Episodic image and chart on a fresh test-owned rootless kind
+cluster. Execute migrations, database-aware readiness, writable mount checks,
+and the real application operation. Exercise cold and existing-environment
+cases only when the identity is freshly verified. Run cleanup and verify all
+owned resources are gone.
+
+Acceptance: exact installed candidate passes the real operation and all
+teardown checks. If rootless host qualification or target verification is
+unavailable, record the live milestone blocked; mocked tests do not substitute.
+
+### M5. Record the removal contract and run gates
+
+Add the raw fixture to the 3.3.2 removal checklist in
+`docs/developers-guide.md` with these parity conditions: shared CNPG deployment
+passes the same migration/head, database readiness, writable mount, smoke and
+profile/template operation assertions; the public schema has no raw PostgreSQL
+selector; no test or installed module imports the fixture after removal. Keep
+this fixture only until those conditions are proved in 3.3.2. Run all
+repository gates.
+
+Acceptance: the removal target and evidence are explicit, and the task's
+mandatory gates pass. This does not mark 3.3.2 complete.
+
+## Exact validation commands
+
+From the Khufu repository root using the locked CPython 3.14 environment,
+capture each command's full output and exit status under `/tmp`.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+Run the focused tests added by the implementation using their actual paths.
+These are proposed responsibility names, not claims that the files already
+exist. Resolve final paths against the established test layout before
+implementation; do not create placeholder tests at invented paths or weaken
+coverage.
+
+```sh
+uv run --locked pytest -q tests/test_episodic_postgres_fixture.py
+uv run --locked pytest -q tests/test_episodic_postgres_readiness.py
+uv run --locked pytest -q tests/test_public_fixture_exclusion.py
+uv run --locked pytest -q tests/e2e/test_episodic_postgres_extraction.py
+```
+
+Run real rootless kind as a separate host acceptance command. If the required
+rootless Podman, kind, authenticated target verification, network, or user
+systemd qualification is unavailable, the host test is blocked, never skipped
+into a pass. Run ordinary test gates sequentially according to repository
+instructions.
+
+## Failure handling and rollback
+
+If the fixture can be selected by a public schema or command, stop and correct
+the boundary before any cluster test. If a target mismatch occurs, do not
+create or delete resources. If migration or readiness fails, retain bounded
+test evidence and keep readiness false. Do not print database URLs or
+credentials to diagnose failures.
+
+Cleanup revalidates the exact environment and resource UIDs before removing
+test-owned PostgreSQL resources. If ownership differs, leave them in place and
+report the mismatch. If cleanup is interrupted, preserve a pending cleanup
+receipt and retry only for verified owned objects. Never delete a similarly
+named PostgreSQL resource.
+
+Rollback removes only the test-only harness and its fixture-owned test data. It
+does not change the public contract schema, consumer chart, application
+database behaviour, platform lock, or production estate. Do not remove the
+fixture early through this rollback. Its planned removal belongs to 3.3.2.
+
+For 3.3.2, remove the fixture only after 3.3.1 proves CNPG parity for the
+migration head, database readiness, writable object-store semantics, and the
+same profile/template assertions. Remove the harness and fixture-only tests or
+dependencies, then prove no source, public schema, command descriptor, test or
+installed wheel references the raw fixture. Do not count this future checklist
+as completed removal evidence.
+
+## Completion record
+
+Update this plan with exact dependency SHAs, Episodic revision, candidate wheel
+digest, observed imageID, chart and Secret binding, migration head, readiness
+evidence, application operation, negative-control results, cleanup outcomes,
+host blockers, and test-owned teardown. Keep credentials and unbounded logs out
+of the plan.
+
+## Revision note
+
+The plan now follows the pinned local PostgreSQL manifest and readiness facts,
+separates connectivity from migration evidence, and names Episodic's actual
+profile/template API operation and cleanup boundaries. It treats the harness as
+test-only and outside the wheel, records observed image identity instead of
+assuming a digest-qualified tag, and defers the platform-lock receipt until the
+3.1.1 artefact exists. It also names the future 3.3.2 removal evidence.
