@@ -1,7 +1,7 @@
 # 1.4.3. Bound complete responses and resume ordered results
 
-Status: Awaiting integrated verification. PR #65 at `4269b5d` passed local and
-hosted checks. Renew these for the repair and after #64 lands.
+Status: Candidate `58d8854` passed local, hosted and installed checks. Review
+and verification against the updated predecessor remain open.
 
 ## Purpose and conformance basis
 
@@ -200,6 +200,8 @@ dependency order if needed. No persistent state requires rollback.
       470 tests and five snapshots. Hosted Act Validation 52126609272 passed
       on attempt one and
       CI 52126609310 passed on attempt two after a dictionary bootstrap issue.
+- [x] Verify `58d8854` against `4f0f1c6` and record the fresh wheel receipt.
+- [ ] Integrate the updated PR #64 and renew review on the resulting head.
 - [ ] Renew integrated gates and complete PR verification after the
       predecessor lands.
 
@@ -498,3 +500,33 @@ reported 99.5%. Focused interrogate identified the two nested fault injectors.
 After documenting both, all ten definitions in the module passed. The final
 code and fixture total is 1254 of 1260 lines after configuring mocks at
 construction.
+
+## Candidate receipt after assessment 8124659761
+
+The assessed PR #65 candidate was `58d885470cb1a1112582325ebe9d3d7a70253355`
+against `4f0f1c61f16b3247a51009c5a0765bf5c2116097`. All nine local targets
+passed in order. These were `fmt`, `check-fmt`, `typecheck`, `lint`, `test`,
+`test-workflow-contracts`, `audit`, `markdownlint` and `nixie`. The suite
+passed 497 tests and five snapshots. The audit skipped the unpublished project
+itself. Hosted
+[Act validation](https://github.com/leynos/khufu/actions/runs/52134904800) and
+[lint-test](https://github.com/leynos/khufu/actions/runs/52134904802) passed on
+this candidate.
+
+Repeat the wheel commands above from that clean head, replacing the output
+directory throughout with the fresh `build/bounds-58d8854.9sNjE9`. The
+`khufu_cli-0.1.0-py3-none-any.whl` SHA-256 was
+`1a767c456819024c304a743f013407bbd7d97d6eafaf006112a6d728d2e39a6c`. The
+isolated, runtime-only installation exited zero with closed input. It verified
+Episodic and Ghillie smoke argument bindings, listing and report continuations,
+a 65,536-byte response, a one-byte overflow, a bounded conflict, invalid input
+rejection and generated help. No consumer workloads, publication or adoption
+are claimed.
+
+The candidate retained both one-byte cursor reservation controls and the probe
+tests rejecting lost records, mixed streams, malformed framing, incorrect error
+classification and terminal decoration. The separate installed check exercised
+actual child processes. PR #64 has since advanced to
+`6a604f4062bf5f247351287ee67557d83f4c2508`. Recheck the integrated head and its
+review before landing, then verify the actual base and head again after the
+predecessor lands. This receipt covers only the assessed pair.

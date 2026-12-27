@@ -1,4 +1,10 @@
-"""Compose installed read operations at the shared protocol boundary."""
+"""Run the installed khufu console and return the protocol's exit status.
+
+Dispatch exposes the khufu.cli.agent_context projection as a
+khufu.schemas.bounds.Page and resolves the skill through khufu.skills.workflow.
+The entry point delegates parsing, rendering and stream selection to
+khufu.cli.protocol.invoke so both inspections use the same wire contract.
+"""
 
 import json
 import sys

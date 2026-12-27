@@ -1,4 +1,9 @@
-"""Qualify installed metadata commands and consumer bindings without a checkout."""
+"""Check the installed metadata commands from outside the source checkout.
+
+Build a wheel and run tests.protocol_wheel with isolated imports and settings.
+Exercise khufu.console and verify that the path from khufu.skills.workflow
+still exposes both consumer smoke examples after the command exits.
+"""
 
 import contextlib
 import tempfile

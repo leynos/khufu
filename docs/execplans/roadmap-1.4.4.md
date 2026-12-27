@@ -1,7 +1,7 @@
 # 1.4.4. Expose command metadata and the installed workflow skill
 
-Status: Awaiting integrated verification. Local and hosted gates passed at
-`9c6d539`. Renew gates and formal review after integrating `3721f17`.
+Status: Local and hosted gates passed at `94dc4c9` on parent `58d8854`. Renew
+verification and formal review for the module documentation revision.
 
 ## Purpose
 
@@ -283,8 +283,14 @@ packaging regresses. Preserve predecessor work and unrelated changes.
       documentation repair and found no remaining in-scope omission.
 - [x] 27 December 2026. Integrated parent `3721f17` and repeated the focused
       suite, installed executable checks and in-memory boundary probes.
-- [ ] Renew integrated gates and obtain formal review before merging after
-      the predecessor lands.
+- [x] 27 December 2026. Parent `58d8854` added fault injection for the
+      installed probe. Hosted CI 52134904802 passed 497 tests and five
+      snapshots with 97.93% coverage. Act Validation 52134904800 passed.
+- [x] 27 December 2026. Head `94dc4c9` integrated those controls alongside
+      installed console discovery. Local and hosted checks passed with 629
+      tests, six snapshots and 97.09% project coverage.
+- [ ] Renew integrated gates and obtain formal review for the documentation
+      revision before merging after the predecessor lands.
 
 ## Surprises & discoveries
 
@@ -570,3 +576,41 @@ file with its ordinary rules enabled and scored 10.00. All 53 channel tests
 passed. Ruff, ty, Nose and CodeScene passed on the repair. All nine local gates
 passed after the repair with 619 tests and six snapshots. Logs are at
 `/tmp/<target>-roadmap144-c0302.out`. Hosted checks are separate.
+
+## Installed probe integration at 94dc4c9
+
+The predecessor `58d885470cb1a1112582325ebe9d3d7a70253355` checks the probe's
+ability to detect malformed streams, incorrect consumer bindings, incomplete
+pages and classification errors. These controlled failures run alongside the
+separate wheel installation and child processes.
+
+At `94dc4c9dfad1b6d9f348f16171b2b1bd02f8cc98`, formatting, format checks,
+typechecking, lint, tests, workflow contracts, audit, Markdown with spelling
+and Mermaid validation passed. Local logs use
+`/tmp/<target>-khufu-pr60-14-4-merge58d8854.out`. Both the ordinary test run
+and the separate SlipCover run passed 629 tests and six snapshots. The local
+`build/coverage.xml` recorded 4,363 of 4,494 lines covered across tracked
+Python files, or 97.09%. The audit excluded the unpublished local package.
+
+[CI](https://github.com/leynos/khufu/actions/runs/52135650554) confirmed the
+test count, snapshots and coverage. The result was 0.90 percentage points below
+the 97.99% baseline, within the one-point tolerance.
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52135650472) also
+passed. The spelling gate confirmed `typos.toml` was current. The narrow
+wire-key rule is defined in `typos.local.toml` and is present in the generated
+configuration.
+
+## Module documentation review
+
+Expand the three production and four test module descriptions to explain
+descriptor projection, console composition, installed skill lifetime and the
+verification boundaries. These edits change no command behaviour.
+
+The focused command below passed 143 tests and one snapshot. Ruff, ty, DF12
+Pylint, Nose, Skylos and Interrogate passed. CodeScene scored all seven changed
+Python modules 10.00. Against `58d8854` the change uses 423 net Python
+implementation lines, 868 test and fixture lines and 115 skill and guide lines.
+
+```sh
+uv run --locked pytest -q tests/test_{agent_context,console_context,context_pages,installed_context,protocol_wheel}.py
+```

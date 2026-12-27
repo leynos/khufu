@@ -1,4 +1,9 @@
-"""Locate workflow instructions beside the installed Python package."""
+"""Resolve the packaged workflow instructions for the skill-path command.
+
+The wheel installs SKILL.md beside this module in khufu/skills. Return its
+absolute path to khufu.console so a separate reader can open the instructions
+after the process exits, independently of the caller's working directory.
+"""
 
 from pathlib import Path
 
