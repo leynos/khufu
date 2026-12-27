@@ -389,3 +389,11 @@ scored the descriptor, protocol and installed probe 10.00. Ruff, ty, DF12
 Pylint, Nose and Skylos passed. The integrated comparison includes 797
 production lines and 830 test lines, totalling 1627 of 1800. Renew candidate
 gates before publication.
+
+## Predecessor reconciliation
+
+Candidate `4d18103` passed 598 tests and hosted validation. Its installed probe
+checks failure exits and context metadata. Separate tests exercise
+pseudo-terminal listing, 2,000-profile pagination and field pointers.
+Integrating `9d35e6f` brings in pagination revision `061195b`. Both
+predecessors still require review and landing before this branch can merge.
