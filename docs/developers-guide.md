@@ -519,6 +519,14 @@ response in a handler. Unavailable commands must fail without attempting work.
 When profile discovery lands, supply only validated profile names to the
 context projection.
 
+The installed inspector has no configured private diagnostic destination. Keep
+the optional observer unset until the roadmap 1.3.3 femtologging adapter can
+route redacted fields to a private handler and flush it on shutdown. A standard
+logger can fall back to stderr and corrupt the error envelope. For
+`skill-path`, missing files yield `SKILL_UNAVAILABLE`. Other filesystem
+exceptions remain internal errors because they do not prove absence and may
+contain private paths.
+
 ## Selecting bounded records
 
 Operations that expose a listing, log or pageable summary return
@@ -597,14 +605,28 @@ The immutable values in `khufu.domain.contract` preserve overlay order and sort
 environment bindings by name. Do not treat successful discovery as a durable
 authorization to use a path.
 
-The v1 schema owns the version, service references, codec pairings, instance
-counts and paired ingress fields. Direct construction of the immutable data
-classes does not validate these rules. Chart bindings describe application
-requirements and carry no Helm execution behaviour. Discovery uses the same
-pure decoder as in-memory validation. It maps checkout refusals to the
-corresponding contract field so both paths expose the same diagnostics. Only
-the schema constructs the protocol failure. The filesystem adapter performs the
-reads and containment checks.
+Use the domain constructors for in-memory requirements. They enforce the v1
+version, service references, codec pairings, instance counts, paired ingress
+fields and lexical path rules. The decoder shares these predicates and
+vocabularies so it can locate an invalid leaf before construction. Direct
+construction raises a fixed ValueError without the rejected value. Preserve the
+distinction between the static types `CheckoutPath` and `ContainerPath` when
+passing requirements to adapters. Their string representations retain the
+original spelling. Only the checkout adapter verifies physical containment.
+Chart bindings describe application requirements and carry no Helm execution
+behaviour. Discovery uses the same pure decoder as in-memory validation.
+
+The filesystem adapter checks containment and translates access failures to
+`SourceError` at the `ContractSource` port. Discovery reports an
+`UnavailableInputError` with field components, for example
+`("chart", "values", "0")` for the first overlay. An empty tuple identifies the
+application declaration. Keep host paths and underlying diagnostics out of
+these components. The public `discover(source)` boundary passes that error to
+`khufu.schemas.contract_fields.reject_input`. Only the schema builds the JSON
+Pointer and `ContractError.failure`. Existing workspace consumers can handle
+checkout and decoding failures identically. Reuse this translation for
+application discovery only. Workspace identity errors retain their own
+diagnostics.
 
 Reuse `khufu.schemas.contract.decode` for in-memory application contracts. The
 local table reader in `khufu.schemas.contract_fields` tracks escaped pointers

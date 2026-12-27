@@ -1,7 +1,7 @@
 # 1.5.1. Discover versioned application contracts without executing code
 
-Status: PR #66. Local and hosted gates passed at `ba1259c`. Renew verification
-for the additional decoder mapping controls.
+Status: PR #66. The integrated gates and hosted checks passed at `4158b7b`.
+Formal review is pending.
 
 ## Purpose / big picture
 
@@ -306,7 +306,8 @@ No consumer or cluster state needs reversal.
 - [x] 27 December 2026. Head `ba1259c` verified ingress field combinations.
       All 521 tests and five snapshots passed. Hosted CI 52133933418 and Act
       Validation 52133933476 passed.
-- [ ] Renew integrated gates and hosted review for the mapping tests.
+- [x] Verify the decoder mapping controls at `4158b7b` with 540 tests.
+- [ ] Complete formal review of the integrated candidate.
 
 ## Surprises & discoveries
 
@@ -523,3 +524,85 @@ Interrogate, Ambrleaks, Skylos, Vulture and Nose passed. CodeScene scored both
 
 The staged repair on `ba1259c` passed all nine local gates, including 523
 tests. Hosted checks and review remain separate.
+
+## Pre-merge controls and discovery errors after 7d97453
+
+Review 8121966753 identified rejection cases missing from the positive mapping
+checks. The revised allowance is 1,770 net Python lines for the diagnostic
+boundary and a separate refusal test module. The candidate uses 1,751 lines
+across nine Python files relative to `4f0f1c6`. No dependency change is
+required.
+
+The discovery service reports inaccessible declarations and inputs using
+`UnavailableInputError` with field components. The port reports `SourceError`
+and the adapter translates filesystem refusals there. The public entry point
+maps the domain refusal through the schema, preserving `discover(source)`,
+`ContractError.failure` and the workspace caller's expectations. As in
+workspace discovery, retain one pure schema decoder. A replaceable decoder
+would let application discovery diverge from direct validation. The import test
+permits only the decoder and refusal mapper from schemas. The existing package
+check forbids importing adapters.
+
+The new import check first failed on the direct wire error dependency (exit 1,
+`/tmp/khufu-151-guard-red.out`). The unreadable file control now injects the
+refusal at the underlying read and confirms it was attempted. The generated
+malformed document test appends an invalid UTF-8 byte to every prefix and
+requires the root pointer and fixed invalid-contract code.
+
+In fresh copies, remove each grammar independently for storage, the three
+identifiers and five binding paths. Replace each protocol or codec choice with
+unrestricted text, allow relative mount paths and bypass chart path validation.
+Then remove the absolute and traversal checks independently. All 15 mutations
+failed at the intended cases. Reintroducing the application import of
+`ContractError` failed the boundary test. Each run exited 1
+(`/tmp/khufu-151-guard-mutations-final.out`). The unchanged candidate passed
+205 tests and one snapshot (exit 0, `/tmp/khufu-151-guard-final.out`).
+
+```sh
+uv run --locked pytest -q tests/test_application_contract.py tests/test_contract_discovery.py \
+  tests/test_contract_refusals.py tests/test_import_boundaries.py tests/test_package_boundaries.py --tb=short
+```
+
+Ruff, ty, Pylint, DF12 lint, Interrogate, Vulture and Nose passed. CodeScene
+scored the eight changed Python files 10.00. The installed probe above used
+`build/contract-refusals` and fresh copies of the pinned consumer snapshots.
+The staged package tree was `20f02c484fcc632274a84556a24d217e4f4ab54c`. Wheel
+SHA-256 `add7458bb68c32f7a7c696a7f93a36ea449d32687cf12850ea9bec3a93f7c6c9`
+passed both consumer discoveries and all three refusal cases (exit 0,
+`/tmp/khufu-151-guard-wheel.out`). The integrated results follow.
+
+All nine local Make gates passed on the candidate published as `4158b7b`. The
+regular and instrumented runs passed 540 tests. Tracked coverage was 98.26%.
+Logs use `/tmp/<target>-khufu-roadmap-1.5.1-2.out`. Hosted CI 52139271068 and
+Act Validation 52139271076 passed.
+
+### Constructor invariants after review of 6504820
+
+The lead approved 2,100 net Python lines for shared domain validation, typed
+path roles and direct construction controls. The staged change uses 1,984
+against `4f0f1c6`. This supersedes the earlier decoder-only validation
+decision. Every model enforces its requirements on construction. The schema
+shares the domain patterns, choices and predicates to preserve leaf
+diagnostics. Static path roles preserve the installed string interface. Section
+6.2 requires the application binding names, which select no Helm operation.
+
+The public discovery wrapper retains its documented schema exception so
+workspace callers can handle decode and source failures together. The inner
+operation raises a domain error for unavailable inputs. A rejecting source
+double and a missing overlay exercise both refusal points without selecting
+wire failures. Neither the domain nor the inner operation constructs a JSON
+Pointer or assigns an exit code.
+
+The focused command above first failed all 25 direct construction controls on
+the prior implementation (exit 1, `/tmp/khufu-151-guard-domain-red.out`). After
+the repair and additional role, persistence and source checks, 233 tests and
+one snapshot passed (exit 0, `/tmp/khufu-151-guard-domain-final.out`). Focused
+Ruff, ty, Pylint, Interrogate, DF12 lint, Vulture and Nose passed. CodeScene
+scored all four changed Python files 10.00.
+
+The installed probe above used fresh copies of the pinned snapshots and
+`build/contract-domain` with package tree
+`a44754ec1723b094e5d6dcd014a30eef920e9319`. Wheel SHA-256
+`2756c43f109e45509141e404c009970c78db73de6cfc039c6fbde2270e2fd6f8` passed both
+consumer discoveries and all three refusal cases (exit 0,
+`/tmp/khufu-151-domain-wheel.out`). Integrated gates remain pending.

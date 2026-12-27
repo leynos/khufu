@@ -1,6 +1,13 @@
-"""Protect exact toolchain identity, strict workspace fields and safe diagnostics."""
+"""Protect exact toolchain identity, strict workspace fields and safe diagnostics.
+
+Exercise khufu.schemas.workspace and khufu.domain.workspace together.
+Check canonical pins, accepted identifiers and the public error vocabulary
+without opening consumer checkouts or exposing rejected inputs.
+"""
 
 import dataclasses as dc
+import json
+import re
 import secrets
 import typing as typ
 
@@ -64,6 +71,11 @@ release_lock_sha256 = "{pin.release_lock_sha256}"
 )
 def test_non_exact(version: str) -> None:
     """Floating or non-canonical versions fail before identity comparison."""
+    _reject_version(version)
+
+
+def _reject_version(version: str) -> None:
+    """Require the public pin error for an invalid version spelling."""
     with pytest.raises(workspace.WorkspaceError) as caught:
         workspace.decode(document().replace(b"0.1.0", version.encode()))
     problem = caught.value.failure
@@ -74,7 +86,7 @@ def test_non_exact(version: str) -> None:
 
 @given(
     st.tuples(st.integers(0, 999), st.integers(0, 999), st.integers(0, 999)),
-    st.sampled_from(("", "rc0", "rc23")),
+    st.one_of(st.just(""), st.integers(min_value=0).map(lambda n: f"rc{n}")),
 )
 def test_exact_version(parts: tuple[int, int, int], suffix: str) -> None:
     """An explicitly selected candidate keeps the complete version spelling."""
@@ -207,3 +219,27 @@ def test_inspection_failure(
         "Changed workspace diagnostic"
     )
     assert failure.message == "Workspace validation failed", "Changed public message"
+
+
+@given(
+    st.integers(min_value=0),
+    st.sampled_from(("0{}.2.3", "1.2.3rc0{}", "1.2.3b{}", "1.2.3.post{}")),
+)
+def test_noncanonical_version(number: int, pattern: str) -> None:
+    """Leading zeroes and unsupported suffixes never identify exact releases."""
+    _reject_version(pattern.format(number))
+
+
+@given(st.one_of(st.text(), st.from_regex(r"[a-z0-9][a-z0-9_-]*", fullmatch=True)))
+def test_mapping_identifier(name: str) -> None:
+    """Quoted keys use the same grammar as bare application identifiers."""
+    key = json.dumps(name, ensure_ascii=False).replace("\x7f", "\\u007f")
+    data = document(mappings=f'{key} = "../checkout"')
+    if re.fullmatch(r"[a-z0-9][a-z0-9_-]*", name):
+        assert workspace.decode(data).applications == ((name, "../checkout"),), (
+            "Valid identifier was rewritten"
+        )
+    else:
+        with pytest.raises(workspace.WorkspaceError) as caught:
+            workspace.decode(data)
+        assert caught.value.failure.field == "/applications", "Untrusted key escaped"

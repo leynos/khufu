@@ -8,13 +8,16 @@ failures without including the rejected values.
 import dataclasses as dc
 import re
 import typing as typ
-import urllib.parse as urls
-from pathlib import PurePosixPath
 
+from khufu.domain.contract import checkout_path as checkout_path
+from khufu.domain.contract import container_path as container_path
+from khufu.domain.contract import health_path as health_path
 from khufu.schemas.envelope import Exit, Failure
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
+
+    from khufu.domain.contract import UnavailableInputError
 
 
 class ContractError(ValueError):
@@ -43,42 +46,18 @@ def location(parent: str, key: str) -> str:
     return parent + "/" + key.replace("~", "~0").replace("/", "~1")
 
 
-def checkout_path(value: str) -> bool:
-    """Require a relative path without traversal.
+def reject_input(error: UnavailableInputError) -> typ.Never:
+    """Translate a discovery refusal at the public schema boundary.
 
-    Returns
-    -------
-    bool
-        True for a chart directory such as charts/app.
+    Raises
+    ------
+    ContractError
+        For example, the first chart overlay maps to /chart/values/0.
     """
-    path = PurePosixPath(value)
-    return not path.is_absolute() and ".." not in path.parts
-
-
-def health_path(value: str) -> bool:
-    """Check HTTP path syntax before inspecting decoded parent segments.
-
-    Returns
-    -------
-    bool
-        True for /health or /ready%20now, false for //host or /a?b.
-    """
-    if not re.fullmatch(
-        r"/(?!/)(?:[A-Za-z0-9._~!$&'()*+,;=:@/-]|%[0-9A-Fa-f]{2})*", value
-    ):
-        return False
-    return b".." not in urls.unquote_to_bytes(value).split(b"/")
-
-
-def container_path(value: str) -> bool:
-    """Check a container mount path without consulting the host.
-
-    Returns
-    -------
-    bool
-        True for /tmp or /var/data.
-    """
-    return value.startswith("/") and ".." not in PurePosixPath(value).parts
+    pointer = ""
+    for part in error.field:
+        pointer = location(pointer, part)
+    raise ContractError(pointer) from None
 
 
 def _text(raw: object, pointer: str) -> str:

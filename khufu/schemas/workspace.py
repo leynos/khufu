@@ -1,8 +1,14 @@
-"""Decode workspace v1 without touching the application filesystem."""
+"""Decode workspace v1 without touching the application filesystem.
+
+The decoder constructs khufu.domain.workspace values and raises WorkspaceError
+for invalid declarations. The inspection_failure mapper translates discovery
+refusals into khufu.schemas.envelope diagnostics without exposing paths.
+"""
 
 import dataclasses as dc
 import re
 
+from khufu.domain.contract import IDENTIFIER
 from khufu.domain.workspace import (
     ApplicationMismatchError,
     InvalidPinError,
@@ -12,7 +18,7 @@ from khufu.domain.workspace import (
     UnavailableWorkspaceError,
     Workspace,
 )
-from khufu.schemas.contract import IDENTIFIER, version_one_document
+from khufu.schemas.contract import version_one_document
 from khufu.schemas.contract_fields import ContractError, Table
 from khufu.schemas.envelope import Exit, Failure
 

@@ -1,12 +1,21 @@
-"""Verify the actual console boundary before installation."""
+"""Exercise metadata commands through khufu.console before installation.
 
+Check that khufu.cli.protocol routes success and failure to separate streams.
+Verify selector errors and missing khufu.skills.workflow resources without
+executing operations that this build does not provide.
+"""
+
+import errno
+import io
 import json
 import sys
 import typing as typ
+from unittest import mock
 
 import pytest
 
 from khufu import console
+from khufu.cli.protocol import Invocation, invoke
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
@@ -94,10 +103,17 @@ def test_unimplemented(capsys: pytest.CaptureFixture[str]) -> None:
     assert json.loads(err)["error"]["code"] == "COMMAND_UNAVAILABLE", "Wrong failure"
 
 
+@pytest.mark.parametrize("directory", [True, False])
 def test_missing_resource(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    *,
+    directory: bool,
 ) -> None:
     """A missing packaged file yields a stable failure without a filesystem path."""
+    if directory:
+        (tmp_path / "SKILL.md").mkdir()
     monkeypatch.setattr(console.workflow, "__file__", str(tmp_path / "workflow.py"))
     err = _invoke(capsys, 4, "skill-path")
     assert str(tmp_path) not in err, "Private directory exposed"
@@ -142,3 +158,34 @@ def test_skill_location(capsys: pytest.CaptureFixture[str]) -> None:
     assert json.loads(out)["result"]["path"] == str(path), "Unexpected resource"
     assert path.is_file(), "Missing skill"
     assert path.name == "SKILL.md", "Wrong file"
+
+
+def test_private_skill_fault(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+    tmp_path: Path,
+) -> None:
+    """Compare unconfigured console output with an explicitly observed dispatch."""
+    skill = tmp_path / "SKILL.md"
+    skill.symlink_to(skill)
+    with pytest.raises(OSError, check=lambda error: error.errno == errno.ELOOP):
+        skill.stat()
+    monkeypatch.setattr(console.workflow, "__file__", str(tmp_path / "workflow.py"))
+    public = _invoke(capsys, 70, "skill-path", "--json")
+    assert public.count("\n") == 1, "Additional diagnostics"
+    assert str(tmp_path) not in public, "Leaked filesystem error"
+    error = json.loads(public)["error"]
+    assert (error["code"], error["message"]) == (
+        "INTERNAL_ERROR",
+        "Could not produce a response.",
+    ), "Filesystem failures require the fixed internal error"
+    reporter = mock.Mock()
+    binding = Invocation(console.dispatch, report_error=reporter)
+    out, err = io.StringIO(), io.StringIO()
+    status = invoke(["skill-path", "--json"], binding, stdout=out, stderr=err)
+    reporter.assert_called_once_with("INTERNAL_ERROR", "skill-path", "operation")
+    assert status == 70, "Observer changed status"
+    assert not out.getvalue(), "Partial response"
+    assert err.getvalue() == public, "Observer changed the public diagnostic"
+    assert not caplog.records, "Private failure reached a standard logging handler"
