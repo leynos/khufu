@@ -34,10 +34,10 @@ migration, publication, persistent storage claim or production access.
 ## Tolerances (exception triggers)
 
 Measure staged changes with `git diff --numstat 568e19d`, net lines by category
-excluding ExecPlans. Allow 650 test lines, 240 configuration lines for the TOML
-record, and 80 documentation lines for provenance and roadmap. Reassess before
-exceeding any limit. Stop the live attempt on identity mismatch or if a
-prerequisite would require a substrate change.
+excluding ExecPlans. Allow 760 test lines, 240 configuration lines for the TOML
+record and test dependency, and 80 documentation lines for provenance and
+roadmap. Reassess before exceeding any limit. Stop the live attempt on identity
+mismatch or if a prerequisite would require a substrate change.
 
 ## Risks
 
@@ -428,3 +428,42 @@ except Exception:
 raise SystemExit(0 if passed else 1)
 PY
 ```
+
+## Replay verification after assessment 8123887408
+
+The earlier checks accepted a commented Helm command with an active values line
+and missed a delayed failure on closing the temporary file. Both controls
+failed before repair. The verifier now requires the whole Helm instruction. The
+replay explicitly closes the file. The close failure control runs the verified
+Python fragment with a stub temporary file. It checks that a write occurred
+before the close raised an error. The historical preview was already removed.
+The new control cannot retroactively attest to its flush.
+
+The lead approved 760 test lines, up from 650, for public file verification,
+inactive command controls and the simulated delayed failure. The three modules
+total 680 lines. The development group now explicitly declares the already
+locked tomli-w 1.2.0 for writing altered TOML files. No runtime dependency
+changed. Every altered record reaches `verify_preview(path)`. The pricing
+catalogue remains a deliberate manual gate by policy because it requires
+independent consumer archives and a locked consumer environment.
+
+The following command passed 135 tests on 27 December 2026.
+
+```sh
+uv run --locked pytest -q tests/test_episodic_baseline.py tests/test_episodic_creation.py
+```
+
+In a temporary copy, replacing `marker in lines` with `marker in recipe` caused
+35 of 43 selected checks to fail. All 14 controls that preserved the complete
+marker inside a comment or echo detected the mutation. The other eight still
+rejected the altered record because commenting each line or retaining only the
+first line had removed the full marker. The disabled Helm command control
+independently detected the weaker check.
+
+GitHub's comparison from `568e19d` to `ad5efa7` listed seven changed files.
+Neither scheduled reporting workflow was among them. This repair changes the
+recorded replay and its tests only, with no change to reporting jobs.
+
+The integrated review repair on `ad5efa7` passed the nine local gates,
+including 273 tests. The manual archive check passed separately. The live
+observer still requires a new authenticated preview after teardown.

@@ -1,20 +1,31 @@
-"""Run the documented node guards with an isolated, stub-only command path."""
+"""Check the node guards and creation commands with stub commands only.
+
+Compare docs/execplans/roadmap-1.2.1.md with the preview.toml replay verified
+by tests/test_episodic_baseline.py. Exercise the temporary write separately
+with a simulated close failure. The real pricing catalogue is checked only
+by tests/manual/episodic_inputs.py.
+"""
 
 import asyncio
 import re
+import runpy
+import shlex
+import tomllib
 from pathlib import Path
+from unittest import mock
 
 import pytest
+import tomli_w
 
-from tests.test_episodic_baseline import INSTRUCTIONS, _read, _verify_record
+from tests.test_episodic_baseline import INSTRUCTIONS, RECORD, verify_preview
 
 PLAN = Path(__file__).resolve().parents[1] / "docs/execplans/roadmap-1.2.1.md"
 
 
 def _check_creation(script: str) -> None:
     """Compare the ExecPlan commands with the validated replay instructions."""
-    record = _read()
-    _verify_record(record)
+    verify_preview(RECORD)
+    record = tomllib.loads(RECORD.read_text(encoding="utf-8"))
     run = record["run"]
     prefix = [
         f"node={record['cluster']['node']}",
@@ -139,26 +150,65 @@ def test_creation_guards(
     )
 
 
-_STEPS = list(INSTRUCTIONS)
+_LINE_STEPS = ("preflight", "load", "bootstrap", "database", "migrate", "deploy")
 
 
-@pytest.mark.parametrize("step", _STEPS)
-def test_missing_instruction(step: str) -> None:
+def _reject(tmp_path: Path, step: str, replacement: str) -> None:
+    """Replace one recipe without changing the order or other evidence."""
+    record = tomllib.loads(RECORD.read_text(encoding="utf-8"))
+    record["run"][step] = replacement
+    path = tmp_path / "preview.toml"
+    path.write_text(tomli_w.dumps(record), encoding="utf-8")
+    with pytest.raises(AssertionError, match=f"Wrong instructions for {step}"):
+        verify_preview(path)
+
+
+@pytest.mark.parametrize("step", list(INSTRUCTIONS))
+def test_missing_instruction(tmp_path: Path, step: str) -> None:
     """Ordered labels without the corresponding instructions are insufficient."""
-    record = _read()
-    record["run"][step] = ""
-    with pytest.raises(AssertionError, match=f"Wrong instructions for {step}"):
-        _verify_record(record)
+    _reject(tmp_path, step, "")
 
 
-@pytest.mark.parametrize(
-    "step",
-    ["health", "create_profile", "list", "repeat", "persist", "write", "identify"],
-)
-def test_commented_instruction(step: str) -> None:
+@pytest.mark.parametrize("step", list(INSTRUCTIONS))
+def test_commented_instruction(tmp_path: Path, step: str) -> None:
     """A marker appearing only in a comment cannot attest to a replay step."""
-    record = _read()
-    run = record["run"]
-    run[step] = "\n".join("# " + line for line in run[step].splitlines())
-    with pytest.raises(AssertionError, match=f"Wrong instructions for {step}"):
-        _verify_record(record)
+    recipe = tomllib.loads(RECORD.read_text(encoding="utf-8"))["run"][step]
+    _reject(tmp_path, step, "\n".join("# " + line for line in recipe.splitlines()))
+
+
+@pytest.mark.parametrize("step", _LINE_STEPS)
+def test_echoed_instruction(tmp_path: Path, step: str) -> None:
+    """Printing a command does not execute it."""
+    recipe = tomllib.loads(RECORD.read_text(encoding="utf-8"))["run"][step]
+    _reject(tmp_path, step, "echo " + recipe.splitlines()[0])
+
+
+@pytest.mark.parametrize("step", [*_LINE_STEPS, "create"])
+@pytest.mark.parametrize("prefix", ["echo ", "# "])
+def test_inactive_marker(tmp_path: Path, step: str, prefix: str) -> None:
+    """Keep the original marker as a substring, including within a larger recipe."""
+    recipe = tomllib.loads(RECORD.read_text(encoding="utf-8"))["run"][step]
+    marker = INSTRUCTIONS[step]
+    assert marker in recipe, "Missing control marker"
+    _reject(tmp_path, step, recipe.replace(marker, prefix + marker))
+
+
+def test_disabled_helm_command(tmp_path: Path) -> None:
+    """The values continuation cannot prove that Helm ran."""
+    recipe = tomllib.loads(RECORD.read_text(encoding="utf-8"))["run"]["deploy"]
+    _reject(tmp_path, "deploy", "# " + recipe)
+
+
+def test_temporary_close_failure(tmp_path: Path) -> None:
+    """A buffered write can succeed before close reports a full filesystem."""
+    verify_preview(RECORD)
+    recipe = tomllib.loads(RECORD.read_text(encoding="utf-8"))["run"]["write"]
+    script = tmp_path / "probe.py"
+    script.write_text(shlex.split(recipe)[-1], encoding="utf-8")
+    close = mock.Mock(side_effect=OSError("delayed write failure"))
+    with mock.patch(
+        "tempfile.TemporaryFile", return_value=mock.Mock(close=close)
+    ) as temporary:
+        with pytest.raises(OSError, match="delayed write failure"):
+            runpy.run_path(str(script))
+        temporary.return_value.write.assert_called_once_with(b"x")

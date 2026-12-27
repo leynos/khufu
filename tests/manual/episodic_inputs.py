@@ -1,4 +1,11 @@
-"""Run explicitly against the pinned Episodic archives in its locked environment."""
+"""Check the pinned Episodic image inputs and pricing cards by hand.
+
+Run the manual gate in docs/execplans/roadmap-1.2.1.md with SOURCE, LEGACY
+and MIGRATION pointing to the pinned Episodic trees. The record in
+tests/fixtures/baseline/episodic/preview.toml supplies the expected digests
+and card names. Unlike tests/test_episodic_baseline.py, this test imports
+episodic.cost.pricing_catalogue from SOURCE to exercise the boot catalogue.
+"""
 
 import hashlib
 import importlib
