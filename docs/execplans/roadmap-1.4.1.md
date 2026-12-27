@@ -1,8 +1,7 @@
 # 1.4.1. Generate Cyclopts registration from command descriptors
 
-Status: IMPLEMENTED. Local and hosted gates passed for the registry properties
-at 1803e94. The subsequent repeated-flag regression tests passed focused
-verification.
+Status: IMPLEMENTED. The integrated registry passed all nine local gates.
+Hosted verification of this combination remains open.
 
 ## Purpose
 
@@ -370,3 +369,9 @@ The suite passed 315 tests and one snapshot. The logs are
 describes them in prose because Ruff rejects indirect exceptions in the Raises
 section. The remaining change only records this evidence. PR #60 must land
 before final integration verification and merge.
+
+### Integration with the lockfile correction
+
+The combination of `174ec35` and `d2ac7a2` passed all nine local gates,
+including 457 tests. The audit excluded the unpublished package. Hosted checks
+and predecessor review remain separate.
