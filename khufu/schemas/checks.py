@@ -5,23 +5,13 @@ import re
 import typing as typ
 
 from khufu.domain.contract import Check, Checks
+from khufu.schemas.check_limits import bounded_ids, pinned_image
 from khufu.schemas.contract_fields import ContractError, Table
 
 if typ.TYPE_CHECKING:
     from khufu.domain.contract import Variable
 
 _CATEGORIES = ("migrations", "fixtures", "functional")
-_LABEL = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
-_REGISTRY = rf"{_LABEL}(?:\.{_LABEL})*(?::[0-9]+)?"
-_COMPONENT = r"[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*"
-_IMAGE = (
-    # Registry names have a dot or port, or are localhost. Count only the
-    # ASCII path bytes before the tag or digest, including namespace slashes.
-    rf"(?:(?=localhost/|[^/]*[.:]){_REGISTRY}/)?"
-    r"(?=[a-z0-9._/-]{1,255}[:@])"
-    rf"{_COMPONENT}(?:/{_COMPONENT})*"
-    r"(?::[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127})?@sha256:[0-9a-f]{64}"
-)
 
 
 def _identifier(value: str) -> bool:
@@ -60,15 +50,15 @@ def _declaration(table: Table, name: str, secrets: set[str]) -> Check:
     return Check(
         name,
         table.choice("category", _CATEGORIES),
-        table.strings("dependencies", _identifier),
+        bounded_ids(table, "dependencies", _identifier),
         executor,
         deadline,
         required,
         table.choice("result_schema", ("exit-v1", "json-v1")),
-        table.strings("artefacts", _identifier),
+        bounded_ids(table, "artefacts", _identifier),
         table.text("entrypoint", r"[a-z0-9][a-z0-9_-]{0,127}") if host else None,
-        table.text("image", _IMAGE) if "image" in table.data else None,
-        table.strings("secret_refs", lambda ref: ref in secrets),
+        pinned_image(table) if "image" in table.data else None,
+        bounded_ids(table, "secret_refs", lambda ref: ref in secrets),
     )
 
 
@@ -114,7 +104,7 @@ def checks(table: Table, variables: tuple[Variable, ...]) -> Checks:
     """
     table.closed(*_CATEGORIES, "declarations")
     declarations = table.child("declarations", optional=True)
-    groups = {key: table.strings(key, _identifier) for key in _CATEGORIES}
+    groups = {key: bounded_ids(table, key, _identifier) for key in _CATEGORIES}
     items = _resolve(declarations, groups, {v.name for v in variables})
     # Dynamic IDs are user data, not a closed vocabulary of alternatives.
     if extra := declarations.data.keys() - items.keys():

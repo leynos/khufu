@@ -16,6 +16,7 @@ ignore = [
   '(?m)^ +file=stream, force_terminal=False, color_system=None, width=100$',
   '(?m)^ +_strings\(outcome\.artifacts, outcome\.warnings\),$',
   '(?m)^ +\{"artifacts": "private"\},$',
+  '(?m)^ +"artifacts": \[\],$',
   '(?m)^ +"artifacts": \["report"\],$',
   '(?m)^ +artifacts=\("report",\),$',
   # Preserve the version 1.0 wire key in design section 10.2.

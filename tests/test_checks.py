@@ -22,6 +22,8 @@ if typ.TYPE_CHECKING:
 from khufu.domain.contract import Contract
 
 REV = "a" * 40
+REPORT = "/checks/declarations/deterministic-report/"
+IMAGE_FIELD = REPORT + "image"
 PREFIX = "/checks/declarations/alembic-upgrade/"
 FIXTURES = Path(__file__).parent / "fixtures/contracts"
 EP = (FIXTURES / "episodic.toml").read_bytes()
@@ -195,7 +197,7 @@ def test_closed(key: str) -> None:
                 b"deadline_seconds", f'{key} = "canary"\ndeadline_seconds'.encode(), 1
             )
         )
-    assert error.value.failure.field == PREFIX + key, "Unexpected capability"
+    assert error.value.failure.field == PREFIX.rstrip("/"), "Unexpected capability"
     assert "canary" not in repr(error.value.failure), "Rejected value leaked"
 
 
@@ -209,9 +211,7 @@ def test_pinned_job(repository: str) -> None:
     assert model.checks.ordered[0].image == image, "Image not retained"
     with pytest.raises(ContractError) as error:
         decode(GH + b'image = "repo/image:latest"')
-    assert (
-        error.value.failure.field == "/checks/declarations/deterministic-report/image"
-    ), "Missing pin"
+    assert error.value.failure.field == IMAGE_FIELD, "Missing pin"
 
 
 @hypothesis.given(deadline=st.integers(max_value=0), reverse=st.booleans())
@@ -247,9 +247,7 @@ def test_invalid_repository(component: str, length: int) -> None:
     image = f"repo/{component}/{'a' * length}@sha256:" + "a" * 64
     with pytest.raises(ContractError) as error:
         decode(GH + f'image = "{image}"'.encode())
-    assert (
-        error.value.failure.field == "/checks/declarations/deterministic-report/image"
-    ), "Wrong field"
+    assert error.value.failure.field == IMAGE_FIELD, "Wrong field"
 
 
 @hypothesis.settings(max_examples=15, deadline=None)
@@ -291,7 +289,7 @@ def test_unreferenced_diagnostic(count: int, size: int) -> None:
 @hypothesis.example(unit="~/", size=2, identifier_size=1)
 @hypothesis.example(unit="🚀", size=30, identifier_size=128)
 def test_unknown_check_field(unit: str, size: int, identifier_size: int) -> None:
-    """Bound the escaped envelope without truncating valid pointer segments."""
+    """Bound the envelope and never reflect rejected key text."""
     name = "a" * identifier_size
     key = unit * size
     raw = GH.replace(b"deterministic-report", name.encode())
@@ -299,13 +297,7 @@ def test_unknown_check_field(unit: str, size: int, identifier_size: int) -> None
         decode(raw + f"'{key}' = 'canary'".encode())
     failure = error.value.failure
     parent = f"/checks/declarations/{name}"
-    pointer = parent + "/" + key.replace("~", "~0").replace("/", "~1")
-    exact = dc.replace(failure, field=pointer)
-    full = encode(exact, command="", request_id="") + "\n"
-    if len(full.encode()) <= 512:
-        assert failure.field == pointer, "Lost a safe pointer"
-    else:
-        assert failure.field == parent, "Partial or unrelated pointer"
+    assert failure.field == parent, "Reflected untrusted key"
     wire = encode(failure, command="", request_id="") + "\n"
     assert len(wire.encode()) <= 512, "Unbounded unknown field"
     assert "canary" not in wire, "Reflected rejected value"
@@ -324,6 +316,74 @@ def test_repository_limit(prefix: str, suffix: str, namespace: str) -> None:
     invalid = f"{prefix}{repo}a{suffix}{digest}"
     with pytest.raises(ContractError) as error:
         decode(GH + f'image = "{invalid}"'.encode())
+    assert error.value.failure.field == IMAGE_FIELD, "Missing path limit"
+
+
+def test_complete_image_limit() -> None:
+    """Reach the maximum DNS, port, path, tag and digest together."""
+    host = ".".join(["a" * 63] * 3 + ["b" * 61])
+    suffix = "/" + "p" * 255 + ":" + "t" * 128 + "@sha256:" + "a" * 64
+    image = host + ":65535" + suffix
+    assert len(image.encode()) == 716, "Incomplete maximum"
     assert (
-        error.value.failure.field == "/checks/declarations/deterministic-report/image"
-    ), "Missing path limit"
+        decode(GH + f'image = "{image}"'.encode()).checks.ordered[0].image == image
+    ), "Valid maximum rejected"
+
+
+@pytest.mark.parametrize(
+    "registry",
+    [
+        "a" * 10000 + ".test",
+        "a" * 64 + ".test",
+        ".".join(["a" * 63] * 3 + ["b" * 62]),
+        "registry:65536",
+        "registry:0",
+        "registry:000001",
+    ],
+)
+def test_bad_registry(registry: str) -> None:
+    """Reject oversized names and invalid registry ports."""
+    image = registry + "/job@sha256:" + "a" * 64
+    with pytest.raises(ContractError) as error:
+        decode(GH + f'image = "{image}"'.encode())
+    assert error.value.failure.field == IMAGE_FIELD, "Wrong image field"
+
+
+def test_artefact_limit() -> None:
+    """Distinguish a full list from the first excess artefact."""
+    names = [f"id{i}" for i in range(129)]
+    data = GH.replace(b'["report"]', str(names[:-1]).encode())
+    assert decode(data).checks.ordered[0].artefacts == tuple(names[:-1]), (
+        "Full list rejected"
+    )
+    with pytest.raises(ContractError) as error:
+        decode(GH.replace(b'["report"]', str(names).encode()))
+    assert error.value.failure.field == REPORT + "artefacts", "Lost list"
+
+
+@pytest.mark.parametrize(
+    "key", ["functional", "fixtures", "migrations", "dependencies", "secret_refs"]
+)
+def test_collection_limit(key: str) -> None:
+    """Report the oversized collection before attempting reference resolution."""
+    prefix = "/checks/" if key in {"functional", "fixtures", "migrations"} else REPORT
+    entries = str([f"id{i}" for i in range(129)])
+    body = GH.decode()
+    if key in {"fixtures", "migrations"}:
+        body = body.replace("[checks]", f"[checks]\n{key} = []")
+    original = next(line for line in body.splitlines() if line.startswith(key + " ="))
+    with pytest.raises(ContractError) as error:
+        decode(body.replace(original, f"{key} = {entries}").encode())
+    assert error.value.failure.field == prefix + key, "Lost collection"
+
+
+def test_secret_reference_limit() -> None:
+    """Bound even resolved Secret references."""
+    reference = b"S" * 128
+    data = GH.replace(b"GHILLIE_DATABASE_URL", reference)
+    assert decode(data).checks.ordered[0].secret_refs == (reference.decode(),), (
+        "Lost name"
+    )
+    with pytest.raises(ContractError) as error:
+        decode(data.replace(reference, reference + b"S"))
+    assert error.value.failure.field == REPORT + "secret_refs/0", "Lost reference"

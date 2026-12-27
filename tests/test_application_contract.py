@@ -104,8 +104,7 @@ def test_forbidden_fields(
         decode(source.encode())
     problem = caught.value.failure
     prefix = "/" + table.replace(".", "/") if table else ""
-    pointer = prefix + "/" + field.replace("~", "~0").replace("/", "~1")
-    assert problem.field == pointer, "Wrong JSON Pointer"
+    assert problem.field == prefix, "Unknown key must identify only its table"
     expected = tuple(sorted(_ALLOWED[table].split()))
     assert problem.allowed == expected, "Wrong local alternatives"
     assert field not in problem.allowed, "Forbidden option advertised"
@@ -173,9 +172,9 @@ def test_secret_free_problem(capfd: pytest.CaptureFixture[str]) -> None:
         ('[checks]\nfixtures = ["a","a"]', "/checks/fixtures/1"),
         ('[checks]\nmigrations = ["run me"]', "/checks/migrations/0"),
         ('[checks]\nfunctional = "run"', "/checks/functional"),
-        ('[environment."bad/key"]', "/environment/bad~1key"),
+        ('[environment."bad/key"]', "/environment"),
         ('[environment.KEY]\nsource = "unknown"', "/environment/KEY/source"),
-        ('[environment.KEY]\nvalue = "bad"', "/environment/KEY/value"),
+        ('[environment.KEY]\nvalue = "bad"', "/environment/KEY"),
         ('[checks]\nfixtures = ["\\n"]', "/checks/fixtures/0"),
     ],
 )
@@ -249,3 +248,25 @@ def test_storage_is_not_http() -> None:
     """A container directory may contain spaces and percent characters."""
     data = EXAMPLE + b'\n[storage]\nwritable_paths = ["/data/test %"]'
     assert decode(data).storage.writable_paths == ("/data/test %",), "Wrong mount"
+
+
+@pytest.mark.parametrize(
+    "section", ["", "image", "services.postgres", "environment.DATABASE_URL"]
+)
+def test_unknown_key_redaction(section: str) -> None:
+    """Even a syntactically valid identifier can contain rejected input."""
+    key = "canary" + secrets.token_hex(8)
+    marker = f"[{section}]\n".encode() if section else b""
+    injection = f"{key} = true\n".encode()
+    source = EXAMPLE.replace(marker, marker + injection, 1)
+    with pytest.raises(ContractError) as caught:
+        decode(source)
+    failure = caught.value.failure
+    wire = encode(failure, command="app.get", request_id="probe")
+    if key in wire:
+        pytest.fail("Serialized diagnostic exposed a rejected key")
+    expected = "/" + section.replace(".", "/") if section else ""
+    assert failure.field == expected, "Lost known parent location"
+    assert failure.allowed == tuple(sorted(_ALLOWED[section].split())), (
+        "Wrong alternatives"
+    )

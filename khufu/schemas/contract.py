@@ -128,7 +128,7 @@ def _variables(table: Table, services: Table) -> tuple[model.Variable, ...]:
     result = []
     for name in sorted(table.data):
         if not re.fullmatch(r"[A-Z_][A-Z0-9_]*", name):
-            raise ContractError(table.at(name))
+            raise ContractError(table.pointer)
         child = table.child(name)
         child.closed("source", "codec")
         source = child.choice("source", sources)

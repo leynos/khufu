@@ -149,7 +149,8 @@ print(contract.application)
 With the Corbusier example, this prints `corbusier`. Invalid contracts raise
 `ContractError` from `khufu.schemas.contract_fields`. Its `failure.field`
 contains a JSON Pointer such as `/chart/values/0` for the first overlay.
-Unknown keys report valid alternatives in `failure.allowed`. See the
+Unknown keys report the containing table and valid alternatives in
+`failure.allowed`. The empty pointer identifies the document root. See the
 [version 1 decoding rules](khufu-design.md#version-1-decoding-rules) for
 optional check IDs, health endpoints, storage and ingress fields.
 
@@ -208,6 +209,13 @@ excluding the registry, optional tag and mandatory digest. Host checks instead
 require an opaque `entrypoint` ID. IDs use lowercase letters, digits,
 underscores and hyphens, start with a letter or digit and contain at most 128
 characters.
+
+Each category list, dependency list, artefact list and Secret reference list
+accepts up to 128 distinct entries. Secret references use environment names of
+at most 128 characters. Registry DNS names accept up to 253 ASCII bytes, with
+63 per label. Optional decimal ports use up to five digits and range from 1 to
+65535. A complete image reference including a 128-byte tag and SHA-256 digest
+can occupy at most 716 ASCII bytes.
 
 The current service validates and plans these declarations only. Changing a
 host declaration or application revision requires fresh approval. A consumer

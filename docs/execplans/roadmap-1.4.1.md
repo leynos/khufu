@@ -1,6 +1,7 @@
 # 1.4.1. Generate Cyclopts registration from command descriptors
 
-Status: IMPLEMENTED. The predecessor must land before merge.
+Status: IMPLEMENTED. Review properties passed focused verification. Renew gates
+and land the predecessor before merge.
 
 ## Purpose
 
@@ -209,6 +210,8 @@ registry. Recheck dependent work before restacking.
       with a failing regression, focused rerun and installed wheel.
 - [x] 27 December 2026. Full local gates and both hosted checks passed on
       `053f0a8` after the signature ordering repair. See the run links below.
+- [x] Verify generated registry invariants and document the snapshot tooling.
+- [ ] Renew integrated gates and hosted checks on the review revision.
 
 ## Surprises & discoveries
 
@@ -305,3 +308,35 @@ unpublished project), Markdown and Mermaid validation. Hosted runs
 [lint-test](https://github.com/leynos/khufu/actions/runs/52115698414) and
 [act-validation](https://github.com/leynos/khufu/actions/runs/52115698443)
 passed on that revision. Pull request #60 remains a merge prerequisite.
+
+## Property review on PR #62
+
+At `eb9bade` the review requested generated ordering, grammar, collision and
+typed binding checks. CPython accepts required keyword-only parameters after
+optional keyword-only parameters. Reversing the plan parameters still built the
+parser, while reversing the app get parameters put a positional identifier
+after flags and failed as expected. Preserve both behaviours. Generate
+permutations for both descriptors, including a reversed keyword example, and
+verify successful bindings through the actual parser.
+
+The grammar oracle splits words at hyphens and requires nonempty lower-case
+ASCII pieces. It checks path lengths and the reserved first word separately.
+Generated path pairs reject duplicates and group collisions in either order
+while accepting siblings. Binding checks compare both integer and boolean
+directions, including numerically equal zero and false.
+
+Five isolated in-memory changes each made its corresponding property fail with
+exit 1. They reordered positional arguments silently, rejected reversed keyword
+options, accepted doubled hyphens, removed group detection and allowed numeric
+equality to bypass exact types. The unchanged production sources passed the
+following command with 60 tests and one snapshot.
+
+```sh
+uv run --locked pytest tests/test_command_registry.py tests/test_registry_validation.py -q --tb=short
+```
+
+Ruff, ty, DF12 Pylint, Skylos and Nose passed. CodeScene scored the changed
+test module 10.00. Against `529931e`, 1104 net Python lines fit the revised
+1130-line allowance. Configuration remains 56 lines including fixtures and
+snapshots. The guides and roadmap use 41 net lines. The test tooling section
+now names the locked syrupy requirement and the behavioural binding.

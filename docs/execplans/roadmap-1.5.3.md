@@ -5,7 +5,7 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current.
 
-Status: IMPLEMENTED. Gates passed at `7358b35`. Further repairs await gates.
+Status: IMPLEMENTED. Gates passed at `45dbe68`. Integrated bounds await gates.
 
 Branch: `roadmap-1.5.3`
 
@@ -79,7 +79,7 @@ application, ports, adapter, and test trees. The check contract should fit
 those boundaries. No comparable 1.5.3 budget revision history exists yet.
 
 - Files: stop above 14 changed non-ExecPlan files.
-- Code: stop above 650 net lines.
+- Code: stop above 760 net lines.
 - Configuration: stop above 80 net lines.
 - Documentation: stop above 100 net lines, excluding ExecPlans.
 - Interface: stop if consumer execution or infrastructure lifecycle APIs are
@@ -123,7 +123,11 @@ those boundaries. No comparable 1.5.3 budget revision history exists yet.
 - [x] Local gates with 463 tests and hosted runs 52121772140 and
       52121772202 passed at `7358b35ce704e6f2685409b49f1d35b7bdba5ff1`.
 - [x] Address review 8122551885 and repeat installed discovery.
-- [ ] Verify full gates and hosted checks on the new repair.
+- [x] Local gates with 478 tests and hosted runs 52123837346 and
+      52123837652 passed at `45dbe683f86ce0001a180e3988a0608e6b6abd3f`.
+- [x] Address review 8122885952 and verify installed discovery with the
+      revised containing-table diagnostics.
+- [ ] Verify complete local and hosted gates on the integrated bounds.
 
 ## Surprises & discoveries
 
@@ -449,7 +453,7 @@ candidate.
 
 ```sh
 set -euo pipefail
-out=build/check-68
+out=build/check-68-bounds
 uv build --wheel --out-dir "$out"
 sha256sum "$out"/*.whl
 uv venv --python 3.14 "$out/.venv"
@@ -498,7 +502,7 @@ for name, revision in pins.items():
             assert plan.ordered[0].secret_refs == ("GHILLIE_DATABASE_URL",)
         parent = "/checks/declarations/" + model.checks.ordered[-1].identifier
         canary = secrets.token_hex(24)
-        for key, expected in (("x~/y", parent + "/x~0~1y"), ("~/界" * 1000, parent)):
+        for key, expected in (("x~/y", parent), ("~/界" * 1000, parent)):
             path.write_bytes(data + f"'{key}' = '{canary}'".encode())
             try:
                 discover(checkout)
@@ -511,3 +515,35 @@ for name, revision in pins.items():
                 raise AssertionError("Invalid field accepted")
 PY
 ```
+
+## Review 8122885952
+
+Integrated parent `bfc55112d3455d09bbabcbd814f96d6c0cee7fac`. Resolve the
+shared table conflict in favour of the parent. Unknown keys now always report
+the containing table, even when short and printable. This supersedes the
+earlier conditional field projection. The probe above now expects the parent
+pointer for both key lengths.
+
+The lead approved 760 net Python lines for executor and collection bounds. This
+candidate uses 719 against that parent across 14 non-plan files. Keep the
+limits local to check decoding in `khufu.schemas.check_limits`. Reuse the
+existing array reader after checking the count. The 128-entry limit matches the
+existing generated maximum per category and also caps each list of
+prerequisites, expected artefacts and Secret references. Three categories
+therefore retain at most 384 declarations. All IDs, including referenced
+environment names, have a 128-character limit.
+
+Use DNS presentation limits of 63 bytes per label and 253 per hostname, with a
+decimal port of one to five digits in the range 1 to 65535. The maximum
+complete ASCII reference is 716 bytes. This includes 253 for the host, six for
+the port and colon, one separator, 255 for the path, 129 for the tag and colon,
+and 72 for the digest including its prefix. Require the exact maximum to decode
+successfully as well as rejecting overflows.
+
+Twelve negative controls failed before the repair. All 136 focused tests passed
+afterwards with two snapshots. Ruff, ty and DF12 lint passed. CodeScene scored
+both schema modules and the test module 10.00. The installed probe above passed
+using wheel SHA-256
+`dde279ff734a5832bd9a193fcf77046b7e150c7071f9b26db5e62e255930228f`. Both key
+lengths produced 360-byte Episodic and 354-byte Ghillie errors without the
+generated canary.

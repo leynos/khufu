@@ -6,13 +6,10 @@ import typing as typ
 import urllib.parse as urls
 from pathlib import PurePosixPath
 
-from khufu.schemas.envelope import Exit, Failure, encode
+from khufu.schemas.envelope import Exit, Failure
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
-
-
-_DIAGNOSTIC_LIMIT = 512
 
 
 class ContractError(ValueError):
@@ -122,17 +119,12 @@ class Table:
         Raises
         ------
         ContractError
-            On the lexically first unknown field.
+            At the containing table if an unknown field is present.
         """
         unknown = self.data.keys() - set(names)
         if unknown:
-            key = min(unknown)
-            pointer = (
-                self.at(key)
-                if len(key) <= _DIAGNOSTIC_LIMIT and key.isprintable()
-                else self.pointer
-            )
-            raise ContractError(_unknown_field(pointer, self.pointer, names), names)
+            # Unknown keys are untrusted even when they resemble identifiers.
+            raise ContractError(self.pointer, names)
 
     def child(self, key: str, *, optional: bool = False) -> Table:
         """Descend into a required table or an optional empty table.
@@ -232,20 +224,3 @@ class Table:
                 raise ContractError(pointer)
             result[value] = None
         return tuple(result)
-
-
-def _unknown_field(pointer: str, parent: str, names: tuple[str, ...]) -> str:
-    """Keep complete JSON Pointer segments within the diagnostic budget.
-
-    Returns
-    -------
-    str
-        The precise field when safe, otherwise the table or document root.
-    """
-    for field in (pointer, parent):
-        if len(field) <= _DIAGNOSTIC_LIMIT:
-            error = ContractError(field, names)
-            wire = encode(error.failure, command="", request_id="") + "\n"
-            if len(wire.encode()) <= _DIAGNOSTIC_LIMIT:
-                return field
-    return ""
