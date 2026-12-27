@@ -151,6 +151,11 @@ regression indexing, so use a tighter budget.
 - [x] Replaced free-form source statements with checked facts and added three
       independent reversal controls after review 8123112595.
 
+- [x] Reconcile the pricing checks at `ffe3e1f` (293 tests), then integrate
+      the identical baseline squash at `0c54bb6`.
+- [x] Combine both records at `17945c3` (298 tests). The updated comparison
+      targets the remaining prerequisite, PR #59.
+
 ## Surprises & discoveries
 
 - The Ghillie environment-variable and packaged-driver findings are explicitly
@@ -174,7 +179,7 @@ The eight pending cases live in
 `tests/test_source_hazards.py` cover the five normalized design paragraphs and
 retain the exact source identities in the table above. No closure or runtime
 reproduction is claimed. PR #72 landed as `bf4d5c3`. PR #59 remains open at
-`105fe28`, so acceptance still depends on the Corbusier baseline.
+`8aacad2`, so acceptance still depends on the Corbusier baseline.
 
 On 27 December 2026 both PRs targeted
 `568e19d79cd89776ad07c6241718c335a3df4f5e`. PR #72 advanced to
@@ -491,3 +496,9 @@ the Corbusier baseline PR at `105fe28`, the remaining open prerequisite. The
 combined candidate `0c54bb6` plus `105fe28` passed the nine Make targets above,
 including 298 tests. The logs are at `/tmp/<target>-khufu123-105fe28.out`. No
 hazard changes state because of this integration.
+
+### Local verification on the updated stack
+
+The candidate at `17945c3` with predecessor `8aacad2` passed all nine local
+Make gates, including 303 tests. The audit excluded the unpublished local
+package.

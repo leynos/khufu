@@ -340,9 +340,13 @@ make test-corbusier-render CORBUSIER_REPO="$repo"
 ```
 
 The target compares the pinned chart inventory and both optional Secret
-references without a cluster. Ordinary pytest uses only the fixture. Before
-accepting a baseline change, run this required gate in the same Bash session.
-Each failure must precede Helm and match its diagnostic.
+references without a cluster. Ordinary pytest also runs the Make preflight
+against a temporary Git repository. The test substitutes a Helm recorder and a
+pipe reader, checks each rejection and verifies that the accepted archive
+contains the pinned values despite a working copy edit. It needs Git, Make,
+Bash and tar. The manual gate still verifies the actual consumer revision.
+Before accepting a baseline change, run this required gate in the same Bash
+session. Each failure must precede Helm and match its diagnostic.
 
 ```bash
 (
