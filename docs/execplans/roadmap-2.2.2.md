@@ -1,0 +1,456 @@
+# 2.2.2. Implement pure job and step state machines
+
+Status: IMPLEMENTED. Review repair awaiting integrated checks.
+
+This task defines which job and step transitions are legal and how each
+external step is recorded across interruption. Success is observable when
+generated event sequences cannot produce an illegal state, and an independent
+reader can always find a durable intent for any effect that may have started.
+
+## Scope and design traceability
+
+Roadmap task 2.2.2 depends on 2.2.1. It requires pure-domain job and step state
+machines, durable intent before each effect, observed outcome after the effect,
+and explicit retry and recovery classification. Its acceptance test uses
+Hypothesis `RuleBasedStateMachine` to explore event sequences and show that no
+sequence reaches an illegal transition or loses a recorded intent.
+
+Follow [Khufu design §11.4](../khufu-design.md#114-job-state-machine) for the
+job transitions and recovery guarantees. Follow §11.5 for cancellation
+semantics and §11.3 for worker interruption context. The overall invariant
+table in §15.1 includes property-based state-machine testing and fault
+injection at intent, effect, and record boundaries.
+
+Use the typed SQLite ledger and storage port from task 2.2.1. Keep state
+values, transition rules, and retry/recovery classification in pure domain
+code. The application service coordinates domain transitions with ledger
+transactions. The SQLite adapter persists records. This task does not add
+external effects, worker supervision, command descriptors, or a parallel
+execution path.
+
+## State and invariants
+
+The job states and allowed transitions are the diagram in design §11.4.
+Terminal states are `succeeded`, `failed`, `cancelled`, `timed_out`, and
+`indeterminate`. `queued` can enter `running`, `cancelled`, or `interrupted`.
+`running` can enter the four normal terminal states or `interrupted`.
+`interrupted` enters `reconciling`, and `reconciling` enters `running`,
+`failed`, or `indeterminate`. No transition leaves a terminal state.
+
+Each executable step has a durable intent record before its effect begins. The
+record carries the job and step identity, attempt identity, effect kind,
+bounded redacted inputs or references, and the declared retry and recovery
+classification. After the effect, the application records the observed outcome.
+A persisted intent without an outcome cannot show whether the process stopped
+before the effect or after the effect. Both cases require observation before
+replay. The observer may find no effect and permit a classified retry, find the
+completed effect and record its outcome, or find ambiguous state and resolve
+the job as `indeterminate`. The model must never infer failure solely from a
+missing client response and must not claim exactly-once execution.
+
+Step attempt transitions are explicit and scoped to one attempt.
+
+| Current step/attempt state | Event                    | Next state             | Rule                                                     |
+| -------------------------- | ------------------------ | ---------------------- | -------------------------------------------------------- |
+| `pending`                  | `record_intent`          | `intent_recorded`      | Persist intent before invoking effect callback.          |
+| `intent_recorded`          | `effect_returned`        | `outcome_recorded`     | Persist observed result for the same attempt.            |
+| `intent_recorded`          | `interrupted`            | `needs_reconciliation` | Effect may or may not have happened.                     |
+| `outcome_recorded`         | `retry_classified`       | `pending`              | New attempt identity required and policy permits replay. |
+| `needs_reconciliation`     | observer confirms absent | `pending`              | Only if declared recovery classification permits retry.  |
+| `needs_reconciliation`     | observer confirms effect | `outcome_recorded`     | Persist observed external outcome against the intent.    |
+| `needs_reconciliation`     | observer is ambiguous    | `indeterminate`        | Never replay an ambiguous effect automatically.          |
+| any terminal attempt state | any event                | unchanged, rejected    | Do not mutate history or attempt identity.               |
+
+State invariants:
+
+- Every event is valid for the prior state and produces exactly one next
+  state. Illegal transitions return a stable domain error and do not append an
+  event.
+- Every effect-capable step has an intent before the effect boundary. Any
+  outcome refers to that intent and the same job, step, and attempt.
+- Interruption after intent but before effect is indistinguishable in the
+  ledger from interruption after effect but before outcome. Recovery observes
+  external state in both cases before deciding whether retry is safe.
+- Retry is allowed only when the step's explicit classification permits it.
+  A non-replayable or unobservable effect can resolve to `indeterminate`.
+- Domain transition functions are deterministic, do not access the filesystem
+  or database, and do not call command or cluster adapters.
+- A ledger transaction records the transition event and associated intent or
+  outcome atomically. A process crash cannot make the job state advance while
+  losing its corresponding event or required intent.
+
+## Proof sketch
+
+The abstract model is a job state, a finite sequence of step attempts, and an
+append-only event sequence. The representation maps the current job state and
+attempt records to 2.2.1 ledger rows. For each transition, prove by exhaustive
+case analysis over the finite state enumerations that the transition table is
+total on declared events and rejects every undeclared pair. Prove by induction
+over generated events that each accepted state equals replay of the valid event
+prefix, and that each recorded effect has a preceding intent with matching
+identities. A persisted intent without outcome represents both pre-effect and
+post-effect interruption and cannot distinguish between them. Reconciliation
+applies the observer result to the same intent. An absent effect returns to
+pending only when policy permits retry, a confirmed effect records the observed
+outcome, and an ambiguous observation yields `indeterminate`.
+
+Use Hypothesis `RuleBasedStateMachine` over the pure domain transition
+function, with the ledger adapter in the loop as required by design §15.1. Add
+crash-point integration cases around the transactional boundaries. These tests
+establish the representation relation for the implemented state and storage
+model. No formal solver is required for this finite Python state machine. Do
+not use trusted assumptions or skip generated transitions to manufacture a
+proof.
+
+## Acceptance criteria
+
+- The complete transition table matches Figure 3, including rejection of
+  every unlisted transition and stability of terminal states.
+- The Hypothesis state machine generates valid and invalid job and step
+  events, checks the transition result and ledger state after each rule, and
+  demonstrates that no accepted sequence loses an intent or event. For each
+  generated illegal transition, compare complete persisted event history before
+  and after and assert equality.
+- Hypothesis coverage assertions prove execution of every rule category,
+  including cancellation, timeout, interruption, each reconciliation result,
+  permitted and refused retry, and terminal-state rejection.
+- Tests inject interruption before effect, after effect, and before outcome
+  persistence. A newly opened connection observes the committed intent. Once
+  worker loss is established and interruption is recorded, a further
+  independent reader must observe the need for reconciliation. A read alone
+  cannot establish that the worker has stopped.
+- Retry and recovery classification is required for each executable step.
+  Tests show that a forbidden retry is rejected and an unsafe or unobservable
+  effect becomes `indeterminate` rather than being replayed automatically.
+- Event insertion and state update are atomic. A forced failure between the
+  writes followed by process reopen shows the prior state and event history
+  remain consistent.
+- Domain tests prove transition functions have no adapter dependencies. The
+  application service uses the storage port and preserves the 2.2.1 ledger
+  schema and transaction contracts.
+
+## Non-goals
+
+This task does not implement job submission or scope-qualified idempotency
+(2.2.3), systemd worker supervision (2.2.4), mutation locks or observer
+commands (2.2.5), the TUI, Kubernetes reconciliation adapters, or a claim of
+exactly-once effects. It defines and persists domain state and the evidence
+needed by later recovery code.
+
+## Milestones
+
+### M1. Reconcile the actual ledger and define transition values
+
+Apply the forward schema migration needed for typed job records only, then map
+step attempts, intent and outcome observations, and retry/recovery
+classification to that schema through the existing 2.2.1 storage port. Do not
+add a second persistence path. Add a repository operation that reconstructs the
+complete aggregate from a job ID after process restart. Define immutable domain
+values, event types, the complete job and step-attempt transition tables, and
+the retry/recovery enum values against §§11.3–11.5.
+
+Acceptance: every diagram edge and each uncertain effect boundary has one
+domain event and a compatible ledger representation. A reopened connection
+reconstructs the same aggregate and event history from its job ID.
+
+### M2. Add state-machine and crash-boundary tests
+
+Write ordinary unit tests for every allowed and rejected transition. Add the
+Hypothesis state machine with rules for enqueue, start, intent, outcome,
+interrupt, all reconciliation results, cancel, timeout, retry, and terminal
+completion. Use coverage assertions to require every rule category to run. For
+invalid reachable transitions, assert the whole event history remains
+unchanged. Add a test-only effect callback that reads the ledger through a
+second connection at callback entry and asserts that the matching intent is
+already committed. The callback then writes a durable side-effect marker in its
+test fixture. Interrupt before and after that marker, reopen from job ID, and
+exercise reconciliation against absent, present, and ambiguous observer results.
+
+Acceptance: tests fail for a removed transition guard, an outcome without an
+intent, a mismatched attempt identity, and a transaction that stores state
+without its event. Required state-machine rule categories execute as proven by
+coverage assertions and cannot be skipped.
+
+### M3. Implement pure transitions and application coordination
+
+Implement immutable domain state and pure transition functions. Add the
+application service operations that transactionally store accepted events,
+intents, and outcomes using the 2.2.1 port. Ensure rejected transitions have no
+persistence effect. Keep production effect execution outside this task. Use the
+test-only callback to prove the committed intent is visible at effect entry and
+to persist a fixture side-effect marker between intent and outcome.
+
+Acceptance: M2 tests pass, reconstruction by job ID survives process restart,
+and the callback assertions prove intent commits before the effect callback can
+run.
+
+### M4. Verify integration and document recovery limits
+
+Update the design or developer guide only where implementation reveals a
+necessary clarification within the accepted contract. Document retry and
+recovery classifications, uncertain boundaries, and the no-exactly-once
+guarantee. Run the complete repository gates in sequence.
+
+Acceptance: the state machine can be exercised against the SQLite adapter and
+all records survive process reopen with valid event replay.
+
+## Exact validation commands
+
+Run from the Khufu repository root using the locked CPython 3.14 environment.
+Capture command output under `/tmp` and retain each exit status.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+Run the focused tests added by the implementation during M2 and M3. Paths below
+name the expected test responsibilities and may be combined into the existing
+2.2.1 module if that is the repository's established layout.
+
+```sh
+uv run --locked pytest -q tests/test_job_state_machine.py
+uv run --locked pytest -q tests/test_step_intents.py
+uv run --locked pytest -q tests/test_job_state_machine_hypothesis.py
+```
+
+No required property or crash-boundary test may be marked skipped. A test that
+cannot access its declared SQLite fixture blocks acceptance.
+
+## Failure handling and rollback
+
+If the predecessor schema is absent or incompatible, record the missing columns
+and relationships and stop this implementation until 2.2.1 is corrected. Do not
+work around the mismatch with an in-memory production state store. If a
+transaction or process interruption leaves an ambiguous external effect,
+preserve the intent and classify the job for reconciliation. Never retry based
+only on client-side failure or remove the intent to make the job look clean.
+
+Rollback of a code change must preserve the ledger's prior schema and readable
+event history. Do not delete persisted jobs or rewrite their states during a
+code rollback. If a schema change becomes necessary, route it through a
+separate reviewed migration and prove reopen behaviour against the prior schema.
+
+## Completion record
+
+Update this plan during implementation with the predecessor's exact revision,
+the transition table and schema mapping, commands and exit statuses, test
+counts, crash points exercised, and unresolved limitations. Keep secrets and
+unbounded logs out of the plan.
+
+### M1 reconciliation on 27 December 2026
+
+The base at `24c1ce9` exposes ordered events but cannot yet reconstruct a
+classification or a job state. CodeGraph found no job or step reducer. Version
+2 adds an ordered typed job history. Job rows start queued. The current state
+is the fold of its accepted history, so a separate mutable state column cannot
+drift. A step event writes the version 1 fingerprint and the version 2 history
+in one writer transaction. The new reader refuses unclassified version 1
+effects for replay and preserves their original evidence. The additive
+migration retains all version 1 tables. Code rollback must keep the version 2
+reader because the old reader rejects newer schemas.
+
+A step starts a fresh attempt with explicit effect, observer, retry and
+recovery declarations and an immutable input reference. An outcome binds the
+step, attempt and evidence. A failed observed effect requires explicit retry
+authorization. An absent observation only releases a new attempt when the
+policy permits it. Ambiguity ends the job as indeterminate.
+
+### M2–M4 evidence on 27 December 2026
+
+The original diagram test failed at collection because the domain module was
+absent. The integrated focused run now passes all 120 cases, including all 81
+job-state pairs grouped by source, the generated SQLite state machine,
+deterministic coverage of each rule category, the behavioural migration
+scenario and the import-boundary suite.
+
+```sh
+uv run --locked pytest -q tests/test_job*.py tests/test_step_intents.py \
+  tests/test_ledger_schema.py tests/test_import_boundaries*.py
+CI=true PYTEST_XDIST_AUTO_NUM_WORKERS=2 \
+  uv run --locked --with slipcover==1.1.0 --with coverage \
+  python -m slipcover --branch --xml --out build/ledger-coverage.xml \
+  -m pytest -v -n auto tests/test_job*.py tests/test_step_intents.py tests/test_ledger_schema.py
+```
+
+Both commands exited zero. The instrumented subset passed 36 cases. A
+Cuprum-launched interpreter stopped before the effect, after writing its
+marker, or after inserting the outcome fingerprint but before writing the
+history row. Exit codes 21, 22 and 23 distinguished these points. Each reopened
+database contained the preceding intent alone. An independent reader verified
+the intent before writing either marker.
+
+Four in-memory mutations produced the expected failures. Adding a terminal
+restart edge broke the diagram assertion. Accepting an outcome without an
+intent and accepting a stale attempt each defeated a separate required refusal.
+Dropping the history write broke all four terminal rule witnesses at their
+history equality check. The mutations were discarded.
+
+The migration test verifies rollback to populated version 1 after an invalid
+index statement and confirms that the job remains readable after upgrade. Eager
+preparation of initial DDL once consumed the fault fixture before it could
+execute. Lazy iteration restored the intended mid-transaction failure. Hosted
+checks and review remain pending. No worker or application deployment is
+claimed by this local storage and state-machine increment.
+
+### Integrated initializer race and coverage
+
+Integration with `990d3b7eed3af0c6951e3e0decfde53561c8ff92` exposed a stale
+one-argument test hook. The isolated test failed with a signature mismatch. The
+hook now passes the actual schema extension to the verifier. It still commits
+the competing initializer and checks that the delayed opener sees its row. Both
+schema and step test modules passed together, 30 tests in all.
+
+The full instrumented baseline covered 4450 of 4590 repository lines. New tests
+exercise refusal of unpaired history writes, missing and cross-typed policies,
+out-of-order observations, conflicting outcomes and unresolved sibling
+attempts. The focused SlipCover command above with output `build/job-race.xml`
+passed 49 tests and exercised eleven previously missed production lines.
+Replacing the two changed test modules in `build/ledger-coverage-full.xml` and
+counting the newly exercised production lines projects 4523 of 4646 lines
+(97.35%). This estimate requires a full instrumented rerun for confirmation. No
+coverage exclusions changed.
+
+With parent `59f8c60b16742082bc337aee99bcbfb4f2ed28eb`, both the normal and
+instrumented suites passed all 546 tests on ext4. The full run measured 4,750
+of 4,882 lines (97.30%) excluding the virtual environment. Formatting, type
+checks, lint, workflow contracts, audit and Mermaid checks passed. Markdown
+lint found a double blank line, corrected in this revision.
+
+### Assessment 8123151166 and independent transition evidence
+
+PR #74 at `9e1870a73a09bdc25eb525ed2fceb40e45d6948e` passed hosted runs
+[52125426209](https://github.com/leynos/khufu/actions/runs/52125426209) and
+[52125426277](https://github.com/leynos/khufu/actions/runs/52125426277). The
+546-test integrated results above precede this review repair.
+
+Four direct port cases initially accepted mismatched evidence (pytest exit 1).
+The adapter now validates the event digest, step and expected kind within the
+writer transaction, after establishing step ownership. Six cases cover both
+actions against another job, a sibling step and a swapped kind. Reopening must
+retain unclassified evidence and refuse replay for its original owner.
+
+The single-step oracle in `tests/job_oracle.py` uses the attempt table above
+and Figure 3. It reads immutable values without invoking the production
+transition, latest-attempt or permission helpers. Twenty groups compare 2,160
+step proposals across states, phases, policies, identities and outcomes.
+Separate sibling tests retain multi-step coverage. Every Hypothesis example
+starts with a generated permutation of terminal and reconciliation paths, using
+a generated fresh identity and an independent SQLite ledger per path. The
+machine checks the observed categories before exploring arbitrary histories. No
+random frequency threshold substitutes for a required category.
+
+A process-local mutation refusing every retry raised an unexpected transition
+error. Suppressing cancellation triggered the category assertion. The M2–M4
+focused command with `--tb=short` passed 151 tests (exit 0). The two-worker
+SlipCover command with `-q` and output `build/job-review.xml` passed 67 tests
+(exit 0). The history adapter, transition module and reference model each
+covered every measured line and branch.
+
+Reopening a job still cannot establish worker loss. A supervisor must establish
+interruption and require observation before any replay.
+
+### Corrected version 1 integration
+
+Merged the version 1 work from `3bddabbfea36f2f28d8f3192e1609b241ced63dd` into
+the review repair. The port retains both step and artefact enumeration and
+classified history. The first independent declaration check rejected the
+version 2 history table (exit 1). Its job, step and event digests are bounded
+through foreign keys. A separate declaration allowlist now checks the optional
+fields, strict typing, widths and the three referenced tables. The version 1
+checks continue to apply unchanged to all eight parent tables.
+
+The following focused run passed 176 tests (exit 0).
+
+```sh
+uv run --locked pytest -q tests/test_job*.py tests/test_step_intents.py \
+  tests/test_ledger*.py tests/test_import_boundaries*.py --tb=short
+```
+
+A separate source compatibility probe ran two isolated CPython interpreters
+against one private temporary directory. The clean parent checkout wrote a
+version 1 job and two environment-specific references to shared content. The
+integrated checkout migrated to version 2, read back each scoped identity and
+the job, and confirmed an empty history (exit 0). The temporary directory was
+removed. Repeat all integrated gates before publication.
+
+### Assessment 8123621749 and attempt identity
+
+PR #74 at `e4dab8efceac3b82c6cceb0fc730908219c2ebf7` passed 578 local tests.
+The hosted
+[Act validation](https://github.com/leynos/khufu/actions/runs/52127762304) and
+[CI](https://github.com/leynos/khufu/actions/runs/52127762319) both succeeded
+on that exact head. The earlier runs 52125426209 and 52125426277 belong to
+`9e1870a`. These results precede the attempt identity repair.
+
+After integration with `a56a877d332cb5a30b1766c2915c1ce1dba2cbf8`, two
+same-step, same-kind cases reproduced incorrect classification of another
+attempt. Both injected migration failures also reported version 1 instead of
+version 2. The focused run failed four of ten cases (exit 1). The service and
+adapter now use one pure event constructor. An independent assertion pins both
+fingerprints to the original byte layout. For unrelated steps and swapped kinds
+the tests preserve a valid fingerprint so that the row association check must
+still reject the substitution.
+
+The migration transaction now reports the target schema version on both initial
+creation and upgrade failure. All ten cases passed (exit 0). Replacing the
+fingerprint check with unconditional acceptance in an isolated process failed
+both wrong-attempt cases while preserving the other six refusals (pytest exit
+1). The corrected version 1 integration command above passed 181 tests (exit
+0). All seven edited Python files scored 10.00 in CodeScene. Repeat the
+integrated gates and hosted checks before recording completion in the roadmap.
+
+### Integrated candidate and assessment 8123859278
+
+The following local commands each exited 0 for
+`ab19a2281014d96c9530e23edc4d9f792b7e5413`, in order.
+
+- `make fmt`
+- `make check-fmt`
+- `make typecheck`
+- `make lint`
+- `make test` (601 tests)
+- `make test-workflow-contracts`
+- `make audit`
+- `make markdownlint`
+- `make nixie`
+
+Both [Act validation](https://github.com/leynos/khufu/actions/runs/52130031722)
+and [CI](https://github.com/leynos/khufu/actions/runs/52130031732) passed on
+this revision. The hosted coverage job reported 97.43%. This evidence precedes
+the additional tests and documentation requested by review.
+
+Fresh readers now check both sides of recording interruption in all three
+process-exit tests. The known process exit justifies recording interruption
+explicitly. A first read still observes the running job and durable intent.
+After recording interruption a second reader must recover an attempt needing
+reconciliation. Future supervision must supply equivalent worker-loss evidence.
+
+Four separate mutations of `Attempt.permits` ignored a replacement effect,
+observer, retry policy or recovery policy. All four failed the corresponding
+substitution check (pytest exit 1). The independent oracle, pure transition and
+durable service now check each refusal, unchanged history and subsequent
+acceptance of the fresh identity alone.
+
+The read tests verify unchanged SQLite change counts, no open transaction and
+only SELECT statements while replaying and refusing unknown jobs. A mutation
+reserving the writer during replay failed the trace check (exit 1). Denying a
+real history read through SQLite's authorizer exercises the ledger error
+boundary and a successful reopen. The following focused run passed 187 tests
+(exit 0).
+
+```sh
+uv run --locked pytest -q tests/test_job*.py tests/test_step_intents.py \
+  tests/test_ledger*.py tests/test_import_boundaries*.py --tb=short
+```
+
+All nine local gates passed on the review repair, including 607 tests and five
+snapshots. The state machine and durable history checks satisfy 2.2.2. The
+predecessor and this change still require review before landing.

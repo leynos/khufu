@@ -1,0 +1,55 @@
+# serializer version: 1
+# name: test_variants[outcome0]
+  dict({
+    'artifacts': list([
+    ]),
+    'command': 'run.create',
+    'next_cursor': None,
+    'request_id': 'req_sample',
+    'result': dict({
+      'schema_version': '2.0',
+    }),
+    'schema_version': '1.0',
+    'status': 'succeeded',
+    'truncated': False,
+    'warnings': list([
+    ]),
+  })
+# ---
+# name: test_variants[outcome1]
+  dict({
+    'artifacts': list([
+    ]),
+    'command': 'run.create',
+    'environment_id': 'env_example',
+    'job_id': 'job_example',
+    'next_cursor': None,
+    'request_id': 'req_sample',
+    'result': dict({
+    }),
+    'schema_version': '1.0',
+    'status': 'accepted',
+    'truncated': False,
+    'warnings': list([
+    ]),
+  })
+# ---
+# name: test_variants[outcome2]
+  dict({
+    'error': dict({
+      'allowed': list([
+      ]),
+      'code': 'UNKNOWN',
+      'field': None,
+      'job_id': 'job_example',
+      'message': 'Lost worker',
+      'received': None,
+      'retryable': False,
+      'step': 'start',
+      'suggested_argv': list([
+      ]),
+    }),
+    'schema_version': '1.0',
+    'status': 'error',
+  })
+# ---

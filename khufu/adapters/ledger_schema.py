@@ -1,0 +1,149 @@
+"""Canonical schema and exact version verification for local storage."""
+
+import dataclasses as dc
+import typing as typ
+
+from khufu.domain import ledger as model
+
+if typ.TYPE_CHECKING:
+    import sqlite3
+
+
+@dc.dataclass(frozen=True, slots=True)
+class _Table:
+    """Static trusted SQL identifiers and relational invariants."""
+
+    name: str
+    columns: str
+    key: str
+    constraints: str = ""
+
+    def ddl(self) -> str:
+        """Generate the canonical migration statement.
+
+        Returns
+        -------
+        str
+            Exact statement stored by SQLite for schema verification.
+        """
+        if self.name == "events":
+            return (
+                "CREATE TABLE events (sequence INTEGER PRIMARY KEY, "
+                "event BLOB NOT NULL UNIQUE CHECK(length(event)=32), "
+                "step BLOB NOT NULL CHECK(length(step)=32) REFERENCES steps,"
+                "kind INTEGER NOT NULL CHECK(kind IN (1,2))) STRICT"
+            )
+        fields = ", ".join(
+            f"{col} BLOB NOT NULL CHECK(length({col})=32)"
+            for col in self.columns.split(",")
+        )
+        return (
+            f"CREATE TABLE {self.name} ({fields}, "
+            f"PRIMARY KEY({self.key}){self.constraints}) STRICT"
+        )
+
+
+TABLES: dict[type[model.Record], _Table] = {
+    model.Environment: _Table("environments", "environment", "environment"),
+    model.Plan: _Table(
+        "plans",
+        "plan,environment",
+        "plan,environment",
+        ", FOREIGN KEY(environment) REFERENCES environments",
+    ),
+    model.Job: _Table(
+        "jobs",
+        "job,plan,environment",
+        "job",
+        ", UNIQUE(job,environment), FOREIGN KEY(plan,environment) REFERENCES plans",
+    ),
+    model.Step: _Table(
+        "steps", "step,job", "step", ", FOREIGN KEY(job) REFERENCES jobs"
+    ),
+    model.Inventory: _Table(
+        "inventories",
+        "resource,environment",
+        "resource,environment",
+        ", FOREIGN KEY(environment) REFERENCES environments",
+    ),
+    model.Idempotency: _Table(
+        "idempotency",
+        "environment,scope,key,job",
+        "environment,scope,key",
+        ", FOREIGN KEY(job,environment) REFERENCES jobs(job,environment)",
+    ),
+    model.Event: _Table("events", "event,step", "event"),
+    model.Artefact: _Table(
+        "artefacts",
+        "digest,event",
+        "digest,event",
+        ", FOREIGN KEY(event) REFERENCES events(event)",
+    ),
+}
+
+
+CURRENT_VERSION = 2
+
+
+def verify(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
+    """Reject alien schema objects, including triggers, before enabling WAL.
+
+    Returns
+    -------
+    int
+        Supported schema version.
+
+    Raises
+    ------
+    LedgerError
+        If existing declarations do not match the recorded version.
+    """
+    version = db.execute("PRAGMA user_version").fetchone()[0]
+    actual = {
+        row[0]
+        for row in db.execute("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL")
+    }
+    expected = set(map(_Table.ddl, TABLES.values())) if version else set()
+    if version == CURRENT_VERSION:
+        expected.update(extension)
+    if version not in {0, 1, 2} or actual != expected:
+        message = "unsupported ledger schema"
+        raise model.LedgerError(message)
+    return version
+
+
+_WIDTH = 32
+
+
+def bind_digest(value: model.Digest) -> bytes:
+    """Validate a reference before binding it.
+
+    Returns
+    -------
+    bytes
+        Fixed-width content identity.
+
+    Raises
+    ------
+    LedgerError
+        For untyped data or malformed identities.
+    """
+    valid = type(value) is model.Digest and type(value.value) is bytes
+    if not valid or len(value.value) != _WIDTH:
+        message = "invalid ledger identity"
+        raise model.LedgerError(message)
+    return value.value
+
+
+def decode_event(row: tuple[bytes, bytes, int]) -> model.Event:
+    """Decode a stored event row.
+
+    Returns
+    -------
+    model.Event
+        An event with immutable step identity and typed kind.
+    """
+    event, step, kind = row
+    return model.Event(
+        model.Digest._restore(event), model.Digest._restore(step), model.EventKind(kind)
+    )

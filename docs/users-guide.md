@@ -1,28 +1,25 @@
 # khufu Users' Guide
 
-This pre-implementation guide is for consumer-repository maintainers, coding
-agents, and reviewers who validate Kubernetes applications through Khufu. No
-Khufu release has been published, so the guide has no release identifier yet.
-Its planned interfaces may change before the first release. It documents the
-planned user-facing contract and the repository's current quality gates. Khufu
-is designed but not yet implemented, so treat every command, configuration key,
-and report field here as a specification that later roadmap tasks implement and
-this guide then tracks.
+This guide is for consumer-repository maintainers, coding agents and reviewers
+who validate Kubernetes applications through Khufu. No release has been
+published. The planned interfaces may change before release.
 
 ## Khufu status
 
-Khufu is designed but not yet implemented. No `khufu` command, `.khufu.toml`
-contract, or validation report is available yet, so the workflow and reference
-sections below describe the planned interface and cannot be run today. The
+The Python package can parse the command examples in design section 9. For
+example, the registry binds both Ghillie and Episodic smoke-plan arguments
+without contacting a cluster. See the
+[developer guide](developers-guide.md#command-descriptors) to exercise the
+parser. There is no installed `khufu` executable, application orchestration or
+validation report yet. The workflow below describes planned behaviour. The
 [Khufu design](khufu-design.md) is the source of truth: the application
 contract in §6.2, the command surface in §9, the agent-native protocol and exit
 codes in §10, durable jobs in §11, and reports in §13. The
 [roadmap](roadmap.md) sequences delivery; this guide will document each command
 as it ships, starting with the Episodic golden path in phase 2.
 
-**Pre-implementation examples:** The planned application examples below have
-not been exercised by tests because their corresponding implementation does not
-exist yet. They are temporary specifications of the
+The application examples below have not yet been exercised against a live Khufu
+deployment. They are temporary specifications of the
 [Khufu design](khufu-design.md); when that implementation ships, the examples
 must become executable and be loaded from this guide by the shared
 tested-example loader.
@@ -95,8 +92,8 @@ services, environment bindings, and checks. It cannot select a cluster engine,
 pin an operator version, or supply platform manifests; the schema rejects every
 field listed as consumer-forbidden in the design (§4.2).
 
-The following illustrative Corbusier contract shows the proposed schema version
-1 and is reproduced from the design (§6.2):
+The following illustrative Corbusier contract shows the implemented schema
+version 1 and is reproduced from the design (§6.2):
 
 ```toml
 schema_version = 1
@@ -134,6 +131,30 @@ codec = "postgresql-uri"
 source = "cache.application-uri"
 codec = "redis-uri"
 ```
+
+The installed Python package can inspect a checkout before the discovery
+commands are available. For example, run this from a repository containing the
+contract and the referenced files.
+
+```python
+from pathlib import Path
+
+from khufu.adapters.contract import Checkout
+from khufu.application.contract import discover
+
+contract = discover(Checkout(Path.cwd()))
+print(contract.application)
+```
+
+With the Corbusier example, this prints `corbusier`. Invalid contracts raise
+`ContractError` from `khufu.schemas.contract_fields`. Its `failure.field`
+contains a JSON Pointer such as `/chart/values/0` for the first overlay. For a
+fixed forbidden field, `failure.field` identifies that field, for example
+`/services/postgres/operator`. For other unknown keys, `failure.field`
+identifies the containing table. The empty pointer identifies the document root.
+`failure.allowed` contains only the valid alternatives. See the
+[version 1 decoding rules](khufu-design.md#version-1-decoding-rules) for
+optional check IDs, health endpoints, storage and ingress fields.
 
 A `postgres` declaration always uses the bundled CloudNativePG implementation,
 and a `cache` declaration always uses the bundled Hyperspike Valkey
@@ -256,6 +277,19 @@ The GitOps and platform extension suites are deferred and appear in reports as
 coverage exclusions until roadmap tasks deliver them.
 
 ## Machine-readable output
+
+The shared parser and response library implement these channel rules.
+Registration alone does not provide an executable service for every command. An
+invalid command or option returns exit 2. In machine mode the error code is
+`INVALID_ARGUMENTS` and the response omits the original argument text. A piped
+stdout selects machine mode even when stderr is a terminal.
+
+Requesting help for a command such as `plan create --help` shows the generated
+options and choices without starting an operation. In machine mode, read the
+text from `result.help` and the matching paths from `result.commands`. On a
+terminal, `doctor --help --json=true` selects JSON and `--json=false` keeps the
+plain help text. Piped output always uses JSON. Invalid assignments and
+repeated switches fail before dispatch.
 
 Non-interactive use is the default: ordinary commands do not prompt, and
 missing inputs fail before side effects. JSON is the non-TTY default and is

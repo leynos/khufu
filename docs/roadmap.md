@@ -154,7 +154,7 @@ and agent context while keeping machine output and errors stable. Its outcome
 is the headless contract every later command inherits. See khufu-design.md
 §§9-10.
 
-- [ ] 1.4.1. Implement the command descriptor registry and Cyclopts
+- [x] 1.4.1. Implement the command descriptor registry and Cyclopts
   registration generated from it.
   - Requires 1.3.2.
   - Record effect class, parameters, enums, schemas, asynchronous behaviour,
@@ -163,7 +163,7 @@ is the headless contract every later command inherits. See khufu-design.md
   - See khufu-design.md §5.3 and §10.1.
   - Success: CI fails when a descriptor introduces a banned alias or an
     inconsistent flag name.
-- [ ] 1.4.2. Implement the success and error envelopes, exit taxonomy, and
+- [x] 1.4.2. Implement the success and error envelopes, exit taxonomy, and
   output-channel rules.
   - Requires 1.4.1.
   - Emit exactly one JSON document on stdout in machine mode, one structured
@@ -199,7 +199,7 @@ This step answers whether application contracts can express each consumer's
 needs while rejecting infrastructure selection. Its outcome is the schema set
 that discovery and planning consume. See khufu-design.md §6 and §13.1.
 
-- [ ] 1.5.1. Implement the `.khufu.toml` application contract schema and
+- [x] 1.5.1. Implement the `.khufu.toml` application contract schema and
   read-only discovery.
   - Requires 1.4.2.
   - Reject unknown fields and versions with JSON Pointer locations and the
@@ -282,21 +282,21 @@ This step answers whether submission, supervision, and reconciliation are safe
 enough to own multi-minute cluster work. Its outcome lets every later mutation
 run as a job. See khufu-design.md §11.
 
-- [ ] 2.2.1. Implement the SQLite ledger under `$XDG_STATE_HOME/khufu`.
+- [x] 2.2.1. Implement the SQLite ledger under `$XDG_STATE_HOME/khufu`.
   - Requires 1.5.1.
   - Use transactions, foreign keys, and WAL; store environments, plans, jobs,
     steps, inventories, idempotency keys, events, and artefact references.
   - Refuse network filesystems and repository paths.
   - See khufu-design.md §11.1.
   - Success: a schema check proves no column can hold secret values.
-- [ ] 2.2.2. Implement the job and step state machines in the pure domain.
+- [x] 2.2.2. Implement the job and step state machines in the pure domain.
   - Requires 2.2.1.
   - Record intent before effect and observed outcome afterwards for every
     step, with a retry and recovery classification.
   - See khufu-design.md §11.4.
   - Success: a Hypothesis `RuleBasedStateMachine` shows no sequence of
     events reaches an illegal transition or loses a recorded intent.
-- [ ] 2.2.3. Implement submission with scope-qualified idempotency keys.
+- [x] 2.2.3. Implement submission with scope-qualified idempotency keys.
   - Requires 2.2.2.
   - Success: resubmitting a key with the same plan hash returns the same
     job, and a different plan hash returns a conflict with exit code `5`.

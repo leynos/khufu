@@ -1,0 +1,362 @@
+# 1.4.1. Generate Cyclopts registration from command descriptors
+
+Status: IMPLEMENTED. Local and hosted gates passed for the registry properties
+at 1803e94. The subsequent repeated-flag regression tests passed focused
+verification.
+
+## Purpose
+
+A contributor adding a command should define its name, vocabulary and effects
+once. A caller should be able to parse the documented Ghillie and Episodic
+examples into typed requests without starting a cluster. A malformed command
+definition must fail during registry construction, before dispatch.
+
+## Conformance basis
+
+Base this branch on [PR #60](https://github.com/leynos/khufu/pull/60),
+`529931eb137668f33d00e1c690b7aa3b6991e7dc`, which supplies the package layout
+and import checks from 1.3.2. Merge only after that predecessor lands. Follow
+[roadmap 1.4.1](../roadmap.md#L159), [design](../khufu-design.md) sections 2,
+5.3, 9 and 10.1, the [context](../context.md) vocabulary and
+[ADR 0002](../adrs/adr-0002-fixed-kind-rootless-substrate.md). Use section 9 as
+the independent command inventory and source of public examples.
+
+## Context and orientation
+
+The `khufu/cli/__init__.py` marker has no command registration. The manifest
+pins Cyclopts 4.25.2. The 1.3.2 fitness tests permit CLI dependencies on
+application code and prohibit loading the TUI. Keep descriptors independent of
+Cyclopts so 1.4.4 can consume the same information for agent context and skill
+generation. The console entry point, machine error envelopes and execution
+services belong to later tasks. Avoid a second command list in production.
+
+The adjacent 1.3.1 plan increased its 100-line executable allowance to 250 when
+review exposed missing workflow controls. The 1.3.2 plan allowed 440 lines for
+a checker, markers and tests. Neither implemented a registry. No directly
+comparable repeated increase was found. Include mutation controls and the
+entire command inventory in the initial estimate.
+
+## Constraints
+
+Keep every Python file within 400 lines. Keep runtime dependencies unchanged
+and a single registration path. Do not initialize espresso, access ambient
+cluster state, run commands, read consumer credentials, implement unapproved
+features or report success for unimplemented operations. No second CLI,
+provider flag, compatibility alias or change to accepted decisions.
+
+## Tolerances (exception triggers)
+
+Measure additions minus deletions by purpose with
+`git diff --cached --numstat 529931e` after staging all intended files. Exclude
+ExecPlans. Allow 950 code lines including up to 310 for the vocabulary and
+command definitions, 220 for validation and Cyclopts integration, 320 for tests
+and 100 contingency. Allow 180 configuration lines for the development-only
+syrupy pin and lock (80), feature fixtures and focused snapshots (70) and 30
+contingency. Allow 90 documentation lines for guides and roadmap including 15
+contingency. Reassess before exceeding any category.
+
+## Risks
+
+Cyclopts can infer negative boolean spellings, help switches and defaults.
+Verify accepted spellings with the actual parser and disable unintended
+aliases. An example can accidentally bind to the wrong command. Assert the
+selected command and bound values independently. Treat help as introspection,
+never execution. Document any argument semantics not settled by the design
+before committing to public vocabulary. Parsing `--force` grants no permission
+and never authorizes or executes deletion.
+
+## Plan of work
+
+EP-M1 delivers one coherent registry and its generated parser.
+
+Start with a failing independent command inventory test under
+`tests/test_command_registry.py`. Cover doctor, agent-context, skill-path and
+tui, and every section 9 verb under app, plan, environment, run, jobs, logs,
+report, endpoint, profile and feedback. Define immutable records under
+`khufu/cli/` for the canonical path, effect class, typed positional and named
+parameters, requiredness, enum choices, input and result schema references,
+asynchronous behaviour and tokenized examples. Schema references describe the
+contract and do not claim that later schema artefacts exist. Require
+`--no-input` and `--json` on every command. Disable automatically generated
+boolean negatives with `Parameter(negative=False)`. Reject `--no-json` and
+`--no-wait` without banning the explicit `--no-input`.
+
+Use shared parameter definitions to enforce one canonical spelling and type for
+each meaning. Require submitting mutations to expose the common controls in
+section 9. Preserve the difference between execution timeout and observer wait
+timeout. Check duplicate paths, ambiguous flags, unknown vocabulary, invalid
+aliases including the local prefix, --provider and --engine, and inconsistent
+descriptors before constructing an app. Reject a bad entry even when no caller
+requests that command. Keep registry validation independent of a second
+hard-coded path table.
+
+Generate nested Cyclopts applications and named leaf registration using
+`App.command`. Derive the parameter binding from the records. Use
+`App.parse_args` with printing and process exit disabled. Return a typed
+request to the caller without executing an operation. Use
+`App.parse_args(tokens, print_error=False, exit_on_error=False)`. Assert that
+malformed argv raises a Cyclopts exception with no stdout, stderr or process
+exit. Exercise root and nested help with output capture and a dispatch
+sentinel. Verify help never calls the operation. Keep dispatch and terminal
+rendering out of this PR. Document extension rules in the developer guide and
+the actual available surface in the user guide. Check off the roadmap only
+after verification.
+
+## Verification plan
+
+Model registration as a mapping from unique token paths to descriptors. A valid
+example must map to its owning descriptor and preserve its typed values.
+Enumerate the finite command set against section 9. Use an independent test
+table mapping every path to its effect, submission status and required
+controls. Assert exact inventory equality, both common flags everywhere, and
+all five submitting controls on every submitting mutation. Generate
+representative read, submission and observer cases. Reject any example whose
+selected path or typed arguments differ from its own declaration. Use
+Hypothesis to perturb flag spellings and token lists. Exercise conflicting enum
+choices, duplicate flags, inconsistent parameter types, missing required
+arguments, unknown options and positional boundaries. Trust the locked parser
+only after observing its binding and error behaviour. No new proof engine is
+justified for this finite inventory and parser integration.
+
+Bind `tests/features/command_registry.feature` in
+`tests/test_command_registry.py` with pytest-bdd. Include the scenarios “Parse
+an application smoke plan”, “Separate wait and execution timeouts”, “Refuse an
+undeclared alias silently” and “Show help without dispatch”. Exercise real
+registration in pytest-bdd. Parse both
+`plan create --app ghillie --suite smoke --json` and the Episodic variant.
+Require the exact app, suite, boolean and selected descriptor. Parse every
+published example in section 9 including the two deletion forms, jobs get with
+--wait-timeout, and report delivery. Check output capture on errors and that
+espresso remains unloaded in an isolated process. Syrupy is absent. Use
+`uv add --dev syrupy` and commit the locked development dependency. Pair
+focused syrupy snapshots of stable descriptor variants with semantic
+assertions. These checks cover source and installed parsing only. They do not
+demonstrate consumer deployment.
+
+## Concrete steps and acceptance
+
+Run in the dedicated worktree. The first focused invocation must fail because
+the registry is missing. Repeat after implementation. Seed a banned alias and
+then an inconsistent shared flag in separate temporary edits to the real
+definitions. Each time require the focused test to fail on the intended
+diagnostic. Restore each seed independently and require the same test to pass.
+Mutate an effect, remove a submission control and redirect an example to
+another valid command in separate temporary copies. Require each specific
+assertion to fail before restoring and running the full sequence.
+
+```sh
+export UV_PYTHON=3.14
+uv sync --locked
+uv run --locked pytest -q tests/test_command_registry.py
+make fmt
+make check-fmt
+make typecheck
+make lint
+make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+git diff --check
+uv build --wheel --out-dir build/registry-wheel
+uv venv --python 3.14 build/registry-wheel/.venv
+UV_PROJECT_ENVIRONMENT=build/registry-wheel/.venv uv sync --locked --no-dev --no-build --no-install-project
+uv pip install --no-deps --python build/registry-wheel/.venv/bin/python build/registry-wheel/*.whl
+```
+
+Record wheel digest and run the same example bindings with the installed
+interpreter and `-I`. Require zero exits for positive checks and full gates.
+Expose `build_app` in `khufu.cli.registry` and verify the installed binding
+with the following isolated invocation. Both cases must print the expected
+application name followed by `smoke True`.
+
+```sh
+build/registry-wheel/.venv/bin/python -I - <<'PYTHON'
+from khufu.cli.registry import build_app
+app = build_app()
+for name in ("ghillie", "episodic"):
+    tokens = ["plan", "create", "--app", name, "--suite", "smoke", "--json"]
+    _, bound, _ = app.parse_args(tokens, print_error=False, exit_on_error=False)
+    values = bound.arguments
+    assert (values["app"], values["suite"]) == (name, "smoke")
+    assert values["json"] is True
+    print(values["app"], values["suite"], values["json"])
+PYTHON
+```
+
+Verify hosted CI and the exact stack base and head before merging.
+
+## Recovery and rollback
+
+Recreate the isolated environment from the lock on interpreter mismatch.
+Inspect outstanding edits after interruption and remove only owned probes.
+Revert this increment as a unit if the generated parser diverges from the
+registry. Recheck dependent work before restacking.
+
+## Progress
+
+- [x] 27 December 2026 12:35 UTC. Confirmed the predecessor and parser API.
+- [x] 27 December 2026 12:43 UTC. EP-M1 implementation, mutation checks
+      and isolated wheel verification passed.
+- [x] 27 December 2026. All local gates passed with 283 tests on
+      `762528385e475d83a153e350cf35bc13eefd766f`. PR #62 targets the
+      unmerged PR #60 at `da41a19`. Actions 52112550310 and 52112550226
+      passed on that published head.
+- [x] 27 December 2026 13:12 UTC. Repaired preflight, example expectations
+      and help dispatch coverage after review.
+- [x] 27 December 2026. Local gates passed with 305 tests at
+      `6a3627537cd52e9b62976ddd008860ecda950494` on predecessor `529931e`.
+      Actions 52114562413 and 52114562419 passed on that head.
+- [x] 27 December 2026. Verified signature ordering before parser allocation
+      with a failing regression, focused rerun and installed wheel.
+- [x] 27 December 2026. Full local gates and both hosted checks passed on
+      `053f0a8` after the signature ordering repair. See the run links below.
+- [x] Verify generated registry invariants and document the snapshot tooling.
+- [x] 27 December 2026. All local gates passed with 311 tests on
+      `1803e94ea5d6a91a48cadad21db3b39250fbcc61`. Both
+      [Act Validation](https://github.com/leynos/khufu/actions/runs/52123835540)
+      and [CI](https://github.com/leynos/khufu/actions/runs/52123835552)
+      passed on that exact head.
+- [x] Verify repeated scalar options and switches through the generated parser.
+
+## Surprises & discoveries
+
+A public API probe with Cyclopts 4.25.2 registered a nested plan application.
+Both app names bound to the create callable with suite smoke and JSON true
+without calling it. This probe does not establish generated registration.
+
+## Decision log
+
+Keep registry parsing separate from effect execution so the descriptor contract
+can be validated before the job engine is available.
+
+Treat job cancellation as a local request, resumption as a submission and
+endpoint lifecycle changes as supervised submissions. Classify deletion as
+destructive independently of submission. The effect describes a command before
+argument-specific delivery or dry-run policy. Later application services must
+perform their own authorization.
+
+## Outcomes & retrospective
+
+The first focused run failed to import the missing descriptors module. The
+restored candidate passed 40 registry tests, including five behavioural cases
+and one snapshot. Running the registry with the import and substrate checks
+passed 125 cases. In temporary edits to the real definitions a command alias,
+inconsistent flag, removed submission control and redirected example each
+failed collection with the intended validation error. Changing the doctor
+effect failed the independent inventory assertion.
+
+The local wheel SHA-256 was
+`98299525a582d8b0a372d89f1801406338b926f2b66942d9f7fbb46200656bd2`. The
+isolated example printed `ghillie smoke True` and `episodic smoke True`.
+Espresso remained absent from loaded modules. This verifies parser bindings and
+packaging only. Live consumer qualification remains separate.
+
+## Revision note
+
+After the first gate run, the BDD fixture uses the recognized given decorator,
+the example check compares type mappings and malformed names and both
+command-group collision orders have regression tests. All 44 focused tests
+passed. CodeScene scored the registry test file 10.00.
+
+Peer review added independent effect and control checks, named scenarios,
+isolated CLI binding evidence and a development-only snapshot dependency. The
+accepted examples include both deletion forms and report delivery.
+
+The duplication gate identified repeated test setup. Shared cases now pass the
+pinned detector. All local gates passed with 254 tests at cbfae6e. Merge the
+updated #60 parent at 5152a4b, preserving both the dependency rules and the
+appended registry guide. Measure this task against that parent.
+
+CodeScene flagged the combined validator. Path validation, parameter validation
+and required controls now live beside the descriptors. The parser entry points
+are unchanged. All 44 focused tests passed and CodeScene scored both production
+modules 10.00. Renew wheel evidence for the revised source.
+
+The revised wheel in `build/registry-revised` has SHA-256
+`d35d6152992d7eba2fbb92c95c2e5bb59096db3ae66a73dcb374007a5a5b5a3c`. After a
+locked runtime-only sync and reinstall, both isolated bindings printed the
+expected smoke values without loading espresso.
+
+Integrate the explicit process checks from #60 at da41a19 and verify the
+complete candidate against that parent before publication.
+
+Review 8121063631 exposed three gaps. Extend the initial code allowance by 180
+net lines for typed expectations, full definition preflight and focused
+regressions. Keep the existing configuration and documentation limits. All ten
+new cases failed before repair. With the new checks all 54 parser tests passed.
+The pinned duplication check passed and CodeScene scored each changed Python
+file 10.00. The help scenario now fails on request creation. Expected binding
+pairs are independent of token parsing. Changing a suite, dropping a switch,
+adding a switch or treating a boolean as an integer all triggered rejection. An
+invalid option retained its Cyclopts cause.
+
+The corrected wheel under `build/registry-review` had SHA-256
+`0638b3159588f19e389bdd43163b925ccef9a9acd0e7d40a9adfe9c6eb002b9f`. The
+isolated interpreter bound Ghillie and Episodic smoke plans with JSON true and
+left espresso unloaded. This evidence is limited to parsing.
+
+Review 8121346348 identified late signature construction. An identifier after
+keyword-only options triggered the premature allocation sentinel. Preparing all
+leaf signatures before creating the root now rejects that order with the
+command path and preserves the original error. The 55 focused tests, Ruff and
+ty passed. CodeScene scored both changed files 10.00. The change adds 17 net
+Python lines for 1024 total, within the revised allowance of 1130.
+
+The wheel in `build/registry-order` has SHA-256
+`1fbfa8cff46b1ce9e5bebc9da684765ca635e5413cdb0c0b3f2d5f09c5d7a296`. The
+isolated runtime-only installation bound both smoke plans with JSON true
+without loading espresso.
+
+The repaired candidate at `053f0a8a034adf8e33f7d67a2e0c5dedfb59167f` passed the
+local gates with 306 tests, workflow contracts, dependency audit (excluding the
+unpublished project), Markdown and Mermaid validation. Hosted runs
+[lint-test](https://github.com/leynos/khufu/actions/runs/52115698414) and
+[act-validation](https://github.com/leynos/khufu/actions/runs/52115698443)
+passed on that revision. Pull request #60 remains a merge prerequisite.
+
+## Property review on PR #62
+
+At `eb9bade` the review requested generated ordering, grammar, collision and
+typed binding checks. CPython accepts required keyword-only parameters after
+optional keyword-only parameters. Reversing the plan parameters still built the
+parser, while reversing the app get parameters put a positional identifier
+after flags and failed as expected. Preserve both behaviours. Generate
+permutations for both descriptors, including a reversed keyword example, and
+verify successful bindings through the actual parser.
+
+The grammar oracle splits words at hyphens and requires nonempty lower-case
+ASCII pieces. It checks path lengths and the reserved first word separately.
+Generated path pairs reject duplicates and group collisions in either order
+while accepting siblings. Binding checks compare both integer and boolean
+directions, including numerically equal zero and false.
+
+Five isolated in-memory changes each made its corresponding property fail with
+exit 1. They reordered positional arguments silently, rejected reversed keyword
+options, accepted doubled hyphens, removed group detection and allowed numeric
+equality to bypass exact types. The unchanged production sources passed the
+following command with 60 tests and one snapshot.
+
+```sh
+uv run --locked pytest tests/test_command_registry.py tests/test_registry_validation.py -q --tb=short
+```
+
+Ruff, ty, DF12 Pylint, Skylos and Nose passed. CodeScene scored the changed
+test module 10.00. Against `529931e`, 1104 net Python lines fit the revised
+1130-line allowance. Configuration remains 56 lines including fixtures and
+snapshots. The guides and roadmap use 41 net lines. The test tooling section
+now names the locked syrupy requirement and the behavioural binding.
+
+### Repeated command-line flags
+
+The design defines precedence between configuration sources but gives no
+first-value or last-value rule for repeating an option in one invocation. The
+locked parser rejects repeated scalar options and switches with
+`RepeatArgumentError`. Preserve that behaviour, including two individually
+valid but conflicting suite choices. Assert the exact exception and silence on
+both streams. No production behaviour changed.
+
+A temporary in-memory parser replacement discarded tokens after the first
+complete plan request. All four new cases failed with the missing exception.
+The unmodified parser passed 64 focused tests and one snapshot using the
+command above. Record subsequent integrated results against their own head.

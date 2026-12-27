@@ -1,0 +1,554 @@
+# 2.2.3. Submit jobs with scope-qualified idempotency
+
+Status: IMPLEMENTED (review pending). This task makes a submission retry return
+the one durable job for that request, including when two processes submit at
+once. Success is observable when identical scoped submissions converge on one
+job, a changed plan conflicts with exit code 5, and unrelated scopes remain
+independent.
+
+## Scope and design traceability
+
+Roadmap task 2.2.3 depends on 2.2.2. It requires scope-qualified idempotency.
+Repeating a key with the same plan hash returns the same job. Reusing the key
+with a different plan hash returns a conflict with exit code `5`.
+
+Follow [Khufu design §11.2](../khufu-design.md#112-submission-and-idempotency)
+and the durable ledger contract in §11.1. The developer guide's local ledger
+contract states that a key is unique per environment and operation scope, and
+must point to a job in that environment. Preserve that identity exactly:
+`(environment_id, operation_scope, idempotency_key)`. Do not add plan hash to
+the unique key. Read the frozen plan digest through the key's referenced job
+and plan records on repeat submission.
+
+Build on the domain state and ledger port from 2.2.1 and 2.2.2. The canonical
+operation scope is an internal Khufu operation identity independent of consumer
+name. Episodic and Ghillie may provide different actual inputs, but resolve to
+the same canonical operation when they request the same operation. The pure
+domain model decides whether a request matches an existing submission or
+conflicts. It compares the digest already referenced by the job and plan
+record. Do not copy a second plan digest into the idempotency record. The
+application service verifies the manager precondition and environment identity
+before any persistence call, then coordinates lookup, comparison, and
+transactional creation. SQLite enforces the unique scoped identity. This task
+adds internal persistence only. There is no public submission command or
+external application entry point until 2.2.4 provides dispatch.
+
+## Contract and invariants
+
+- The idempotency identity is the tuple
+  `(environment_id, operation_scope, idempotency_key)`.
+- When no tuple exists and the verified manager precondition holds, the
+  internal application operation creates one queued job and key association in
+  one transaction. The digest is read through the job's referenced plan.
+- When the tuple exists and its referenced plan digest matches, the internal
+  operation returns the existing job identity and does not append another job
+  or key record.
+- When the tuple exists and its referenced plan digest differs, the internal
+  operation returns the stable conflict error and exit code `5`, without
+  changing ledger history.
+- Two processes racing to create the same tuple converge on the row selected
+  by the unique constraint. A losing insert rereads and applies the same digest
+  comparison. Either digest may win when contenders differ, and the loser
+  receives conflict `5`. A test-owned IPC barrier holds both processes before
+  either reserves SQLite's writer. It verifies both are ready, releases both,
+  and waits for both bounded results. Each round has a finite timeout and
+  process cleanup.
+- Identical key strings in different environments or operation scopes do not
+  conflict and resolve to distinct jobs.
+- The job and key mapping commit atomically. No worker starts from this task.
+- The manager precondition is checked before persistence. A missing or
+  mismatched manager causes no job/key writes.
+- Busy timeout and uniqueness conflict map to distinct stable errors. A raw
+  SQLite exception never becomes the public result.
+
+The abstract model is a finite map from the scoped tuple to
+`(job_id, plan_digest)`. Submission is a pure transition over this map. The
+representation relation maps each entry to the ledger idempotency record and
+its job reference. Prove by case analysis that an absent key adds exactly one
+entry, a matching digest preserves the map and returns the mapped job, and a
+mismatched digest preserves the map and returns conflict. Database uniqueness
+establishes at most one row per tuple. A Hypothesis state machine tests these
+cases and their sequences. Two-process SQLite tests exercise the representation
+under concurrent creation. No formal solver is warranted for this finite map
+and transactional adapter.
+
+## Acceptance criteria
+
+- Tests establish the exact three-part scope identity and verify same-key
+  independence across different environments and operation scopes.
+- Repeating a tuple with the same plan digest returns the same job ID and
+  leaves job, key, and event counts unchanged.
+- Repeating a tuple with a different digest returns the documented conflict
+  code and exit code `5`, and leaves the complete ledger history unchanged.
+- A two-process race test uses a Cuprum-controlled barrier to hold both
+  processes before either process reserves SQLite's writer. Each bounded round
+  confirms both processes are ready before release and waits for both to
+  finish. Repeated matching-digest races produce exactly one key row and one
+  job, and both callers return the same job ID. In different-digest races
+  either digest may win. The other caller receives conflict `5` without an
+  extra job.
+- Tests inject a failure between job and key inserts and verify rollback from
+  a reopened connection. They simulate a committed transaction with a lost
+  reply, then repeat the same request and verify it returns the queued job
+  without adding history.
+- The application checks the manager precondition before any write. Negative
+  tests prove absent or mismatched manager identity leaves the entire ledger
+  history unchanged. Busy timeout and uniqueness conflict have distinct
+  assertions and stable error codes.
+- Hypothesis stateful tests generate submit, repeat, changed-digest, and
+  cross-scope operations. After each rule, the abstract map equals the ledger
+  records, and conflict cases preserve a before/after history snapshot.
+  Coverage assertions require generated reachability of every job state class
+  from 2.2.2, including all terminal states, without invoking worker dispatch.
+- Episodic and Ghillie fixtures demonstrate distinct operation scopes using
+  actual request inputs derived from their contracts. Their consumer-specific
+  inputs map to the same canonical Khufu operation scope for equivalent
+  operations. Evidence records exact consumer revisions and the Khufu
+  candidate. An installed Khufu wheel, not an import from the source checkout,
+  exercises the internal application operation and returns bounded
+  contract-valid results. No public submission command exists before 2.2.4, and
+  no application behaviour is routed through Khufu-specific orchestration.
+- Reopening by job ID recovers the committed queued job after a lost reply.
+  Hypothesis coverage assertions reach every job state class, including queued,
+  running, interrupted, reconciling, and every terminal state, while preserving
+  this task's no-dispatch boundary.
+- No worker unit is created, spawned, or dispatched. That boundary belongs
+  to 2.2.4.
+
+## Non-goals
+
+This task does not start or supervise workers, wait for a job, execute a plan,
+run external effects, implement cancellation or recovery, or expose observer
+commands. It does not change the ledger's scope identity or plan digest
+representation. It does not implement a separate consumer adapter for Episodic
+or Ghillie.
+
+## Milestones
+
+### M1. Map submission to the real ledger and pure state model
+
+Confirm that the 2.2.1 ledger and 2.2.2 state model are present on this branch.
+Inspect their actual types and port methods. Map environment identity,
+operation scope, key, plan digest, and job ID onto the existing records. If the
+predecessor lacks one of these fields or cannot atomically create the job/key
+relationship, record the exact incompatibility and make a separately reviewable
+predecessor correction. Do not invent a second storage mechanism. Specify the
+pure submission result values for new job, existing job, and conflict before
+changing implementation.
+
+Acceptance: a table records each input, domain result, ledger read/write, and
+observable exit code for the three cases, with no worker call.
+
+### M2. Add sequential and stateful tests
+
+Write tests first for first submission, exact replay, digest mismatch, scope
+separation, and unchanged history after conflict. Add a Hypothesis state
+machine whose model is the scoped tuple map and referenced job state. Use
+generated environment and scope identities, keys, and plan digests. Assert
+model/ledger equality after every action, count records to reject duplicate
+writes, and use coverage assertions for every state class and terminal state
+defined by 2.2.2.
+
+Acceptance: negative controls prove the tests detect a key identity missing
+environment scope, a changed digest incorrectly returning the prior job, and a
+conflict that appends a row.
+
+### M3. Add the Cuprum-controlled two-process race
+
+Use a test-owned IPC barrier to coordinate two independent processes against
+the same SQLite ledger before either reserves the writer. Require both ready
+signals, release both, and wait with a bounded timeout for both completion
+results. Check matching-digest convergence, either-winner different-digest
+conflict, the unique constraint, rollback between job and key inserts, complete
+history, replay after a simulated lost reply, and distinct busy versus
+integrity errors. Repeat with independent scopes to show their identities do
+not conflict.
+
+Acceptance: every race round has exactly one durable winner per tuple and
+returns deterministic results to both callers. If digests differ, either
+process may win, but the loser always gets conflict `5` and no extra row.
+
+### M4. Integrate real consumer identities and installed artefact
+
+Derive actual request inputs from each Episodic and Ghillie contract fixture.
+Verify equivalent operations resolve to the canonical Khufu operation scope
+independent of consumer, while distinct environment identities remain separate.
+Preserve each consumer's own contract tests. Build and install the candidate
+wheel into an isolated CPython 3.14 environment, run the submission tests
+there, and record wheel digest, consumer revisions, commands, results, and
+teardown. Keep worker dispatch absent.
+
+Acceptance: the installed artefact passes both consumer fixture witnesses,
+returns stable conflict behaviour, and cannot start a job worker. Reopening
+from the returned job ID recovers the committed queued state.
+
+### M5. Run repository gates and document the contract
+
+Update developer documentation for the internal idempotency persistence
+contract, conflict result, and the fact that submission only commits a job. Do
+not document a public submission command in this task. Run the complete
+repository gates in sequence.
+
+Acceptance: docs match the descriptor/schema surface and all gates pass.
+
+## Exact validation commands
+
+Run from the Khufu root in the locked CPython 3.14 environment. Capture each
+command's output under `/tmp` and retain exit status.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+Run the focused tests added during M2 and M3. These example paths can be
+combined with existing ledger tests if that is the established layout.
+
+```sh
+uv run --locked pytest -q tests/test_submission_idempotency.py
+uv run --locked pytest -q tests/test_submission_idempotency_hypothesis.py
+uv run --locked pytest -q tests/test_submission_idempotency_race.py
+```
+
+For M4, use the exact wheel build and install commands established by the
+repository packaging workflow. Record the wheel SHA-256, installed package
+version, interpreter version, Episodic and Ghillie revision IDs, and test
+assertions. A source checkout import does not satisfy this milestone.
+
+## Failure handling and rollback
+
+If the predecessor ledger port cannot represent the exact scoped tuple or
+atomically associate it with the job, stop and document that concrete
+dependency. Do not broaden the key scope or omit the plan digest comparison. If
+a race yields a busy timeout, retry only within the configured bounded policy.
+If the outcome remains unresolved, return the declared stable storage error and
+preserve evidence for a later caller; never create a second job by guessing
+that the first insert failed.
+
+If a database uniqueness conflict occurs, reread the existing scoped row in a
+new transaction and compare the plan digest. Treat only a matching digest as
+successful replay. A different digest must return conflict `5`.
+
+Rollback of this code change must preserve existing ledger rows and schema. Do
+not delete jobs, keys, or events to recover a failed submission. Any schema
+adjustment must be a reviewed forward migration with process-reopen evidence.
+
+## Completion record
+
+During implementation, update this plan with predecessor and candidate SHAs,
+two-process race counts, Hypothesis coverage, conflict and unchanged-history
+evidence, exact installed wheel digest, consumer revisions, gate results, and
+remaining limitations. Keep credentials and unbounded logs out of the plan.
+
+### M1 reconciliation on 27 December 2026
+
+At predecessor `9e1870a` the version 2 storage port exposes transactions,
+lookup by composite primary key and typed inserts. Its idempotency relation
+already references the job in the same environment. No schema change is needed.
+The requested scope uses the descriptor's canonical command path. The
+application compares trusted manager evidence to the expected user and
+environment before the first port call. Systemd discovery and dispatch are
+separate work under 2.2.4.
+
+| Input after manager check                        | Pure decision | Transaction            | Exit |
+| ------------------------------------------------ | ------------- | ---------------------- | ---- |
+| New scoped key and registered frozen plan        | Create        | Insert job and mapping | 0    |
+| Existing scoped key and matching referenced plan | Replay        | Read key, job and plan | 0    |
+| Existing scoped key and different digest         | Conflict      | Read key, job and plan | 5    |
+
+The outcome is an internal receipt with a typed job identity or a bounded
+failure. Serialize the receipt as an accepted acknowledgement. A replay says
+nothing about completion. The writer reserves SQLite before lookup. Decode
+unique collisions separately and re-read once after rollback. Return a storage
+error if no winner exists. Busy and other failures never count as a successful
+replay.
+
+### M2 and M3 evidence on 27 December 2026
+
+The state machine compares the persisted map and recovered states after every
+rule. It runs up to 15 examples of eight steps. The initial separate state
+coverage test was superseded by the generated histories below. The independent
+database reader observed no extra job after a failed mapping insert. Reopening
+after losing a receipt preserved the job and complete history. The behaviour
+scenario repeats this through a fresh connection. Each run of the race suite
+used three matching rounds, three different-plan rounds and one
+independent-operation round. Both interpreters signalled readiness in every
+round. All seven rounds converged.
+
+An initial control patched a different module from the one pytest collected.
+Calling the test functions directly with fresh directories and in-memory
+patches then demonstrated all three failures at the intended assertions.
+Forcing requests into one environment triggered `Distinct identities merged`.
+Forcing replay on any existing plan triggered `Changed digest was accepted`.
+Inserting a new environment on conflict triggered
+`Replay or conflict mutated history`. No patch persisted.
+
+The following focused run passed 149 tests with one SlipCover assertion rewrite
+warning. The only missed statements in the two submission modules were imports
+guarded by `TYPE_CHECKING`.
+
+```sh
+CI=true PYTEST_XDIST_AUTO_NUM_WORKERS=2 uv run --locked --with slipcover==1.1.0 --with coverage \
+  python -m slipcover --branch --xml --out build/submission-coverage.xml -m pytest -v -n auto \
+  tests/test_submission*.py tests/test_ledger*.py tests/test_import_boundaries*.py
+```
+
+### M4 installed evidence on 27 December 2026
+
+The candidate was the implementation over `439f08f`, before its first commit.
+The runtime source checksum below was
+`cf11d2f1c353e5e4b9ebdce07271a6ab814df804592d5c7ab2a57efcc836717d`. The
+installed `khufu-cli` 0.1.0 wheel on CPython 3.14.7 had SHA-256
+`80732456b671ce7122203103bdb7e6892e7f53d24748cf3adbda4eefe7dd39d5`. Set `ep` and
+`ghillie` to the clean archives of Episodic
+`93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c` and Ghillie
+`bbdfa6177783d620ec905c1f3171669bdb07c6a1` respectively.
+
+```sh
+sha256sum khufu/{adapters/ledger,application/submission,domain/{ledger,submission}}.py | sha256sum
+set -eo pipefail; b=build/submission-wheel
+uv build --wheel --out-dir "$b"
+sha256sum "$b"/*.whl
+uv venv --clear --python 3.14 "$b/.venv"
+UV_PROJECT_ENVIRONMENT="$b/.venv" uv sync --locked --no-dev --no-build --no-install-project
+uv pip install --no-deps --python "$b/.venv/bin/python" "$b"/*.whl
+build/submission-wheel/.venv/bin/python -I - "$ep" "$ghillie" <<'PY'
+import dataclasses, json, shutil, sys, tempfile
+from pathlib import Path
+from khufu.cli.descriptors import COMMANDS
+from khufu.adapters.contract import Checkout
+from khufu.application.contract import discover
+from khufu.adapters.ledger import ledger
+from khufu.application.jobs import recover
+from khufu.application.ledger import append
+from khufu.application.submission import submit
+from khufu.cli.submission import acknowledgement, failure
+from khufu.domain.jobs import State
+from khufu.domain.ledger import Digest, Environment, Plan
+from khufu.domain.submission import Manager, Receipt, Request
+from khufu.schemas.envelope import Exit, Failure, encode
+
+assert Path(sys.prefix) in Path(submit.__code__.co_filename).parents
+jobs = set()
+with tempfile.TemporaryDirectory() as td:
+    state = Path(td)/"state"
+    for src, app, secret, name, check in (
+        (sys.argv[1],"episodic","existingSecretName","DATABASE_URL","series-profile-create-read"),
+        (sys.argv[2],"ghillie","secrets.existingSecretName","GHILLIE_DATABASE_URL","deterministic-report"),
+    ):
+        root = shutil.copytree(src,Path(td)/app,symlinks=True)
+        raw = Path(f"tests/fixtures/contracts/{app}.toml").read_bytes()
+        (root/".khufu.toml").write_bytes(raw)
+        model = discover(Checkout(root))
+        assert model.application == app and model.chart.bindings.application_secret == secret
+        assert model.environment[0].name == name and model.checks.functional == (check,)
+        env = Digest.of(model.chart.path.encode())
+        owner = Manager(env,1000)
+        paths = {item.path for item in COMMANDS if item.submits}
+        assert model.chart.values and model.chart.bindings.application_secret
+        frozen = Plan(Digest.of(raw),env)
+        with ledger(state) as store:
+            append(store,Environment(env),frozen)
+        for operation in (("environment","create"),("run","create")):
+            assert operation in paths
+            command = ".".join(operation)
+            req = Request(frozen,operation,Digest.of(b"smoke"))
+            assert req.scope == Digest.of(command.encode())
+            with ledger(state) as store:
+                receipt = submit(store,req,owner,owner)
+                assert isinstance(receipt,Receipt) and receipt.created
+                jobs.add(receipt.job.job)
+            with ledger(state) as reader:
+                replay = submit(reader,req,owner,owner)
+                assert replay == Receipt(receipt.job,created=False)
+                assert recover(reader,replay.job.job).state is State.QUEUED
+                changed = dataclasses.replace(req,plan=Plan(Digest.of(b"changed"),env))
+                refusal = failure(submit(reader,changed,owner,owner))
+                assert isinstance(refusal,Failure) and refusal.exit is Exit.CONFLICT
+                assert refusal.code == "IDEMPOTENCY_CONFLICT"
+                for value in (acknowledgement(receipt),acknowledgement(replay),refusal):
+                    doc = encode(value,command=command,request_id="probe")
+                    assert len(doc) <= 65536
+                    print(app,command,len(doc),json.loads(doc)["status"])
+    assert len(jobs)==4
+assert not Path(td).exists()
+PY
+```
+
+For the initial `run.create` probe, both consumers returned accepted envelopes
+of 348 and 349 bytes for creation and replay respectively, followed by a
+214-byte conflict envelope. The private copies and database were removed. The
+contract bytes stand in for frozen plan inputs and chart paths distinguish test
+environments. Manager evidence was supplied directly. No application operation
+ran, and no image, cluster, platform lock, publication or pinned adoption was
+qualified here.
+
+The same installed wheel passed all 32 focused tests with development
+dependencies added. A first run attempted to write pytest's cache under `/dev`
+because its configuration file was `/dev/null`. The following local
+configuration kept the cache in the build directory and passed cleanly.
+
+```sh
+(
+set -eo pipefail
+b=build/submission-wheel
+UV_PROJECT_ENVIRONMENT="$b/.venv" uv sync --locked --no-build --no-install-project --inexact
+mkdir -p "$b/tests/fixtures"
+touch "$b/tests/__init__.py"
+cp tests/*submission*.py tests/submission.feature "$b/tests/"
+cp -r tests/fixtures/contracts "$b/tests/fixtures/"
+cd "$b"
+unset PYTHONPATH
+printf '[pytest]\n' > pytest.ini
+.venv/bin/python -c 'import khufu,sys; assert khufu.__file__.startswith(sys.prefix)'
+.venv/bin/python -m pytest -c pytest.ini -q tests
+)
+```
+
+### M5 handoff
+
+The design and developer guide describe the reservation boundary. Focused Ruff,
+ty, Pylint, DF12, interrogate, Skylos, Vulture and Nose checks passed.
+CodeScene reported 10.00 on each changed Python file. Repeat installed
+qualification after any predecessor change that alters the candidate.
+
+### Integrated predecessor qualification
+
+After integrating `e4dab8efceac3b82c6cceb0fc730908219c2ebf7` into the staged
+candidate, the `khufu` Git tree was `e0349860358c0263ade44a8cd27654f593bc53d9`.
+The four-file checksum was
+`0d2abda4e4bda40350b39c4f4313ee7da6cd68696b4170795381b0bc8bae845b`. Rebuilding
+with the M4 commands and adding `--clear` to `uv venv` for the dedicated
+environment produced wheel SHA-256
+`09ecf41c32b37381b75c49ee03cea68bd2f914b4bde2bf1d56a5d0137b64ca87`. Both pinned
+archive probes retained the same envelope lengths, identities on replay and
+conflict behaviour. Temporary copies and ledger were removed. All 32 installed
+tests passed. No change to the submission code was needed for the integrated
+storage revisions.
+
+The focused run below passed 208 tests with one SlipCover rewrite warning. The
+three M2 mutations failed at the same assertions when repeated from a pytest
+hook after scenario registration. Importing the behaviour module outside pytest
+had failed because no feature configuration was active.
+
+```sh
+CI=true PYTEST_XDIST_AUTO_NUM_WORKERS=2 uv run --locked --with slipcover==1.1.0 --with coverage \
+  python -m slipcover --branch --xml --out build/submission-coverage.xml -m pytest -v -n auto \
+  tests/test_submission*.py tests/test_ledger*.py tests/test_job_state_machine*.py tests/test_step_intents.py \
+  tests/test_import_boundaries*.py
+```
+
+### Local acceptance
+
+All nine commands in the validation section exited 0 on staged tree
+`a5b1ffd93976c1df4c36151466dae03cd8880262` before this evidence note. Logs use
+`/tmp/*-khufu-roadmap-2.2.3.out`. Ordinary and instrumented runs each passed
+610 tests with five snapshots. SlipCover counted 5,614 of 5,770 repository
+lines (97.30%) outside the virtual environment. The instrumented run emitted
+one assertion rewriting warning. Audit excluded the unpublished local project.
+No worker was started.
+
+### PR 75 review follow-up
+
+Assessment `8123661331` identified two gaps on `2dc4a7e`. Every generated
+history now initializes with a Hypothesis permutation of all nine states. After
+the replay and changed-plan checks for each state, an independent recovery of
+every persisted job must yield the entire state set. Arbitrary interleavings
+continue against these jobs. Omitting `TIMED_OUT` in a control triggered
+`Generated history missed a job state`.
+
+The M4 commands above now reproduce the expanded probe. Both consumer fixtures
+supply chart values and a Secret binding for `environment.create` and a
+functional check for `run.create`. The requests share one caller key and the
+same frozen inputs within each environment. Their descriptor paths alone
+distinguish the operations. Removing the environment descriptor in a control
+triggered `Wrong scopes`. Contract and chart digests remain test inputs. These
+assertions establish reservation semantics only.
+
+Rebuilding the unchanged runtime tree
+`e0349860358c0263ade44a8cd27654f593bc53d9` reproduced the integrated wheel
+digest `09ecf41c32b37381b75c49ee03cea68bd2f914b4bde2bf1d56a5d0137b64ca87`. With
+the same pinned archives, the isolated probe observed four distinct queued
+jobs. Each operation replayed its original identity after reopening. For both
+consumers the creation and replay envelopes measured 356 and 357 bytes for
+`environment.create`, and 348 and 349 bytes for `run.create`. All four changed
+plans yielded 214-byte conflicts with exit 5. Temporary copies and the ledger
+were removed. All 23 installed tests passed. Replacing nine separate state
+examples with mandatory coverage inside every generated history accounts for
+the change in test count.
+
+### Qualification after integrating `ab19a22`
+
+The transaction adapter preserves version-specific migration diagnostics
+alongside separate busy and unique exception types. The integrated `khufu` tree
+was `7dc8df0256b530525345bd1e4802dfc9ddc20eb7`. Its four-file checksum was
+`6f63c9018ec7759ae16aeec2c8a7fe286f44b03424de0f016db73e8e4ff0bede`. Repeating
+M4 produced wheel SHA-256
+`de5cd47ab4836ea478f6fa9decdc75d90dcd0bdf2c0a30aa7ddab7fd4f122458`. Both pinned
+consumer archives reproduced all four creation, replay and conflict results
+above with identical envelope sizes. The temporary ledger and copies were
+removed. All 23 installed tests passed. Adding `tests/test_job_migration.py` to
+the integrated predecessor SlipCover command gave 204 passing tests with the
+same assertion rewrite warning.
+
+### PR 75 submission boundary review
+
+On 27 December 2026 the review of `169b801` exposed two untested environment
+checks and an implicit source of random job identities. Keep the four-argument
+submission API. Inject identity allocation through the existing ledger port and
+let the adapter verify mapping integrity and persist reservations. The
+application returns a domain receipt or refusal. The shared CLI maps these to
+the original public codes and messages. The M4 probe now uses that translation.
+Downstream supervision must match domain refusals before any attempt to start a
+worker.
+
+The initial fixed-identity test failed on the missing `new_job_id` method.
+After the changes the focused submission, ledger and import tests passed 152
+cases. An in-memory mutation removing the manager-to-plan comparison reached
+the forbidden transaction. Removing the stored job environment check replayed a
+foreign job. Both failed the intended tests. Removing the UID type check
+accepted a boolean and raised the wrong exception for a string. Both cases
+failed under the mutation.
+
+Revision note: repeat wheel qualification and the full gates on the repaired
+candidate. The published results above cover their recorded trees only.
+
+### Qualification after integrating `7bdadc4`
+
+On 27 December 2026 the staged integration of `169b801`, the submission
+boundary repairs and `7bdadc442ff30f84236fe939441001c30784c002` had tree
+`fa8a50379634466c9aa57dd2bc56349c4b98ab93` before this note. Its `khufu` tree
+remained `5b719a961f99429c2e3e254d9bb790e125dcc0a9` throughout the probe. The
+four-file checksum was
+`35d0ca443c0f620656280cfb8f1ab9de01f105464a9a90c40e586b2a8a9bbc11`. The newly
+built `khufu-cli` 0.1.0 wheel had SHA-256
+`a42d5312bf92e38c2a2174a9d83e70c0d7088f9db31bf853d12ef2e24d5e6a96`.
+
+Repeated M4 with a fresh private directory outside the checkout for `b`. Copied
+the contract fixtures there, exported both pinned revisions with `git archive`
+and saved the M4 Python block as `probe.py`. With `PYTHONPATH` unset, ran the
+following before adding development packages.
+
+```sh
+(cd "$b" && .venv/bin/python -I probe.py "$b/episodic" "$b/ghillie")
+```
+
+CPython 3.14.7 loaded the installed wheel and the probe exited zero. The
+Episodic and Ghillie contracts produced four distinct queued jobs. Each replay
+recovered the same identity. Creation and replay measured 356 and 357 bytes for
+`environment.create` and 348 and 349 bytes for `run.create`. All changed plans
+returned 214-byte conflicts with exit 5. The probe removed its temporary copies
+and ledger. After the M4 development sync, all 30 installed submission tests
+passed from the separate directory. This evidence covers reservation and
+transport only. Full repository gates remain separate.
+
+On `169b801` with parent `7bdadc4`, all nine local gates passed with 637 tests
+and five snapshots. The installed replay and conflict probes satisfy 2.2.3.
+Hosted checks and review remain separate.

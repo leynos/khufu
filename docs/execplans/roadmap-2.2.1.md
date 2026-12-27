@@ -1,0 +1,467 @@
+# 2.2.1. Implement the durable SQLite ledger
+
+Status: IMPLEMENTED. This task adds the durable storage boundary needed by job
+submission, recovery, inventory cleanup, and independent observers. Success is
+observable when a private local ledger survives process restart, enforces its
+relational constraints, rejects unsafe storage locations, and contains only
+redacted metadata and references.
+
+## Scope and design traceability
+
+Roadmap task 2.2.1 requires a SQLite ledger under `$XDG_STATE_HOME/khufu`,
+transactions, foreign keys, WAL, records for environments, plans, jobs, steps,
+inventories, idempotency keys, events, and artefact references, and refusal of
+network filesystems and repository paths. Its schema check must establish that
+no column can hold secret values.
+
+Follow [Khufu design §11.1](../khufu-design.md#111-ledger) for location,
+durability, ownership, schema and concurrency contracts. Preserve the accepted
+architecture in [§4](../khufu-design.md#4-architecture) and the secret and
+evidence rules in [§13](../khufu-design.md#13-evidence-secrets-and-delivery).
+Roadmap 2.2.2 owns job and step transition semantics. This task stores the
+records and constraints those transitions will use, but does not implement
+workers, command execution, job state transitions, or a second execution path.
+
+Reuse the domain and port boundaries established by task 1.5.1. Keep SQLite
+types and SQL in the adapter. Keep database selection and transaction
+coordination in the application service. Domain records remain immutable, pure
+values. Do not expose a production extension point for test doubles.
+
+## Invariants and proof sketch
+
+The relational model must satisfy these properties.
+
+- Every child row references an existing parent through an enabled foreign
+  key. Deleting or changing a referenced identity follows the documented
+  restriction or cascade policy.
+- A write transaction is all-or-nothing. A process interruption cannot leave
+  a partially inserted job graph or event record.
+- Each stored field has a documented semantic type and bounded meaning. No
+  field stores credential material, raw secret-bearing command output, or an
+  unredacted input value. Artefact references identify separately stored,
+  redacted evidence and do not embed it.
+- Ledger selection resolves to a private local directory outside repository
+  roots and rejects network filesystems before creating or mutating the DB.
+- Idempotency uniqueness is scoped to the owning environment and operation
+  scope defined by the design. Reusing the same key in another scope remains
+  independent.
+- Concurrent connections observe committed transactions only. SQLite uses
+  WAL and a finite busy timeout, with bounded and stable failure reporting.
+
+The abstract model is a finite set of typed rows with parent-child
+relationships and an append-only event relation. The representation relation
+maps each row to one SQLite table row, with IDs and foreign keys preserving
+identity. The principal lemmas are that insert sequences preserve referential
+integrity, rollback restores the pre-transaction model, and the declared column
+allowlist excludes secret-bearing fields. Validate these obligations with
+schema inspection, transaction fault injection, foreign-key violation tests,
+and round-trip tests. A formal solver is not warranted for this ordinary SQLite
+adapter.
+
+Schema inspection cannot prove that arbitrary future callers will never put
+secret bytes into an otherwise permitted text field. The design must therefore
+store only explicitly redacted values and typed references at this boundary,
+reject known secret-bearing key names, and test generated secret canaries
+through every write API. State this limitation in the implementation
+documentation. Do not claim that SQL column types alone prove absence of
+secrets.
+
+## Acceptance criteria
+
+- The ledger is created in the resolved `$XDG_STATE_HOME/khufu` location with
+  owner-only directory and file permissions. An unset XDG variable follows the
+  design's specified fallback. Symlink, repository-root, network filesystem,
+  and unsafe-permission cases fail before database mutation.
+- The schema contains environments, plans, jobs, steps, inventories,
+  idempotency keys, events, and artefact references, with versioned migration
+  metadata, required indexes, uniqueness constraints, and foreign keys.
+- Unsupported or malformed schema versions are rejected before enabling WAL
+  or performing any other database mutation. A test opens the same database
+  afterwards and verifies its bytes and prior schema version are unchanged.
+- Permission and generated-canary checks inspect the main database and any
+  `-wal`, `-shm`, or rollback-journal files while the connection is open and
+  WAL activity is present. The test scans file bytes as well as query results
+  and diagnostics.
+- Every connection enables and verifies foreign-key enforcement and WAL. The
+  busy timeout and transaction behaviour are explicit and tested.
+- Schema tests compare actual table and column declarations to an explicit
+  allowlist. No credentials, secret values, raw output, or unrestricted payload
+  columns are present. Generated canaries are absent from database bytes, query
+  results, errors, and logs after redaction.
+- Tests establish rollback after a failure between related writes,
+  persistence across independent process connections, migration from an empty
+  database, and deterministic refusal of unsupported schema versions. Inject a
+  failure partway through schema creation, reopen the database, and verify the
+  preceding schema remains usable. Interrupt a transaction after its first row
+  write, then use a second process to verify that none of the transaction's
+  rows became visible.
+- A database-level unique constraint enforces the design's scoped
+  idempotency-key identity under two concurrent connections.
+- The application service uses the storage port and the adapter remains
+  replaceable in tests without becoming a production plugin mechanism.
+
+## Non-goals
+
+This increment does not implement job submission, state-machine transitions,
+idempotency behaviour, worker supervision, per-environment locks, observer
+commands, pruning, cluster operations, or a general database backend
+abstraction. It does not store plaintext credentials or full process output.
+
+## Milestones
+
+### M1. Map the existing storage contracts
+
+Inspect the domain, application, ports, schemas, tests, and dependency rules
+introduced by 1.5.1. Confirm no ledger or equivalent persistence adapter
+already exists. Write a table-and-column inventory from design §11.1 and record
+which later task owns each field's behaviour. Define the XDG resolution,
+network-filesystem detection, repository containment, permissions, migration,
+and busy-timeout policy from the accepted design before coding.
+
+Acceptance: a reviewed schema sketch maps every roadmap entity to its
+relationships and identifies every text-like column's purpose and bound.
+
+### M2. Add red schema and location tests
+
+Test empty-database migration, exact schema, foreign keys, WAL, permissions,
+invalid paths, repository containment, unsupported versions, migration failure,
+scoped idempotency uniqueness, and rollback. For the unsupported version test,
+capture the database digest and schema version before opening, attempt the
+open, and verify after reopening that both are unchanged. Keep a connection
+open while generating canary-bearing rejected and accepted writes so that WAL,
+SHM, and journal files can be scanned before SQLite removes them. Add generated
+canaries at the application write boundary and assert that persisted rows,
+database bytes, and diagnostics do not contain raw, URL escaped, or base64
+canary values. Ensure each assertion is reached and include a negative control
+that attempts an invalid foreign key and observes the expected integrity
+failure.
+
+Acceptance: each new behaviour fails before implementation for its intended
+reason. No passing skip is accepted for required filesystem or SQLite tests.
+Inject failure after at least one schema statement and after at least one row
+write in a multi-row transaction. A second process must observe the unchanged
+pre-transaction state.
+
+### M3. Implement the adapter and application boundary
+
+Reject an unsupported schema version before setting WAL mode or beginning any
+schema write. Implement schema migration and typed records in the SQLite
+adapter. Add the application service operations needed to create, read, and
+transactionally link the records in this task. Use explicit SQL transactions
+and parameterized queries. Make filesystem checks before opening the database.
+Keep schema migrations deterministic and fail closed on newer or malformed
+versions.
+
+Acceptance: the tests from M2 pass, including rollback and a second process
+reading only committed records.
+
+### M4. Verify integration and document limits
+
+Exercise the storage port through the application service, validate module
+dependency direction, and update the developer and design documentation for the
+storage API, location policy, migration behaviour, and secret boundary. Run all
+repository gates in the order below and report exact outcomes.
+
+Acceptance: no contract requires a later task to bypass the ledger adapter, and
+every limitation about schema-level secret guarantees is explicit.
+
+## Exact validation commands
+
+Run commands from the Khufu repository root using its locked CPython 3.14
+environment. Capture full output in `/tmp` logs and retain the exit status.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+Run focused tests during M2 and M3 with the exact test paths added by the
+implementation, for example:
+
+```sh
+uv run --locked pytest -q tests/test_ledger_schema.py
+uv run --locked pytest -q tests/test_ledger_locations.py
+uv run --locked pytest -q tests/test_ledger_transactions.py
+```
+
+Replace example paths if the established 1.5.1 test layout provides a
+co-located equivalent. Do not mark a gate passed if a required command cannot
+run. Audit may report the unpublished local project as unavailable on PyPI;
+record that distinction without treating it as dependency audit coverage.
+
+## Failure handling and recovery
+
+If XDG resolution or filesystem classification is ambiguous, stop before
+creating a ledger and resolve it against design §11.1. Do not guess whether a
+mount is local. If SQLite returns busy, expose a bounded stable error and leave
+the transaction rolled back. If migration fails, preserve the original
+database, report the migration identifier without row contents, and verify that
+reopening sees the prior schema version. Never delete or rewrite a user's
+ledger as automatic recovery.
+
+If a test finds secret bytes in the database, stop implementation, identify the
+write boundary with a synthetic canary, and correct the application redaction
+or accepted stored-field model. Do not weaken the canary scan or schema
+assertion. For a failed migration, retain the failing DB in the test fixture
+and prove rollback before changing migration code.
+
+## Rollback
+
+Before a schema migration, create a test-only backup and exercise restoration
+against a disposable database. Runtime code must not silently downgrade or
+delete a user's ledger. Rollback of this code change means reverting the
+adapter and migration together while retaining compatible read behaviour for
+any already-created schema, or adding a reviewed forward migration. Do not
+claim rollback safety until that behaviour has been tested.
+
+## Completion record
+
+During execution, update this plan with the implementation revision, schema
+version, exact commands and exit statuses, test counts, artefact or wheel
+identities where applicable, and remaining limitations. Link any consumer
+witnesses and record failed or blocked evidence. Keep credentials and raw
+unbounded logs out of the plan.
+
+### Implementation evidence on 27 December 2026
+
+The planning checkpoint is `c8ac36d` on task 1.5.1 at `93f57e6`. The CodeGraph
+survey found no existing Khufu ledger. The schema inventory is in
+`khufu/adapters/ledger_schema.py` and independently asserted in
+`tests/test_ledger_schema.py`. The developer guide maps the eight record types,
+key scopes and private state policy. Version 1 accepts only typed SHA-256
+identities as 32-byte blobs. It has no generic text, credential field,
+arbitrary metadata or command arguments. No check on these bytes can establish
+that a caller has not forged a digest. The adapter assumes trusted ancestors
+that remain stable during verification and open.
+
+The initial schema test failed at collection because the adapter was absent. A
+later behavioural run exposed an unavailable runtime annotation in the observer
+fixture. After correction, the following commands succeeded with CPython 3.14.
+
+- `uv run --locked pytest -q tests/test_ledger*.py` passed 19 cases,
+  including the behavioural scenario, generated identities, an actual worker
+  exit inside an open write and an observer opening during a transaction.
+- `uv run --locked pytest -q tests/test_import_boundaries*.py` passed 74 cases.
+- Ruff 0.17.8, ty 0.0.56 and the pinned DF12 Pylint checks passed on the
+  changed Python files. CodeScene scored the three adapter modules 10.00.
+
+An in-memory replacement of the environment column list with
+`environment,credential` failed the independent allowlist assertion. Removing
+the step foreign key made the orphan insertion succeed and failed the expected
+refusal. Neither mutation was persisted. A separate injected second-statement
+failure left no table and version zero. The test restored an empty backup and
+verified that migration could subsequently complete. The schema checks also
+reject a foreign database claiming version one.
+
+All local gates passed after integration with `b910a10`, including 418 tests
+and five snapshots with a single pytest worker. See the PR for hosted results.
+This storage increment does not establish consumer deployment or release
+qualification. A platform lock and consumer images are unnecessary for these
+local database checks.
+
+### Reviewed recovery correction before publication
+
+The first adapter could verify individual digests but a recovering observer
+could not find the unknown rows from a known environment or job. Under §11.1
+extend the unpublished version 1 schema with an ordered event sequence and a
+closed event kind, and provide environment and job queries on the existing
+port. Resolve plan and inventory references against a protected immutable
+object directory and verify their content before returning it. No arbitrary
+payload enters SQLite. Hash direct constructor inputs even for exactly 32
+bytes, and reserve binary digest reconstruction for the storage decoder.
+Exercise a new observer after process exit, unrelated scopes, ordering, missing
+and altered files, and a 32-byte generated canary. Record changed line counts,
+lint repairs and focused results before full gates. Keep event transition rules
+and worker execution deferred to 2.2.2 and later tasks.
+
+The reviewed correction adds 138 net production lines and 88 net test lines
+against the previously staged tree, including the new recovery fixture. It
+keeps the existing storage port. The new `owned` query scopes plans and
+resources by environment. The `events` query orders typed intent and outcome
+records by SQLite integer primary key. Both public digest constructors hash
+their inputs. The canary test now exercises an exactly 32-byte input.
+
+The recovery case first failed to import the absent resolver. The initial
+schema change then broke the artefact foreign key by changing the default event
+primary key to the sequence. Referencing the unique event digest explicitly
+restored the original relationship. A spawned writer now publishes two
+immutable objects and commits the graph before exiting. A new reader starts
+with the job identity, obtains its environment and verifies both objects and
+the ordered events. Missing and altered objects fail closed.
+
+The integrated focused command
+`uv run --locked pytest -q tests/test_ledger*.py tests/test_import_boundaries*.py`
+passed 105 tests, including 21 ledger cases. Ruff, ty and DF12 passed.
+Documenting the nested mount fixture restored 100% focused interrogate
+coverage. CodeScene scored the three adapter modules 10.00 after factoring the
+two enumeration paths into one typed query. The 418-test run above includes
+these recovery changes.
+
+### Hosted coverage repair
+
+The integrated candidate at `24c1ce999cf926860edc55b6574641a8bded4967` passed
+456 tests locally.
+[Hosted run 52121556375](https://github.com/leynos/khufu/actions/runs/52121556375)
+failed before either ledger writer started. In instrumented xdist workers the
+multiprocessing spawn path imported frozen `runpy`, and SlipCover raised an
+attribute error while constructing its loader for that module.
+
+The following focused reproduction used the hosted SlipCover 1.1.0 and xdist
+3.8.0 with two workers on local CPython 3.14.7. The hosted interpreter was
+3.14.11. Both tests failed with the same missing `get_resource_reader`
+attribute before repair and both passed afterwards.
+
+```sh
+mkdir -p build
+CI=true PYTEST_XDIST_AUTO_NUM_WORKERS=2 \
+  uv run --locked --with slipcover==1.1.0 --with coverage \
+  python -m slipcover --branch --xml --out build/ledger-coverage.xml \
+  -m pytest -v -n auto tests/test_ledger_recovery.py::test_recover \
+  tests/test_ledger_transactions.py::test_interrupted
+```
+
+The test helper now runs the same writer bodies in a fresh interpreter through
+a Cuprum catalogue allowing only the current Python executable. The 20-second
+timeout, commit and interruption exit codes, process exit during an open
+transaction, and subsequent independent reads are preserved. The XML includes
+branch and line measurements for the ledger adapters. No coverage exclusion or
+production change was needed. This focused result does not establish the hosted
+result for the repaired head.
+
+### Ledger safety and coverage after process isolation
+
+[Hosted run 52122723974](https://github.com/leynos/khufu/actions/runs/52122723974)
+on `97eee929417eb7d237831f8d05c73527be1026de` passed the tests. Coverage fell
+from 97.99% to 96.45%, exceeding the one percentage point tolerance. Repeat the
+focused measurement before and after the repair with distinct XML output names.
+
+```sh
+mkdir -p build
+CI=true PYTEST_XDIST_AUTO_NUM_WORKERS=2 \
+  uv run --locked --with slipcover==1.1.0 --with coverage \
+  python -m slipcover --branch --xml --out build/ledger-coverage-after.xml \
+  -m pytest -q -n auto tests/test_ledger*.py
+```
+
+All 21 original cases and all 32 revised cases passed in their respective runs.
+For the ledger modules under `khufu/` in the focused XML, sum the covered and
+valid lines and branch outcomes before calculating percentages. Line coverage
+rose from 277/294 (94.22%) to 289/294 (98.30%). Branch coverage rose from 45/54
+(83.33%) to 51/54 (94.44%). The three adapters covered 228/231 lines and 48/50
+branches after repair. The remaining five production lines are imports guarded
+by `TYPE_CHECKING`. Repository-wide coverage still requires the integrated run.
+No exclusions changed.
+
+The new cases reject hard links to the database or sidecars, ambiguous
+directories, an unreadable database, unavailable WAL and writes outside an
+explicit transaction. A second opener commits between initial inspection and
+migration, proving the delayed opener preserves the winning state. A separate
+recovery test reuses the publisher to remove an inventory object and verify
+that ownership, job and plan survive. The independent process and crash tests
+still run. The record union must map completely to distinct storage tables.
+
+A process-local mutation that opened an implicit transaction inside insert
+failed the missing-transaction assertion. The unmodified code passed the same
+case under SlipCover. All five changed test files scored 10.00 in CodeScene.
+
+### Integrated candidate and assessment 8123060042
+
+PR #71 at `59f8c60b16742082bc337aee99bcbfb4f2ed28eb` passed the following local
+commands in order. Each exited 0. The test target used one worker.
+
+- `make fmt`
+- `make check-fmt`
+- `make typecheck`
+- `make lint` (84 boundary tests)
+- `make test` (507 tests and five snapshots)
+- `make test-workflow-contracts`
+- `make audit` (unpublished local `khufu-cli` omitted by the auditor)
+- `make markdownlint`
+- `make nixie`
+
+The hosted
+[Act validation](https://github.com/leynos/khufu/actions/runs/52124869924) and
+[CI](https://github.com/leynos/khufu/actions/runs/52124869938) both reported
+success on that head. These results precede the review repair.
+
+The mount, fresh-process recovery and shared-content inventory tests failed on
+the assessed head. The repair qualifies the nearest existing backing mount
+before creation and preserves checks for links and repositories along the
+entire path. A controlled mount classification models a local mount under an
+unsupported ancestor. It does not establish a new host qualification.
+
+Version 1 is still unpublished. The inventory key now includes the environment
+because the resource digest addresses content without encoding proven live
+ownership. The exact schema check refuses earlier experimental definitions. Do
+not reuse an experimental database as migration evidence for task 2.2.2. Use
+the corrected version 1 definition as its predecessor. The scoped idempotency
+key and operation conflict policy are unchanged for task 2.2.3.
+
+Starting with only a job identity, the reader discovers a pending step and
+resolves both redacted evidence objects by event. Separate connections contend
+for the same key with distinct job identities. The loser sees the busy result,
+then the uniqueness failure on retry, without persisting its job. A different
+scope permits the same key. Independent declaration checks cover SQL types,
+nullability, defaults, key positions, hidden columns, digest widths, event
+kinds and strict tables. All eight record shapes round-trip in the canary test.
+
+```sh
+uv run --locked pytest tests/test_ledger*.py tests/test_import_boundaries*.py -q --tb=short
+```
+
+The command exited 0 with 119 tests. The two-worker SlipCover command above
+with output `build/ledger-coverage-rev.xml` exited 0 with 35 tests. Production
+ledger coverage was 309/314 lines and 55/58 branches. Three isolated mutations
+each exited 1 in the corresponding test. These relaxed the artefact digest
+width, made the scoped key depend on job identity and logged a generated canary
+in Base64. The mutation harness discarded captured output. Repeat integrated
+gates and hosted checks for this revision.
+
+### Assessment 8123505263 and object recovery
+
+For PR #71 at `3bddabbfea36f2f28d8f3192e1609b241ced63dd` the local commands
+below each exited 0 in order. The test target ran with `PYTEST_XDIST_WORKERS=1`
+in the environment.
+
+- `make fmt`
+- `make check-fmt`
+- `make typecheck`
+- `make lint`
+- `make test` (520 tests)
+- `make test-workflow-contracts`
+- `make audit` (the local project remains unpublished)
+- `make markdownlint`
+- `make nixie`
+
+The hosted
+[Act validation](https://github.com/leynos/khufu/actions/runs/52126762184) and
+[CI](https://github.com/leynos/khufu/actions/runs/52126762062) succeeded on
+this head. These results precede the following repair.
+
+Integrated `d3ea0e3d6641997b0da1a746b9a8d006ef013a88` before editing. The
+relative object directory and migration diagnostic regressions both failed on
+the integrated base (pytest exit 1). The shared path check now rejects relative
+paths and parent traversal before checking the entire ancestry. The storage
+adapter validates location and permissions. The application verifies bytes from
+the `ObjectReader` port against the expected identity. This keeps the same
+digest guarantee when a test substitutes a reader.
+
+An injected second schema statement failure reports
+`ledger migration v1 transaction failed` without exposing SQL or row contents.
+The rollback test reopens version 0 with no partial tables. Bypassing digest
+verification in a process-local mutation failed the substitute reader test
+(exit 1). The following focused command passed 121 tests (exit 0).
+
+```sh
+uv run --locked pytest tests/test_ledger*.py tests/test_import_boundaries*.py -q --tb=short
+```
+
+All six changed Python files scored 10.00 in CodeScene. Repeat integrated and
+hosted gates before accepting this repair.

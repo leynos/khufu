@@ -138,10 +138,16 @@ provider-surface checks.
 ### Test tooling
 
 The development group pins `pytest-bdd==9.0.1` and `hypothesis==6.170.42` in
-`pyproject.toml`. `pythonpath = ["."]` under `[tool.pytest.ini_options]` lets
-the test modules import namespace packages such as `tests.decision_records`.
-Hypothesis drives the properties in `tests/test_decision_record_rules.py`;
-pytest-bdd binds `tests/features/decision_records.feature` in
+`pyproject.toml`. Use the locked development requirement `syrupy>=7.0.4` for
+snapshot assertions in `tests/test_command_registry.py` against
+`tests/__snapshots__/test_command_registry.ambr`. The same test module binds
+`tests/features/command_registry.feature` with pytest-bdd. Run
+`tests/test_registry_validation.py` for generated registry invariants.
+
+`pythonpath = ["."]` under `[tool.pytest.ini_options]` lets the test modules
+import namespace packages such as `tests.decision_records`. Hypothesis drives
+the properties in `tests/test_decision_record_rules.py`; pytest-bdd binds
+`tests/features/decision_records.feature` in
 `tests/test_decision_records_bdd.py`. The other decision-record modules are
 listed under "Decision records".
 
@@ -397,3 +403,257 @@ constructor per new operation and assert the complete argument vector in
 conflicts with the ambient kubeconfig. A validated name and absolute path alone
 cannot authorize a mutation. Verify file privacy and authenticate the cluster
 separately before any future mutation.
+
+## Command descriptors
+
+The 33 commands in [design section 9](khufu-design.md#9-command-surface) are
+registered from `khufu.cli.descriptors.COMMANDS`. Use the same records for
+introspection and workflow examples. The parser constructs a request without
+dispatching application code. To inspect a smoke-plan request in a prepared
+development environment, run the following command.
+
+```sh
+uv run --locked python - <<'PY'
+from khufu.cli.registry import build_app, parse_request
+request = parse_request(build_app(), ["plan", "create", "--app", "ghillie", "--suite", "smoke", "--json"])
+assert request.command.path == ("plan", "create")
+assert request.values == {"app": "ghillie", "suite": "smoke", "json": True}
+PY
+```
+
+Define a shared parameter once in `khufu/cli/descriptors.py`. A command
+declares its effect, required and optional arguments, submission mode and
+examples. Its path determines the logical request and result schema names.
+These names do not guarantee schema availability. The registry checks examples
+and vocabulary before returning a Cyclopts app. A submitted job has separate
+execution and observation timeouts. Neither a parsed force flag nor a
+descriptor grants authority to act.
+
+Declare the expected typed values alongside each example in the descriptor. For
+instance, `example("--limit 100 --json", limit=100, json=True)` supplies the
+option tokens and their separate expectations. Include only explicitly supplied
+values. The registry checks command ownership, key sets, values and exact
+Python types. Consumers continue to read token tuples from `Command.examples`.
+
+Add each command to the independent effect and submission expectations in
+`tests/test_command_registry.py`. Run
+`uv run --locked pytest -q tests/test_command_registry.py`. Keep the syrupy
+snapshot focused on stable metadata. Review snapshot changes alongside the
+semantic assertions. The machine envelope and execution services are separate
+roadmap tasks.
+
+## Rendering operation outcomes
+
+Call `khufu.cli.protocol.invoke(argv, operation, stdout=out, stderr=err)` at
+the client boundary. Pass tokens without the program name. The operation
+receives a generated `Request` and returns a `Success` or `Failure` from
+`khufu.schemas.envelope`. Return only public data. Never print child output,
+write progress directly to the result streams or include credentials in
+received values. The parser drops untrusted argument text before constructing
+an input error. It cannot sanitize a service's own payload.
+
+The boundary selects a stream after encoding the complete record. An invalid
+result, including a non-finite number, therefore produces an internal error
+without a partial success. An operating system write failure may interrupt
+delivery. Do not retry by appending another document. The outer schema version
+is independent of the operation's result schema. Leave absent resource
+identifiers unset. Use the accepted status only for an acknowledged submission.
+
+For deterministic request identifiers or private diagnostics, pass
+`Invocation(check, request_id_factory=make_id, report_error=observe_fault)` as
+the operation. Import `Invocation` from `khufu.cli.protocol`. This object owns
+a single parser generated from the same command descriptors for help and
+dispatch. Reuse it for sequential calls. The factory supplies the complete
+public request ID. The optional error observer receives only
+`("INTERNAL_ERROR", command, stage)`, where the command is the canonical name
+or empty before selection, and the stage is `parse`, `operation` or `render`.
+Route these fields to the private diagnostic sink at composition time. Without
+an observer no diagnostic is retained. An observer failure cannot replace the
+public outcome. Never send tracebacks, exception names or argument contents to
+the observer or write diagnostics to the result streams.
+
+Run `uv run --locked pytest -q tests/test_protocol*.py` after protocol changes.
+Review the stable snapshots and the independent classifications in those tests.
+The isolated wheel probe in `tests/protocol_wheel.py` checks both consumer
+bindings without running a job.
+
+### Application contract discovery
+
+Use `khufu.application.contract.discover` with a `ContractSource` from
+`khufu.ports.contract`. The filesystem adapter `Checkout` binds a single
+consumer root. It checks canonical containment before reading the contract,
+then checks each referenced input without loading charts or application code.
+The immutable values in `khufu.domain.contract` preserve overlay order and sort
+environment bindings by name. Do not treat successful discovery as a durable
+authorization to use a path.
+
+Reuse `khufu.schemas.contract.decode` for in-memory application contracts. The
+local table reader in `khufu.schemas.contract_fields` tracks escaped pointers
+through closed tables and array indexes. It is specific to these contract
+diagnostics. Each decoder reports `ContractError.failure` through the shared
+input-error taxonomy. Pass that failure to the existing renderer without
+including raw parser exceptions or rejected values. Exercise the installed
+witness in the [ExecPlan](execplans/roadmap-1.5.1.md) separately from live
+application qualification.
+
+## Local ledger storage
+
+Resolve the directory with `khufu.application.ledger.ledger_directory()`. Open
+`khufu.adapters.ledger.ledger(directory)` as a context manager at the
+composition boundary. Pass the resulting `Ledger` port to application code. Use
+`append(store, *records)` for a related batch, in parent-first order. For
+example, the following transaction creates an environment and plan.
+
+```python
+from khufu.application.ledger import append
+from khufu.domain.ledger import Digest, Environment, Plan
+
+owner = Digest.of(b"preview")
+plan = Digest.of(b"canonical plan")
+append(store, Environment(owner), Plan(plan, owner))
+assert store.lookup(Plan, plan, owner) == Plan(plan, owner)
+```
+
+Version 1 uses SHA-256 references, event sequence numbers and typed event
+kinds. Supply canonical non-secret identities to `Digest.of`. Never manufacture
+digests from credentials. A hash of a low-entropy secret can still identify it.
+The adapter verifies exact schema definitions and typed, 32-byte values. It
+cannot distinguish a forged 32-byte value from a genuine digest. An allowlist
+and generated canary tests verify the supported write paths.
+
+Each environment has plans and inventory entries. A job references both its
+environment and plan. Steps belong to jobs. Events belong to steps and link to
+content-addressed artefacts. A key is unique per environment and operation
+scope, and must point to a job in that environment. Relationships restrict
+parent deletion. Use a forward migration to add new state fields, never an
+unbounded text or JSON payload. Sections below describe the job history and
+submission APIs.
+
+Start recovery with `store.lookup(Job, job_id)`. Enumerate every step with
+`store.steps(job_id)`, including steps with no events. Read intents and
+outcomes in insertion order across steps with `store.events(job_id)`. For each
+event, discover its evidence with `store.artefacts(event.event)`. Use
+`store.owned(Plan, environment)` or `store.owned(Inventory, environment)` to
+enumerate each environment's references. These four two-digest relations share
+a private reader for child and parent pairs in the closed schema. Use a
+separate reader when ordering depends on sequence, as for events.
+
+Inventory lookup requires both identities, as in
+`store.lookup(Inventory, resource, environment)`. Two environments can
+reference identical content. Neither the digest nor a scoped reference proves
+live resource ownership. Verify the authenticated cluster, resource identity
+and ownership before acting on a reference.
+
+Stage immutable, redacted plan and resource objects before appending their
+references. Name each private file with its lowercase SHA-256 hex digest in a
+dedicated local object directory. Both state and object directories require
+absolute paths without parent traversal. The filesystem adapter checks every
+ancestor for symlinks and repository markers before it reads private bytes.
+
+At composition time bind the object directory to the filesystem reader. Use the
+same `ObjectReader` port for plans, inventory and evidence. A test may
+substitute a reader. The application always verifies the digest before it
+returns bytes. For example, with the job above and a configured directory,
+resolve the reviewed plan as follows.
+
+```python
+from functools import partial
+
+from khufu.adapters.ledger_location import read_object
+from khufu.application.ledger import resolve
+
+reader = partial(read_object, directory)
+reviewed = resolve(reader, job.plan)
+```
+
+Refuse missing or mismatched objects. Resolving a record does not authorize
+cluster mutation. If schema creation fails with
+`ledger migration v2 transaction failed`, preserve the database and sidecars.
+The diagnostic identifies the failed migration without exposing row contents.
+
+Both `Digest(identity)` and `Digest.of(identity)` hash their inputs, including
+32-byte inputs. Only the internal decoder restores stored bytes directly. This
+boundary cannot defend against a process modifying its own Python objects or
+making unsupported direct writes to the database.
+
+State requires a private 0700 directory and 0600 files. The Linux adapter uses
+mount IDs from procfs and accepts ext4, XFS, Btrfs, F2FS and ZFS. It checks the
+nearest existing directory before creation, then qualifies the directory and
+existing files individually. An unsupported ancestor mount may contain a
+separate supported mount. All ancestors remain subject to symlink and Git
+repository checks. Keep the parent directory hierarchy trusted and stable
+during use. Path checks cannot protect against concurrent replacement by
+another process with the same permissions. Do not repair a failed migration by
+deleting the database. Preserve all SQLite sidecars and restore from a verified
+backup if needed.
+
+## Recording job and step progress
+
+Ledger version 2 adds an ordered job history and an index for reading one job.
+The migration keeps every version 1 table and row. Back up the database before
+upgrading. An older reader refuses the new schema. If an old job has effect
+records without attempt metadata, preserve them for manual review. The job
+service refuses to infer intent policy or completion from those rows.
+
+Use `khufu.application.jobs.advance` for one transition and `recover` to read
+the state by job identity. A job starts queued. The service reserves the writer
+before replaying prior transitions. For an intent or an observation, it writes
+the existing ledger event and classified history row in the same transaction.
+The service and storage adapter share `khufu.domain.jobs.effect_event`. The
+fingerprint hashes the job, step and attempt digests in that order, followed by
+one byte for the event kind. The adapter verifies step ownership, recomputes
+the fingerprint and requires the stored event to have the expected step and
+kind. It rejects a mismatch before classifying the event. The history is the
+sole source of current state. Only after a successful commit may an executor
+start its effect. For example, with a registered step in a running job, the
+following records an observation.
+
+```python
+from khufu.application.jobs import advance
+from khufu.domain.jobs import Observation, Result
+
+advance(store, job, intent)
+# The executor runs the effect here and obtains a verified evidence reference.
+advance(store, job, Observation(intent.step, intent.attempt, Result.SUCCESS, evidence))
+```
+
+An intent names the effect, immutable input and observer references and the
+retry and recovery policies. Keep evidence and input objects redacted.
+`Retry.SAFE` permits an explicit retry after a confirmed failure. Reuse the
+step and declarations but allocate a fresh attempt identity. `Retry.NEVER`
+forbids replay. If an interruption left no outcome, first record interruption
+and enter reconciliation. A verified absent effect releases a fresh attempt
+only with both `Retry.SAFE` and `Recovery.OBSERVE`. A confirmed result is
+recorded against the original attempt. Ambiguity or unsafe replay ends the job
+as indeterminate. An observer reading an intent alone cannot distinguish a live
+worker from a lost worker or tell whether an external effect ran.
+
+An invalid transition raises `TransitionError` with reason `illegal_transition`
+and appends nothing. The storage port and replay reducer are shared by future
+workers and observers. Neither launches commands.
+
+### Internal job submission
+
+Use `khufu.application.submission.submit` for reservation and replay. The
+caller supplies the registered plan, the submitting descriptor's canonical path
+and a digest of the caller key. For example, both Episodic and Ghillie use
+`("run", "create")`, hashed as `run.create`. Their environment digests keep the
+key spaces independent. The manager evidence is a trusted input from the
+caller. Absent evidence or a mismatch in user or environment returns
+`USER_MANAGER_UNAVAILABLE` before storage access.
+
+A new receipt represents a committed queued job. An identical request returns
+the same job with `created=False`. The injected ledger provides
+`find_submission`, `new_job_id` and `reserve_submission` under the same writer
+transaction. The adapter verifies the referenced environment and plan before
+replay. Reuse these methods for submissions so a new operation cannot insert a
+job without its key.
+
+The service returns a domain `Receipt` or `Refusal`. At the transport boundary,
+use `khufu.cli.submission.acknowledgement` to encode a receipt as `accepted` and
+`khufu.cli.submission.failure` to classify a refusal. Observe the job
+separately to determine its outcome. A changed plan yields
+`IDEMPOTENCY_CONFLICT` (exit 5). A busy writer returns retryable `LEDGER_BUSY`.
+A uniqueness collision without a resolvable winner returns `LEDGER_INTEGRITY`.
+Both storage failures use exit 7. The service performs no manager probe or
+dispatch and has no public command in this increment.
