@@ -24,23 +24,6 @@ _CANDIDATE = (
 )
 _DIGEST = "c277f5c9e1b5f23fc27284a1e347538f9e8f9d026fb4800ce4c81647802367c7"
 _TOOLS = ("kind", "podman", "kubectl", "helm")
-# kind v0.32.0 defaults, with host DNS search inheritance explicitly disabled.
-_NETWORK = {
-    "apiServerAddress": "127.0.0.1",
-    "apiServerPort": 0,
-    "ipFamily": "ipv4",
-    "podSubnet": "10.244.0.0/16",
-    "serviceSubnet": "10.96.0.0/16",
-    "disableDefaultCNI": False,
-    "kubeProxyMode": "iptables",
-    "dnsSearch": [],
-}
-_BASELINE = {
-    "kind": "Cluster",
-    "apiVersion": "kind.x-k8s.io/v1alpha4",
-    "nodes": [{"role": "control-plane"}],
-    "networking": _NETWORK,
-}
 
 
 def _canonical(value: object) -> str:
@@ -52,6 +35,25 @@ def _canonical(value: object) -> str:
         Compact ASCII text.
     """
     return json.dumps(value, separators=(",", ":"), sort_keys=True)
+
+
+# kind v0.32.0 defaults, with host DNS search inheritance explicitly disabled.
+_NETWORK = _canonical({
+    "apiServerAddress": "127.0.0.1",
+    "apiServerPort": 0,
+    "ipFamily": "ipv4",
+    "podSubnet": "10.244.0.0/16",
+    "serviceSubnet": "10.96.0.0/16",
+    "disableDefaultCNI": False,
+    "kubeProxyMode": "iptables",
+    "dnsSearch": [],
+})
+_BASELINE = _canonical({
+    "kind": "Cluster",
+    "apiVersion": "kind.x-k8s.io/v1alpha4",
+    "nodes": [{"role": "control-plane"}],
+    "networking": json.loads(_NETWORK),
+})
 
 
 class InvalidEnvironmentError(ValueError):
@@ -92,7 +94,7 @@ class Creation:
         if (self.platform_digest, self.node) != (_DIGEST, _pins()["node"]):
             msg = "Unexpected candidate platform"
             raise ValueError(msg)
-        if self.configuration != _canonical(_BASELINE):
+        if self.configuration != _BASELINE:
             msg = "Unexpected kind configuration"
             raise ValueError(msg)
 
@@ -147,7 +149,7 @@ def freeze(
     environment_id: str,
     readings: cabc.Mapping[str, object],
     platform: str,
-    config: cabc.Mapping[str, object] = _BASELINE,
+    config: cabc.Mapping[str, object] | None = None,
 ) -> Creation:
     """Resolve the witnessed single-node topology with explicit loopback.
 
@@ -171,23 +173,28 @@ def freeze(
     ):
         msg = "Unsupported candidate platform"
         raise ValueError(msg)
-    if not _supported(config):
-        msg = "Invalid kind configuration"
-        raise ValueError(msg)
-    return Creation(environment_id, _DIGEST, pins["node"], _canonical(_BASELINE))
+    resolved = _BASELINE if config is None else _resolve(config)
+    return Creation(environment_id, _DIGEST, pins["node"], resolved)
 
 
-def _supported(config: cabc.Mapping[str, object]) -> bool:
+def _resolve(config: cabc.Mapping[str, object]) -> str:
     """Resolve omitted settings before comparing ordered nodes and public inputs.
 
     Returns
     -------
-    bool
-        True only for a semantically identical cluster with exact scalar types.
+    str
+        Canonical effective configuration for validation by Creation.
+
+    Raises
+    ------
+    ValueError
+        If the input contains an unsupported network or topology.
     """
     network = config.get("networking", {})
-    if not isinstance(network, dict):
-        return False
-    effective = {**config, "networking": {**_NETWORK, **network}}
-    # Python equates False with 0. Check the scalar representation as well.
-    return effective == _BASELINE and _canonical(effective) == _canonical(_BASELINE)
+    if isinstance(network, dict):
+        effective = {**config, "networking": {**json.loads(_NETWORK), **network}}
+        # Creation also checks scalar bytes because Python equates False with 0.
+        if effective == json.loads(_BASELINE):
+            return _canonical(effective)
+    msg = "Invalid kind configuration"
+    raise ValueError(msg)

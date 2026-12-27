@@ -37,7 +37,7 @@ _SAMPLE = b.Observation(
 def test_matching_views() -> None:
     """Confirm all durable fields and pin membership beyond the first digest."""
     request = _request()
-    result = b.authenticate(request, _ORIGIN, _SAMPLE, _SAMPLE)
+    result = b.confirm_agreement(request, _ORIGIN, _SAMPLE, _SAMPLE)
     assert result.request == request, "Lost normalized creation request"
     assert result.backend == _BACKEND, "Lost engine identity"
     assert result.container == _ORIGIN.created_container, "Wrong container"
@@ -59,7 +59,7 @@ def test_matching_views() -> None:
 def test_provenance(origin: b.Origin) -> None:
     """A name or an existing node never proves ownership."""
     with pytest.raises(b.TargetMismatchError):
-        b.authenticate(_request(), origin, _SAMPLE, _SAMPLE)
+        b.confirm_agreement(_request(), origin, _SAMPLE, _SAMPLE)
 
 
 @pytest.mark.parametrize(
@@ -76,7 +76,7 @@ def test_foreign_engine(backend: b.Backend) -> None:
     """Even matching readings cannot authorize a rootful or unbound engine."""
     observed = dc.replace(_SAMPLE, backend=backend)
     with pytest.raises(b.TargetMismatchError) as caught:
-        b.authenticate(
+        b.confirm_agreement(
             _request(), dc.replace(_ORIGIN, backend=backend), observed, observed
         )
     assert "canary" not in str(caught.value), "Raw engine value leaked"
@@ -125,7 +125,7 @@ def test_foreign_engine(backend: b.Backend) -> None:
 def test_invalid_observations(sample: b.Observation) -> None:
     """A stable decoy in both samples still fails the independent comparison."""
     with pytest.raises(b.TargetMismatchError):
-        b.authenticate(_request(), _ORIGIN, sample, sample)
+        b.confirm_agreement(_request(), _ORIGIN, sample, sample)
 
 
 @given(st.integers(min_value=1, max_value=65535).filter(lambda port: port != 41443))
@@ -134,11 +134,11 @@ def test_replacement(port: int) -> None:
     client = dc.replace(_SAMPLE.client, endpoint=f"https://127.0.0.1:{port}")
     changed = dc.replace(_SAMPLE, client=client, port=port)
     assert (
-        b.authenticate(_request(), _ORIGIN, changed, changed).endpoint
+        b.confirm_agreement(_request(), _ORIGIN, changed, changed).endpoint
         == client.endpoint
     ), "Bad test fixture"
     with pytest.raises(b.TargetMismatchError):
-        b.authenticate(_request(), _ORIGIN, _SAMPLE, changed)
+        b.confirm_agreement(_request(), _ORIGIN, _SAMPLE, changed)
 
 
 def _both_views(marker: b.Marker) -> b.Observation:
@@ -160,11 +160,11 @@ def test_changed_marker() -> None:
     """Both observations are internally consistent but the namespace was replaced."""
     marker = b.Marker("f" * 64, "23d303b3-5a19-4b0e-a94f-b12fbf758aa6")
     changed = _both_views(marker)
-    assert b.authenticate(_request(), _ORIGIN, changed, changed).marker == marker, (
-        "Bad fixture"
-    )
+    assert (
+        b.confirm_agreement(_request(), _ORIGIN, changed, changed).marker == marker
+    ), "Bad fixture"
     with pytest.raises(b.TargetMismatchError):
-        b.authenticate(_request(), _ORIGIN, _SAMPLE, changed)
+        b.confirm_agreement(_request(), _ORIGIN, _SAMPLE, changed)
 
 
 def test_empty_uid() -> None:
@@ -172,4 +172,4 @@ def test_empty_uid() -> None:
     marker = b.Marker("f" * 64, "")
     missing = _both_views(marker)
     with pytest.raises(b.TargetMismatchError):
-        b.authenticate(_request(), _ORIGIN, missing, missing)
+        b.confirm_agreement(_request(), _ORIGIN, missing, missing)

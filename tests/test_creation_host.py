@@ -1,11 +1,7 @@
-"""Verify worker revalidation before creation can dispatch a mutation.
-
-Control tool selection, doctor observations and version changes independently.
-The tests exercise creation_host and check that creation.create does not start
-its Cuprum pipeline after a failed check.
-"""
+"""Verify worker revalidation before creation can dispatch a mutation."""
 
 import asyncio
+import dataclasses as dc
 import os
 import typing as typ
 from unittest import mock
@@ -13,42 +9,35 @@ from unittest import mock
 import pytest
 
 from khufu.adapters import doctor
-from khufu.adapters.commands import creation
+from khufu.adapters.commands import creation, worker_tools
 from khufu.adapters.commands import creation_host as host
+from khufu.adapters.commands.worker_inputs import (
+    Account,
+    Worker,
+    WorkerInspectionError,
+    WorkerPolicyError,
+    worker_environment,
+)
 from khufu.domain.preflight import assess
-from tests.test_environment_create import PRIVATE, TOOLS, _request
+from tests.test_environment_create import PRIVATE, TOOLS, _facts, _request
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
 
-    from khufu.domain.preflight import Readings
+
+_ACCOUNT = Account(1000, "alice", "/home/alice")
 
 
-def _revalidate() -> None:
-    """Exercise the worker check against one frozen, previously valid request."""
-    asyncio.run(host.revalidate(_request()))
-
-
-def _facts() -> doctor.Evidence:
-    """Supply raw facts separately from child-process results.
+def _worker() -> Worker:
+    """Prepare a fresh worker without touching process settings.
 
     Returns
     -------
-    doctor.Evidence
-        A complete local user session with the tools available.
+    Worker
+        The exact expected test account values.
     """
-    readings: Readings = dict.fromkeys(
-        (f.code.removesuffix("_UNAVAILABLE") for f in assess({})), True
-    )
-    for name in TOOLS:
-        del readings[name]
-    return doctor.Evidence(
-        1000,
-        readings,
-        set(),
-        active_store=True,
-        available={"podman", "kind", "kubectl", "helm"},
-    )
+    env = worker_environment(_ACCOUNT)
+    return Worker(_ACCOUNT, env, env["PATH"], "linux/amd64")
 
 
 @pytest.mark.parametrize(
@@ -65,43 +54,36 @@ def _facts() -> doctor.Evidence:
 )
 def test_worker_value(key: str) -> None:
     """A changed allowed variable fails before searching even for printf."""
-    account = mock.Mock(pw_name="alice", pw_dir="/home/alice")
+    expected = _worker()
+    changed = dc.replace(
+        expected, environment={**expected.environment, key: "/foreign"}
+    )
     with (
-        mock.patch.object(host.os, "geteuid", return_value=1000),
-        mock.patch.object(host.pwd, "getpwuid", return_value=account),
-        mock.patch.dict(
-            os.environ, host.worker_environment() | {key: "/foreign"}, clear=True
-        ),
-        mock.patch.object(host.shutil, "which") as which,
-        pytest.raises(ValueError, match="worker environment"),
+        mock.patch.object(host, "identities") as which,
+        pytest.raises(WorkerPolicyError, match="worker environment"),
     ):
-        _revalidate()
+        asyncio.run(host.probe_and_revalidate(_request(), changed, mock.AsyncMock()))
     which.assert_not_called()
 
 
 def test_root() -> None:
     """A root worker cannot derive a baseline."""
-    with (
-        mock.patch.object(host.os, "geteuid", return_value=0),
-        pytest.raises(ValueError, match="environment"),
-    ):
-        host.worker_environment()
+    with pytest.raises(WorkerPolicyError, match="environment"):
+        worker_environment(dc.replace(_ACCOUNT, uid=0))
 
 
 def test_tools(tmp_path: Path) -> None:
     """A writable or symlinked executable fails even at the approved path."""
     tool = tmp_path / "kind"
     tool.touch(mode=0o700)
-    assert host._trusted(tool), "Owner-only file must qualify"
+    uid = os.geteuid()
+    assert worker_tools.trusted(tool, uid), "Owner-only file must qualify"
     link = tmp_path / "printf"
     link.symlink_to(tool)
-    assert not host._trusted(link), "Followed executable link"
+    assert not worker_tools.trusted(link, uid), "Followed executable link"
     tool.chmod(0o777)
-    with (
-        mock.patch.object(host.shutil, "which", return_value=str(tool)),
-        pytest.raises(ValueError, match="executable"),
-    ):
-        host._selection("kind")
+    with pytest.raises(WorkerPolicyError, match="executable"):
+        worker_tools.identities(uid, str(tmp_path))
 
 
 def test_selection(tmp_path: Path) -> None:
@@ -118,9 +100,9 @@ def test_selection(tmp_path: Path) -> None:
     )
     for path in (*tools, local / "printf"):
         path.touch(mode=0o700)
-    trusted = host._trusted
+    trusted = worker_tools.trusted
 
-    def protected(path: Path) -> bool:
+    def protected(path: Path, uid: int) -> bool:
         """Isolate only the runner directories above the fixture root.
 
         Returns
@@ -128,110 +110,132 @@ def test_selection(tmp_path: Path) -> None:
         bool
             Real permission checks for every fixture directory and file.
         """
-        return path in tmp_path.parents or trusted(path)
+        return path in tmp_path.parents or trusted(path, uid)
 
-    controlled = {"PATH": os.pathsep.join((str(system), str(local)))}
-    with (
-        mock.patch.object(host, "worker_environment", return_value=controlled),
-        mock.patch.dict(os.environ, controlled, clear=True),
-        mock.patch.object(host, "_trusted", side_effect=protected),
-    ):
-        selected = host._tools()
+    search = os.pathsep.join((str(system), str(local)))
+    with mock.patch.object(worker_tools, "trusted", side_effect=protected):
+        selected = worker_tools.identities(os.geteuid(), search)
         assert [item[1] for item in selected] == [
             path.stat().st_ino for path in tools
         ], "Unexpected selected executables"
         local.chmod(0o777)
-        with pytest.raises(ValueError, match="executable"):
-            host._tools()
+        with pytest.raises(WorkerPolicyError, match="executable"):
+            worker_tools.identities(os.geteuid(), search)
 
 
 def test_search_path() -> None:
     """An account receives the system directory before its own tools."""
-    account = mock.Mock(pw_name="alice", pw_dir="/home/alice")
-    with (
-        mock.patch.object(host.os, "geteuid", return_value=1000),
-        mock.patch.object(host.pwd, "getpwuid", return_value=account),
-    ):
-        assert host.worker_environment()["PATH"] == "/usr/bin:/home/alice/.local/bin", (
-            "Untrusted search path"
-        )
+    assert _worker().search_path == "/usr/bin:/home/alice/.local/bin", (
+        "Untrusted search path"
+    )
 
 
 def test_recheck() -> None:
-    """Recheck versions without initializing a store or running Podman info."""
+    """Recheck the explicit worker and path before and after the probe."""
+    worker = _worker()
+    probe = mock.AsyncMock(return_value=_facts())
+    with mock.patch.object(host, "identities", return_value=()) as selection:
+        asyncio.run(host.probe_and_revalidate(_request(), worker, probe))
+    probe.assert_awaited_once_with(worker)
+    expected = mock.call(worker.account.uid, worker.search_path)
+    assert selection.call_args_list == [expected, expected], (
+        "Missing executable selection"
+    )
+
+
+@pytest.mark.parametrize("active", [True, False, None])
+def test_store_selection(*, active: bool | None) -> None:
+    """Check doctor command selection separately from worker revalidation."""
+    worker = _worker()
+    source = doctor.Evidence(
+        1000, _facts(), set(), active, {"podman", "kind", "kubectl", "helm"}
+    )
     with (
-        mock.patch.object(host, "_tools", return_value=()),
-        mock.patch.object(doctor, "collect", return_value=_facts()),
+        mock.patch.object(doctor, "collect", return_value=source) as collect,
         mock.patch.object(doctor, "query", return_value=TOOLS) as query,
-        mock.patch.object(host.os, "uname", return_value=mock.Mock(machine="x86_64")),
     ):
-        _revalidate()
+        readings = asyncio.run(creation.host_readings(worker))
+    collect.assert_called_once_with(1000, worker.environment)
+    assert readings["PODMAN_STORE"] is active, "Lost passive store reading"
     query.assert_awaited_once()
-    commands = query.await_args_list[0].args[0]
     expected = [
-        ("podman", ("--version",)),
         ("kind", ("version",)),
         ("kubectl", ("version", "--client")),
         ("helm", ("version", "--short")),
     ]
+    if active:
+        expected.insert(0, ("podman", ("--version",)))
+    commands = query.await_args_list[0].args[0]
     actual = [(str(c.program), c.argv) for c in commands]
     assert actual == expected, "Unexpected worker command"
 
 
-@pytest.mark.parametrize("active", [False, None])
-def test_unverified_store(*, active: bool | None) -> None:
-    """Fresh passive evidence overrides stale positives before creation."""
-    source = _facts()
-    source = doctor.Evidence(
-        source.uid, source.readings, source.session, active, source.available
-    )
-    with (
-        mock.patch.object(host, "_tools", return_value=()),
-        mock.patch.object(doctor, "collect", return_value=source),
-        mock.patch.object(doctor, "query", return_value=TOOLS) as query,
-        mock.patch.object(creation.cuprum.Pipeline, "run") as run,
-        pytest.raises(ValueError, match="prerequisites"),
-    ):
-        asyncio.run(creation.create(_request(), PRIVATE))
-    query.assert_awaited_once()
-    commands = query.await_args_list[0].args[0]
-    assert all(c.program != "podman" for c in commands), "Unverified store probed"
-    run.assert_not_called()
-
-
 @pytest.mark.parametrize(
-    ("key", "value"),
+    ("key", "value", "reason"),
     [
-        ("KIND_VERSION", "0.31.0"),
-        ("PODMAN_VERSION", "5.0.0"),
-        ("KUBECTL_VERSION", None),
-        ("HELM_VERSION", "4.1.0"),
-        ("IP_FORWARD", False),
-        ("PODMAN_LOCAL", False),
+        ("KIND_VERSION", "0.31.0", "platform"),
+        ("PODMAN_VERSION", "5.0.0", "platform"),
+        ("KUBECTL_VERSION", None, "prerequisites"),
+        ("HELM_VERSION", "4.1.0", "platform"),
+        ("IP_FORWARD", False, "prerequisites"),
+        ("PODMAN_LOCAL", False, "prerequisites"),
+        ("PODMAN_STORE", None, "prerequisites"),
+        ("PODMAN_STORE", False, "prerequisites"),
+        ("CGROUP_V2", "unknown", "prerequisites"),
     ],
 )
-def test_prelaunch_refusal(key: str, *, value: str | bool | None) -> None:
+def test_prelaunch_refusal(key: str, reason: str, *, value: str | bool | None) -> None:
     """An old valid request cannot bypass the worker's own observations."""
+    facts = _facts() | {key: value}
+    if value == "unknown":
+        assert not any(f.status == "failed" for f in assess(facts)), (
+            "Doctor already refused"
+        )
     with (
-        mock.patch.object(host, "_tools", return_value=()),
-        mock.patch.object(doctor, "collect", return_value=_facts()),
-        mock.patch.object(doctor, "query", return_value=TOOLS | {key: value}),
+        mock.patch.object(host, "identities", return_value=()),
+        mock.patch.object(creation, "current_worker", return_value=_worker()),
+        mock.patch.object(creation, "host_readings", return_value=facts) as probe,
         mock.patch.object(creation.cuprum.Pipeline, "run") as run,
-        pytest.raises(ValueError, match=r"platform|prerequisites"),
+        pytest.raises(WorkerPolicyError, match=reason),
     ):
         asyncio.run(creation.create(_request(), PRIVATE))
+    probe.assert_awaited_once()
     run.assert_not_called()
 
 
 def test_replaced_tool() -> None:
     """Replacing a selected executable after its version probe blocks launch."""
     with (
-        mock.patch.object(host, "_tools", side_effect=[("original",), ("changed",)]),
-        mock.patch.object(doctor, "collect", return_value=_facts()),
         mock.patch.object(
-            doctor, "inspect_async", return_value=_facts().readings | TOOLS
+            host, "identities", side_effect=[("original",), ("changed",)]
         ),
-        mock.patch.object(host.os, "uname", return_value=mock.Mock(machine="x86_64")),
-        pytest.raises(ValueError, match="inputs changed"),
+        mock.patch.object(creation, "current_worker", return_value=_worker()),
+        mock.patch.object(creation, "host_readings", return_value=_facts()),
+        mock.patch.object(creation.cuprum.Pipeline, "run") as run,
+        pytest.raises(WorkerPolicyError, match="inputs changed"),
     ):
-        _revalidate()
+        asyncio.run(creation.create(_request(), PRIVATE))
+    run.assert_not_called()
+
+
+def test_inspection_errors() -> None:
+    """Discovery failures remain distinct from policy refusals."""
+    with (
+        mock.patch.object(creation.pwd, "getpwuid", side_effect=KeyError),
+        pytest.raises(WorkerInspectionError, match="account"),
+    ):
+        creation.current_worker()
+    with (
+        mock.patch.object(worker_tools.shutil, "which", side_effect=OSError),
+        pytest.raises(WorkerInspectionError, match="executables"),
+    ):
+        worker_tools.identities(1000, _worker().search_path)
+    with (
+        mock.patch.object(host, "identities", return_value=()),
+        pytest.raises(WorkerInspectionError, match="host"),
+    ):
+        asyncio.run(
+            host.probe_and_revalidate(
+                _request(), _worker(), mock.AsyncMock(side_effect=OSError)
+            )
+        )

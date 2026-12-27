@@ -7,12 +7,68 @@ recording child output. A zero exit still needs bootstrap authentication.
 """
 
 import asyncio
+import os
+import pwd
+import typing as typ
 
 import cuprum
 
+from khufu.adapters import doctor
 from khufu.adapters.commands import ClusterTarget, _kind
-from khufu.adapters.commands.creation_host import revalidate
+from khufu.adapters.commands.creation_host import probe_and_revalidate
+from khufu.adapters.commands.worker_inputs import (
+    Account,
+    Worker,
+    WorkerInspectionError,
+    worker_environment,
+)
 from khufu.domain.environment import Creation
+
+if typ.TYPE_CHECKING:
+    from khufu.domain.preflight import Readings
+
+
+def current_worker() -> Worker:
+    """Gather the invoking account, process environment and machine platform.
+
+    Returns
+    -------
+    Worker
+        Explicit host inputs including the required executable search path.
+
+    Raises
+    ------
+    WorkerInspectionError
+        If system account or platform discovery fails.
+    """
+    try:
+        uid = os.geteuid()
+        entry = pwd.getpwuid(uid)
+        machine = os.uname().machine
+    except KeyError, OSError:
+        msg = "Cannot inspect worker account or platform"
+        raise WorkerInspectionError(msg) from None
+    account = Account(uid, entry.pw_name, entry.pw_dir)
+    platform = "linux/amd64" if machine == "x86_64" else "unsupported"
+    return Worker(account, os.environ, worker_environment(account)["PATH"], platform)
+
+
+async def host_readings(worker: Worker) -> Readings:
+    """Collect passive evidence and run only doctor's admitted probes.
+
+    Returns
+    -------
+    Readings
+        Fresh observations for this worker.
+    """
+    source = doctor.collect(worker.account.uid, worker.environment)
+    return await doctor.inspect_async(source)
+
+
+async def check_worker(request: Creation) -> None:
+    """Compose the production worker inputs before constructing a pipeline."""
+    await probe_and_revalidate(request, current_worker(), host_readings)
+
 
 _PRINTF = cuprum.Program("printf")
 _INPUT = cuprum.ProjectSettings(
@@ -46,7 +102,7 @@ async def create(request: Creation, private: str) -> int:
         msg = "Unexpected worker environment or creation request"
         raise ValueError(msg)
     target = ClusterTarget(private, "kind-" + request.environment_id)
-    await revalidate(request)
+    await check_worker(request)
     command = _kind(
         "create",
         "cluster",

@@ -546,3 +546,29 @@ CONTAINERS_STORAGE_CONF=/nonexistent uv run --locked pytest -q \
 uv run --locked pytest -q tests/test_doctor*.py tests/test_host_engine.py \
   tests/test_creation_host.py tests/test_bootstrap.py tests/test_environment_create*.py
 ```
+
+### Pre-merge review at e35f9e9
+
+Review 8126149154 assessed 633c013. Integration at e35f9e9 adds a mandatory
+positive store predicate. Cover all 23 predicates against an independent
+inventory. Separate the account and environment values, executable trust and
+revalidation, and distinguish operating system failures from policy refusals.
+Name the bootstrap comparison for agreement only. Preserve the domain's
+canonical fingerprint preimage per the earlier decision. Moving the effective
+configuration to a command adapter would make admission depend on that adapter
+or introduce two normalization paths. Derive canonical bytes from the validated
+input without mutable defaults. The two isolated worker units and design notes
+bring the scoped delta against cc8e05a to 18 files excluding this plan,
+including 1,795 net Python lines. Keep the existing allowances and all host
+constraints.
+
+The renamed bootstrap comparison first failed the original implementation with
+a missing function. All 23 independent admission and direct predicate cases now
+pass. Removing SUBUID from the mandatory tuple in memory defeated both tests.
+Removing the worker's positive-evidence check independently defeated the
+ambiguous CGROUP_V2 case. Both negative controls exited 1. After restoration,
+the creation, bootstrap, import and substrate suites passed 274 cases. The new
+`probe_and_revalidate` function replaces `revalidate`. Use
+`creation.current_worker()` to collect production account, platform, live
+environment and path inputs. The previous installed probe described above used
+the older worker interface.

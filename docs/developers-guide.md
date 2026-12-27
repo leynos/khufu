@@ -443,10 +443,17 @@ assigned API port belongs to the later observed identity. See the
 The private `khufu.adapters.commands.creation` adapter accepts the public
 request and absolute private destination. Cuprum overlays inherited variables.
 Launch the dedicated worker with the exact values derived by
-`khufu.adapters.commands.creation_host.worker_environment`. It selects the
-account home and user, local runtime directory and session bus, C.UTF-8
+`khufu.adapters.commands.worker_inputs.worker_environment(account)`. It selects
+the account home and user, local runtime directory and session bus, C.UTF-8
 character locale and a fixed search path of `/usr/bin` followed by the account's
 `.local/bin`. Extra variables or changed values cause refusal.
+
+The command entry point collects the account, live environment, fixed path and
+platform. Before starting its pipeline the worker calls
+`khufu.adapters.commands.creation_host.probe_and_revalidate` with these inputs
+and the host observation function. It rejects changed settings on both sides of
+that probe. Treat `WorkerPolicyError` as a refusal and `WorkerInspectionError`
+as an inability to read host evidence.
 
 The adapter checks ownership, permissions and symbolic links in executable
 paths and compares file identities across fresh doctor probes. This assumes the
@@ -465,15 +472,17 @@ reserving any work and again under both locks before mutation. Treat a
 `Failure` as a refusal. Compare the second frozen request against the durable
 one. Unknown Boolean prerequisites cannot authorize creation even when doctor
 reports their raw values as observations. Missing lingering remains advisory.
-Use `Report.failure_codes` for the ordered blocking findings. Worker and
-foreground checks share the same probe selection. The passive store reading
-must be positive even when cached evidence suggests a ready engine. The worker
-may check the Podman client version only after doctor admits it.
+The `khufu.domain.preflight.unconfirmed` check returns the first mandatory
+Boolean prerequisite lacking positive evidence. Use `Report.failure_codes` for
+the ordered blocking findings. Worker and foreground checks share the same
+probe selection. The passive store reading must be positive even when cached
+evidence suggests a ready engine. The worker may check the Podman client
+version only after doctor admits it.
 
-Use `khufu.domain.bootstrap.authenticate` only for fresh creation. Its typed
-inputs carry public observations. The adapter must independently prove prior
-absence, attribute a full container ID to the committed creation intent and
-authenticate both namespace reads. Verify the private kubeconfig and its
+Use `khufu.domain.bootstrap.confirm_agreement` only for fresh creation. Its
+typed inputs carry public observations. The adapter must independently prove
+prior absence, attribute a full container ID to the committed creation intent
+and authenticate both namespace reads. Verify the private kubeconfig and its
 credentials before connecting. Read the other marker through the full node ID
 and node administrator context. Never construct both views from one response.
 
@@ -747,6 +756,10 @@ runs the protocol probe with closed input. Other wheel witnesses can reuse the
 `installed_python` context manager in `tests/test_installed_context.py`.
 
 ## Extending the host check
+
+Use `khufu.adapters.doctor.inspect_async` to run the admitted probe set in an
+existing event loop. The synchronous `inspect_host` wrapper calls the same
+function through `asyncio.run`.
 
 `khufu/adapters/host_files.py` reads bounded Linux metadata.
 `khufu/adapters/host_session.py` inspects existing manager and bus evidence.

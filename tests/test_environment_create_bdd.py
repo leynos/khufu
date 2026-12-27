@@ -4,15 +4,18 @@ The environment_create feature distinguishes advisory findings from failures.
 Each scenario checks whether admit can produce a frozen creation request.
 """
 
+import os
+from unittest import mock
+
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 
 from khufu.application.doctor import diagnose
 from khufu.application.environment import admit
-from khufu.domain.environment import Creation
-from khufu.domain.preflight import Readings, assess
+from khufu.domain.environment import Creation, freeze
+from khufu.domain.preflight import Readings, unconfirmed
 from khufu.schemas.envelope import Exit, Failure
-from tests.test_environment_create import TOOLS
+from tests.test_environment_create import _facts
 
 scenarios("features/environment_create.feature")
 
@@ -26,10 +29,7 @@ def host(condition: str) -> Readings:
     Readings
         A complete host report with the stated exception.
     """
-    readings: Readings = dict.fromkeys(
-        (f.code.removesuffix("_UNAVAILABLE") for f in assess({})), True
-    )
-    readings.update(TOOLS)
+    readings = _facts()
     readings[condition] = False
     return readings
 
@@ -77,10 +77,34 @@ def test_bad_request(name: str, platform: str, exit_code: int) -> None:
     assert decision.exit == exit_code, "Wrong admission failure"
 
 
-@pytest.mark.parametrize(
-    "condition",
-    ["IP_FORWARD", "PODMAN_STORE", "PODMAN_LOCAL", "PODMAN_ROOTLESS", "USER_MANAGER"],
+PREDICATES = (
+    "PLATFORM",
+    "ROOTLESS_USER",
+    "SUBUID",
+    "SUBGID",
+    "PODMAN_LOCAL",
+    "PODMAN_STORE",
+    "PODMAN_ROOTLESS",
+    "PODMAN_CGROUP",
+    "STORAGE",
+    "CGROUP_V2",
+    "DELEGATION",
+    "DELEGATED_CONTROLLERS",
+    "USER_MANAGER_RUNNING",
+    "USER_MANAGER",
+    "IP_FORWARD",
+    "NETWORK",
+    "PODMAN",
+    "KIND",
+    "KUBECTL",
+    "HELM",
+    "XDG_RUNTIME",
+    "XDG_STATE",
+    "XDG_CACHE",
 )
+
+
+@pytest.mark.parametrize("condition", PREDICATES)
 def test_ambiguous_evidence(condition: str) -> None:
     """An observed string cannot prove a mandatory Boolean prerequisite."""
     readings = host("LINGERING")
@@ -88,3 +112,36 @@ def test_ambiguous_evidence(condition: str) -> None:
     decision = admit("preview", readings, "linux/amd64")
     assert isinstance(decision, Failure), "Ambiguous host evidence was admitted"
     assert decision.exit == Exit.HOST_PREREQUISITE, "Wrong exit"
+
+    assert condition in decision.message, "Missing prerequisite name"
+
+
+@pytest.mark.parametrize("condition", PREDICATES)
+def test_mandatory_predicate(condition: str) -> None:
+    """A warning alone must not qualify a positive observation."""
+    readings = host("LINGERING")
+    assert unconfirmed(readings) is None, "Complete host refused"
+    readings[condition] = "unknown"
+    assert not diagnose(readings).failed, "Control already denied by doctor"
+    assert unconfirmed(readings) == condition, "Missing independent refusal"
+
+
+def test_read_only() -> None:
+    """Frozen inputs and admission need only the explicitly supplied evidence."""
+    readings = host("LINGERING")
+    unavailable = mock.MagicMock()
+    unavailable.configure_mock(**{
+        "__getitem__.side_effect": AssertionError,
+        "get.side_effect": AssertionError,
+    })
+    with (
+        mock.patch("subprocess.Popen", side_effect=AssertionError),
+        mock.patch.object(os, "environ", unavailable),
+        mock.patch.object(os, "stat", side_effect=AssertionError),
+        mock.patch.object(os, "open", side_effect=AssertionError),
+        mock.patch("builtins.open", side_effect=AssertionError),
+    ):
+        result = admit("preview", readings, "linux/amd64")
+        expected = freeze("preview", readings, "linux/amd64")
+    assert result == expected, "Input normalization drift"
+    assert not unavailable.mock_calls, "Ambient environment read"
