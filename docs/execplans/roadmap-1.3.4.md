@@ -1,6 +1,6 @@
 # 1.3.4. Build approved command vectors with cuprum
 
-Status: APPROVED under the owner's marathon instructions after peer review.
+Status: IMPLEMENTED locally. Full repository and hosted gates pending.
 
 ## Purpose
 
@@ -160,7 +160,9 @@ withdraw the API. No external resources need teardown.
 ## Progress
 
 - [x] 27 December 2026. Confirmed predecessor and inspected installed cuprum.
-- [ ] EP-M1. Demonstrate rejection, implement builders and verify gates.
+- [x] 27 December 2026. EP-M1. Implemented the four read probes and
+      verified argument positions and rejections.
+- [ ] Complete repository and hosted gates.
 
 ## Surprises & discoveries
 
@@ -175,7 +177,14 @@ independent vector cases, preserving the approved-program boundary.
 
 ## Outcomes & retrospective
 
-Awaiting the initial failing test and candidate evidence.
+Before implementation the focused suite stopped at the missing commands package
+(exit 2). The installed cuprum catalogue rejected an unlisted shell. The
+focused unit, property and behavioural suites passed all 30 cases using
+`uv run --locked pytest -q tests/test_command_builders*.py`. In a temporary
+copy, replacing Helm's `--kube-context` with `--context` failed the generated
+vector check with `Incorrect Helm vector`. The unmodified source passed. No
+external process was launched by a builder. This verifies argument construction
+only, including the two consumer examples.
 
 ## Revision note
 
@@ -183,3 +192,12 @@ Initial draft following Wyvern reconnaissance and the installed API probe.
 
 Peer review added literal-path and ambient-config controls, independent
 signature and catalogue rejection tests, and explicit behavioural scenarios.
+
+The first lint run reported the path helper as unused despite its call from the
+dataclass initializer. Inline the single-use check in that initializer. The
+coverage report also exposed an untested rejection of implicit targets. Both
+queries now reject a missing target and a bare context name. Named expected
+vectors keep the assertion diagnostics on the same line. All 32 focused cases
+passed under SlipCover, with no missed lines in the adapter or either command
+test module. Focused Ruff and ty checks passed. Repeat the full gates after
+this correction.

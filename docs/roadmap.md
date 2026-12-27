@@ -138,7 +138,7 @@ from the first live slice. See khufu-design.md §§5.3-5.4.
   - See khufu-design.md §5.3 and §13.3.
   - Success: a failing handler leaves command outcomes unchanged, and
     shutdown flushes without hanging under pytest's timeout.
-- [ ] 1.3.4. Implement the cuprum command catalogue and typed builders for
+- [x] 1.3.4. Implement the cuprum command catalogue and typed builders for
   `podman`, `kind`, `kubectl`, and `helm`.
   - Requires 1.3.2.
   - Expose no arbitrary `exec` entry point; restrict permitted subcommands
