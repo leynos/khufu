@@ -1,4 +1,9 @@
-"""Verify the actual console boundary before installation."""
+"""Exercise metadata commands through khufu.console before installation.
+
+Check that khufu.cli.protocol routes success and failure to separate streams.
+Verify selector errors and missing khufu.skills.workflow resources without
+executing operations that this build does not provide.
+"""
 
 import json
 import sys

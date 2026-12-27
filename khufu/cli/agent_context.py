@@ -1,4 +1,10 @@
-"""Project public command facts without consulting private configuration."""
+"""Project the public command index and expand selected contracts for agents.
+
+Read Command and Effect declarations from khufu.cli.descriptors.COMMANDS and
+pair their request schemas with khufu.schemas.envelope.response_schema.
+Inventory carries public application and profile IDs from discovery providers
+so callers can expose available choices without loading private settings.
+"""
 
 import dataclasses as dc
 import typing as typ

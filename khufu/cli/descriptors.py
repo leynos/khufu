@@ -1,11 +1,15 @@
-"""Immutable CLI vocabulary shared by the parser and command introspection."""
+"""Share ordered command signatures between parsing and agent context.
+
+Examples omit the executable. Schema references name logical contracts.
+Capability flags describe possible effects independently of dry-run mode.
+"""
 
 import dataclasses as dc
 import enum
 import re
 import shlex
 
-from khufu.cli.examples import Bindings, Example, aligned, example
+from khufu.cli.examples import SMOKE_PLANS, Bindings, Example, aligned, example
 from khufu.domain.profiles import BUDGETS, DELIVERIES, SETTINGS
 
 
@@ -195,13 +199,7 @@ COMMANDS = (
             execution=True,
             required=("app", "suite"),
             options=("dry_run", "profile"),
-            examples=tuple(
-                example(argv, app=name, suite="smoke", json=True)
-                for argv, name in (
-                    ("--app ghillie --suite smoke --json", "ghillie"),
-                    ("--app episodic --suite smoke --json", "episodic"),
-                )
-            ),
+            examples=SMOKE_PLANS,
         ),
     ),
     _command("plan get", inputs=_identifier("plan_7e4c")),

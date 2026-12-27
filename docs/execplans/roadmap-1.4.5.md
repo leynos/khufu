@@ -48,9 +48,9 @@ activity, application discovery or release claims.
 
 Measure staged additions minus deletions with
 `git diff --cached --numstat 57c3717`, excluding ExecPlans and adjusting the
-comparison for integrated predecessors. Allow 1900 code lines for domain and
+comparison for integrated predecessors. Allow 1960 code lines for domain and
 services (290), storage (365), CLI and composition (270), tests and installed
-probes (930) and 45 contingency. Allow 60 configuration lines for packaging,
+probes (990) and 45 contingency. Allow 60 configuration lines for packaging,
 lock metadata and fixtures, including 15 contingency, and 130 documentation
 lines for both guides, design and roadmap, including 20 contingency. Keep each
 module within 400 lines. Reassess before expanding a category.
@@ -517,3 +517,22 @@ Pinned Nose 0.20.0, Ruff, ty and Pylint passed. Adding `tests/test_protocol.py`
 to the focused command above passed 325 tests and six snapshots. Both installed
 probes reported wheel SHA-256
 `0bb2d3efdbc575739d5c016fdb7b96d106615bc458f6db4e4f56a3f07e9b7fb4`.
+
+## Coverage repair on the integrated parent
+
+The parent at `f3d287a4d06e30c8430eeb3de55fcd93444117fe` brought a
+tracked-project SlipCover result of 5,289 of 5,455 lines (96.96%). The lead
+approved 1,960 net Python lines for additional failure controls, including a
+possible installed-probe extension. The parent team is supplying the shared
+probe controls in 1.4.4. Keep them there and remeasure coverage after merging.
+The current profile comparison adds 1,897 net Python lines. The three affected
+test modules contain 386, 48 and 44 lines.
+
+The split preserves the disappearing-directory test for profile creation and
+checks the distinct missing-profile result on edit. The CLI controls verify
+numeric environment provenance and refusal of a forged operation after a
+successful create. The first run failed because the read-only assertion
+expected pytest's own temporary directory to be absent. Require the directory
+to remain empty. Run `.venv/bin/python -m pytest -q tests/test_profiles*.py`
+for the profile suite. All 84 tests and one snapshot passed. The staged
+CodeScene delta was clean. Repeat all gates after integration.

@@ -1,4 +1,9 @@
-"""Follow real agent-context cursors across commands and public IDs."""
+"""Reconstruct ordered command and inventory pages through khufu.console.
+
+Vary khufu.cli.agent_context.Inventory and follow khufu.schemas.bounds cursors
+to detect missing records, revision mismatches and byte accounting errors in
+both compact and expanded responses.
+"""
 
 import functools
 import io
