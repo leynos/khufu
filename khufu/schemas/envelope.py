@@ -127,7 +127,8 @@ def _valid(outcome: Success | Failure) -> bool:
             ))
         case Success(result=dict()):
             return all((
-                outcome.status in {"succeeded", "accepted"},
+                isinstance(outcome.status, str)
+                and outcome.status in {"succeeded", "accepted"},
                 isinstance(outcome.truncated, bool),
                 isinstance(outcome.summary, str),
                 all(isinstance(key, str) for key in outcome.result),

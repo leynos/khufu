@@ -390,3 +390,24 @@ package file was `khufu/schemas/workspace.py` with SHA-256
 SHA-256 was `097ed00391cc99bacb3712775a7bc31e0edbae49f9d4af96e0f7d03bba239e3b`
 and the local lock SHA-256 was
 `c4ff659c5d6a45109de1f31deaf303a03540d24672587d0cbc7f0c250b6185f8`.
+
+### Closed-table diagnostics after review 8122813281
+
+At `c37bce189d3656de1b4b21e4dd0303a206640ed8` five focused cases failed.
+Unknown keys matching the identifier grammar appeared in the root, toolchain
+and downstream consumer diagnostics. Check generated keys after serialization
+through the public envelope. The consumer case uses a real workspace file and
+the Episodic checkout fixture. Preserve precise pointers for recognized schema
+fields and valid application IDs.
+
+The shared closed-table reader in task 1.5.1 now owns this decision. Remove the
+workspace grammar filter, which could not distinguish a valid spelling from a
+recognized field. Continue translating the public pointer and allowed
+alternatives to the workspace failure without echoing the original key.
+
+A diagnostic run loaded only the sibling `khufu/schemas/contract_fields.py`
+(SHA-256 `b4ee774423c715fa3d8d8e70cda1215ae67f3d17d8136eabc054b8e4f7c2769b`)
+before importing this branch's workspace and contract modules. The 53 tests in
+the two workspace modules and one snapshot passed. Ruff, ty and CodeScene
+passed on all three Python edits. Repeat the focused command and installed
+probe on the actual parent integration before publication.

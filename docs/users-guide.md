@@ -149,7 +149,8 @@ print(contract.application)
 With the Corbusier example, this prints `corbusier`. Invalid contracts raise
 `ContractError` from `khufu.schemas.contract_fields`. Its `failure.field`
 contains a JSON Pointer such as `/chart/values/0` for the first overlay.
-Unknown keys report valid alternatives in `failure.allowed`. See the
+Unknown keys report the containing table and valid alternatives in
+`failure.allowed`. The empty pointer identifies the document root. See the
 [version 1 decoding rules](khufu-design.md#version-1-decoding-rules) for
 optional check IDs, health endpoints, storage and ingress fields.
 
@@ -214,11 +215,14 @@ wheel_sha256 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 release_lock_sha256 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 ```
 
-The paths are relative to the workspace file. Errors for malformed application
-names point to `/applications` without repeating the rejected key. Each
-checkout must have a `.khufu.toml` declaring the mapped ID. An application
-cannot use its own contract to read a neighbouring checkout. The library
-rejects floating pins with `INVALID_TOOLCHAIN_PIN` and different selections with
+The paths are relative to the workspace file. Unrecognized workspace keys point
+to the containing table, even when they resemble valid identifiers. The empty
+pointer denotes the document root. Errors for malformed application names point
+to `/applications` without repeating the rejected key. Known fields and valid
+application IDs retain their specific pointers. Each checkout must have a
+`.khufu.toml` declaring the mapped ID. An application cannot use its own
+contract to read a neighbouring checkout. The library rejects floating pins with
+`INVALID_TOOLCHAIN_PIN` and different selections with
 `TOOLCHAIN_PIN_MISMATCH`. Check the distribution, exact version, wheel and
 release requirements file before retrying. Never copy a mismatched pin into the
 expected identity to bypass verification.

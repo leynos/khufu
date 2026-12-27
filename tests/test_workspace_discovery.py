@@ -1,6 +1,7 @@
 """Test the ordering of workspace validation and consumer access."""
 
 import dataclasses as dc
+import secrets
 import typing as typ
 from pathlib import Path
 
@@ -13,7 +14,7 @@ from khufu.adapters.workspace import WorkspaceFile
 from khufu.application.workspace import inspect_workspace
 from khufu.domain.contract import Contract
 from khufu.schemas.contract_fields import ContractError
-from khufu.schemas.envelope import Exit
+from khufu.schemas.envelope import Exit, encode
 from khufu.schemas.workspace import WorkspaceError, decode
 from tests.test_workspace import PIN, document
 
@@ -269,3 +270,22 @@ def test_relative_anchor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.chdir(decoy)
     source = workspace.checkout("../demo")
     assert source.read() == b"original", "Later working directory redirected checkout"
+
+
+def test_unknown_consumer_key(tmp_path: Path) -> None:
+    """Forward the safe consumer diagnostic across the workspace boundary."""
+    _prepare(tmp_path, "episodic")
+    file = tmp_path / "khufu.workspace.toml"
+    file.write_bytes(document(mappings='episodic = "episodic"'))
+    contract = tmp_path / "episodic/.khufu.toml"
+    key = "probe" + secrets.token_hex(18)
+    contract.write_bytes(f'{key} = "value"\n'.encode() + contract.read_bytes())
+    with pytest.raises(ContractError) as caught:
+        inspect_workspace(WorkspaceFile(file), PIN)
+    failure = caught.value.failure
+    wire = encode(failure, command="app get", request_id="probe")
+    if key in wire or key in repr(failure):
+        pytest.fail("Unsafe consumer key diagnostic")
+    assert failure.field is not None, "Missing root pointer"
+    assert not failure.field, "Expected the root of the consumer document"
+    assert "schema_version" in failure.allowed, "Missing consumer alternatives"

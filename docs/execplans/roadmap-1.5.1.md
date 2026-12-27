@@ -1,6 +1,6 @@
 # 1.5.1. Discover versioned application contracts without executing code
 
-Status: PUBLISHED as PR #66. Review repairs passed integrated local gates.
+Status: PUBLISHED as PR #66. Shared key redaction passed focused checks.
 
 ## Purpose / big picture
 
@@ -78,9 +78,9 @@ Model a valid input as a finite typed tree and a root directory. A JSON Pointer
 consists of slash-separated key or array-index components, escaping a tilde as
 `~0` and slash as `~1`. Every closed table checks its local allowed set before
 constructing values. A forbidden key added to a valid table must therefore fail
-exactly at the parent pointer extended by its escaped name. Only explicitly
-dynamic mappings such as environment names may accept new names, and their
-children remain closed. Reject booleans as integers. Unknown versions report
+at the known containing table without echoing the key. Only explicitly dynamic
+mappings such as environment names may accept new names, and their children
+remain closed. Reject booleans as integers. Unknown versions report
 `/schema_version` and the supported set. Invalid UTF-8, duplicate keys and
 malformed TOML fail at the document boundary.
 
@@ -228,8 +228,8 @@ with tempfile.TemporaryDirectory(dir=e.parent) as temp:
     contract = bad / ".khufu.toml"
     marker = "[services.postgres]"
     text = contract.read_text()
-    contract.write_text(text.replace(marker, marker + f'\noperator = "{canary}"'))
-    rejection(bad, "/services/postgres/operator", ["database", "instances", "owner", "storage"], canary)
+    contract.write_text(text.replace(marker, marker + f'\nkey{canary} = true'))
+    rejection(bad, "/services/postgres", ["database", "instances", "owner", "storage"], canary)
     overlay = escape / episode.chart.values[0]
     overlay.unlink()
     overlay.symlink_to(g / report.chart.values[0])
@@ -283,7 +283,10 @@ No consumer or cluster state needs reversal.
       `bc8382d`.
 - [x] Requalified the integrated wheel and strengthened the import control
       for assessment 8122413207.
-- [ ] Repeat integrated gates for the revised test and evidence.
+- [x] Revised tests and evidence at `f9a3b2d` passed 437 tests and the local
+      gates. Hosted runs 52122336511 and 52122336588 passed on that revision.
+- [x] Reproduced the unknown-key disclosure and verified the corrected
+      installed candidate against both consumers.
 
 ## Surprises & discoveries
 
@@ -386,5 +389,21 @@ Expert review fixed the optional declaration shapes and exact consumer paths,
 added deterministic error and canary checks and clarified the limits of
 installed discovery. The CLI remains assigned to 1.5.4.
 
-The review revision adds HTTP path validation and installed refusal cases.
-Repeat the integrated gates before updating the published candidate.
+The review revision adds HTTP path validation and installed refusal cases. The
+integrated gates for that revision completed at `f9a3b2d`.
+
+## Shared diagnostic correction
+
+Review 8122813281 identified a disclosure in the shared table reader. Four new
+cases failed before the repair. A valid identifier can be an unknown key, so
+the public pointer stops at its containing table, including the empty pointer
+for the root. Known schema fields, valid variable names and array indexes
+retain their locations. Invalid variable names stop at `/environment`.
+
+The two focused application contract and discovery modules passed 81 tests with
+one snapshot. Ruff and ty passed. CodeScene scored all three changed Python
+files 10.00. The updated installed probe above passed on the pinned consumer
+copies with a generated unknown key in the Ghillie PostgreSQL table. The wheel
+in `build/key-wheel` had SHA-256
+`4843b198e8b14a8f31c7a511b423cd2241517df1c0d8f47ae1d7bfa0d864a9e7`. The
+historical operator pointer recorded above predates this correction.

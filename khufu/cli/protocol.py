@@ -1,6 +1,7 @@
 """Render one application outcome through the generated CLI parser."""
 
 import contextlib
+import dataclasses as dc
 import io
 import itertools
 import secrets
@@ -29,6 +30,31 @@ _INTERRUPTED = Failure(
 )
 
 
+def _request_id() -> str:
+    """Generate an opaque request identifier.
+
+    Returns
+    -------
+    str
+        A req_ prefix and sixteen hexadecimal characters.
+    """
+    return "req_" + secrets.token_hex(8)
+
+
+@dc.dataclass(frozen=True, slots=True)
+class Invocation:
+    """Own a generated parser and the effects for one CLI caller.
+
+    For example, Invocation(check, request_id_factory=lambda: "req_sample") fixes
+    request IDs for a protocol witness. The parser always uses COMMANDS.
+    """
+
+    operation: Operation
+    request_id_factory: cabc.Callable[[], str] = _request_id
+    report_error: cabc.Callable[[str, str, str], object] | None = None
+    app: cyclopts.App = dc.field(default_factory=build_app, init=False)
+
+
 def _options(argv: tuple[str, ...]) -> tuple[str, ...]:
     """Return possible flags, excluding literal identifiers after the delimiter.
 
@@ -40,7 +66,7 @@ def _options(argv: tuple[str, ...]) -> tuple[str, ...]:
     return tuple(itertools.takewhile(lambda arg: arg != "--", argv))
 
 
-def _help(argv: tuple[str, ...]) -> Success | Failure:
+def _help(app: cyclopts.App, argv: tuple[str, ...]) -> Success | Failure:
     """Describe only known command paths, never echoing unknown input.
 
     Returns
@@ -56,7 +82,6 @@ def _help(argv: tuple[str, ...]) -> Success | Failure:
         return _INVALID
     if not any(item.path == path for item in COMMANDS):
         return Success({"commands": names}, summary="Commands\n" + "\n".join(names))
-    app = build_app()
     stream = io.StringIO()
     console = type(app.console)(
         file=stream, force_terminal=False, color_system=None, width=100
@@ -66,28 +91,24 @@ def _help(argv: tuple[str, ...]) -> Success | Failure:
     return Success({"commands": names, "help": help_text}, summary=help_text)
 
 
-def _dispatch(
-    argv: tuple[str, ...], operation: Operation
-) -> tuple[str, Success | Failure]:
+def _dispatch(app: cyclopts.App, argv: tuple[str, ...]) -> Request | Success | Failure:
     """Classify only parser failures as input errors.
 
     Returns
     -------
-    tuple[str, Success | Failure]
-        The canonical operation name and public result.
+    Request | Success | Failure
+        An operation request or a terminal parser response.
     """
     if {"-h", "--help"}.intersection(_options(argv)):
-        return "help", _help(argv)
-    app = build_app()
+        return _help(app, argv)
     try:
-        request = parse_request(app, argv)
+        return parse_request(app, argv)
     except cyclopts.CycloptsError, NoOperationError:
-        return "", _INVALID
-    return ".".join(request.command.path), operation(request)
+        return _INVALID
 
 
 def _render(
-    command: str, outcome: Success | Failure, *, machine: bool
+    command: str, outcome: Success | Failure, *, machine: bool, request_id: str = ""
 ) -> tuple[Exit, str]:
     """Serialize before selecting the destination so errors cannot mix channels.
 
@@ -96,7 +117,6 @@ def _render(
     tuple[Exit, str]
         A shell exit and complete message.
     """
-    request_id = "" if isinstance(outcome, Failure) else "req_" + secrets.token_hex(8)
     document = encode(outcome, command=command, request_id=request_id)
     if isinstance(outcome, Failure):
         return outcome.exit, document if machine else outcome.message
@@ -105,7 +125,10 @@ def _render(
 
 
 def _response(
-    tokens: tuple[str, ...], operation: Operation, *, machine: bool
+    tokens: tuple[str, ...],
+    operation: Operation | Invocation,
+    *,
+    machine: bool,
 ) -> tuple[Exit, str]:
     """Contain ordinary application faults without exposing exception text.
 
@@ -114,14 +137,35 @@ def _response(
     tuple[Exit, str]
         A complete response, falling back to a fixed internal error.
     """
+    command = ""
+    stage = "parse"
+    context = None
     with contextlib.suppress(Exception):
-        return _render(*_dispatch(tokens, operation), machine=machine)
+        context = (
+            operation if isinstance(operation, Invocation) else Invocation(operation)
+        )
+        parsed = _dispatch(context.app, tokens)
+        if isinstance(parsed, Request):
+            command = ".".join(parsed.command.path)
+            stage = "operation"
+            outcome = context.operation(parsed)
+        else:
+            command = "help"
+            outcome = parsed
+        stage = "render"
+        request_id = (
+            context.request_id_factory() if isinstance(outcome, Success) else ""
+        )
+        return _render(command, outcome, machine=machine, request_id=request_id)
+    if context is not None and context.report_error is not None:
+        with contextlib.suppress(Exception):
+            context.report_error(_INTERNAL.code, command, stage)
     return _render("", _INTERNAL, machine=machine)
 
 
 def invoke(
     argv: cabc.Sequence[str],
-    operation: Operation,
+    operation: Operation | Invocation,
     *,
     stdout: typ.TextIO,
     stderr: typ.TextIO,

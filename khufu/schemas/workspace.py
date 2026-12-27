@@ -98,9 +98,6 @@ def decode(data: bytes) -> Workspace:
         return Workspace(pin, _applications(root.child("applications")))
     except ContractError as error:
         pointer = error.failure.field or ""
-        parent, _, key = pointer.rpartition("/")
-        if not re.fullmatch(IDENTIFIER, key):
-            pointer = parent
         code = (
             "INVALID_TOOLCHAIN_PIN"
             if pointer.split("/")[1:2] == ["toolchain"]

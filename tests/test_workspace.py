@@ -102,8 +102,8 @@ def test_hash_case(value: bytes) -> None:
         (b'episodic = "../episodic"', b"", "/applications"),
         (b'"../episodic"', b"false", "/applications/episodic"),
         (b'"../episodic"', b'""', "/applications/episodic"),
-        (b"[toolchain]", b"[toolchain]\nsource = 1", "/toolchain/source"),
-        (b"[toolchain]", b"source = 1\n[toolchain]", "/source"),
+        (b"[toolchain]", b"[toolchain]\nsource = 1", "/toolchain"),
+        (b"[toolchain]", b"source = 1\n[toolchain]", ""),
         (b"[toolchain]", b"[toolchain]\nversion = 1", ""),
         (b"[toolchain]", b"\xff", ""),
     ],
@@ -130,8 +130,15 @@ def test_rejected_value(
     assert dc.asdict(error.failure) == snapshot, "Distribution error changed"
 
 
-@pytest.mark.parametrize("section", ["applications", "toolchain", ""])
-@pytest.mark.parametrize("pattern", ["{}!", "/home/{}/checkout", "../{}/~user"])
+@pytest.mark.parametrize(
+    ("section", "pattern"),
+    [
+        (section, pattern)
+        for section in ("applications", "toolchain", "")
+        for pattern in ("{}!", "/home/{}/checkout", "../{}/~user", "probe{}")
+        if section != "applications" or pattern != "probe{}"
+    ],
+)
 def test_sensitive_keys(section: str, pattern: str) -> None:
     """Invalid names must not expose a generated value or a checkout path."""
     secret = secrets.token_hex(18)

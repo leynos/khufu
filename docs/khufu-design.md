@@ -433,7 +433,9 @@ Khufu never conceals it by installing a host package.
 #### Version 1 decoding rules
 
 The decoder accepts only the tables and fields described here. Unknown keys
-fail at their escaped JSON Pointer with the local alternatives. Every table is
+fail at the containing table's JSON Pointer with the local alternatives. The
+pointer omits untrusted key text even for valid identifier spellings. Known
+fields and validated dynamic names retain their locations. Every table is
 closed except the variable names under `environment`. Version 1 requires the
 integer version, application ID, image and chart from the example. Values
 overlays default to an empty list. The four binding paths in the example are
