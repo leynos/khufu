@@ -13,8 +13,8 @@ Follow Khufu design sections 5.1–5.3 and 10.1–10.4, especially table 4, ADR
 
 ## Context and orientation
 
-Start on roadmap-1.4.2 from roadmap-1.4.1 at
-`6a3627537cd52e9b62976ddd008860ecda950494`. Recheck the parent before
+Base roadmap-1.4.2 on roadmap-1.4.1 at
+`eb9badedfc7e02fc79561023271a3f44400add8d`. Recheck the parent before
 publication. Read AGENTS.md, docs/contents.md, docs/repository-layout.md,
 docs/developers-guide.md, docs/users-guide.md and the 1.4.1 ExecPlan. In
 khufu/cli/registry.py, build_app constructs Cyclopts commands from
@@ -169,7 +169,11 @@ or cluster state needs reversal.
       `30e89bac5b69ddc8d7eb67e4c278c537b13bccea` against `6a36275`.
       Hosted Actions 52114893789 and 52114893782 passed.
 - [x] Repaired four review findings and verified the isolated wheel.
-- [ ] Repeat local and hosted checks for the repaired protocol.
+- [x] Local gates passed with 349 tests on the repaired protocol at
+      `80ac8ccfd089f8d2665e3c3df1ebea14feb86964`.
+- [x] Verified the installed wheel after integrating the registry signature
+      repair from `eb9bade`.
+- [ ] Repeat local and hosted checks against the integrated parent.
 
 ## Surprises & discoveries
 
@@ -248,3 +252,10 @@ stdin the installed harness confirmed both consumer bindings and invalid input
 rejection. A second isolated child requested `plan create --help` and returned
 one JSON document with the suite option and smoke choice, no escape sequence
 and empty stderr.
+
+The integrated wheel in `build/protocol-parent-80ac8cc` has SHA-256
+`329f3df49548ce0299e5d1654277c283a57deea33c60863adc4abffc651c78f8`. With the
+signature repair from `eb9bade`, the locked runtime installation passed the
+closed-input probe for Episodic and Ghillie smoke bindings and invalid input
+rejection. The separate help child returned JSON with the suite option and
+smoke choice, no terminal decoration and empty stderr.

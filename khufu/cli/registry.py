@@ -60,8 +60,19 @@ def _leaf(item: Command) -> cabc.Callable[..., Request]:
     -------
     Callable
         A constructor bound to this descriptor alone.
+
+    Raises
+    ------
+    ValueError
+        If the parameters cannot form a valid signature.
     """
-    signature = inspect.Signature([_binding(p, item.required) for p in item.parameters])
+    try:
+        signature = inspect.Signature([
+            _binding(p, item.required) for p in item.parameters
+        ])
+    except ValueError as exc:
+        msg = f"Invalid parameter order: {item.path}"
+        raise ValueError(msg) from exc
 
     def construct(*args: object, **kwargs: object) -> Request:
         """Bind only the arguments supplied by the caller.
@@ -103,15 +114,17 @@ def _register(items: tuple[Command, ...]) -> cyclopts.App:
     cyclopts.App
         An application whose leaves only construct requests.
     """
+    # Materialize every signature before Cyclopts receives any command.
+    leaves = [(item, _leaf(item)) for item in items]
     app = cyclopts.App(name="khufu", version_flags=())
     groups = {(): app}
-    for item in items:
+    for item, leaf in leaves:
         parent = item.path[:-1]
         if parent not in groups:
             group = cyclopts.App(name=parent[0], version_flags=())
             app.command(group)
             groups[parent] = group
-        groups[parent].command(_leaf(item), name=item.path[-1])
+        groups[parent].command(leaf, name=item.path[-1])
     return app
 
 
