@@ -1,6 +1,6 @@
 # 1.2.2. Capture Corbusier operator hosting
 
-Status: APPROVED under the owner's marathon instructions.
+Status: COMPLETE.
 
 ## Purpose and conformance basis
 
@@ -97,7 +97,7 @@ are created or destroyed.
 ## Progress
 
 - [x] 2026-12-27 11:37 UTC. Compared sources and rendered the real chart.
-- [ ] EP-M1. Verify the baseline and negative controls.
+- [x] 2026-12-27 11:40 UTC. EP-M1 verified the record and negative controls.
 
 ## Surprises & discoveries
 
@@ -111,7 +111,18 @@ fixture specifications.
 
 ## Outcomes & retrospective
 
-Source evidence is available. The executable record remains pending.
+On CPython 3.14.7 all four tests first failed with a missing record. All four
+passed with the fixture. Swapping the two application keys failed both binding
+cases while leaving the other two tests green. Restoring the fixture returned
+four passes.
+
+Helm v4.1.1 rendered all five recorded kind and name pairs in order. Both
+Deployment references used `probe-name`, preserved their respective keys and set
+`optional: true`. The nested override exited 1 with
+`additional properties 'secrets' not allowed`. Both source revisions use chart
+tree `7694372837d2513dce395113ba8314e2239450ab`. The pinned upstream example
+and Go type confirm the API mismatch and replica limitation in section 3.2. No
+live operator, credentials or cluster were involved.
 
 ## Revision note
 
@@ -123,3 +134,14 @@ example identity from the Go type's topology semantics. Confirm both rendered
 references are optional and the negative control explicitly names the rejected
 `secrets` property. Bind the render to the second revision and record the chart
 tree identity to cover schema and helper changes.
+
+EP-M1 now records the two failing controls and the successful render. The
+source hazard remains open for later operator qualification.
+
+The first lint run reported C9102 for missing assertion diagnostics. Added
+specific failure messages and reran the focused tests. All four passed.
+
+After adding assertion diagnostics, the sequential repository gates passed on
+27 December 2026 with 142 tests. The audit excluded unpublished Khufu. The
+observed chart bindings and the upstream mismatch remain source and rendering
+evidence only.

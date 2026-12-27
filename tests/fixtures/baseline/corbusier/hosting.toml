@@ -1,0 +1,101 @@
+# Historical observations only. Never apply this record as a platform lock.
+[source]
+repository = "leynos/corbusier"
+design_revision = "613f23b309366302c1a04e9201fc5189c05dad4e"
+render_revision = "063a499f1702e4cdcfc9f6a2bc4286df3e76d30c"
+chart_tree = "7694372837d2513dce395113ba8314e2239450ab"
+helpers = "scripts/local_k8s"
+order = [
+    "ensure application namespace", "install CNPG", "apply Cluster", "wait for database",
+    "install Valkey operator", "apply Valkey", "wait for cache", "read operator Secrets",
+    "apply application Secret", "optionally build and import image", "install application",
+]
+
+# Each namespace is created only if absent. Reuse does not prove ownership.
+# Operator namespaces host the controllers. Both instances belong to the app.
+# Each operator uses repo add --force-update, repo update and helm upgrade
+# --install --wait. Neither operator chart version is pinned by the helper.
+[operators.cnpg]
+namespace = "cnpg-system"
+release = "cnpg"
+repository = "https://cloudnative-pg.github.io/charts"
+chart = "cnpg/cloudnative-pg"
+
+[operators.valkey]
+namespace = "valkey-operator-system"
+release = "valkey-operator"
+repository = "https://hyperspike.github.io/valkey-operator"
+chart = "valkey-operator/valkey-operator"
+
+[database]
+apiVersion = "postgresql.cnpg.io/v1"
+kind = "Cluster"
+namespace = "corbusier"
+name = "pg-corbusier"
+pod_ready_selector = "cnpg.io/cluster=pg-corbusier"
+timeout_seconds = 600
+spec.instances = 1
+spec.storage.size = "1Gi"
+spec.bootstrap.initdb = { database = "corbusier", owner = "corbusier" }
+
+[cache]
+apiVersion = "valkey.io/v1alpha1"
+kind = "Valkey"
+namespace = "corbusier"
+name = "valkey-corbusier"
+pod_ready_selector = "app.kubernetes.io/instance=valkey-corbusier"
+timeout_seconds = 300
+spec.replicas = 1
+spec.resources.requests = { cpu = "50m", memory = "64Mi" }
+
+# Design section 3.2. The emitted identity above conflicts with valkey.yaml.
+# The Go type maps nodes to primary shards and warns that replicas currently
+# create extra primaries. Neither readiness nor high availability follows.
+[upstream]
+repository = "hyperspike/valkey-operator"
+example_blob = "d7b941e3749144750bbf1047d7eeaca1d2cc06ab"
+type_blob = "351d70f5b8a0fe70d2082a572dc480fe9a66e501"
+apiVersion = "hyperspike.io/v1"
+kind = "Valkey"
+nodes = 3
+
+[application]
+namespace = "corbusier"
+release = "corbusier"
+chart = "charts/corbusier"
+version = "0.1.0"
+values = "values.local.yaml"
+image = "corbusier:local"
+helm_wait_seconds = 600
+rendered = [
+    "ServiceAccount/corbusier", "ConfigMap/corbusier-config", "Service/corbusier",
+    "Deployment/corbusier", "Ingress/corbusier",
+]
+existingSecretName = "corbusier"
+
+# secretEnvFromKeys maps environment variables to individual secretKeyRef keys.
+[application.bindings]
+DATABASE_URL = { key = "DATABASE_URL", optional = true }
+VALKEY_URL = { key = "VALKEY_URL", optional = true }
+
+# The helper applies this object via kubectl stdin, outside the chart.
+# Only references to operator-generated Secrets are recorded here.
+[application.secret]
+apiVersion = "v1"
+kind = "Secret"
+name = "corbusier"
+
+[application.secret.sources.DATABASE_URL]
+namespace = "corbusier"
+name = "pg-corbusier-app"
+field = "uri"
+transform = "Decode base64 and preserve the operator URI"
+
+[application.secret.sources.VALKEY_URL]
+namespace = "corbusier"
+name = "valkey-corbusier"
+field = "password"
+transform = "Decode base64 and percent-encode with no safe delimiters"
+scheme = "redis"
+host = "valkey-corbusier.corbusier.svc.cluster.local"
+port = 6379

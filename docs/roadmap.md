@@ -85,7 +85,7 @@ extraction can be judged by parity rather than memory. See khufu-design.md §3,
   - Success: the record lists every command and version needed to reproduce
     the demonstrated run, and each divergence from the inspected source is
     annotated.
-- [ ] 1.2.2. Capture Corbusier's operator-hosting model as a baseline record
+- [x] 1.2.2. Capture Corbusier's operator-hosting model as a baseline record
   under `tests/fixtures/baseline/corbusier/`.
   - Requires 1.1.2.
   - Record CloudNativePG (CNPG) and Hyperspike Valkey installation, namespace
