@@ -5,7 +5,6 @@ boundary to recognize unknown secrets in arbitrary process output.
 """
 
 import base64
-import contextlib
 import dataclasses as dc
 import json
 import re
@@ -14,8 +13,6 @@ import urllib.parse as urls
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
-
-    from khufu.ports.diagnostics import DiagnosticSink
 
 _SENSITIVE = (
     "token",
@@ -208,27 +205,3 @@ def serialize(event: Event, credentials: tuple[str, ...] = ()) -> str:
         "fields": _clean(event.fields, forms),
     }
     return json.dumps(record, allow_nan=False, separators=(",", ":"))
-
-
-def observe[T](
-    outcome: T, event: Event, sink: DiagnosticSink, *, credentials: tuple[str, ...] = ()
-) -> T:
-    """Publish a best-effort diagnostic without replacing the original result.
-
-    Returns
-    -------
-    T
-        The same outcome regardless of logging availability.
-
-    Examples
-    --------
-    >>> class Offline:
-    ...     def emit(self, message: str) -> bool:
-    ...         return False
-    >>> observe(False, Event("failed", {}), Offline())
-    False
-    """
-    # Never stringify a diagnostic failure. Interrupts still reach the caller.
-    with contextlib.suppress(Exception):
-        sink.emit(serialize(event, credentials))
-    return outcome

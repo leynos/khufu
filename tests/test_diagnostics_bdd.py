@@ -6,7 +6,8 @@ import pytest
 from pytest_bdd import given, scenario, then, when
 
 from khufu.adapters import diagnostics as adapter
-from khufu.application.diagnostics import Event, observe
+from khufu.application.diagnostics import Event
+from khufu.application.publication import publish_diagnostic
 
 
 @pytest.mark.usefixtures("capfd")
@@ -38,8 +39,9 @@ def report_failure(observation: Event) -> int:
     int
     """
     diagnostics = adapter.Diagnostics()
-    status = observe(7, observation, diagnostics)
+    status, accepted = publish_diagnostic(7, observation, diagnostics)
     assert diagnostics.close(), "Flush failed"
+    assert accepted, "Message rejected"
     return status
 
 

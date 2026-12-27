@@ -32,9 +32,10 @@ output. The serializer cannot infer arbitrary secrets from untrusted prose.
 ## Tolerances
 
 Measure staged net lines against 529931e with
-`git diff --cached --numstat 529931e`. Allow 950 code lines including tests and
-features, 70 documentation lines excluding this plan, no configuration changes.
-Reassess before expanding scope or budget. Keep each file below 400 lines.
+`git diff --cached --numstat 529931e`. Allow 1000 code lines including tests
+and features, 70 documentation lines excluding this plan, no configuration
+changes. Reassess before expanding scope or budget. Keep each file below 400
+lines.
 
 ## Verification plan
 
@@ -250,3 +251,33 @@ credential. The parent inspected both streams in memory without saving them.
 All 60 focused diagnostics cases passed after restoration. Ruff formatting,
 Ruff checks and ty passed. CodeScene scored the module 10.00. The additional 16
 lines bring the total including features to 947 of 950.
+
+## Publication boundary and normalization review
+
+At `34cedc0`, hosted Act validation 52122210126 and lint-test 52122210128
+passed. Two pre-merge findings against the earlier head remain applicable. The
+publication call discards the sink result. Decoding can also mask a whole
+string when escape normalization is broken, losing safe context.
+
+Reassess before implementation. At 947 net lines including features only three
+lines remain. Allow up to 1000 total against `529931e` for moving the single
+publication function, documenting its outcome and acceptance pair, adapting all
+callers and adding two independent regression checks. Retain the documentation
+allowance of 70 lines. Keep the port and adapter unchanged.
+
+Both sink acceptance cases failed against the old API because it returned the
+outcome alone. Replacing escape normalization with identity in memory failed
+the new context check. The decoded fallback still hid the credential but lost
+the surrounding message, field name and value.
+
+Replace the old entry point with a single
+`khufu.application.publication.publish_diagnostic` function. It reports the
+original object and the sink's acceptance independently. Ordinary exceptions or
+invalid events report false. A real worker can accept a message and later fail
+to flush it. The adapter's close result continues to expose that failure. The
+application serializer remains free of I/O.
+
+After repair, all 63 focused cases passed. Ruff, ty and whitespace checks
+passed. CodeScene scored all five changed Python files 10.00. Against
+`529931e`, 400 production lines, 581 Python test lines and five feature lines
+total 986 of 1000. Developer documentation adds 20 lines.

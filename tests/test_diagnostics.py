@@ -12,7 +12,8 @@ from hypothesis import given as generate
 from hypothesis import strategies as st
 
 from khufu.adapters import diagnostics as adapter
-from khufu.application.diagnostics import Event, observe, serialize
+from khufu.application.diagnostics import Event, serialize
+from khufu.application.publication import publish_diagnostic
 
 
 def _variants(secret: str) -> tuple[str, ...]:
@@ -133,7 +134,10 @@ def test_independent_workers(capfd: pytest.CaptureFixture[str]) -> None:
     first = adapter.Diagnostics()
     second = adapter.Diagnostics()
     secret, forms = _worker_credentials()
-    observe(1, Event("first " + forms, {forms: forms}), first, credentials=(secret,))
+    _, accepted = publish_diagnostic(
+        1, Event("first " + forms, {forms: forms}), first, credentials=(secret,)
+    )
+    assert accepted, "First message rejected"
     assert first.close(), "First worker did not drain"
     assert first.close(), "Close changed its result"
     assert not first.emit("late"), "Closed worker accepted another event"
@@ -193,7 +197,7 @@ def test_failure_independence(
     )
     diagnostics = adapter.Diagnostics()
     secret, forms = _worker_credentials()
-    result = observe(
+    result = publish_diagnostic(
         outcome,
         Event("marker " + forms, {forms: forms}),
         diagnostics,
@@ -208,7 +212,7 @@ def test_failure_independence(
     assert len(stream.received) == 1, "Never reached the handler"
     _check_safe(stream.received[0], secret)
     assert "marker" in stream.received[0], "Wrong handler input"
-    assert result == outcome, "Logging replaced the command outcome"
+    assert result == (outcome, True), "Logging replaced the command outcome"
 
 
 def _fail(*_args: object) -> None:
@@ -257,9 +261,9 @@ def test_invalid_fields_never_reach_handler(
 ) -> None:
     """No repr fallback or partial message is allowed."""
     diagnostics = adapter.Diagnostics()
-    result = observe(7, Event("unsafe", {"unknown": invalid}), diagnostics)
+    result = publish_diagnostic(7, Event("unsafe", {"unknown": invalid}), diagnostics)
     assert diagnostics.close(), "Failed to flush empty worker"
-    assert result == 7, "Invalid event changed outcome"
+    assert result == (7, False), "Invalid event changed outcome"
     assert capfd.readouterr() == ("", ""), "Invalid event was rendered"
 
 
@@ -268,7 +272,9 @@ def test_unavailable_port(error: type[Exception]) -> None:
     """Preserve the application outcome when the port itself raises."""
     sink = mock.Mock()
     sink.configure_mock(**{"emit.side_effect": error})
-    assert observe(7, Event("failed", {}), sink) == 7, "Port replaced failure"
+    assert publish_diagnostic(7, Event("failed", {}), sink) == (7, False), (
+        "Port replaced failure"
+    )
     sink.emit.assert_called_once()
 
 
@@ -318,7 +324,7 @@ def test_interruption_reaches_caller() -> None:
     sink = mock.Mock()
     sink.configure_mock(**{"emit.side_effect": KeyboardInterrupt})
     with pytest.raises(KeyboardInterrupt):
-        observe(7, Event("interrupt", {}), sink)
+        publish_diagnostic(7, Event("interrupt", {}), sink)
 
 
 def _verify_worker(
@@ -333,7 +339,7 @@ def _verify_worker(
         stream, "handle", autospec=True, side_effect=stream.handle
     ) as spy:
         diagnostics = adapter.Diagnostics()
-        result = observe(7, event, diagnostics, credentials=credentials)
+        result = publish_diagnostic(7, event, diagnostics, credentials=credentials)
         healthy = diagnostics.close()
     out, err = capfd.readouterr()
     assert spy.call_count == 1, "Expected exactly one worker callback"
@@ -343,7 +349,7 @@ def _verify_worker(
         _check_safe(out, secret)
         _check_safe(err, secret)
     assert healthy, "Diagnostic delivery failed"
-    assert result == 7, "Diagnostic delivery changed the outcome"
+    assert result == (7, True), "Diagnostic delivery changed the outcome"
     assert not out, "Unexpected stdout"
     assert json.loads(message)["fields"]["stage"] == "safe", "Lost safe field"
     assert message in err, "Missing worker output"
@@ -371,3 +377,15 @@ def test_secret_key_at_handler(
     fields = {"name": name, "value": canary} if named else {name: canary}
     event = Event("probe", {"nested": fields, "stage": "safe"})
     _verify_worker(event, capfd, (canary,))
+
+
+@pytest.mark.parametrize("accepted", [False, True])
+def test_publication_result(*, accepted: bool) -> None:
+    """Expose the enqueue decision independently of application outcome."""
+    sink = mock.Mock()
+    sink.configure_mock(**{"emit.return_value": accepted})
+    outcome = object()
+    original, queued = publish_diagnostic(outcome, Event("probe", {}), sink)
+    assert original is outcome, "Outcome replaced"
+    assert queued is accepted, "Sink result lost"
+    sink.emit.assert_called_once_with('{"message":"probe","fields":{}}')

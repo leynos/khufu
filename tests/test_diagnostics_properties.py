@@ -10,7 +10,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from khufu.adapters import diagnostics as adapter
-from khufu.application.diagnostics import Event, serialize
+from khufu.application import diagnostics as policy
 
 # Independent contract inventory so dropping a suffix also fails the test.
 _SUFFIXES = [
@@ -54,8 +54,8 @@ def test_sensitive_suffix(
         for index, char in enumerate(suffix)
     )
     binding = {"name": key, "value": "omit"}
-    event = Event("safe", {key: "omit", "bindings": [binding], "step": "kept"})
-    assert json.loads(serialize(event))["fields"] == {
+    event = policy.Event("safe", {key: "omit", "bindings": [binding], "step": "kept"})
+    assert json.loads(policy.serialize(event))["fields"] == {
         "bindings": [{}],
         "step": "kept",
     }, "Unexpected field retention"
@@ -85,8 +85,8 @@ def _safe_report(left: str, right: str, size: int, escape: str) -> bool:
     tail = secrets.token_hex(size)
     secret = "marker/:+" + tail
     quoted = left + "marker%2f%3A" + escape + tail + right
-    event = Event(quoted, {"safe": "present", quoted: quoted})
-    record = json.loads(serialize(event, (secret,)))
+    event = policy.Event(quoted, {"safe": "present", quoted: quoted})
+    record = json.loads(policy.serialize(event, (secret,)))
     fields = record["fields"]
     texts = (record["message"], *fields, *fields.values())
     return fields.get("safe") == "present" and all(
@@ -123,3 +123,13 @@ def test_worker_history(actions: list[str]) -> None:
         logger.flush_handlers.assert_called_once()
         logger.clear_handlers.assert_called_once()
         stream.handler.close.assert_called_once()
+
+
+def test_preserve_escaped_context() -> None:
+    """Keep the safe prefix and suffix when only escape casing differs."""
+    secret = "marker/:" + secrets.token_hex(12)
+    text = "before " + urls.quote(secret, safe="").replace("%2F", "%2f") + " after"
+    record = json.loads(policy.serialize(policy.Event(text, {text: text}), (secret,)))
+    expected = "before [redacted] after"
+    if record != {"message": expected, "fields": {expected: expected}}:
+        pytest.fail("Lost safe context around an encoded value", pytrace=False)

@@ -373,8 +373,11 @@ allowed. The check does not analyse attribute access at runtime.
 
 ### Application diagnostics
 
-Use `khufu.application.diagnostics.observe` with an application `Event`, the
-original command outcome and an explicitly owned `Diagnostics` sink. Pass known
+Use `khufu.application.publication.publish_diagnostic` with the original
+command outcome, an application `Event` and an explicitly owned `Diagnostics`
+sink. Unpack the result as `outcome, accepted`. The first item preserves the
+original object. The second reports sink acceptance and is false for invalid
+events, rejected writes and ordinary diagnostic exceptions. Pass known
 credentials separately for removal from text and keys. The serializer removes
 sensitive subtrees, URLs and known literal, percent-encoded and base64 forms
 before dispatch. Percent escape hex digits can use either case. Credential
