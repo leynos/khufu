@@ -5,7 +5,7 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current.
 
-Status: IMPLEMENTED. Gates passed at `63ebe2a`. Orphan key repair awaits gates.
+Status: IMPLEMENTED. Local and hosted gates passed at `04733b7`.
 
 Branch: `roadmap-1.5.3`
 
@@ -130,7 +130,13 @@ those boundaries. No comparable 1.5.3 budget revision history exists yet.
 - [x] Local gates with 530 tests and hosted runs 52125233663 and
       52125233681 passed at `63ebe2a4a3c16726154e9fed6d55fb21741125a1`.
 - [x] Address review 8123103208 and verify installed orphan key rejection.
-- [ ] Verify complete local and hosted gates on the orphan key repair.
+- [x] The orphan key repair passed 549 tests at
+      `74ec54d783e99543958c2efb5855bea5bcd90783`. Hosted runs 52126373515 and
+      52126373406 passed on that revision.
+- [x] Integrated protocol flag handling from
+      `d3ea0e3d6641997b0da1a746b9a8d006ef013a88`. Local gates passed after a
+      test rerun with 568 tests and six snapshots. Hosted runs 52127449609
+      and 52127449533 passed at `04733b789abb827c54c5b70d43b0180ba909f4ff`.
 
 ## Surprises & discoveries
 
@@ -582,3 +588,19 @@ Wheel SHA-256 was
 `903813751a35fb836e36b98edf52b629a78578690def188396dff19c8c7cb60b`. Both pinned
 consumer archives returned 217-byte orphan diagnostics without the generated
 key. Their unknown field errors remained 360 and 354 bytes.
+
+## Review 8123613004
+
+The first integrated test run at `04733b7` recorded 567 passes and one failure
+in `test_seeded_lint_boundary`. Its nested `test_generated_package_trees`
+example took 271.06 ms against a 200 ms Hypothesis deadline, then 6.27 ms on
+replay. The isolated full rerun with one pytest worker kept the 200 ms deadline
+and passed all 568 tests in 32.40 seconds. Formatting, format checks, type
+checking, lint, workflow contracts, audit, Markdown and Mermaid validation
+passed on the same candidate.
+
+The hosted
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52127449609) and
+[CI](https://github.com/leynos/khufu/actions/runs/52127449533) runs passed on
+that revision. Assessment 8123613004 reported no remaining implementation
+defect in the inspected scope. Formal review remains separate.
