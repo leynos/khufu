@@ -1,0 +1,109 @@
+"""Verify terminal policy and client interruption."""
+
+import io
+import json
+from unittest import mock
+
+import pytest
+from pytest_bdd import given, scenario, then, when
+
+from khufu.cli.protocol import invoke
+from khufu.schemas.envelope import Exit, Failure, Success
+
+
+class Terminal(io.StringIO):
+    """Provide terminal detection without requiring an interactive session."""
+
+    def isatty(self) -> bool:
+        """Report a terminal.
+
+        Returns
+        -------
+        bool
+            Always true.
+        """
+        return True
+
+
+@scenario(
+    "features/protocol.feature",
+    "Invalid request on a terminal with an explicit machine flag",
+)
+def test_terminal_error() -> None:
+    """Require machine output when an invalid token appears first."""
+
+
+@given("stdout is a terminal and stderr is a pipe", target_fixture="streams")
+def mixed_streams() -> tuple[Terminal, io.StringIO]:
+    """Build mixed streams.
+
+    Returns
+    -------
+    tuple[Terminal, io.StringIO]
+        Terminal and pipe.
+    """
+    stdout, stderr = Terminal(), io.StringIO()
+    assert stdout.isatty(), "Expected terminal stdout"
+    assert not stderr.isatty(), "Expected piped stderr"
+    return stdout, stderr
+
+
+@when("an unknown option precedes the JSON flag", target_fixture="status")
+def send_invalid(streams: tuple[Terminal, io.StringIO]) -> int:
+    """Send an invalid request.
+
+    Returns
+    -------
+    int
+        Exit code.
+    """
+    out, err = streams
+    return invoke(["doctor", "--bad", "--json"], mock.Mock(), stdout=out, stderr=err)
+
+
+@then("one input error reaches stderr and stdout stays empty")
+def verify_error(streams: tuple[Terminal, io.StringIO], status: int) -> None:
+    """Decode the entire stream and check the shell category."""
+    out, err = streams
+    assert not out.getvalue(), "Unexpected result"
+    assert status == 2, "Wrong exit"
+    assert json.loads(err.getvalue())["status"] == "error", "Expected failure"
+
+
+@pytest.mark.parametrize(
+    ("argv", "expected"),
+    [
+        (["doctor"], "doctor succeeded"),
+        (["--help"], "Commands"),
+        (["plan", "--help"], "plan create"),
+    ],
+)
+def test_terminal_summary(argv: list[str], expected: str) -> None:
+    """Render static summaries with no interactive prompts."""
+    out = Terminal()
+    err = io.StringIO()
+    status = invoke(argv, lambda _: Success({}), stdout=out, stderr=err)
+    assert not err.getvalue(), "Unexpected diagnostic"
+    assert status == 0, "Command rejected"
+    assert expected in out.getvalue(), "Missing summary"
+
+
+@pytest.mark.parametrize(
+    ("operation", "expected"),
+    [
+        (mock.Mock(side_effect=KeyboardInterrupt), 130),
+        (
+            mock.Mock(return_value=Failure(Exit.INDETERMINATE, "LOST", "Worker lost")),
+            10,
+        ),
+    ],
+)
+def test_interrupted(operation: mock.Mock, expected: int) -> None:
+    """Distinguish client interruption from interrupted work."""
+    out = io.StringIO()
+    err = Terminal()
+    status = invoke(["doctor"], operation, stdout=out, stderr=err)
+    operation.assert_called_once()
+    assert not out.getvalue(), "Unexpected success"
+    assert expected == status, "Interrupt category changed"
+    assert json.loads(err.getvalue())["status"] == "error", "Not machine mode"

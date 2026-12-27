@@ -1,0 +1,215 @@
+# 1.4.2. Deliver a single machine response per request
+
+Status: APPROVED after expert review under the marathon mandate.
+
+## Purpose and conformance basis
+
+An automation client must distinguish a rejected command from an accepted job
+without scraping terminal text. Pipe an invalid request into the installed
+parser boundary and expect exit 2, empty stdout and one safe JSON error on
+stderr. A successful result uses only stdout. Roadmap 1.4.2 depends on 1.4.1.
+Follow Khufu design sections 5.1–5.3 and 10.1–10.4, especially table 4, ADR
+0001 and the fixed substrate in ADR 0002. Preserve all accepted decisions.
+
+## Context and orientation
+
+Start on roadmap-1.4.2 from roadmap-1.4.1 at
+`762528385e475d83a153e350cf35bc13eefd766f`. Recheck the parent before
+publication. Read AGENTS.md, docs/contents.md, docs/repository-layout.md,
+docs/developers-guide.md, docs/users-guide.md and the 1.4.1 ExecPlan. In
+khufu/cli/registry.py, build_app constructs Cyclopts commands from
+khufu/cli/descriptors.py. parse_request suppresses automatic printing and
+exits. It returns a bound Request or raises. The registry includes json and
+no_input and has examples for both proving grounds. No service yet executes
+their plans. Reuse this parser and leave command execution with later tasks.
+
+## Constraints and non-goals
+
+Keep library callers independent of global streams. No cluster access, workflow
+simulation in production, new engine, user prompt, logging callback, terminal
+dependency or runtime dependency. Preserve existing help behaviour separately
+from invalid input. Do not claim a working deployment command or install a
+placeholder that reports successful operations. Leave pagination, byte budgets
+and summary truncation to 1.4.3, introspection to 1.4.4 and application
+discovery to 1.5.1. Preserve cursor and truncation fields now.
+
+## Proof sketch and verification plan
+
+Model an invocation as argv, output terminal state and one application outcome.
+Assume writable streams and a caller that returns data without writing
+directly. Represent an outcome as either success (including submission) or a
+classified error. The renderer must choose one channel, one document and one
+exit. Build complete JSON before any write. Therefore serialization failure can
+still select a safe internal error without leaving a partial success. An
+operating system write failure cannot promise delivery. Never retry by
+appending a second document.
+
+Establish three properties. First, a closed mapping assigns every category one
+table 4 exit, independently checked against literal expected values. Second,
+parsing failure cannot call an operation. Disable Cyclopts printing and exit
+handling before parsing, and discard raw exception strings and unknown inputs.
+Third, decoding the selected stream produces exactly one versioned object of
+the appropriate shape. Validate emitted bytes against independent schema
+expectations, with negative controls for extra properties, wrong status,
+omitted fields and wrongly typed values. Finite enumeration and Hypothesis
+suffice. No solver or Rust packaging change is justified.
+
+## EP-M1. Implement and verify the protocol boundary
+
+First add failing tests under tests/ for a missing boundary and record the
+failure. Add version 1.0 envelope definitions in khufu/schemas and a pure
+classification and serialization path. Success records command, request and
+applicable job and environment identities, result, artefacts, warnings,
+truncated and next_cursor. Distinguish accepted from succeeded. Errors carry
+code, field, safe received value, allowed set, retryable and message, with
+applicable job, step and safe suggested argv. Reject non-finite numbers. Cover
+exit 0 and errors 2 through 10, 70 and 130 with their exact meanings from table
+4. In particular distinguish interrupted work from client SIGINT.
+
+In khufu/cli implement the stream boundary around the generated parser. Use
+explicit JSON or non-terminal stdout to select machine mode even when parsing
+fails. Use static summaries on human stdout and human progress on stderr. Keep
+machine output free of prompts, colour, incidental diagnostics and child text.
+Preserve the parser's no-print and no-exit arguments. Handle known input errors
+separately from internal defects. Share a typed
+`khufu.cli.protocol.invoke(argv, operation, *, stdout, stderr) -> int` boundary
+with 1.4.4. The operation takes a registry Request and returns a typed success
+or failure. Only the CLI renders the outcome. Keep payload schema versions
+independent of envelope version 1.0. Omit inapplicable job and environment
+identifiers. Exercise accepted as a schema variant only. Do not simulate jobs.
+Pass parsed requests to a recording operation in tests. Document the reusable
+entry point and limits in the developer and user guides.
+
+Exercise pytest, pytest-bdd and focused syrupy snapshots for success,
+submission and failure, coupled with semantic assertions. Generate malformed
+argv by inserting a guaranteed unknown flag into valid root and nested
+requests, including Unicode, control characters, empty values and generated
+credential canaries. Cover missing commands, missing option values, invalid
+enums, explicit JSON on a terminal and implicit JSON through pipes. Require
+exit 2 for invalid input and zero operation calls. Reject raw and decoded
+canaries without echoing them in a failure. Require the exact other stream to
+be empty. Check the pure taxonomy separately, including worker interruption
+(10) and client SIGINT (130). Include arbitrary token sequences alongside the
+guaranteed-invalid flag strategy. For unrestricted inputs distinguish
+legitimate commands and help from parser errors. Cover help, version flags,
+mixed terminal states and explicit JSON after an invalid token. Never print
+Cyclopts help into a machine error. Inspect the pre-serialization record for
+canaries. Non-finite or unsupported internal values must select exit 70 and a
+single safe stderr error with no partial stdout. Use a real child interpreter
+with closed stdin, captured pipes and a deadline to expose unexpected prompts,
+exits and ANSI bytes.
+
+Temporarily enable Cyclopts error printing in the actual parser and require the
+bad-argv test to fail for extra output. Separately omit a required envelope
+field and require schema rejection. Restore only these edits and repeat green.
+Check positive parser calls for both registry examples
+`plan create --app episodic --suite smoke --json` and the Ghillie equivalent.
+Record the application, suite and JSON binding before returning a test result.
+This qualifies installed parser bindings only. No live consumer acceptance
+follows.
+
+## Concrete steps and acceptance
+
+Use the managed environment, clean Git environment and CPython 3.14. The
+designated gate runner logs each command separately with pipefail and tee. Run
+the focused command before and after each change. Run the remaining commands
+sequentially from the worktree root at milestone completion.
+
+```sh
+export UV_PYTHON=3.14
+uv run --locked pytest -q tests/test_protocol*.py
+make fmt
+make check-fmt
+make typecheck
+make lint
+make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+git diff --check
+uv build --wheel --out-dir build/protocol-wheel
+sha256sum build/protocol-wheel/*.whl
+uv venv --python 3.14 build/protocol-wheel/.venv
+UV_PROJECT_ENVIRONMENT=build/protocol-wheel/.venv uv sync --locked --no-dev --no-build --no-install-project
+uv pip install --no-deps --python build/protocol-wheel/.venv/bin/python build/protocol-wheel/*.whl
+build/protocol-wheel/.venv/bin/python -I tests/protocol_wheel.py
+```
+
+Create tests/protocol_wheel.py as a standard-library verification harness
+following docs/scripting-standards.md. Verify installed package origin, absence
+of espresso, both bindings and malformed input through the same boundary. Fail
+unless all three observations occur. Record the exact parent, candidate,
+digest, commands, results and negative controls. Require all gates to pass and
+the hostile cases to reach their assertions before ticking the roadmap. Include
+the plan and evidence in a PR targeting roadmap-1.4.1.
+
+## Tolerances, risks and recovery
+
+Measure with `git diff --numstat origin/roadmap-1.4.1` after staging. The
+registry precedent uses two implementation modules and a test module. Allow 900
+net code and test lines including the wheel harness and fixtures, 90 guide and
+roadmap lines excluding this plan, no configuration changes and at most 400
+lines per code file. Reassess before expanding. A schema validator dependency
+requires checking the lock and recording a separate rationale. If a parser
+exception escapes, minimize the input without preserving sensitive values and
+add a regression before repair. If a parent changes, integrate it without
+rewriting published history and repeat the gates. Use fresh owned wheel output
+on retries. Revert this increment in dependency order if needed. No persistent
+or cluster state needs reversal.
+
+## Progress
+
+- [x] 27 December 2026. Reconciled the registry and Wyvern findings.
+- [x] Review and revise the plan under the marathon mandate.
+- [x] Commit the approved checkpoint at ee0314a.
+- [x] Implement EP-M1 and verify the installed parser boundary.
+- [ ] Complete repository gates and PR review.
+
+## Surprises & discoveries
+
+The existing parser already suppresses Cyclopts printing and exits. Preserve
+that boundary and prove suppression with a failure-inducing control.
+
+## Decision log
+
+Keep the output boundary callable before service handlers exist. Exercise the
+generated parser with test operations and never manufacture a production plan.
+
+## Outcomes & retrospective
+
+The initial focused run failed to import khufu.cli.protocol. Enabling Cyclopts
+printing defeated four cases with unsolicited terminal output. Removing
+schema_version defeated all seven input cases. After restoring both edits, 27
+focused tests and three snapshots passed. Focused Ruff and ty checks passed.
+The CPython 3.14.7 candidate from the working tree above ee0314a produced wheel
+SHA-256 `e0bd6dda6778b701fab122e44471ad0a9619cc84e98b2b949032abd54b16db1d`. The
+isolated harness printed both consumer smoke bindings and confirmed invalid
+input rejection. This checks parser bindings only.
+
+A second child process exercised real streams with closed stdin. It exited 2,
+wrote zero stdout bytes and returned one INVALID_ARGUMENTS error on stderr.
+
+```sh
+timeout 10 build/protocol-wheel/.venv/bin/python -I -c '
+import sys
+from khufu.cli.protocol import invoke
+sys.exit(invoke(["plan", "create", "--unknown"], lambda r: None, stdout=sys.stdout, stderr=sys.stderr))
+' </dev/null
+```
+
+## Revision note
+
+Initial draft incorporates Wyvern recommendations on the channel matrix,
+malformed argv, negative controls and installed consumer examples.
+
+Expert review clarified ADR 0002, the shared operation signature, optional
+identities, schema version separation and the distinction between accepted data
+and job execution. It also broadened the parser, terminal, redaction and
+serialization failure controls.
+
+The initial 310 tests and local gates passed. The integrated spelling check
+then flagged the wire key in the tracked serializer and two snapshots. Preserve
+the exact section 10.2 spelling with three line-specific exceptions. Allow
+these configuration changes and the generated spelling configuration without
+changing the vocabulary or the dependency set.
