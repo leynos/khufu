@@ -1,6 +1,6 @@
 # 1.3.3. Redact diagnostic events before handler dispatch
 
-Status: APPROVED after peer review under the marathon mandate.
+Status: IMPLEMENTED locally. Parent integration and hosted gates pending.
 
 ## Purpose and conformance basis
 
@@ -88,7 +88,7 @@ application results.
 ## Progress
 
 - [x] 27 December 2026. Checked the locked wheel API in the parent worktree.
-- [ ] EP-M1. Verify redaction and handler lifecycle.
+- [x] EP-M1. Verify redaction and handler lifecycle.
 
 ## Surprises & discoveries
 
@@ -102,7 +102,8 @@ results independent of the diagnostic queue.
 
 ## Outcomes & retrospective
 
-Awaiting the red test and implementation evidence.
+The 20 focused tests and all repository gates passed at 0c0df69 (240 tests).
+The audit excluded the unpublished local project. CodeScene delta was clear.
 
 ## Revision note
 
@@ -132,3 +133,6 @@ retain failure through close. Disabling key detection defeated all three
 binding tests. An unavailable port and a nested non-string key initially failed
 two tests. Both now preserve the outcome and reject unsafe delivery. All 19
 focused tests pass.
+
+Integrate the explicit process checks from #60 at da41a19 and verify the
+complete candidate against that parent before publication.
