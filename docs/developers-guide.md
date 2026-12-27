@@ -404,6 +404,32 @@ conflicts with the ambient kubeconfig. A validated name and absolute path alone
 cannot authorize a mutation. Verify file privacy and authenticate the cluster
 separately before any future mutation.
 
+### Frozen creation inputs
+
+The internal `khufu.domain.environment.freeze` operation binds the explicit
+environment identifier to the 1.2.1 Linux amd64 candidate. Supply observed
+doctor readings, the observed platform and the single control-plane Cluster
+mapping. Resolve it before submission and again in the worker. Compare the
+result with the committed request under the creation lock. Only the exact
+candidate tool versions and topology qualify. Task 3.1.1 must requalify the
+full platform lock before replacing these pins.
+
+Persist `Creation.configuration` and `Creation.fingerprint`. The latter hashes
+versioned, compact, key-sorted ASCII JSON including the candidate digest,
+qualified node reference and effective configuration with loopback explicit.
+Array order matters. Environment identifiers, allocated ports and observed node
+identities remain separate. Matching fingerprints cannot prove ownership.
+
+The private creation adapter accepts only this public request and an absolute
+private destination. Cuprum's context overlays inherited variables. Start the
+worker with only checked local `HOME`, `PATH`, `USER`, `LC_CTYPE`,
+`XDG_RUNTIME_DIR`, `TMPDIR` and `DBUS_SESSION_BUS_ADDRESS` values. Any other
+key causes refusal. The adapter fixes the provider and pipes a dedicated
+catalogue's `printf %s` stage into kind. This transports bounded public JSON
+only. Never use this argv technique for credentials. Both output streams are
+discarded. A zero status still requires authenticated observations. Treat
+interruption and timeout as uncertain effects and reconcile before retrying.
+
 ### Application diagnostics
 
 Construct `khufu.adapters.diagnostics.Diagnostics()` at the composition

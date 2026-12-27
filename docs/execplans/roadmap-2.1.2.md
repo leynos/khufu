@@ -326,8 +326,8 @@ success, delegation evidence, negative controls and all required gates.
 
 - [x] 2026-12-27 16:56 UTC — Reconciled dependencies and baseline receipt.
 - [x] Architecture and consumer review, revision and approval.
-- [ ] Commit the gated planning checkpoint.
-- [ ] EP-M1 — Frozen inputs and typed commands.
+- [x] Commit the gated planning checkpoint.
+- [x] EP-M1 — Frozen inputs and typed commands. Full gates pending.
 - [ ] EP-M2 — Durable authenticated creation.
 - [ ] EP-M3 — Installed host qualification and documentation.
 
@@ -353,8 +353,51 @@ scope does not establish delegation requirements for the supervised service.
 
 ## Outcomes & retrospective
 
-Planning only. No cluster, installed candidate or delegation trial has been
-qualified for this task. Record results and remaining limitations here.
+EP-M1 used planning head `0829adf92f5ec0a957652b361edba36222adc963` and staged
+package tree `1c5b04f4dee63aa24cacc313c80cb89c95a200e1`. The receipt hash above
+matched. The host's `kind version` returned v0.32.0 linux/amd64 and
+`kind create cluster --help` documented node retention on failure. Actual
+partial failure and worker qualification still require a suitable host.
+
+The build-bound input SHA-256 is
+`c277f5c9e1b5f23fc27284a1e347538f9e8f9d026fb4800ce4c81647802367c7`. It binds
+kind 0.32.0, Podman 5.8.2, kubectl 1.36.2, Helm 4.1.1, linux/amd64 and the
+baseline node above. No platform lock exists at this milestone. The isolated
+CPython 3.14.7 probe used `uv build --offline --wheel`,
+`uv sync --offline --locked --no-dev --no-build --no-install-project`,
+`uv pip install --offline --no-deps` and `python -I`. Lock SHA-256 was
+`65a4c6911c4999157429f1c8998a3e38ceb38e03061ea5f48eafcc98bea9f059`. The first
+probe refused the interpreter's automatic C.UTF-8 locale variable. Allowing
+`LC_CTYPE` and rebuilding produced wheel SHA-256
+`cd890915188e7422adb3978b0035ce2d0418addb9037cb5cb81f2e34e593bd91`.
+
+Both consumer revisions above were freshly archived with their 1.5.1 contract
+overlays from `65048203397150bf446322fe80642f8cf82d2ba1`. Installed discovery
+(separate 1.5.1 wheel SHA-256
+`db8a2319d32af80cb43b0e78d4d23811ce04b456e32b414affca6eaac02f3504`) confirmed
+the two asynchronous URI bindings and distinct functional checks. A literal
+template search missed helper indirection. Instead, Helm 4.1.1 `helm template`
+with each chart, its actual local values file and `--set-string` for a sentinel
+Secret name proved Episodic's `existingSecretName` reached the `DATABASE_URL`
+key reference and Ghillie's nested binding reached `envFrom`. No Secret
+contents were resolved.
+
+The installed creation adapter replayed the receipt's platform observations and
+parsed cluster mapping for both application names. A private executable shim
+checked the full command, provider, destination and stdin. Both returned zero
+with fingerprint
+`5d48e41152dce58d015eca88b8a694eb363fa5321d944f44cc53916ab2da456e`. No cluster,
+image or service was created. No host teardown was needed.
+
+The new suite initially failed collection without the adapter. The provider
+mutation first survived CmdMox's environment setup. Direct checks of observed
+child variables then rejected both mutated status cases. Omitting the platform
+digest failed the material drift assertion. Restored copies passed 31 cases.
+The focused suite with command builders, import boundaries and substrate
+fitness passed 185 cases. These checks cover cancellation and reaping of a
+controlled child. They do not prove process-tree cleanup, real worker
+delegation, application operation or live cluster creation. Full gates remain
+with the designated runner. EP-M2 and EP-M3 remain open.
 
 Revision 1, 2026-12-27 — Initial draft for independent review.
 
