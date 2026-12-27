@@ -1,5 +1,7 @@
 """Render one application outcome through the generated CLI parser."""
 
+import contextlib
+import io
 import secrets
 import typing as typ
 
@@ -41,7 +43,16 @@ def _help(argv: tuple[str, ...]) -> Success | Failure:
     names = [" ".join(item.path) for item in COMMANDS if item.path[: len(path)] == path]
     if not names:
         return _INVALID
-    return Success({"commands": names}, summary="Commands\n" + "\n".join(names))
+    if not any(item.path == path for item in COMMANDS):
+        return Success({"commands": names}, summary="Commands\n" + "\n".join(names))
+    app = build_app()
+    stream = io.StringIO()
+    console = type(app.console)(
+        file=stream, force_terminal=False, color_system=None, width=100
+    )
+    app.help_print(path, console=console)
+    help_text = stream.getvalue().rstrip()
+    return Success({"commands": names, "help": help_text}, summary=help_text)
 
 
 def _dispatch(
@@ -105,6 +116,26 @@ def _render(
     return Exit.SUCCESS, document if machine else summary
 
 
+def _response(
+    tokens: tuple[str, ...], operation: Operation, *, machine: bool
+) -> tuple[Exit, str]:
+    """Contain ordinary application faults without exposing exception text.
+
+    Returns
+    -------
+    tuple[Exit, str]
+        A complete response, falling back to a fixed internal error.
+    """
+    with contextlib.suppress(Exception):
+        request_id = "req_" + secrets.token_hex(8)
+        return _render(
+            *_dispatch(tokens, operation, request_id),
+            machine=machine,
+            request_id=request_id,
+        )
+    return _render("", _INTERNAL, machine=machine)
+
+
 def invoke(
     argv: cabc.Sequence[str],
     operation: Operation,
@@ -128,24 +159,9 @@ def invoke(
         token.partition("=")[0] == "--json" for token in tokens
     )
     try:
-        request_id = "req_" + secrets.token_hex(8)
-        status, message = _render(
-            *_dispatch(tokens, operation, request_id),
-            machine=machine,
-            request_id=request_id,
-        )
+        status, message = _response(tokens, operation, machine=machine)
     except KeyboardInterrupt:
         status, message = _render("", _INTERRUPTED, machine=machine)
-    except (
-        TypeError,
-        ValueError,
-        RuntimeError,
-        LookupError,
-        AttributeError,
-        OSError,
-        ArithmeticError,
-    ):
-        status, message = _render("", _INTERNAL, machine=machine)
     destination = stdout if status == Exit.SUCCESS else stderr
     destination.write(message + "\n")
     return int(status)

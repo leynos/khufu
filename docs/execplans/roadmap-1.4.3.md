@@ -1,6 +1,6 @@
 # 1.4.3. Bound complete responses and resume ordered results
 
-Status: APPROVED after expert review under the marathon mandate.
+Status: IMPLEMENTED locally. Integrated gates and hosted review pending.
 
 ## Purpose and conformance basis
 
@@ -14,7 +14,7 @@ principle 5, and retain ADR 0002's substrate.
 ## Context and orientation
 
 Start on roadmap-1.4.3 at parent roadmap-1.4.2,
-`57c37172ac2863cc6b0b0fd280b766ed1e9dcfa2`. Read AGENTS.md, docs/contents.md,
+`fd8dc487d5ff0884977f04ea08e9eb28a5c0643b`. Read AGENTS.md, docs/contents.md,
 docs/repository-layout.md, docs/developers-guide.md, docs/users-guide.md and
 the 1.4.2 ExecPlan. In khufu/cli/descriptors.py the shared page parameters are
 limit and cursor. The registry produces a Request. In khufu/cli/protocol.py
@@ -177,7 +177,9 @@ dependency order if needed. No persistent state requires rollback.
 - [x] Review and revise the plan under the marathon mandate.
 - [x] Commit the approved planning checkpoint at 0a68c4a.
 - [x] Implement EP-M1 and verify the installed candidate.
-- [ ] Complete repository gates and PR verification.
+- [x] Verify the integrated protocol with 84 focused tests, four snapshots
+      and a fresh installed wheel on parent `fd8dc48`.
+- [ ] Complete integrated repository gates and PR verification.
 
 ## Surprises & discoveries
 
@@ -218,3 +220,18 @@ checks passed, as did 40 bounds tests and the snapshot. Rebuilding under
 `uv pip install --reinstall --no-deps` preserved the isolated probe results.
 The revised wheel SHA-256 was
 `82ae64883f63523adcd2d7b1e4ed3b0ac89fc92e5bbd3c150ba40a37ce9b266c`.
+
+Combining `9ded87349695a79dd86750eee44e3239dbd72827` with `fd8dc48` preserved
+classification and bounds. Ruff and ty passed. CodeScene scored all five
+changed Python files 10.00. The wheel in `build/bounds-integration-fd8dc48` had
+SHA-256 `00575658a33e421e58b1f680d85eebbc1a5d51234a5d601265fdf4c66e0d5af1`. The
+isolated probe verified both smoke bindings, reconstructed the two pages in
+order and rejected invalid input with closed stdin.
+
+A second isolated probe measured a 185-byte empty-string response for `doctor`.
+Padding the result to 65,536 bytes including the newline succeeded. One more
+byte returned a 205-byte `RESPONSE_TOO_LARGE` error with exit 70. A
+70,000-character conflict diagnostic retained exit 5 and code `CONFLICT` in 195
+bytes. An integer truncation flag and an operation assertion each returned a
+198-byte `INTERNAL_ERROR` with exit 70. All opposite streams remained empty.
+This evidence qualifies the installed library only.
