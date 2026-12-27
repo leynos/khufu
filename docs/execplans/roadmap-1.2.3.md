@@ -430,9 +430,16 @@ qualifies the integration of `ad5efa716f181ea377304b87f849b2b75ac6fb8a`.
 After integrating that predecessor and correcting the module documentation, the
 following command passed 111 tests (exit 0, `/tmp/khufu-123-ad5efa7-docs.out`).
 Ruff, ty, DF12 lint and Vulture passed. CodeScene scored the hazard module
-10.00. Full integration gates remain separate. All eight cases still require
-downstream behavioural evidence.
+10.00. All eight cases still require downstream behavioural evidence.
 
 ```sh
 uv run --locked pytest -q tests/test_source_hazards.py tests/test_episodic_baseline.py tests/test_episodic_creation.py
 ```
+
+For candidate `c04bec5490044d6bd824264c58fc97cac156fe6c` on `ad5efa7`, all nine
+integration gates exited zero. The sequence was `make fmt`, `make check-fmt`,
+`make typecheck`, `make lint`, `make test` (249 passed),
+`make test-workflow-contracts`, `make audit`, `make markdownlint` and
+`make nixie`. Hosted runs 52131059851 and 52131059862 both passed. This
+qualifies the register against that baseline revision. It leaves all eight
+behavioural cases pending.
