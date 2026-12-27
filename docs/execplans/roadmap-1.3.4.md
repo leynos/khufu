@@ -44,8 +44,8 @@ deployment, logging, cancellation or release claims.
 
 ## Tolerances (exception triggers)
 
-Measure staged additions minus deletions against `da41a19` with
-`git diff --cached --numstat da41a19`. Exclude ExecPlans. Allow 480 code lines.
+Measure staged additions minus deletions against `529931e` with
+`git diff --cached --numstat 529931e`. Exclude ExecPlans. Allow 480 code lines.
 The original 420 left one line after integration. The review identified two
 missing verification obligations. Retain the 419 lines and allow 20 for the
 Episodic release vector, 30 for generated invalid names and 11 contingency.
@@ -168,7 +168,10 @@ withdraw the API. No external resources need teardown.
 - [x] 27 December 2026. Integrated PR #60 at `da41a19`. All repository
       gates passed with 272 tests at `5f7b566`. Hosted runs 52112529815 and
       52112529768 passed at that head. The audit excludes unpublished Khufu.
-- [ ] Verify the expanded tests and renew hosted checks.
+- [x] At 90ece17 on 529931e, 286 tests and all local gates passed. Hosted
+      checks 52114430102 and 52114430133 passed. The latter retried after a
+      cargo-binstall download returned HTTP 503. The 479 net lines exclude
+      all changes belonging to the parent.
 - [ ] Confirm PR #60 has landed before merging PR #61.
 
 ## Surprises & discoveries
