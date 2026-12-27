@@ -186,7 +186,15 @@ or cluster state needs reversal.
 - [x] Help-path JSON switches at `68cfecc731beb00a10df0f8c0b91c11ac6ac066b`
       passed the local gates with 413 tests and hosted runs 52125818774 and
       52125818764. The installed probe and switch controls are recorded below.
-- [ ] Renew integrated gates and hosted review after the pre-merge repairs.
+- [x] On parent `ad787c39ebb2a7177c1e2e96fe0c36998b838d37`, candidate
+      `4f0f1c61f16b3247a51009c5a0765bf5c2116097` passed the local sequence
+      after repairing Pylint C0209. Each of `make fmt`, `make check-fmt`,
+      `make typecheck`, `make lint`, `make test` (417 tests, four snapshots),
+      `make test-workflow-contracts`, `make audit`, `make markdownlint` and
+      `make nixie` exited zero. Audit excluded the unpublished local project.
+      Hosted runs 52130785482 and 52130785497 passed. Assessment 8123976248
+      requested this evidence in the plan.
+- [ ] Obtain formal review and verify the landing candidate.
 
 ## Surprises & discoveries
 
