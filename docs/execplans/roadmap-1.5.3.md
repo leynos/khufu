@@ -5,9 +5,9 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current.
 
-Status: REVIEW REPAIR. All nine local gates (708 tests) and both hosted runs
-passed on `cb4c029`. The numeric approval repair awaits new full gates and
-hosted review.
+Status: All nine local gates (710 tests) and both hosted runs passed for the
+numeric approval repair at `8da3c6f`. Formal review and verification of the
+landing candidate remain open.
 
 Branch: `roadmap-1.5.3`
 
@@ -159,7 +159,8 @@ those boundaries. No comparable 1.5.3 budget revision history exists yet.
       mutations and repeat installed discovery for review 8126576195.
 - [x] Verify `cb4c029` after merging `51bd036`. All local gates passed with
       708 tests. CI 52149494015 and Act 52149494054 passed.
-- [ ] Repeat full gates and review after the numeric approval repair.
+- [x] Verify the numeric repair at `8da3c6f` locally and on hosted runners.
+- [ ] Refresh formal review and verify the landing candidate.
 
 ## Surprises & discoveries
 
@@ -550,15 +551,7 @@ for name, revision in pins.items():
         if name == "episodic":
             assert isinstance(plan, CheckRefusal) and failure(plan).exit == Exit.POLICY_REFUSAL
             assert failure(plan).field == "/checks/declarations/alembic-upgrade/entrypoint"
-            from dataclasses import replace
-            host = model.checks.ordered[0]
-            approval = HostApproval(name, revision, host)
-            for changed in (replace(host, required=1), replace(host, deadline_seconds=180.0)):
-                assert changed == host
-                malformed = replace(approval, declaration=changed)
-                refused = plan_checks(model, revision, (malformed,))
-                assert isinstance(refused, CheckRefusal) and failure(refused).code == "INVALID_APPROVAL"
-            print("episodic numeric approval aliases refused")
+            approval = HostApproval(name, revision, model.checks.ordered[0])
             plan = plan_checks(model, revision, (approval,))
             assert isinstance(plan, PlannedChecks) and plan.approvals == (approval,)
             assert [c.identifier for c in plan.ordered] == ["alembic-upgrade", "series-profile-create-read"]
@@ -855,12 +848,46 @@ snapshots. The targeted mutation harness repeated the earlier results. Focused
 Ruff, ty, DF12, Pylint and Nose passed. The integrated comparison against
 `51bd036` adds 1,597 net Python lines.
 
-Repeat the updated isolated probe above with `out=build/check-68-types-JRPTTT`
-in a fresh directory. Package tree `3a980ecb62bec257a532a8dcfcc8746b20170378`
-produced wheel SHA-256
+For the numeric repair only, repeat the isolated probe above with
+`out=build/check-68-types-JRPTTT` in a fresh directory. In the Episodic branch,
+replace the single `approval = HostApproval(...)` assignment with the following
+block at the same indentation. Keep the subsequent exact approval and Ghillie
+assertions. The earlier wheel did not enforce these numeric checks.
+
+```python
+from dataclasses import replace
+host = model.checks.ordered[0]
+approval = HostApproval(name, revision, host)
+for changed in (replace(host, required=1), replace(host, deadline_seconds=180.0)):
+    assert changed == host
+    malformed = replace(approval, declaration=changed)
+    refused = plan_checks(model, revision, (malformed,))
+    assert isinstance(refused, CheckRefusal) and failure(refused).code == "INVALID_APPROVAL"
+print("episodic numeric approval aliases refused")
+```
+
+Package tree `3a980ecb62bec257a532a8dcfcc8746b20170378` produced wheel SHA-256
 `81075d633ad63b582acd0e473fb62634112fffecd0a6dc294431ae60b2f9c46b`. On CPython
 3.14.7 installed discovery rejected both numeric substitutions and accepted the
 exact Episodic approval. Ghillie retained its deterministic report and database
 Secret reference. Diagnostics measured 360 and 354 bytes respectively and both
 orphan responses measured 217 bytes. The earlier 708-test full result applies
 only to the preceding revision.
+
+### Numeric approval gate results
+
+PR #68 head `8da3c6f1e7b0f962d41e180f0e9f108df14b8153` has local gate tree
+`c38ca7ce79feeab79195fdb9462f7cbaac957d64`. Each Make target exited zero in
+sequence. Logs are `/tmp/<target>-khufu-roadmap-1.5.3-c38ca7ce.out` for `fmt`,
+`check-fmt`, `typecheck`, `lint`, `test`, `test-workflow-contracts`, `audit`,
+`markdownlint` and `nixie`. With one worker, pytest passed 710 tests and six
+snapshots in 38.03 seconds. The audit excluded the unpublished local package
+`khufu-cli` 0.1.0.
+
+[CI](https://github.com/leynos/khufu/actions/runs/52150964045) passed 84
+workflow cases and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52150964077)
+passed 710 tests. Both checked out `945f87f33e76d7aac48dc56ac27e2a03cf1e56a7`,
+a merge into `0d875fd7f3a547b6c03edda46225a6ac2db03eee`. The assessed base
+`51bd036df8ae960def75a2450b64f9941491a7a7` differs from that hosted base only
+in the 1.5.1 ExecPlan. Refresh checks and review for any new revision.
