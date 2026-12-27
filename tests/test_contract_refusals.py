@@ -149,6 +149,17 @@ def test_unavailable_overlay(tmp_path: Path) -> None:
         lambda c: dc.replace(c.chart.bindings, ingress_enabled="net.on"),
         lambda c: dc.replace(c, application="A"),
         lambda c: dc.replace(c, schema_version=True),
+        lambda c: dc.replace(c, image=c.chart),
+        lambda c: dc.replace(c, chart=None),
+        lambda c: dc.replace(c.chart, bindings=None),
+        lambda c: dc.replace(c, health=c.storage),
+        lambda c: dc.replace(c, checks=None),
+        lambda c: dc.replace(c, storage=c.health),
+        lambda c: dc.replace(c, postgres=True),
+        lambda c: dc.replace(c, cache=c.postgres),
+        lambda c: dc.replace(c, environment=(), postgres=c.cache),
+        lambda c: dc.replace(c, environment=(), cache=True),
+        lambda c: dc.replace(c, environment=(None,)),
         lambda c: dc.replace(c, postgres=None),
         lambda c: dc.replace(c, environment=c.environment * 2),
     ],
@@ -160,6 +171,18 @@ def test_direct_construction(
     valid = decode(EXAMPLE)
     with pytest.raises(ValueError, match="Invalid application requirement"):
         construct(valid)
+
+
+def test_direct_environment_order() -> None:
+    """The same bindings must compare equal regardless of construction order."""
+    decoded = decode(EXAMPLE)
+    reversed_bindings = decoded.environment[::-1]
+    assert [v.name for v in reversed_bindings] == ["VALKEY_URL", "DATABASE_URL"], (
+        "Expected two distinct out-of-order bindings"
+    )
+    direct = dc.replace(decoded, environment=reversed_bindings)
+    assert direct == decoded, "Direct bindings diverged from decoded requirements"
+    assert direct.environment[0].name == "DATABASE_URL", "Wrong canonical order"
 
 
 def test_path_roles() -> None:

@@ -190,6 +190,7 @@ class Chart:
 
     def __init__(self, path: str, values: tuple[str, ...], bindings: Bindings) -> None:
         """Retain the declared order of distinct overlay references."""
+        _require(valid=isinstance(bindings, Bindings))
         _distinct(values)
         object.__setattr__(self, "path", _input(path))
         object.__setattr__(self, "values", tuple(map(_input, values)))
@@ -308,7 +309,15 @@ class Contract:
         _require(
             valid=version_valid(self.schema_version) and _identifier(self.application)
         )
+        _require(valid=isinstance(self.image, Image))
+        _require(valid=isinstance(self.chart, Chart))
+        _require(valid=isinstance(self.health, Health))
+        _require(valid=isinstance(self.checks, Checks))
+        _require(valid=isinstance(self.storage, Storage))
+        _require(valid=isinstance(self.postgres, Postgres | None))
+        _require(valid=isinstance(self.cache, Cache | None))
         _require(valid=isinstance(self.environment, tuple))
+        _require(valid=all(isinstance(item, Variable) for item in self.environment))
         _distinct(tuple(item.name for item in self.environment))
         services = {
             "postgres.application-uri": self.postgres,
@@ -317,3 +326,6 @@ class Contract:
         _require(
             valid=all(services[item.source] is not None for item in self.environment)
         )
+        # Environment is a mapping in the declaration, unlike ordered overlays.
+        ordered = tuple(sorted(self.environment, key=lambda item: item.name))
+        object.__setattr__(self, "environment", ordered)

@@ -479,16 +479,18 @@ The immutable values in `khufu.domain.contract` preserve overlay order and sort
 environment bindings by name. Do not treat successful discovery as a durable
 authorization to use a path.
 
-Use the domain constructors for in-memory requirements. They enforce the v1
-version, service references, codec pairings, instance counts, paired ingress
-fields and lexical path rules. The decoder shares these predicates and
-vocabularies so it can locate an invalid leaf before construction. Direct
-construction raises a fixed ValueError without the rejected value. Preserve the
-distinction between the static types `CheckoutPath` and `ContainerPath` when
-passing requirements to adapters. Their string representations retain the
-original spelling. Only the checkout adapter verifies physical containment.
-Chart bindings describe application requirements and carry no Helm execution
-behaviour. Discovery uses the same pure decoder as in-memory validation.
+Use the domain constructors for in-memory requirements. Supply the typed nested
+records even when no variable references a declared service. The constructors
+enforce the v1 version, service references, codec pairings, instance counts,
+paired ingress fields and lexical path rules. The decoder shares these
+predicates and vocabularies so it can locate an invalid leaf before
+construction. Direct construction raises a fixed ValueError without the
+rejected value. Preserve the distinction between the static types
+`CheckoutPath` and `ContainerPath` when passing requirements to adapters. Their
+string representations retain the original spelling. Only the checkout adapter
+verifies physical containment. Chart bindings describe application requirements
+and carry no Helm execution behaviour. Discovery uses the same pure decoder as
+in-memory validation.
 
 The filesystem adapter checks containment and translates access failures to
 `SourceError` at the `ContractSource` port. Discovery reports an
