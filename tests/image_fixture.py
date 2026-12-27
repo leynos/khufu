@@ -18,8 +18,8 @@ _UID = "a" * 32
 OWNER = Worker(Attempt(graph.JOB), _UID)
 
 
-def start_worker(store: ControlStore) -> None:
-    """Claim the queued test job with the matching invocation.
+def start_worker(store: ControlStore, *, invocation: str = _UID) -> None:
+    """Require the queued test job to match the observed invocation.
 
     Raises
     ------
@@ -28,8 +28,8 @@ def start_worker(store: ControlStore) -> None:
     """
     graph.enqueue(store)
     with store.transaction():
-        store.save_worker(Worker(OWNER.attempt))
-    seen = Observation("loaded", "active", "success", _UID)
+        store.save_worker(OWNER)
+    seen = Observation("loaded", "active", "success", invocation)
     if not claim(store, OWNER.attempt, _UID, seen):
         message = "Image worker claim failed"
         raise AssertionError(message)

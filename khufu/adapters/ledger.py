@@ -1,4 +1,9 @@
-"""Private SQLite ledger with a closed vocabulary of fixed-width references."""
+"""Coordinate SQLite access to the private ledger.
+
+Use ledger_location to verify storage and ledger_schema for the exact table
+contract. Writers initialize or migrate the database. Independent observers
+verify a read-only connection and never enter a write transaction.
+"""
 
 import contextlib
 import itertools
@@ -6,41 +11,90 @@ import secrets
 import sqlite3
 import typing as typ
 
-from khufu.adapters import job_history
-from khufu.adapters.control_records import ControlRecords
+from khufu.adapters import control_records, job_history
 from khufu.adapters.image_records import ImageRecords
 from khufu.adapters.ledger_location import prepare
+from khufu.adapters.ledger_reader import SQLiteReader
 from khufu.adapters.ledger_schema import (
     CONTROL_VERSION,
     CONTROLS,
     CURRENT_VERSION,
+    EVENT_VERSION,
     HISTORY_VERSION,
     IMAGES,
-    SERVICE_VERSION,
     TABLES,
+    WORKER_EVENTS,
+    WORKER_VERSION,
     WORKERS,
     bind_digest,
-    decode_event,
     verify,
 )
 from khufu.domain import ledger as model
-from khufu.domain.ledger import Digest
 from khufu.domain.supervision import Attempt, Stop, Worker
+from khufu.ports.ledger import Ledger
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
     from pathlib import Path
 
     from khufu.domain.jobs import Change
+    from khufu.domain.ledger import Digest
     from khufu.domain.submission import Request
 
 
-class _Store(ControlRecords, ImageRecords):
-    """One bounded local connection."""
+def _busy(error: Exception) -> bool:
+    """Recognize contention, including SQLite extended error codes.
 
-    def __init__(self, db: sqlite3.Connection) -> None:
-        """Retain the connection for this context only."""
-        self._db = db
+    Returns
+    -------
+    bool
+        Whether the primary code indicates a busy or locked resource.
+    """
+    code = getattr(error, "sqlite_errorcode", 0)
+    return code & 0xFF in {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}
+
+
+@contextlib.contextmanager
+def _writing(*, migration: bool = False) -> cabc.Generator[None]:
+    """Translate only operations owned by this adapter.
+
+    Yields
+    ------
+    None
+        A write operation, excluding caller code.
+
+    Raises
+    ------
+    LedgerError
+        For other write failures.
+    LedgerBusyError
+        When another writer holds the reservation.
+    LedgerUniqueError
+        When a primary key or unique constraint conflicts.
+    """
+    try:
+        yield
+    except sqlite3.Error as error:
+        operation = f"ledger migration v{CURRENT_VERSION}" if migration else "ledger"
+        if _busy(error):
+            message = f"{operation} busy"
+            raise model.LedgerBusyError(message) from None
+        message = f"{operation} transaction failed"
+        if getattr(error, "sqlite_errorcode", None) in {
+            sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY,
+            sqlite3.SQLITE_CONSTRAINT_UNIQUE,
+        }:
+            raise model.LedgerUniqueError(message) from None
+        raise model.LedgerError(message) from None
+
+
+class _Store(SQLiteReader, ImageRecords, Ledger):
+    """Provide write capability only on a writer connection."""
+
+    @_writing()
+    def record(self, job: Digest, change: Change, event: Digest | None) -> None:
+        """Append a typed change to an open writer transaction."""
+        job_history.record(self._db, job, change, event)
 
     @contextlib.contextmanager
     def transaction(self, *, migration: bool = False) -> cabc.Generator[None]:
@@ -51,35 +105,18 @@ class _Store(ControlRecords, ImageRecords):
         None
             An atomic write scope.
 
-        Raises
-        ------
-        LedgerError
-            On general transaction failure.
-        LedgerBusyError
-            When another writer holds the reservation.
-        LedgerUniqueError
-            When a unique key already exists.
+        Contention and integrity failures propagate LedgerError.
         """
+        with _writing(migration=migration):
+            self._db.execute("BEGIN IMMEDIATE")
         try:
-            with self._db:
-                self._db.execute("BEGIN IMMEDIATE")
-                yield
-        except sqlite3.Error as error:
-            code = getattr(error, "sqlite_errorcode", None)
-            if code in {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}:
-                message = "ledger busy"
-                raise model.LedgerBusyError(message) from None
-            message = (
-                f"ledger migration v{CURRENT_VERSION} transaction failed"
-                if migration
-                else "ledger transaction failed"
-            )
-            if code in {
-                sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY,
-                sqlite3.SQLITE_CONSTRAINT_UNIQUE,
-            }:
-                raise model.LedgerUniqueError(message) from None
-            raise model.LedgerError(message) from None
+            yield
+            with _writing(migration=migration):
+                self._db.commit()
+        finally:
+            if self._db.in_transaction:
+                with _writing(migration=migration):
+                    self._db.rollback()
 
     def find_submission(self, request: Request) -> tuple[model.Job, model.Plan] | None:
         """Resolve the scoped mapping through its own job and frozen plan.
@@ -116,7 +153,7 @@ class _Store(ControlRecords, ImageRecords):
         Digest
             Independent job identity without caller-controlled components.
         """
-        return Digest.of(secrets.token_bytes(32))
+        return model.Digest.of(secrets.token_bytes(32))
 
     def reserve_submission(
         self, request: Request, identity: Digest
@@ -136,6 +173,7 @@ class _Store(ControlRecords, ImageRecords):
         self.insert(model.Idempotency(env, request.scope, request.key, identity))
         return job
 
+    @_writing()
     def insert(self, record: model.Record) -> None:
         """Insert a typed record, for example store.insert(environment).
 
@@ -162,105 +200,6 @@ class _Store(ControlRecords, ImageRecords):
             " ".join(("INSERT INTO", table.name, f"VALUES ({placeholders})")), values
         )
 
-    def lookup[T: model.Record](self, kind: type[T], *identity: Digest) -> T | None:
-        """Find a row, for example store.lookup(Environment, digest).
-
-        Returns
-        -------
-        T | None
-            A typed record if present.
-        """
-        table = TABLES[kind]
-        clause = " AND ".join(f"{col}=?" for col in table.key.split(","))
-        row = self._db.execute(
-            " ".join(("SELECT * FROM", table.name, "WHERE", clause)),
-            tuple(map(bind_digest, identity)),
-        ).fetchone()
-        if row is None:
-            return None
-        if kind is model.Event:
-            return typ.cast("T", decode_event(row[1:]))
-        return kind(*(Digest._restore(part) for part in row))
-
-    def _references[T: (model.Plan, model.Inventory, model.Step, model.Artefact)](
-        self, kind: type[T], parent: Digest
-    ) -> tuple[T, ...]:
-        """Read a two-digest relation using its closed table declaration.
-
-        Returns
-        -------
-        tuple[T, ...]
-            Records matching the parent in stable child order.
-        """
-        table = TABLES[kind]
-        child, owner = table.columns.split(",")
-        sql = " ".join((
-            "SELECT",
-            child,
-            "FROM",
-            table.name,
-            "WHERE",
-            owner,
-            "=? ORDER BY 1",
-        ))
-        rows = self._db.execute(sql, (bind_digest(parent),))
-        return tuple(kind(Digest._restore(row[0]), parent) for row in rows)
-
-    def owned[T: (model.Plan, model.Inventory)](
-        self, kind: type[T], environment: Digest
-    ) -> tuple[T, ...]:
-        """Enumerate scoped references, for example store.owned(Plan, owner).
-
-        Returns
-        -------
-        tuple[T, ...]
-            Plans or resources in digest order.
-
-        Raises
-        ------
-        LedgerError
-            When a caller supplies a relation from another scope.
-        """
-        if kind not in {model.Plan, model.Inventory}:
-            message = "invalid environment relation"
-            raise model.LedgerError(message)
-        return self._references(kind, environment)
-
-    def steps(self, job: Digest) -> tuple[model.Step, ...]:
-        """Enumerate steps, for example store.steps(job_id).
-
-        Returns
-        -------
-        tuple[model.Step, ...]
-            All steps for this job in digest order.
-        """
-        return self._references(model.Step, job)
-
-    def artefacts(self, event: Digest) -> tuple[model.Artefact, ...]:
-        """Enumerate artefacts, for example store.artefacts(event_id).
-
-        Returns
-        -------
-        tuple[model.Artefact, ...]
-            All artefacts for this event in digest order.
-        """
-        return self._references(model.Artefact, event)
-
-    def events(self, job: Digest) -> tuple[model.Event, ...]:
-        """Read a job history, for example store.events(job.job).
-
-        Returns
-        -------
-        tuple[model.Event,...]
-            Intent and outcome records in commit order.
-        """
-        rows = self._db.execute(
-            "SELECT event,events.step,kind FROM events "
-            "JOIN steps USING(step) WHERE job=? ORDER BY sequence",
-            (bind_digest(job),),
-        )
-        return tuple(decode_event(row) for row in rows)
-
     def worker(self, job: Digest) -> Worker | None:
         """Read the newest attempt, for example store.worker(job).
 
@@ -270,15 +209,25 @@ class _Store(ControlRecords, ImageRecords):
             Typed status or no committed dispatch.
         """
         row = self._db.execute(
-            "SELECT attempt,invocation,denied,finalized,result,status FROM workers "
+            "SELECT attempt,invocation,denied,finalized,result,status,event "
+            "FROM workers "
+            "LEFT JOIN worker_events USING(job,attempt) "
             "WHERE job=? ORDER BY attempt DESC LIMIT 1",
             (bind_digest(job),),
         ).fetchone()
         if row is None:
             return None
-        number, identity, denied, finalized, result, status = row
-        stop = Stop(result, status) if finalized else None
+        number, identity, denied, finalized, result, status, event = row
+        stop = Stop(result, status, event) if finalized else None
         return Worker(Attempt(job, number), identity, stop, denied=bool(denied))
+
+    def request_cancel(self, job: Digest) -> None:
+        """Record cancellation, for example store.request_cancel(job)."""
+        control_records.request_cancel(self._db, job)
+
+    def discard(self, job: Digest) -> None:
+        """Prune selected job detail, for example store.discard(done)."""
+        control_records.discard(self._db, job)
 
     def save_worker(self, worker: Worker) -> None:
         """Store only monotonic changes, for example store.save_worker(intent).
@@ -312,20 +261,11 @@ class _Store(ControlRecords, ImageRecords):
         if cursor.rowcount != 1:
             message = "conflicting worker record"
             raise model.LedgerError(message)
-
-    def record(self, job: Digest, change: Change, event: Digest | None) -> None:
-        """Append a typed change to an open writer transaction."""
-        job_history.record(self._db, job, change, event)
-
-    def history(self, job: Digest) -> tuple[Change, ...]:
-        """Read typed changes in order.
-
-        Returns
-        -------
-        tuple[Change,...]
-            The immutable replay sequence.
-        """
-        return job_history.history(self._db, job)
+        if stop and stop.event:
+            self._db.execute(
+                "INSERT INTO worker_events VALUES (?,?,?)",
+                (bind_digest(worker.attempt.job), worker.attempt.number, stop.event),
+            )
 
 
 def _configure(db: sqlite3.Connection, store: _Store) -> None:
@@ -338,16 +278,13 @@ def _configure(db: sqlite3.Connection, store: _Store) -> None:
     """
     extension = (job_history.HISTORY, job_history.INDEX)
     version = verify(db, extension)
-    db.execute("PRAGMA foreign_keys=ON")
-    if db.execute("PRAGMA foreign_keys").fetchone() != (1,) or db.execute(
-        "PRAGMA journal_mode=WAL"
-    ).fetchone() != ("wal",):
+    if db.execute("PRAGMA journal_mode=WAL").fetchone() != ("wal",):
         message = "unsupported ledger settings"
         raise model.LedgerError(message)
     db.execute("PRAGMA synchronous=FULL")
     if version == CURRENT_VERSION:
         return
-    with store.transaction(migration=True):
+    with store.transaction(migration=True), _writing(migration=True):
         _migrate(db, extension)
 
 
@@ -360,36 +297,100 @@ def _migrate(db: sqlite3.Connection, extension: tuple[str, ...]) -> None:
     for statement in itertools.chain(
         initial,
         extension if current < HISTORY_VERSION else (),
-        (WORKERS,) if current < SERVICE_VERSION else (),
+        (WORKERS,) if current < WORKER_VERSION else (),
+        (WORKER_EVENTS,) if current < EVENT_VERSION else (),
         (CONTROLS,) if current < CONTROL_VERSION else (),
         (IMAGES,),
     ):
         db.execute(statement)
-    db.execute("PRAGMA user_version=5")
+    db.execute(f"PRAGMA user_version={CURRENT_VERSION}")
+
+
+@contextlib.contextmanager
+def _opening() -> cabc.Generator[None]:
+    """Translate only setup failures before control passes to the caller.
+
+    Yields
+    ------
+    None
+        A bounded adapter-owned operation.
+
+    Raises
+    ------
+    LedgerError
+        On storage or SQLite failure.
+    """
+    try:
+        yield
+    except (OSError, sqlite3.Error) as error:
+        message = "ledger busy" if _busy(error) else "ledger unavailable"
+        raise model.LedgerError(message) from None
+
+
+@contextlib.contextmanager
+def _connection(directory: Path, *, create: bool) -> cabc.Generator[sqlite3.Connection]:
+    """Open only a verified local database and bound setup failures.
+
+    Yields
+    ------
+    sqlite3.Connection
+        SQLite connection with the requested access.
+
+    Raises
+    ------
+    LedgerError
+        When opening fails or foreign keys cannot be enabled.
+    """
+    with _opening():
+        path = prepare(directory, create=create)
+        uri = path.as_uri() + ("?mode=rw" if create else "?mode=ro")
+        db = sqlite3.connect(uri, uri=True, timeout=0.5, isolation_level=None)
+    with contextlib.closing(db):
+        with _opening():
+            db.execute("PRAGMA foreign_keys=ON")
+            if db.execute("PRAGMA foreign_keys").fetchone() != (1,):
+                message = "unsupported ledger settings"
+                raise model.LedgerError(message)
+        yield db
 
 
 @contextlib.contextmanager
 def ledger(directory: Path) -> cabc.Generator[_Store]:
-    """Open private storage, for example with ledger(ledger_directory()) as store.
+    """Open a transactional writer, for example with ledger(state) as store.
 
     Yields
     ------
     _Store
         An initialized ledger connection.
 
+    Unsafe storage and database failures propagate LedgerError.
+    """
+    with _connection(directory, create=True) as db:
+        store = _Store(db)
+        with _opening():
+            _configure(db, store)
+        yield store
+
+
+@contextlib.contextmanager
+def read_ledger(directory: Path) -> cabc.Generator[SQLiteReader]:
+    """Read committed state, for example with read_ledger(state) as reader.
+
+    Yields
+    ------
+    SQLiteReader
+        Queries on a read-only connection with no migration capability.
+
     Raises
     ------
     LedgerError
-        On unsafe storage or database failure.
+        On missing, unsupported or unavailable storage.
     """
-    try:
-        path = prepare(directory)
-        with contextlib.closing(
-            sqlite3.connect(path, timeout=0.5, isolation_level=None)
-        ) as db:
-            store = _Store(db)
-            _configure(db, store)
-            yield store
-    except OSError, sqlite3.Error:
-        message = "ledger unavailable"
-        raise model.LedgerError(message) from None
+    with _connection(directory, create=False) as db:
+        with _opening():
+            version = verify(db, (job_history.HISTORY, job_history.INDEX))
+            mode = db.execute("PRAGMA journal_mode").fetchone()
+        if version != CURRENT_VERSION or mode != ("wal",):
+            message = "unsupported ledger settings"
+            raise model.LedgerError(message)
+        yield SQLiteReader(db)

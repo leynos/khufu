@@ -148,7 +148,7 @@ the plan and evidence in a PR targeting roadmap-1.4.1.
 
 Measure with `git diff --numstat origin/roadmap-1.4.1` after staging. The
 registry precedent uses two implementation modules and a test module. Allow
-1400 net code and test lines including the wheel harness and fixtures, 90 guide
+1520 net code and test lines including the wheel harness and fixtures, 90 guide
 and roadmap lines excluding this plan, no configuration changes and at most 400
 lines per code file. Reassess before expanding. A schema validator dependency
 requires checking the lock and recording a separate rationale. If a parser
@@ -183,6 +183,18 @@ or cluster state needs reversal.
       parent `1803e94ea5d6a91a48cadad21db3b39250fbcc61` passed the local
       gate sequence above with 394 tests. Hosted runs 52124316693 and
       52124316799 passed for this revision.
+- [x] Help-path JSON switches at `68cfecc731beb00a10df0f8c0b91c11ac6ac066b`
+      passed the local gates with 413 tests and hosted runs 52125818774 and
+      52125818764. The installed probe and switch controls are recorded below.
+- [x] On parent `ad787c39ebb2a7177c1e2e96fe0c36998b838d37`, candidate
+      `4f0f1c61f16b3247a51009c5a0765bf5c2116097` passed the local sequence
+      after repairing Pylint C0209. Each of `make fmt`, `make check-fmt`,
+      `make typecheck`, `make lint`, `make test` (417 tests, four snapshots),
+      `make test-workflow-contracts`, `make audit`, `make markdownlint` and
+      `make nixie` exited zero. Audit excluded the unpublished local project.
+      Hosted runs 52130785482 and 52130785497 passed. Assessment 8123976248
+      requested this evidence in the plan.
+- [ ] Obtain formal review and verify the landing candidate.
 
 ## Surprises & discoveries
 
@@ -358,3 +370,72 @@ build/protocol-help-flags/.venv/bin/python -I tests/protocol_wheel.py --child do
 With a ten-second child deadline both `--json=true` and `--json=false` gave
 exit 0, generated help on stdout and empty stderr. Both `--json=maybe` and
 `--json --json` returned exit 2 with only an input error on stderr.
+
+## Pre-merge controls on parent ad787c3
+
+Exercise two ordinary `doctor` calls without an injected identifier factory. In
+separate Python processes, substitute an empty string and a constant
+`req_0123456789abcdef` in the loaded protocol module before running
+`tests/test_protocol.py::test_default_request_id`. The first mutant failed the
+format assertion and the second failed the freshness assertion. These controls
+check individual calls without promising global uniqueness.
+
+The schema controls now check the real missing-command response before
+corrupting copies. An explicit accepted example prevents the arbitrary-token
+property from passing on universal rejection. The focused protocol run passed
+99 tests and three snapshots. Ruff, ty, DF12 Pylint, Nose and Skylos passed.
+CodeScene scored the test module 10.00.
+
+The manual probe in the developers' guide passed in
+`build/protocol-wheel.o9Fqep` with wheel SHA-256
+`d3318fb0544629f635e6851f5e1fdaf807cf61d48d2a3d422dc11b5ea369802e`. It checked
+both consumer bindings, help and invalid input through isolated imports. Against
+`ad787c39ebb2a7177c1e2e96fe0c36998b838d37`, the task uses 1398 net code and
+fixture lines and 67 guide and roadmap lines.
+
+## Module documentation and generated routing checks
+
+At `d0d87c9`, 414 tests and hosted runs 52127379902 and 52127379922 passed. The
+pre-merge review identified terse module descriptions and three remaining input
+families covered only by fixed examples. Before implementation, allow 1520 net
+code and fixture lines against `ad787c3`, up from 1400. The current 1398 lines
+leave two spare. Reserve 122 for seven expanded module descriptions and
+generated delimiter, repeated control and Boolean conversion checks. Move the
+default request identifier check beside the other wire properties to keep each
+module below 400 lines. Preserve the existing fixed examples.
+
+Each module now states its role at the parser, wire or verification boundary.
+The literal property checks exact identifiers and terminal routing after the
+delimiter. The control sequence oracle compares unique names with argument
+count and uses Cyclopts Boolean conversion for assignments. On terminals, the
+assignment property checks the resulting help format. Retain the fixed tables,
+including flags on both sides of help.
+
+Three separate in-memory mutations ignored the delimiter, accepted duplicates
+and forced JSON respectively. Each new property failed its corresponding
+control with exit 1. After restoration, all 102 focused tests and three
+snapshots passed. Ruff, ty, DF12 Pylint and Nose passed. CodeScene scored all
+seven changed modules 10.00. The measured total against `ad787c3` is 1458 net
+Python lines and 61 fixture lines, or 1519 of 1520.
+
+### Integrated wheel verification
+
+For `737981561cf3a5ed87431f1c8e56bf1b8fb556dd` on `ad787c3`, the fresh wheel
+SHA-256 was `8c206de6abdcb04c08274d526308b5bf15d94be8b529184307b0b80fe1868aa1`.
+The isolated interpreter imported the installed protocol from site-packages.
+The probe passed both consumer smoke bindings, invalid input and generated
+help. Assigned true and false help switches each exited zero with empty stderr.
+An invalid assignment and a repeated switch each exited two with empty stdout.
+The worktree remained clean. With `root` set to the checkout and `out` to an
+empty private directory, the following sequence succeeded.
+
+```sh
+uv build --wheel --out-dir "$out"
+sha256sum "$out"/*.whl
+uv venv --python 3.14 "$out/.venv"
+UV_PROJECT_ENVIRONMENT="$out/.venv" uv sync --locked --no-dev --no-build --no-install-project
+uv pip install --no-deps --python "$out/.venv/bin/python" "$out"/*.whl
+unset PYTHONPATH
+cd /
+timeout 15 "$out/.venv/bin/python" -I "$root/tests/protocol_wheel.py" </dev/null
+```
