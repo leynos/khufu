@@ -542,3 +542,9 @@ following command passed 34 tests.
 ```sh
 uv run --locked pytest -q tests/test_job_queries.py tests/test_step_intents.py
 ```
+
+### Local verification on the updated stack
+
+The candidate at `141b749` with predecessor `084bfe9` passed all nine local
+Make gates, including 672 tests. The audit excluded the unpublished local
+package.
