@@ -148,7 +148,7 @@ the plan and evidence in a PR targeting roadmap-1.4.1.
 
 Measure with `git diff --numstat origin/roadmap-1.4.1` after staging. The
 registry precedent uses two implementation modules and a test module. Allow
-1080 net code and test lines including the wheel harness and fixtures, 90 guide
+1300 net code and test lines including the wheel harness and fixtures, 90 guide
 and roadmap lines excluding this plan, no configuration changes and at most 400
 lines per code file. Reassess before expanding. A schema validator dependency
 requires checking the lock and recording a separate rationale. If a parser
@@ -298,3 +298,33 @@ allowance from 1050 to 1080 lines. The delta against `eb9bade` is 1011 net
 Python lines and 61 fixture lines. All 54 focused tests and three snapshots
 passed. Ruff and ty passed and CodeScene scored the test file 10.00. The
 runtime and installed wheel code are unchanged.
+
+## Pre-merge review at `d109357`
+
+The original terminal tests did not distinguish a plain failure from JSON. Add
+exact invalid-input and operation-failure messages, explicit JSON assignment
+and every exit category. Generate outer wire types in a separate test module to
+keep each file under 400 lines. This exposed an unhashable status reaching the
+set membership test. Require string status before that lookup. Budget 1300 net
+code and fixture lines for the observer, generated properties and negative
+controls. The measured total is 1219 net Python lines plus 61 fixture lines
+against `eb9bade`.
+
+Keep the invocation signature and allow callers to bind the operation,
+request-ID factory and an optional diagnostic observer together. The generated
+app is constructed once per binding, with no constructor argument for an
+alternative parser. Help and parsing receive the same app. The observer gets a
+fixed error code, canonical command and failure stage. Forwarding raw
+exceptions or using exception logging could expose messages or traceback data
+before redaction. Observer failures leave the public response intact. The
+independent canary control still observes the JSON serialization boundary.
+
+Both request-ID cases failed before introducing the binding. All 83 focused
+tests and three snapshots passed after repair. In isolated memory, substituting
+JSON for the terminal message, ignoring flag assignments, disabling fault
+reporting and bypassing individual failure-field checks each failed its
+corresponding witness. All 14 mutations were detected. Ruff, ty, the pinned
+DF12 rules and Vulture passed. CodeScene scored the five changed files 10.00.
+The wheel probe above using `build/protocol-premerge` confirmed both consumer
+bindings, invalid input and generated help on closed stdin. The SHA-256 was
+`c478d9575aa961b14b3443638313df137a3686cd22b56736fcea1c8d29e55798`.
