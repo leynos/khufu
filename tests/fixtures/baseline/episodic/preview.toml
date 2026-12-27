@@ -7,6 +7,8 @@ khufu = "73007a8c8ab30c53d2423d1a84a52d3545d45145"
 differences = [
   "Preview commands, config, manifests, chart metadata and local values match.",
   "Chart values.yaml changed updateStrategy.type from RollingUpdate to Recreate. The local overlay inherits it.",
+  "All three pricing cards now use schema_version 1 and service_kind llm.",
+  "The boot parser rejects the legacy cards beginning with pricing_snapshot_id. Copy the tested cards with the image.",
   "The builder dropped the PyO3 forward compatibility setting.",
   "Use the new lock and project file together. Cyclopts and Pydantic are direct dependencies.",
   "The runtime drops eventlet and changes the tei-rapporteur revision.",
@@ -47,6 +49,12 @@ loaded_config = "5f07476edf87cc59d68c461389ff03194e3bbea0f09d1205e95dfa4312deef8
 # CRI repoDigests for the loaded config and imageID reported by the running pod.
 loaded_manifest = "5f3dbfecb49a95c842878aee155f14fb38e3b9f76582fa749dbc79e7da0f3f49"
 running_manifest = "5f3dbfecb49a95c842878aee155f14fb38e3b9f76582fa749dbc79e7da0f3f49"
+
+# Dockerfile copies these cards to /app/config/pricing-snapshots.
+[build.pricing_schemas]
+"anthropic-2026-05.yaml" = 1
+"openai-2026-05.yaml" = 1
+"openai-2026-08.yaml" = 1
 
 [cluster]
 name = "khufu-dasc6r6c"

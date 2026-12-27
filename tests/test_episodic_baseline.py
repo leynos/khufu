@@ -133,3 +133,19 @@ def test_running_manifest_must_match_import() -> None:
     )
     with pytest.raises(AssertionError, match="Running manifest changed"):
         _verify_record(changed)
+
+
+def test_pricing_inputs_match_the_boot_parser() -> None:
+    """Require the complete tested card set and its compatibility boundary."""
+    record = tomllib.loads(RECORD.read_text(encoding="utf-8"))
+    build = record["build"]
+    assert build["pricing"] == "config/pricing-snapshots", "Wrong image inputs"
+    assert build["pricing_schemas"] == {
+        "anthropic-2026-05.yaml": 1,
+        "openai-2026-05.yaml": 1,
+        "openai-2026-08.yaml": 1,
+    }, "Missing or incompatible pricing card"
+    assert any(
+        "pricing_snapshot_id" in note and "reject" in note
+        for note in record["differences"]
+    ), "Legacy boot failure is undocumented"

@@ -235,3 +235,18 @@ and Helm bodies and an unrelated running manifest. Bind each step to its
 command or observation and compare the manifest pair. All eight focused tests
 then passed. Ruff, ty and CodeScene passed, with a score of 10.00 for the test
 module.
+
+## Pricing inputs after assessment 8122732545
+
+At `e099aa2`, hosted lint-test 52122930903 and Act validation 52122930908
+passed. Compare all three YAML cards under `config/pricing-snapshots`. The
+Anthropic May and OpenAI May and August 2026 cards at `baa4d21a` began with
+`pricing_snapshot_id`. At `93d0a3b`, each declares schema version 1 and service
+kind llm. The tested parser calls `_reject_legacy_document` from
+`load_snapshot` before building a snapshot. Reusing the older directory in the
+image would therefore break catalogue loading during startup.
+
+The new test failed on the missing card inventory. Require the exact three
+filenames, their schema versions and the compatibility note in the record. All
+nine focused tests passed after correction. Ruff, ty and whitespace checks
+passed. CodeScene scored the test module 10.00.
