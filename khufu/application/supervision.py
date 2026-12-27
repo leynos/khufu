@@ -102,7 +102,10 @@ def supervise(
         _dispatch(store, host, Attempt(job))
     current = store.worker(job)
     if not current:
-        return Verdict.UNKNOWN
+        # Without a persisted intent, a name is a search key only. An
+        # invocation-free worker can classify presence but never prove ownership.
+        attempt = Attempt(job)
+        return Worker(attempt).classify(host.inspect(attempt))
     # A claim changes the job state but can leave the worker row identical.
     prior = recover(store, job).state
     seen = host.inspect(current.attempt)
@@ -132,15 +135,13 @@ def _reconcile(
     """
     verdict = current.classify(seen)
     job = current.attempt.job
-    if verdict is Verdict.LIVE:
-        if prior is not State.RUNNING or store.worker(job) != current:
-            return Verdict.UNKNOWN
-        return verdict
-    if not current.confirmed_loss(seen):
+    if verdict is not Verdict.LIVE and not current.confirmed_loss(seen):
         return verdict
     with store.transaction():
         run = recover(store, job)
         if store.worker(job) != current or run.state is not prior:
             return Verdict.UNKNOWN
+        if verdict is Verdict.LIVE:
+            return verdict if run.state is State.RUNNING else Verdict.UNKNOWN
         _interrupt(store, current, run)
     return verdict

@@ -10,7 +10,6 @@ import pytest
 from khufu.adapters.ledger import ledger
 from khufu.application.jobs import recover
 from khufu.application.ledger import append
-from khufu.application.submission import submit
 from khufu.application.supervision import claim, finalize, supervise
 from khufu.domain.jobs import State
 from khufu.domain.ledger import Digest, Environment, Plan
@@ -194,18 +193,6 @@ def test_lost_finalizer(host: ManagerFixture, claimed: Attempt) -> None:
         assert _launch(store, host) is Verdict.UNKNOWN, "Guessed absent status"
         success = Stop("success", "0", "e" * 32)
         assert not finalize(store, attempt, _ID, success), "Replaced missing fields"
-
-
-def test_replay_before_dispatch(host: ManagerFixture) -> None:
-    """A crash between receipt and dispatch does not authorize a second start."""
-    with ledger(host.path) as store:
-        receipt = submit(store, _REQUEST, _OWNER, _OWNER)
-        assert not isinstance(receipt, Refusal), "Reservation failed"
-        observed = Attempt(receipt.job.job)
-        host.calls.append(observed)
-        assert _launch(store, host) is Verdict.UNKNOWN, "Guessed outcome"
-        assert host.calls == [observed], "Replayed dispatch after crash"
-        assert store.worker(observed.job) is None, "Invented a service"
 
 
 def test_migration(host: ManagerFixture) -> None:

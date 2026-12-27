@@ -300,7 +300,7 @@ run as a job. See khufu-design.md §11.
   - Requires 2.2.2.
   - Success: resubmitting a key with the same plan hash returns the same
     job, and a different plan hash returns a conflict with exit code `5`.
-- [x] 2.2.4. Implement transient systemd user-service supervision of workers.
+- [ ] 2.2.4. Implement transient systemd user-service supervision of workers.
   - Requires 2.2.3 and 1.1.3.
   - Commit the job before starting the unit; record and verify the unit
     identity; reconcile the commit-to-start crash window by unit name.

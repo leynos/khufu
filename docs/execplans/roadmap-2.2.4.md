@@ -1,10 +1,11 @@
 # 2.2.4. Supervise durable workers with systemd user services
 
-Status: IMPLEMENTED. Hosted review remains open. This task lets a committed job
-continue when its invoking process exits. Success is observable when an
-isolated installed Khufu worker runs in a transient systemd user service, a
-separate observer can disconnect, and restart reconciliation never invents or
-adopts an unowned worker.
+Status: INTEGRATION PENDING.
+
+This task lets a committed job continue when its invoking process exits.
+Success is observable when an isolated installed Khufu worker runs in a
+transient systemd user service, a separate observer can disconnect, and restart
+reconciliation never invents or adopts an unowned worker.
 
 ## Scope and design traceability
 
@@ -567,3 +568,38 @@ tree `7f187abedf1eef377d7e7bc3b886cc6d7131a433` passed four doctor cases and
 one snapshot. They cover the `loginctl` query, a degraded reachable manager
 with lingering disabled and a successful result with one warning. This is
 source evidence only. Integrated and installed warning evidence remains open.
+
+### Assessment 8127321274 and outstanding integration
+
+The published candidate `fe98db4f7698abc2e8da83cd17c40a471becafde` passed all
+nine local gates with 817 tests and five snapshots. The dependency audit
+excluded the unpublished local project. Hosted
+[CI](https://github.com/leynos/khufu/actions/runs/52151156116) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52151156181) both
+succeeded on that head. Those results precede the following repairs.
+
+Four regression cases failed at that head. A replay without a worker record
+skipped inspection entirely. It now inspects the deterministic first attempt
+once. An absent unit or unavailable inspection gives `UNKNOWN`. A present unit
+without a receipt gives `ORPHAN`. No case authorizes a start, adoption, signal
+or ledger write. The tests compare the complete logical database before and
+after replay and check the manager calls.
+
+A competing observer also demonstrated that loss can commit `INTERRUPTED`
+without changing the worker row. Returning `LIVE` now requires both the same
+worker and the same running job state inside one transaction after inspection.
+The external manager call stays outside the transaction. This preserves the
+version 4 ledger format.
+
+The focused supervision suite passed 81 tests. The repaired tree
+`0670a94c0ed264082c70213fda3969ed9b0c452d` produced wheel SHA-256
+`3049da35c4a2fde7778b26f6e819a4c45116c7dc8e3c2e93ff50fcd14825143c`. CPython
+3.14.7 loaded the isolated installation for 20 passing replay and worker tests.
+The installed user-service witness rejected missing and foreign receipts.
+Invocation `d1a0fb2b262a4ae481fcd111e890ea11` remained active after observer
+termination, recorded successful exit zero with finalizer event
+`703cac86535e49019cb24f8ead58b563` and was collected.
+
+The lingering warning still requires an installed combined candidate with
+[PR 78](https://github.com/leynos/khufu/pull/78). Keep the roadmap task open
+until that check and the repaired candidate gates have passed.
