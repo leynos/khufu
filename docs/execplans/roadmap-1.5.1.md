@@ -1,7 +1,7 @@
 # 1.5.1. Discover versioned application contracts without executing code
 
-Status: PR #66. Local and hosted gates passed at `ba1259c`. Renew verification
-for the additional decoder mapping controls.
+Status: PR #66. The integrated gates and hosted checks passed at `4158b7b`.
+Formal review is pending.
 
 ## Purpose / big picture
 
@@ -306,7 +306,8 @@ No consumer or cluster state needs reversal.
 - [x] 27 December 2026. Head `ba1259c` verified ingress field combinations.
       All 521 tests and five snapshots passed. Hosted CI 52133933418 and Act
       Validation 52133933476 passed.
-- [ ] Renew integrated gates and hosted review for the mapping tests.
+- [x] Verify the decoder mapping controls at `4158b7b` with 540 tests.
+- [ ] Complete formal review of the integrated candidate.
 
 ## Surprises & discoveries
 
@@ -568,4 +569,9 @@ scored the eight changed Python files 10.00. The installed probe above used
 The staged package tree was `20f02c484fcc632274a84556a24d217e4f4ab54c`. Wheel
 SHA-256 `add7458bb68c32f7a7c696a7f93a36ea449d32687cf12850ea9bec3a93f7c6c9`
 passed both consumer discoveries and all three refusal cases (exit 0,
-`/tmp/khufu-151-guard-wheel.out`). Full candidate gates remain separate.
+`/tmp/khufu-151-guard-wheel.out`). The integrated results follow.
+
+All nine local Make gates passed on the candidate published as `4158b7b`. The
+regular and instrumented runs passed 540 tests. Tracked coverage was 98.26%.
+Logs use `/tmp/<target>-khufu-roadmap-1.5.1-2.out`. Hosted CI 52139271068 and
+Act Validation 52139271076 passed.
