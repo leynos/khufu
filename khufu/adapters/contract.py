@@ -10,6 +10,7 @@ import typing as typ
 if typ.TYPE_CHECKING:
     from pathlib import Path
 
+from khufu.ports.contract import SourceError
 from khufu.schemas.contract_fields import checkout_path
 
 
@@ -35,17 +36,18 @@ class Checkout:
 
         Raises
         ------
-        OSError
+        SourceError
             On escape or a missing or unsuitable input.
         """
-        target = (self._root / path).resolve(strict=True)
+        try:
+            target = (self._root / path).resolve(strict=True)
+        except OSError:
+            raise SourceError from None
         if not target.is_relative_to(self._root):
-            msg = "Path leaves checkout"
-            raise OSError(msg)
+            raise SourceError
         valid = target.is_dir() if directory else target.is_file()
         if not valid:
-            msg = "Unexpected input kind"
-            raise OSError(msg)
+            raise SourceError
         return target
 
     def read(self) -> bytes:
@@ -55,18 +57,26 @@ class Checkout:
         -------
         bytes
             Raw .khufu.toml contents for the decoder.
+
+        Raises
+        ------
+        SourceError
+            When the declaration cannot be read.
         """
-        return self._resolve(".khufu.toml", directory=False).read_bytes()
+        path = self._resolve(".khufu.toml", directory=False)
+        try:
+            return path.read_bytes()
+        except OSError:
+            raise SourceError from None
 
     def require(self, path: str, *, directory: bool) -> None:
         """Check a reference such as the chart directory without opening it.
 
         Raises
         ------
-        OSError
+        SourceError
             On an absolute path, parent traversal or invalid target.
         """
         if not checkout_path(path):
-            msg = "Expected a checkout-relative input"
-            raise OSError(msg)
+            raise SourceError
         self._resolve(path, directory=directory)

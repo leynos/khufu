@@ -1,7 +1,7 @@
 # 1.5.2. Validate local workspaces against the selected Khufu toolchain
 
-Status: IMPLEMENTED. Local and hosted gates passed at `b1fb4e2`. The domain
-boundary repair passed focused and installed checks. Integrated gates remain.
+Status: IMPLEMENTED. The integrated local gates passed with 600 tests. Hosted
+verification of the updated discovery integration remains open.
 
 ## Purpose / big picture
 
@@ -577,3 +577,7 @@ targets passed, including 583 tests. The local logs for `fmt`, `check-fmt`,
 `/tmp/<target>-khufu-roadmap-1.5.2-2.out`. The workflow contract log is
 `/tmp/test-workflow-contracts-khufu-roadmap-1.5.2.out`. The audit excluded the
 unpublished local package.
+
+The follow-up combined `e482efb` and `4158b7b`. All nine local Make gates
+passed, including 600 tests, six snapshots and 85 import-boundary checks. The
+logs are at `/tmp/<target>-khufu-pr76-roadmap-1.5.2-merge4158b7b.out`.

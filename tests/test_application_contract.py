@@ -10,7 +10,6 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from khufu.domain.contract import Contract
 from khufu.schemas.contract import ContractError, decode
 from khufu.schemas.contract_fields import checkout_path, health_path, location
 from khufu.schemas.envelope import Exit, encode
@@ -170,6 +169,7 @@ def test_secret_free_problem(capfd: pytest.CaptureFixture[str]) -> None:
         ('[health]\nlive = "relative"', "/health/live"),
         ("[storage]\npersistence_required = 1", "/storage/persistence_required"),
         ('[storage]\nwritable_paths = ["/tmp/../x"]', "/storage/writable_paths/0"),
+        ('[storage]\nwritable_paths = ["tmp"]', "/storage/writable_paths/0"),
         ('[checks]\nfixtures = ["a","a"]', "/checks/fixtures/1"),
         ('[checks]\nmigrations = ["run me"]', "/checks/migrations/0"),
         ('[checks]\nfunctional = "run"', "/checks/functional"),
@@ -310,15 +310,13 @@ def test_infrastructure_key_priority(section: str) -> None:
 
 @given(st.binary())
 def test_decode_bytes(data: bytes) -> None:
-    """Arbitrary bytes must yield a contract or a structured rejection."""
-    try:
-        model = decode(data)
-    except ContractError as error:
-        code = error.failure.code
-    else:
-        assert isinstance(model, Contract), "Unexpected decode result"
-        return
-    assert code == "INVALID_CONTRACT", "Unexpected failure"
+    """An invalid UTF-8 byte after any prefix must fail at the document root."""
+    with pytest.raises(ContractError) as caught:
+        decode(data + b"\xff")
+    failure = caught.value.failure
+    assert failure.code == "INVALID_CONTRACT", "Wrong decoder failure"
+    assert isinstance(failure.field, str), "Missing root pointer"
+    assert not failure.field, "Expected a document rejection"
 
 
 @given(st.text())

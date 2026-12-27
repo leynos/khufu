@@ -7,6 +7,14 @@ its inputs. Filesystem details belong to the implementing adapter.
 import typing as typ
 
 
+class SourceError(OSError):
+    """The source cannot supply the declaration or a required input."""
+
+    def __init__(self) -> None:
+        """Exclude all host paths from refusals."""
+        super().__init__("Unavailable checkout input")
+
+
 class ContractSource(typ.Protocol):
     """Provide one contract and verify the referenced checkout objects."""
 
@@ -16,10 +24,15 @@ class ContractSource(typ.Protocol):
         Returns
         -------
         bytes
-            Contents of .khufu.toml.
+            The encoded application declaration.
+
+        Raises
+        ------
+        SourceError
+            On an unavailable declaration.
         """
         ...
 
     def require(self, path: str, *, directory: bool) -> None:
-        """Require a contained file or directory, raising OSError on refusal."""
+        """Require a contained file or directory, raising SourceError on refusal."""
         ...
