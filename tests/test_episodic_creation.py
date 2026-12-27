@@ -7,8 +7,8 @@ by tests/manual/episodic_inputs.py.
 """
 
 import asyncio
+import importlib.util
 import re
-import runpy
 import shlex
 import tomllib
 from pathlib import Path
@@ -205,10 +205,14 @@ def test_temporary_close_failure(tmp_path: Path) -> None:
     recipe = tomllib.loads(RECORD.read_text(encoding="utf-8"))["run"]["write"]
     script = tmp_path / "probe.py"
     script.write_text(shlex.split(recipe)[-1], encoding="utf-8")
+    spec = importlib.util.spec_from_file_location("temporary_write_probe", script)
+    assert spec is not None, "Missing probe module"
+    assert spec.loader is not None, "Missing source loader"
+    probe = importlib.util.module_from_spec(spec)
     close = mock.Mock(side_effect=OSError("delayed write failure"))
     with mock.patch(
         "tempfile.TemporaryFile", return_value=mock.Mock(close=close)
     ) as temporary:
         with pytest.raises(OSError, match="delayed write failure"):
-            runpy.run_path(str(script))
+            spec.loader.exec_module(probe)
         temporary.return_value.write.assert_called_once_with(b"x")

@@ -471,3 +471,7 @@ baseline only.
 
 The focused command above passed 148 tests on this integration (exit 0,
 `/tmp/khufu-123-45b1943-focused.out`).
+
+The subsequent integration of `51b88aa` with `e7a9558` also passed all nine
+gates with 286 tests. Logs are at `/tmp/<target>-khufu123-e7a9558.out`. The
+latter predecessor carries the instrumented-loader correction.
