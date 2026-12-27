@@ -7,7 +7,7 @@ from unittest import mock
 import pytest
 from pytest_bdd import given, scenario, then, when
 
-from khufu.cli.protocol import invoke
+from khufu.cli.protocol import Invocation, invoke
 from khufu.schemas.envelope import Exit, Failure, Success
 
 
@@ -165,3 +165,86 @@ def test_binding_defect() -> None:
     assert json.loads(err.getvalue())["error"]["code"] == "INTERNAL_ERROR", (
         "Wrong error"
     )
+
+
+@pytest.mark.parametrize(
+    ("argv", "exit_code", "message"),
+    [
+        (["doctor", "--bad"], 2, "Invalid command or arguments. Check command help."),
+        (["doctor"], 5, "Plan changed"),
+    ],
+)
+def test_human_error(argv: list[str], exit_code: int, message: str) -> None:
+    """Terminal failures emit one plain message without a result."""
+    out, err = Terminal(), io.StringIO()
+    outcome = Failure(Exit.CONFLICT, "STALE", "Plan changed")
+    status = invoke(argv, lambda _: outcome, stdout=out, stderr=err)
+    assert status == exit_code, "Wrong failure classification"
+    assert not out.getvalue(), "Unexpected result"
+    assert err.getvalue() == message + "\n", "Wrong terminal message"
+
+
+def test_explicit_json_value() -> None:
+    """A boolean assignment also selects the machine channel."""
+    out, err = Terminal(), io.StringIO()
+    status = invoke(
+        ["doctor", "--json=true"], lambda _: Success({}), stdout=out, stderr=err
+    )
+    assert status == 0, "JSON flag rejected"
+    assert not err.getvalue(), "Unexpected error"
+    assert json.loads(out.getvalue())["command"] == "doctor", "Human output"
+
+
+@pytest.mark.parametrize("classification", list(Exit))
+def test_all_channels(classification: Exit) -> None:
+    """Each classified result uses exactly its designated stream."""
+    out, err = io.StringIO(), io.StringIO()
+    success = classification == Exit.SUCCESS
+    result = Success({}) if success else Failure(classification, "BAD", "Failure")
+    status = invoke(["doctor"], lambda _: result, stdout=out, stderr=err)
+    assert status == int(classification), "Exit changed"
+    selected, quiet = (out, err) if success else (err, out)
+    assert not quiet.getvalue(), "Unexpected other stream"
+    assert selected.getvalue().count("\n") == 1, "Extra document"
+    assert json.loads(selected.getvalue())["status"] == (
+        "succeeded" if success else "error"
+    ), "Wrong status"
+
+
+@pytest.mark.parametrize("observer_fault", [None, RuntimeError("private")])
+def test_observe_internal(observer_fault: Exception | None) -> None:
+    """Only public command vocabulary and fixed categories reach diagnostics."""
+    reporter = mock.Mock(side_effect=observer_fault)
+    operation = mock.Mock(side_effect=RuntimeError("private"))
+    out, err = io.StringIO(), io.StringIO()
+    context = Invocation(operation, report_error=reporter)
+    status = invoke(["app", "get", "private"], context, stdout=out, stderr=err)
+    operation.assert_called_once()
+    reporter.assert_called_once_with("INTERNAL_ERROR", "app.get", "operation")
+    assert status == 70, "Wrong failure status"
+    assert not out.getvalue(), "Partial result"
+    assert err.getvalue().count("\n") == 1, "Additional diagnostics"
+    diagnostic = err.getvalue()
+    assert "private" not in diagnostic, "Exposed internal input"
+    error = json.loads(diagnostic)["error"]
+    assert error["code"] == "INTERNAL_ERROR", "Wrong code"
+    assert error["message"] == "Could not produce a response.", (
+        "Observer altered message"
+    )
+
+
+def test_one_generated_parser() -> None:
+    """A caller can reuse one generated parser without leaking help state."""
+    operation = mock.Mock(return_value=Success({}))
+    context = Invocation(operation)
+    parser = context.app
+    help_out, result, err = io.StringIO(), io.StringIO(), io.StringIO()
+    status = invoke(["doctor", "--help"], context, stdout=help_out, stderr=err)
+    assert status == 0, "Help failed"
+    assert json.loads(help_out.getvalue())["command"] == "help", "Missing help"
+    operation.assert_not_called()
+    assert invoke(["doctor"], context, stdout=result, stderr=err) == 0, "Request failed"
+    operation.assert_called_once()
+    assert json.loads(result.getvalue())["command"] == "doctor", "Help state leaked"
+    assert context.app is parser, "Generated parser replaced"
+    assert not err.getvalue(), "Unexpected error"

@@ -4,8 +4,9 @@ import json
 import sys
 import typing as typ
 
-from khufu.cli.agent_context import agent_context
+from khufu.cli.agent_context import Inventory, agent_context
 from khufu.cli.protocol import invoke
+from khufu.schemas.bounds import Page
 from khufu.schemas.envelope import Exit, Failure, Success
 from khufu.skills import workflow
 
@@ -13,21 +14,51 @@ if typ.TYPE_CHECKING:
     from khufu.cli.registry import Request
 
 
-def _context(request: Request) -> Success | Failure:
+class _ContextPage(Page):
+    """Partition a shared page into the public arrays without adding fields."""
+
+    def result(self, items: list[object], cursor: str | None) -> Success:
+        """Restore the three arrays after the shared selector bounds the records.
+
+        Returns
+        -------
+        Success
+            The public page with the original continuation.
+        """
+        fields = dict(self.metadata.result)
+        fields["commands"] = [item for item in items if isinstance(item, dict)]
+        fields["applications"] = [item for item in items if isinstance(item, str)]
+        fields["profiles"] = [item[0] for item in items if isinstance(item, tuple)]
+        summary = json.dumps({**fields, "next_cursor": cursor}, separators=(",", ":"))
+        return Success(
+            fields, summary=summary, truncated=cursor is not None, next_cursor=cursor
+        )
+
+
+_EMPTY = Inventory()
+
+
+def _context(request: Request, inventory: Inventory = _EMPTY) -> Page | Failure:
     """Supply public inventory only when its providers are installed.
 
     Returns
     -------
-    Success | Failure
+    Page | Failure
         The public index or a fixed selection diagnostic.
     """
     try:
-        index = agent_context(request)
+        index = agent_context(request, inventory)
     except ValueError:
         return Failure(
             Exit.INVALID_INPUT, "INVALID_SELECTION", "Unknown command or application."
         )
-    return Success(index, summary=json.dumps(index, separators=(",", ":")))
+    revision = json.dumps(index, sort_keys=True)
+    commands = typ.cast("list[object]", index.pop("commands"))
+    applications = typ.cast("list[str]", index.pop("applications"))
+    profiles = typ.cast("list[str]", index.pop("profiles"))
+    # Tag profile IDs so equal names in distinct collections stay distinct.
+    records = [*commands, *applications, *((name,) for name in profiles)]
+    return _ContextPage(records, revision, metadata=Success(index))
 
 
 def _skill() -> Success | Failure:
@@ -47,14 +78,14 @@ def _skill() -> Success | Failure:
     return Success({"path": path}, summary=path)
 
 
-def dispatch(request: Request) -> Success | Failure:
+def dispatch(request: Request) -> Success | Failure | Page:
     """Handle a registered operation without simulating unavailable services.
 
     For example, a skill-path request resolves the installed Markdown file.
 
     Returns
     -------
-    Success | Failure
+    Success | Failure | Page
         The operation outcome for the shared renderer.
     """
     match request.command.path:

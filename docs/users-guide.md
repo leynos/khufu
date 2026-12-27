@@ -328,13 +328,18 @@ library uses 65,536 bytes as the aggregate log budget. The complete JSON
 response including its newline also fits within 65,536 bytes. Escaped text and
 metadata can reduce the number of records on a page.
 
+The `report get` parser accepts the same `--limit` and `--cursor` options for a
+pageable summary. Keep the report identifier and delivery options unchanged
+between pages. This parser support does not provide a report producer.
+
 When `truncated` is true, pass `next_cursor` as `--cursor` on the same query
 with the same effective limit. A null cursor ends the sequence. An invalid
 limit or token returns `INVALID_PAGE` (exit 2). A changed source returns
 `STALE_PAGE` (exit 5). Restart from the beginning in that case. If an
 individual record cannot fit, `RESPONSE_TOO_LARGE` (exit 70) replaces the
 result. An oversized failure retains its shell category and drops excessive
-detail. No partial JSON is written.
+detail. A producer that attempts to return an unusable cursor fails with
+`CONTINUATION_UNAVAILABLE` (exit 70). No partial JSON is written.
 
 ## Durable jobs
 
@@ -643,11 +648,14 @@ The candidate wheel includes a workflow skill. Its examples bind
 not run either application. The intended smoke checks exercise a series profile
 in Episodic and deterministic report generation in Ghillie.
 
-The command index describes potential effects before any dry run. Empty profile
-and application lists mean no IDs were supplied to the index. They are not a
-claim that the host has no configured applications. Use the installed
-executable to inspect the index, then request the plan contract. The skill path
-points to a file that remains available after exit.
+The command index describes potential effects before any dry run. A page may
+have empty profile and application arrays even when later pages contain IDs.
+Follow `next_cursor` until `truncated` is false. Repeat the same filters and
+limit with `--cursor` and the returned token. The default limit is 20 total
+records. Commands come first, followed by application IDs and profile names.
+Concatenate each array separately. Restart if the source changes. Use the
+installed executable to inspect the index, then request the plan contract. The
+skill path points to a file that remains available after exit.
 
 ```sh
 khufu agent-context --json

@@ -10,7 +10,7 @@ import hypothesis
 import pytest
 from hypothesis import strategies as st
 
-from khufu.cli.protocol import invoke
+from khufu.cli.protocol import Invocation, invoke
 from khufu.schemas.bounds import Page, select_page
 from khufu.schemas.envelope import Exit, Failure, Success, encode
 
@@ -245,15 +245,17 @@ def test_encoded_overhead() -> None:
 def test_empty_line_bound() -> None:
     """Count separators and empty JSON strings against the byte limit."""
     records = mock.MagicMock()
+    # Exhaustion would fail the operation if it tried to scan the entire source.
     records.configure_mock(**{
         "__len__.return_value": 50000,
-        "__getitem__.return_value": "",
+        "__getitem__.side_effect": iter([""] * 22000),
     })
     page = Page(records, "logs")
     result = _invoke(page, "logs", "get", "--job", "job", "--limit", "1000000000")
-    assert records.__getitem__.call_count < 22000, "Excessive scan"
     assert result["truncated"], "Missing continuation"
-    assert 20000 < len(result["result"]["items"]) < 22000, "Unexpected size"
+    lines = result["result"]["items"]
+    assert 20000 < len(lines) < 22000, "Unexpected size"
+    assert set(lines) == {""}, "Empty lines changed"
 
 
 @pytest.mark.parametrize("limit", [99, 100, 101])
@@ -297,3 +299,81 @@ def test_wrapper_bytes(encoding: str, size: int) -> None:
     else:
         assert status == 70, "Oversized payload accepted"
         assert body["error"]["code"] == "RESPONSE_TOO_LARGE", "Wrong fallback"
+
+
+def test_summary_continuation() -> None:
+    """Recover a report's checks with its identity and warnings on each page."""
+    checks = [{"step": index} for index in range(21)]
+    metadata = Success({"suite": "smoke"}, job_id="job_a", warnings=("partial",))
+    page = Page(checks, "revision", key="checks", metadata=metadata)
+    args = ("report", "get", "report_a", "--json")
+    first = _invoke(page, *args)
+    assert first["truncated"], "Missing summary continuation"
+    assert first["result"]["checks"] == checks[:20], "Wrong summary prefix"
+    resume = ("--cursor", first["next_cursor"])
+    last = _invoke(page, *args, "--limit", "20", *resume)
+    assert last["result"]["checks"] == checks[20:], "Missing final check"
+    assert not last["truncated"], "Terminal summary truncated"
+    assert last["next_cursor"] is None, "Trailing summary continuation"
+    for body in (first, last):
+        assert body["result"]["suite"] == "smoke", "Lost metadata"
+        assert body["job_id"] == "job_a", "Wrong job"
+        assert body["warnings"] == ["partial"], "Lost warning"
+    _invoke(page, "report", "get", "report_b", *resume, expected=2)
+
+
+def test_unusable_continuation() -> None:
+    """A producer cannot advertise an option the command cannot parse."""
+    body = _invoke(Page(range(21), "rev"), "doctor", expected=70)
+    assert body["error"]["code"] == "CONTINUATION_UNAVAILABLE", "Unusable cursor"
+
+
+@pytest.mark.parametrize(
+    ("command", "record", "error"),
+    [
+        ("report.get", float("nan"), ValueError),
+        ("report.get", object(), TypeError),
+        ("logs.get", "one\ntwo", ValueError),
+    ],
+)
+def test_invalid_producer(command: str, record: object, error: type[Exception]) -> None:
+    """Surface malformed records before writing any partial result."""
+    with pytest.raises(error):
+        select_page(Page([record], "rev"), command, {}, "req")
+
+
+def test_read_only() -> None:
+    """Leave caller-owned inputs untouched when a page is selected."""
+    records = [{"value": "a"}, {"value": "b"}]
+    metadata = Success({"suite": "smoke"})
+    page = Page(records, "r", metadata=metadata)
+    operation = mock.Mock(return_value=page)
+    out, err = io.StringIO(), io.StringIO()
+    status = invoke(["app", "list", "--limit", "1"], operation, stdout=out, stderr=err)
+    assert status == 0, "Page rejected"
+    operation.assert_called_once()
+    assert not err.getvalue(), "Unexpected diagnostic"
+    assert json.loads(out.getvalue())["result"]["items"] == records[:1], "Wrong slice"
+    assert records == [{"value": "a"}, {"value": "b"}], "Records mutated"
+    assert page.metadata == Success({"suite": "smoke"}), "Metadata mutated"
+
+
+def test_injected_page_identity() -> None:
+    """Size the terminal page using exactly the identifier sent to the client."""
+    request_id = "req_short"
+    empty = encode(
+        Success({"items": [""]}), command="report.get", request_id=request_id
+    )
+    row = "x" * (65536 - len(empty.encode()) - 1)
+    factory = mock.Mock(return_value=request_id)
+    operation = mock.Mock(return_value=Page([row], "revision"))
+    context = Invocation(operation, request_id_factory=factory)
+    out, err = io.StringIO(), io.StringIO()
+    status = invoke(["report", "get", "report_a"], context, stdout=out, stderr=err)
+    assert status == 0, "Fitting summary rejected"
+    factory.assert_called_once_with()
+    operation.assert_called_once()
+    assert not err.getvalue(), "Unexpected diagnostic"
+    wire = out.getvalue()
+    assert len(wire.encode()) == 65536, "Wrong page budget"
+    assert json.loads(wire)["request_id"] == request_id, "Identity changed"
