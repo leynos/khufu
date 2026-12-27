@@ -1,7 +1,7 @@
 # 1.4.3. Bound complete responses and resume ordered results
 
-Status: The rendering repair passed local gates and installed checks.
-Verification after the predecessor lands remains open.
+Status: Local and hosted gates passed for the 097867c increment. Formal review
+and integration after PR #64 lands remain open.
 
 ## Purpose and conformance basis
 
@@ -564,5 +564,46 @@ PR #64 lands.
 
 ### Local verification on the updated stack
 
-The candidate at `2314a36` with tree `6aa19e1` passed all nine local Make
-gates, including 497 tests. The audit excluded the unpublished local package.
+The nine local gates ran against staged tree
+`6aa19e11b3de4c381355ba26a0839c8411f43a9b` with the rendering repair. Commit
+`2314a36` was the checkout parent. Its tree was `fb58d92` and did not contain
+the repaired protocol or tests. The repaired tree passed 497 tests. The audit
+excluded the unpublished local package.
+
+The following comparison reports only this ExecPlan. It establishes that the
+published source and tests match the full gate run.
+
+```sh
+git diff --stat 6aa19e11b3de4c381355ba26a0839c8411f43a9b 097867c
+```
+
+Each local gate exited zero. The test target used one pytest worker. The logs
+follow in execution order.
+
+- `make fmt` — `/tmp/fmt-khufu-pr76-roadmap-1.4.3-6aa19e1.out`
+- `make check-fmt` — `/tmp/check-fmt-khufu-pr76-roadmap-1.4.3-6aa19e1.out`
+- `make typecheck` — `/tmp/typecheck-khufu-pr76-roadmap-1.4.3-6aa19e1.out`
+- `make lint` — `/tmp/lint-khufu-pr76-roadmap-1.4.3-6aa19e1.out`
+- `make test` — `/tmp/test-khufu-pr76-roadmap-1.4.3-6aa19e1.out`
+- `make test-workflow-contracts` —
+  `/tmp/test-workflow-contracts-khufu-pr76-roadmap-1.4.3-6aa19e1.out`
+- `make audit` — `/tmp/audit-khufu-pr76-roadmap-1.4.3-6aa19e1.out`
+- `make markdownlint` — `/tmp/markdownlint-khufu-pr76-roadmap-1.4.3-6aa19e1.out`
+- `make nixie` — `/tmp/nixie-khufu-pr76-roadmap-1.4.3-6aa19e1.out`
+
+The later documentation checks used
+`/tmp/<target>-khufu-roadmap-1.4.3-evidence.out`.
+
+### Hosted verification at `097867c`
+
+The assessed head was `097867c832981bb1881d7b39e820d3faff96e773` against
+`6a604f4062bf5f247351287ee67557d83f4c2508`. The local suite passed 497 tests.
+Hosted
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52143733464) and
+[CI](https://github.com/leynos/khufu/actions/runs/52143733383) passed on that
+head. PR #64 has since advanced. Require its merge first, then verify the
+landed base, integrated head, local gates, required hosted checks and formal
+review before merging this increment.
+
+Keep the roadmap item unchecked until that verification passes. Refresh the
+saved Unit Architecture pre-merge result before deciding readiness.
