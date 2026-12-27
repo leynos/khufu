@@ -625,3 +625,31 @@ review before merging this increment.
 
 Keep the roadmap item unchecked until that verification passes. Refresh the
 saved Unit Architecture pre-merge result before deciding readiness.
+
+### Integrate PR #64 at f4fe5fa
+
+Merge `origin/roadmap-1.4.2` at `f4fe5fa0460a599618f0d446cf7076a70ce7b8e1` into
+`5ccd971695d7bc5494a7057cfd7cf7aefd9fd07f` with
+`git merge --no-ff --no-commit origin/roadmap-1.4.2`. Preserve the registry
+help argument validator alongside pagination and bounded rendering. Keep the
+parent wheel checks for help after an Episodic operand and a Ghillie option,
+plus the existing list, report, byte-limit and replay probes. Keep the channel
+tests within 400 lines by avoiding redundant local variables.
+
+The following selection passed 259 tests and five snapshots.
+
+```sh
+uv run --locked pytest -q tests/test_bounds*.py tests/test_page_identity.py \
+  tests/test_protocol*.py tests/test_command_registry.py tests/test_registry_validation.py --tb=short
+cs delta --staged --error-on-warnings f4fe5fa
+```
+
+The staged delta reported no new CodeScene findings. The code and fixture delta
+against the new parent is 1,258 net lines within the 1,260 allowance. The
+isolated build and locked installation above from exported index tree
+`2b0cc779fbbe9fbe2f7b9f1819d6054dc9098026` yielded wheel SHA-256
+`7ec5c0f800d82eec2d6835dd450a65f8b724584ed7bee8773224a04902e0ab4f`. Running the
+installed interpreter with `-I` and closed stdin from outside the checkout
+exited zero. Both consumer smoke bindings, paging, wire boundaries, invalid
+input and generated help passed. No live application was exercised. Refresh
+full gates, hosted checks and review for the merge.
