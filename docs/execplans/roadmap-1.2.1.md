@@ -250,3 +250,14 @@ The new test failed on the missing card inventory. Require the exact three
 filenames, their schema versions and the compatibility note in the record. All
 nine focused tests passed after correction. Ruff, ty and whitespace checks
 passed. CodeScene scored the test module 10.00.
+
+## Node selection on replay
+
+Candidate `a492dd8` passed 147 tests and hosted runs 52124200050 and
+52124199981. Review 8122912147 identified the missing pre-creation check in
+the replay instructions. Pull the digest-qualified reference and require the
+expected repository digest among all local manifest identities before creation.
+The retained Podman image passed the exact comparison. This recheck cannot
+establish when the original pull occurred. The old recipe failed the new
+ordering test. All 12 focused tests passed after correction, including missing
+pull, disabled verification and late verification controls.

@@ -16,6 +16,8 @@ def _verify_record(source: str) -> None:
     instructions = {
         "preflight": "podman info",
         "build": "podman build",
+        "pull": 'podman pull "$node"',
+        "verify_node": 'grep -Fx -- "$expected" || exit 1',
         "create": "kind create cluster",
         "identify": "kubectl get ns kube-system",
         "save": "podman save",
@@ -89,6 +91,9 @@ def test_preview_preserves_application_operation() -> None:
     ("before", "after", "reason"),
     [
         ('"migrate", "deploy"', '"deploy", "migrate"', "Unsafe replay order"),
+        ("podman pull", "echo", "Wrong instructions for pull"),
+        ("grep -Fx", "echo", "Wrong instructions for verify_node"),
+        ('"verify_node", "create"', '"create", "verify_node"', "Unsafe replay order"),
         ("@sha256:", "@", "Missing digest"),
         (
             "created_id_listed = true",

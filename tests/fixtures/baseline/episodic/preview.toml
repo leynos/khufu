@@ -88,7 +88,7 @@ storage = "Pod-scoped emptyDir loses blobs on replacement"
 # Reject occupied names and tags. Substitute the measured node reference above.
 [run]
 order = [
-  "preflight", "build", "create", "identify", "save", "load", "namespace",
+  "preflight", "build", "pull", "verify_node", "create", "identify", "save", "load", "namespace",
   "bootstrap", "database", "migrate", "deploy", "write", "health", "create_profile",
   "list", "repeat", "persist", "verify", "delete", "absence",
 ]
@@ -100,6 +100,11 @@ Export KIND_EXPERIMENTAL_PROVIDER=podman. Check kind get clusters and podman ima
 Use image=localhost/episodic:$tag and a fresh cluster. Verify checkout and lock before building.
 """
 build = 'podman build --tag "$image" .'
+pull = 'podman pull "$node" || exit 1'
+verify_node = """
+expected="docker.io/kindest/node@${node##*@}"
+podman image inspect "$node" --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep -Fx -- "$expected" || exit 1
+"""
 create = """
 Pipe cluster.config to systemd-run --scope --user -p Delegate=yes env KIND_EXPERIMENTAL_PROVIDER=podman \\
   kind create cluster --name "$cluster" --config - --wait 180s --image "$node" --kubeconfig "$KUBECONFIG"
