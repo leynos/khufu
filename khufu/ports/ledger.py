@@ -111,5 +111,10 @@ class Ledger(typ.Protocol):
         -------
         tuple[Change,...]
             The immutable replay sequence.
+
+        Raises
+        ------
+        LedgerError
+            If the job is unknown or has unclassified legacy evidence.
         """
         ...

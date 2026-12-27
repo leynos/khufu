@@ -1,10 +1,11 @@
 # 2.2.2. Implement pure job and step state machines
 
-Status: APPROVED. This task defines which job and step transitions are legal
-and how each external step is recorded across interruption. Success is
-observable when generated event sequences cannot produce an illegal state, and
-an independent reader can always find a durable intent for any effect that may
-have started.
+Status: IMPLEMENTED. Review repair awaiting integrated checks.
+
+This task defines which job and step transitions are legal and how each
+external step is recorded across interruption. Success is observable when
+generated event sequences cannot produce an illegal state, and an independent
+reader can always find a durable intent for any effect that may have started.
 
 ## Scope and design traceability
 
@@ -114,8 +115,10 @@ proof.
   including cancellation, timeout, interruption, each reconciliation result,
   permitted and refused retry, and terminal-state rejection.
 - Tests inject interruption before effect, after effect, and before outcome
-  persistence. In each case, a newly opened ledger connection observes the
-  intent and a state requiring reconciliation where the result is uncertain.
+  persistence. A newly opened connection observes the committed intent. Once
+  worker loss is established and interruption is recorded, a further
+  independent reader must observe the need for reconciliation. A read alone
+  cannot establish that the worker has stopped.
 - Retry and recovery classification is required for each executable step.
   Tests show that a forbidden retry is rejected and an unsafe or unobservable
   effect becomes `indeterminate` rather than being replayed automatically.
@@ -403,3 +406,51 @@ both wrong-attempt cases while preserving the other six refusals (pytest exit
 1). The corrected version 1 integration command above passed 181 tests (exit
 0). All seven edited Python files scored 10.00 in CodeScene. Repeat the
 integrated gates and hosted checks before recording completion in the roadmap.
+
+### Integrated candidate and assessment 8123859278
+
+The following local commands each exited 0 for
+`ab19a2281014d96c9530e23edc4d9f792b7e5413`, in order.
+
+- `make fmt`
+- `make check-fmt`
+- `make typecheck`
+- `make lint`
+- `make test` (601 tests)
+- `make test-workflow-contracts`
+- `make audit`
+- `make markdownlint`
+- `make nixie`
+
+Both [Act validation](https://github.com/leynos/khufu/actions/runs/52130031722)
+and [CI](https://github.com/leynos/khufu/actions/runs/52130031732) passed on
+this revision. The hosted coverage job reported 97.43%. This evidence precedes
+the additional tests and documentation requested by review.
+
+Fresh readers now check both sides of recording interruption in all three
+process-exit tests. The known process exit justifies recording interruption
+explicitly. A first read still observes the running job and durable intent.
+After recording interruption a second reader must recover an attempt needing
+reconciliation. Future supervision must supply equivalent worker-loss evidence.
+
+Four separate mutations of `Attempt.permits` ignored a replacement effect,
+observer, retry policy or recovery policy. All four failed the corresponding
+substitution check (pytest exit 1). The independent oracle, pure transition and
+durable service now check each refusal, unchanged history and subsequent
+acceptance of the fresh identity alone.
+
+The read tests verify unchanged SQLite change counts, no open transaction and
+only SELECT statements while replaying and refusing unknown jobs. A mutation
+reserving the writer during replay failed the trace check (exit 1). Denying a
+real history read through SQLite's authorizer exercises the ledger error
+boundary and a successful reopen. The following focused run passed 187 tests
+(exit 0).
+
+```sh
+uv run --locked pytest -q tests/test_job*.py tests/test_step_intents.py \
+  tests/test_ledger*.py tests/test_import_boundaries*.py --tb=short
+```
+
+All nine local gates passed on the review repair, including 607 tests and five
+snapshots. The state machine and durable history checks satisfy 2.2.2. The
+predecessor and this change still require review before landing.

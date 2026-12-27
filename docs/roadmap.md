@@ -289,7 +289,7 @@ run as a job. See khufu-design.md §11.
   - Refuse network filesystems and repository paths.
   - See khufu-design.md §11.1.
   - Success: a schema check proves no column can hold secret values.
-- [ ] 2.2.2. Implement the job and step state machines in the pure domain.
+- [x] 2.2.2. Implement the job and step state machines in the pure domain.
   - Requires 2.2.1.
   - Record intent before effect and observed outcome afterwards for every
     step, with a retry and recovery classification.

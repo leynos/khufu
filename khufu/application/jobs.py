@@ -18,12 +18,20 @@ def recover(store: Ledger, job: Digest) -> j.Run:
     -------
     j.Run
         Projection of exactly the committed history.
+
+    Raises (from Ledger.history)
+    ----------------------------
+    LedgerError
+        If the job is unknown or has unclassified legacy evidence.
     """
     return functools.reduce(transition, store.history(job), j.Run())
 
 
 def advance(store: Ledger, job: Digest, change: j.Change) -> j.Run:
     """Commit a change before returning, for example advance(store, job, intent).
+
+    Call recover inside the reserved writer transaction to validate the
+    transition against committed history before persisting the change.
 
     Returns
     -------
