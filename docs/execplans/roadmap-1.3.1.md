@@ -250,3 +250,10 @@ for this test. Following peer review allow 151 extra test lines, 250 total net
 code lines against 568e19d. Other limits stand.
 
 Revision note: add EP-M3 for review comments 8119874989 and 8119900475.
+
+EP-M3 local evidence. The first run exposed two false passes because the
+prepared interpreter could still import Cyclopts. Blocking that module
+explicitly made the missing-import control effective. All eleven cases passed.
+Removing the interpreter request, either sync, either positive validation or
+the diagnostic check in temporary copies failed the corresponding test. The
+unrelated-error case detects removal of the diagnostic check.
