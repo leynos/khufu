@@ -1,6 +1,6 @@
 # 1.5.1. Discover versioned application contracts without executing code
 
-Status: PUBLISHED as PR #66. Fixed vocabulary correction under verification.
+Status: PR #66. Fixed vocabulary verified on the integrated candidate.
 
 ## Purpose / big picture
 
@@ -293,6 +293,11 @@ No consumer or cluster state needs reversal.
 - [x] Candidate `bfc5511` passed 475 tests and hosted runs 52124616248 and
       52124616240. The earlier redaction evidence predates the fixed
       infrastructure vocabulary below.
+- [x] The fixed vocabulary and assigned flags passed all nine gates at
+      `d3ea0e3d6641997b0da1a746b9a8d006ef013a88`, including 504 tests.
+      Hosted runs 52126830860 and 52126830793 passed. Local logs use
+      `/tmp/*-khufu151-flags.out`. The installed witness below predates only
+      the protocol change, which did not alter discovery or encoding.
 
 ## Surprises & discoveries
 
