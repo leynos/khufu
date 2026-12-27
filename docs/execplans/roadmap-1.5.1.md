@@ -1,6 +1,6 @@
 # 1.5.1. Discover versioned application contracts without executing code
 
-Status: APPROVED after expert review under the owner mandate.
+Status: IMPLEMENTED locally. Full repository and hosted gates pending.
 
 ## Purpose / big picture
 
@@ -175,10 +175,31 @@ sha256sum build/contract-wheel/*.whl
 uv venv --python 3.14 build/contract-wheel/.venv
 UV_PROJECT_ENVIRONMENT=build/contract-wheel/.venv uv sync --locked --no-dev --no-build --no-install-project
 uv pip install --no-deps --python build/contract-wheel/.venv/bin/python build/contract-wheel/*.whl
-build/contract-wheel/.venv/bin/python -I tests/contract_witness.py "$EPISODIC_ROOT" "$GHILLIE_ROOT"
+build/contract-wheel/.venv/bin/python -I - "$EPISODIC_ROOT" "$GHILLIE_ROOT" <<'PY'
+import sys
+from pathlib import Path
+from khufu.adapters.contract import Checkout
+from khufu.application.contract import discover
+assert Path(sys.prefix) in Path(discover.__code__.co_filename).parents
+episode, report = (discover(Checkout(Path(p))) for p in sys.argv[1:])
+assert episode.application == "episodic"
+assert episode.storage.writable_paths == ("/tmp",)
+assert episode.checks.migrations == ("alembic-upgrade",)
+assert episode.checks.functional == ("series-profile-create-read",)
+assert episode.chart.bindings.application_secret == "existingSecretName"
+assert episode.environment[0].name == "DATABASE_URL"
+assert episode.health.ready == "/health/ready"
+assert report.application == "ghillie"
+assert report.chart.bindings.application_secret == "secrets.existingSecretName"
+assert report.environment[0].name == "GHILLIE_DATABASE_URL"
+assert report.environment[0].codec == "postgresql-asyncpg-uri"
+assert report.checks.functional == ("deterministic-report",)
+assert report.health.ready == "/ready"
+print(episode.application, report.application, "installed discovery passed")
+PY
 ```
 
-The two root variables point to the prepared copies. Implement the witness with
+The two root variables point to the prepared copies. Run the witness with
 assertions over the same application service and no checkout imports. Both
 distinct cases must reach their assertions. A missing input blocks the witness.
 Require zero exits except for deliberate red controls. Run CodeScene on changed
@@ -214,7 +235,8 @@ No consumer or cluster state needs reversal.
 - [x] 27 December 2026 13:13 UTC. Reconciled dependencies and pinned inputs.
 - [x] 27 December 2026. Revised optional shapes and consumer controls after
       review.
-- [ ] EP-M1. Implement, verify and publish the contract boundary.
+- [x] 27 December 2026. EP-M1 implementation and installed discovery.
+- [ ] Verify full gates and publish EP-M1.
 
 ## Surprises & discoveries
 
@@ -228,7 +250,21 @@ allows real path resolution without introducing duplicate CLI behaviour.
 
 ## Outcomes & retrospective
 
-Awaiting the red controls and installed-candidate evidence.
+The first focused run stopped at the missing modules (exit 2). The valid
+fixtures then passed. In separate isolated pytest processes, replacing
+`Table.closed` and `Checkout.require` with no-ops made the forbidden-field
+property and escaping-link scenario fail respectively (both exit 1). The
+unmodified 47 tests passed with one snapshot. Focused Ruff and ty checks
+passed. CodeScene returned 10.00 for the seven executable modules and no score
+for the domain records.
+
+At planning checkpoint 47d5ad1 with the local implementation, the installed
+wheel had SHA-256
+`5fcb43adf343111c220be8f57b288ef2dd2d719231cf2f1e72d531b239a8fd0d`. The
+isolated interpreter on CPython 3.14.7 printed
+`episodic ghillie installed discovery passed` after reading both pinned
+checkout copies (exit 0). The witness is inline so it cannot import test
+helpers. Neither pinned application was run or changed.
 
 ## Revision note
 

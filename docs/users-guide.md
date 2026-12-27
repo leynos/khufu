@@ -92,8 +92,8 @@ services, environment bindings, and checks. It cannot select a cluster engine,
 pin an operator version, or supply platform manifests; the schema rejects every
 field listed as consumer-forbidden in the design (§4.2).
 
-The following illustrative Corbusier contract shows the proposed schema version
-1 and is reproduced from the design (§6.2):
+The following illustrative Corbusier contract shows the implemented schema
+version 1 and is reproduced from the design (§6.2):
 
 ```toml
 schema_version = 1
@@ -131,6 +131,27 @@ codec = "postgresql-uri"
 source = "cache.application-uri"
 codec = "redis-uri"
 ```
+
+The installed Python package can inspect a checkout before the discovery
+commands are available. For example, run this from a repository containing the
+contract and the referenced files.
+
+```python
+from pathlib import Path
+
+from khufu.adapters.contract import Checkout
+from khufu.application.contract import discover
+
+contract = discover(Checkout(Path.cwd()))
+print(contract.application)
+```
+
+With the Corbusier example, this prints `corbusier`. Invalid contracts raise
+`ContractError` from `khufu.schemas.contract_fields`. Its `failure.field`
+contains a JSON Pointer such as `/chart/values/0` for the first overlay.
+Unknown keys report valid alternatives in `failure.allowed`. See the
+[version 1 decoding rules](khufu-design.md#version-1-decoding-rules) for
+optional check IDs, health endpoints, storage and ingress fields.
 
 A `postgres` declaration always uses the bundled CloudNativePG implementation,
 and a `cache` declaration always uses the bundled Hyperspike Valkey

@@ -424,3 +424,22 @@ Run `uv run --locked pytest -q tests/test_protocol*.py` after protocol changes.
 Review the stable snapshots and the independent classifications in those tests.
 The isolated wheel probe in `tests/protocol_wheel.py` checks both consumer
 bindings without running a job.
+
+### Application contract discovery
+
+Use `khufu.application.contract.discover` with a `ContractSource` from
+`khufu.ports.contract`. The filesystem adapter `Checkout` binds a single
+consumer root. It checks canonical containment before reading the contract,
+then checks each referenced input without loading charts or application code.
+The immutable values in `khufu.domain.contract` preserve overlay order and sort
+environment bindings by name. Do not treat successful discovery as a durable
+authorization to use a path.
+
+Reuse `khufu.schemas.contract.decode` for in-memory application contracts. The
+local table reader in `khufu.schemas.contract_fields` tracks escaped pointers
+through closed tables and array indexes. It is specific to these contract
+diagnostics. Each decoder reports `ContractError.failure` through the shared
+input-error taxonomy. Pass that failure to the existing renderer without
+including raw parser exceptions or rejected values. Exercise the installed
+witness in the [ExecPlan](execplans/roadmap-1.5.1.md) separately from live
+application qualification.
