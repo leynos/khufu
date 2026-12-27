@@ -1,6 +1,8 @@
 """Check the real witness protocol with a controlled user-manager boundary."""
 
+import asyncio
 import os
+import signal
 import sys
 import typing as typ
 from concurrent import futures
@@ -31,19 +33,20 @@ _LIVE = Observation("loaded", "active", "success", _ID)
 _GONE = Observation("not-found", "inactive", "success", "")
 
 
-def _service(path: Path, attempt: Attempt) -> None:
+def _service(path: Path, attempt: Attempt, termination: Stop) -> None:
     """Use a separate connection for the entire controlled service lifetime."""
     with ledger(path) as store:
         witness._wait(lambda: getattr(store.worker(attempt.job), "invocation", None))
         assert claim(store, attempt, _ID, _LIVE), "Uncommitted service start"
         (path / "ready").touch(exist_ok=False)
         witness._wait((path / "release").exists)
-        assert finalize(store, attempt, _ID, Stop("success", "0", "c" * 32)), (
-            "Missing stop"
-        )
+        assert finalize(store, attempt, _ID, termination), "Missing stop"
 
 
-def test_observer_disconnect(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "termination", [Stop("success", "0", _ID), Stop("exit-code", "7", _ID)]
+)
+def test_observer_disconnect(tmp_path: Path, termination: Stop) -> None:
     """Kill a real child observer and require an independent committed result."""
     host = adapter.UserServices(tmp_path)
     owner = Manager(m.Digest(b"episodic"), 1001)
@@ -57,7 +60,7 @@ def test_observer_disconnect(tmp_path: Path) -> None:
         Accepted
             Independent dispatch receipt.
         """
-        running.append(pool.submit(_service, tmp_path, attempt))
+        running.append(pool.submit(_service, tmp_path, attempt, termination))
         return Accepted(_ID)
 
     def inspect(attempt: Attempt) -> Observation:
@@ -97,7 +100,11 @@ def test_observer_disconnect(tmp_path: Path) -> None:
         mock.patch.object(adapter.UserServices, "inspect", side_effect=inspect),
         mock.patch.object(adapter, "_run", side_effect=properties),
     ):
-        witness._exercise(host, owner.uid)
+        if termination.result == "success":
+            witness._exercise(host, owner.uid)
+        else:
+            with pytest.raises(AssertionError, match="Wrong stop result"):
+                witness._exercise(host, owner.uid)
         dispatched.assert_called_once()
         running[0].result(timeout=2)
     assert (tmp_path / "observing").is_file(), "Observer did not read the ledger"
@@ -205,7 +212,7 @@ def test_observer_requires_committed_running_state(
     with ledger(tmp_path) as store:
         assert claim(store, reserved, _ID, _LIVE), "Worker failed to claim"
     with mock.patch.object(witness.time, "sleep") as pause:
-        witness._observe(tmp_path, reserved)
+        _run_witness("observe", str(tmp_path), reserved.job.value.hex())
         pause.assert_called_once_with(20)
     assert (tmp_path / "observing").exists(), "Missed readiness"
 
@@ -300,3 +307,84 @@ def test_receipt_deadline(tmp_path: Path, reserved: Attempt) -> None:
         store.worker.return_value = Worker(reserved)
         assert worker.enter() is False, "Ran without a receipt"
         assert clock.sleep.call_args_list == [mock.call(0.05)], "Wrong retry budget"
+
+
+@pytest.mark.parametrize("controllers", ["memory", "pids", "memory pids"])
+def test_witness_requires_delegation_before_probe(
+    tmp_path: Path, controllers: str
+) -> None:
+    """Reject missing controllers before consulting the user manager."""
+    witness_delegation = witness._delegation
+    group = tmp_path / "manager"
+    group.mkdir()
+    (group / "cgroup.controllers").write_text(controllers, encoding="utf-8")
+    uid = os.getuid()
+    with (
+        mock.patch.object(
+            witness.khufu,
+            "__file__",
+            str(witness.Path(sys.prefix) / "khufu/__init__.py"),
+        ),
+        mock.patch.object(
+            witness, "_delegation", side_effect=lambda _: witness_delegation(group)
+        ) as check,
+        mock.patch.object(adapter.UserServices, "probe", return_value=None) as probe,
+        mock.patch.object(adapter.UserServices, "start") as launch,
+    ):
+        if controllers == "memory pids":
+            with pytest.raises(AssertionError, match="No usable manager"):
+                witness.witness(tmp_path)
+            probe.assert_called_once_with(m.Digest(b"episodic"))
+        else:
+            with pytest.raises(AssertionError, match="Missing user delegation"):
+                witness.witness(tmp_path)
+            probe.assert_not_called()
+        check.assert_called_once_with(
+            witness.Path(
+                f"/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service"
+            )
+        )
+        launch.assert_not_called()
+
+
+@pytest.mark.parametrize("running", [False, True])
+def test_observer_script_lifetime(
+    tmp_path: Path, reserved: Attempt, *, running: bool
+) -> None:
+    """Refuse queued work and reap a live observer on its independent timeout."""
+    if running:
+        with ledger(tmp_path) as store:
+            assert claim(store, reserved, _ID, _LIVE), "Could not start worker"
+
+    async def observe() -> None:
+        """Check status and channels before returning to the synchronous test."""
+        child = await asyncio.create_subprocess_exec(
+            sys.executable,
+            witness.__file__,
+            "observe",
+            str(tmp_path),
+            reserved.job.value.hex(),
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        try:
+            if running:
+                with pytest.raises(TimeoutError):
+                    await asyncio.wait_for(child.communicate(), timeout=5)
+            else:
+                out, err = await asyncio.wait_for(child.communicate(), timeout=5)
+                assert child.returncode == 1, "Queued observer did not reject promptly"
+                assert not out, "Observer emitted a success response"
+                rejection = b"AssertionError: Observer missed running worker"
+                assert err.rstrip().endswith(rejection), "Wrong running-state error"
+        finally:
+            if child.returncode is None:
+                child.kill()
+                await child.wait()
+        if running:
+            assert child.returncode == -signal.SIGKILL, "Timed-out child was not reaped"
+
+    asyncio.run(observe())
+    ready = (tmp_path / "observing").exists()
+    assert ready is running, "Observer readiness did not match committed state"

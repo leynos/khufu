@@ -452,3 +452,55 @@ the hosted coverage comparison. The earlier stale migration assertion and
 unused mock attribute both failed before repair. The real user service evidence
 above applies to the installed worker, independently of the observer's process
 lifetime.
+
+### Coverage controls after integrating 083fda7
+
+The parent `083fda7f62ed929382b41f95498f5bcfc747bac2` requires fresh
+qualification. The service record tests check the declared types of receipt,
+attempt, observation, stop and durable worker fields. They resolve type-only
+names with Python 3.14 forward references and pin the supervisor capability set
+to probe, start and inspect. The initial type checks raised `NameError` for
+type-only imports until the tests used forward-reference resolution.
+
+The controlled witness now rejects missing memory or process delegation before
+probing the manager. With both controllers available, a failed probe must
+prevent dispatch. The observer script refuses a queued job, and an observer of
+a committed running job takes its normal return path. A second child disconnect
+case persists exit status 7 and must fail the witness at the stop-result
+assertion. These tests use private storage and a controlled manager. The
+installed real-service check remains separate.
+
+```sh
+files="tests/test_supervision_processes.py tests/test_systemd_commands.py"
+.venv/bin/python -m pytest -q $files tests/test_worker_supervision.py tests/test_supervision_state_machine.py
+uv run --offline --no-sync --with slipcover==1.1.0 python -m slipcover \
+    --xml --out build/reg224-control.xml -m pytest -q $files --tb=short
+cs delta --staged 083fda7
+```
+
+All 69 focused tests passed. SlipCover passed 39 tests with one pytest
+assertion rewriting warning. The focused report covers the targeted record
+annotations and wheel lines 117–120, 167–168 and 179. The standalone script
+test reaches the queued-state assertion through `runpy`, but the report still
+marks its module entry line 188 as missed. CodeScene found no issues. Repeat
+project coverage and all gates on the final staged candidate.
+
+The full SlipCover run on tree `14c1a152` subsequently failed in the import
+loader when `runpy` requested `get_resource_reader`. The queued observer test
+now starts a real child with closed stdin and a five-second timeout. It
+requires status 1, empty stdout, the precise running-state assertion on stderr
+and no readiness file. The child entry point is outside the parent
+instrumentation. Repeating the focused SlipCover command with `--branch`,
+`-n 2` and output `build/reg224-child.xml` passed 39 tests with the same
+rewriting warning. Recheck full coverage on the merged tree.
+
+### Observer process coverage
+
+Integrating `083fda7` exposed a SlipCover loader failure while importing
+`runpy`. Run the actual observer as a bounded child instead. Confirm the
+queued-job refusal, then exercise a running worker, wait for the observer
+handshake, time out and reap the observer. The intermediate suite passed 808
+tests but covered only 8,164 of 8,424 project lines. Naming expected values
+keeps the assertions readable and separates checks from their failure text. The
+revised focused run passed 70 cases. The full coverage gate remains
+authoritative.

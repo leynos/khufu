@@ -1,4 +1,10 @@
-"""Version 2 of the ledger adds immutable typed transition history."""
+"""Store and read typed job transition history in the SQLite ledger.
+
+The ledger adapter calls record inside the writer transaction to bind each
+change to its job and effect evidence. The read-only observer calls history
+to reconstruct the ordered changes for replay by the application service.
+The pure domain transition relation decides which changes are legal.
+"""
 
 import sqlite3
 

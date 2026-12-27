@@ -189,9 +189,8 @@ def test_lost_finalizer(host: ManagerFixture, claimed: Attempt) -> None:
         host.seen = _ABSENT
         assert _launch(store, host) is Verdict.UNKNOWN, "Guessed missing stop result"
         assert recover(store, attempt.job).state is State.INTERRUPTED, "Still running"
-        assert finalize(store, attempt, _ID, Stop(None, None, "e" * 32)), (
-            "Lost partial evidence"
-        )
+        partial = Stop(None, None, "e" * 32)
+        assert finalize(store, attempt, _ID, partial), "Lost partial evidence"
         assert _launch(store, host) is Verdict.UNKNOWN, "Guessed absent status"
         success = Stop("success", "0", "e" * 32)
         assert not finalize(store, attempt, _ID, success), "Replaced missing fields"
@@ -264,9 +263,8 @@ def test_late_reply_cannot_overwrite_worker(
         assert _launch(store, host) is Verdict.STOPPED, "Late response won"
         assert _launch(store, host) is Verdict.STOPPED, "Replay lost outcome"
         (attempt,) = host.calls
-        assert store.history(attempt.job) == (State.RUNNING, State.INTERRUPTED), (
-            "Lost interruption"
-        )
+        history = store.history(attempt.job)
+        assert history == (State.RUNNING, State.INTERRUPTED), "Lost interruption"
 
 
 def test_foreign_service_cannot_self_claim(host: ManagerFixture) -> None:
@@ -290,12 +288,10 @@ def test_previous_worker_schema(host: ManagerFixture, claimed: Attempt) -> None:
         assert finalize(migrated, attempt, _ID, event), "Lost historical invocation"
     with ledger(host.path) as reopened:
         assert finalize(reopened, attempt, _ID, event), "Lost event across reopen"
-        assert not finalize(reopened, attempt, _ID, Stop("signal", "TERM", "a" * 32)), (
-            "Wrong event"
-        )
-        assert recover(reopened, attempt.job).state is State.INTERRUPTED, (
-            "False success"
-        )
+        different = Stop("signal", "TERM", "a" * 32)
+        assert not finalize(reopened, attempt, _ID, different), "Wrong event"
+        recovered = recover(reopened, attempt.job)
+        assert recovered.state is State.INTERRUPTED, "False success"
 
 
 def test_mismatched_start_receipt(host: ManagerFixture) -> None:
@@ -306,9 +302,8 @@ def test_mismatched_start_receipt(host: ManagerFixture) -> None:
         assert _launch(store, host) is Verdict.ORPHAN, "Foreign service accepted"
         (attempt,) = host.calls
         assert not claim(store, attempt, _ID, _ACTIVE), "Ignored start identity"
-        assert not finalize(store, attempt, _ID, Stop("success", "0", "c" * 32)), (
-            "Forged stop"
-        )
+        forged = Stop("success", "0", "c" * 32)
+        assert not finalize(store, attempt, _ID, forged), "Forged stop"
 
 
 def test_failed_service_without_finalizer(
@@ -319,9 +314,8 @@ def test_failed_service_without_finalizer(
     with ledger(host.path) as store:
         assert _launch(store, host) is Verdict.UNKNOWN, "Invented a service result"
         assert recover(store, claimed.job).state is State.INTERRUPTED, "Lost failure"
-        assert not finalize(store, claimed, _ID, Stop("signal", "KILL")), (
-            "Missing event"
-        )
+        anonymous = Stop("signal", "KILL")
+        assert not finalize(store, claimed, _ID, anonymous), "Missing event"
         assert recover(store, claimed.job).state is State.INTERRUPTED, "State changed"
 
 

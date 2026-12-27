@@ -1,6 +1,7 @@
 """Test the closed v1 schema against real consumer distinctions and injected drift."""
 
 import dataclasses as dc
+import json
 import secrets
 import typing as typ
 from pathlib import Path
@@ -10,6 +11,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from khufu.schemas.contract import ContractError, decode
+from khufu.schemas.contract_fields import checkout_path, health_path, location
 from khufu.schemas.envelope import Exit, encode
 
 if typ.TYPE_CHECKING:
@@ -17,6 +19,7 @@ if typ.TYPE_CHECKING:
 
 FIXTURES = Path(__file__).parent / "fixtures/contracts"
 EXAMPLE = (FIXTURES / "corbusier.toml").read_bytes()
+_MINIMAL = EXAMPLE.split(b"[services.postgres]")[0]
 FORBIDDEN = (
     "cluster_engine",
     "kind",
@@ -35,8 +38,17 @@ def test_design_example() -> None:
     assert model.application == "corbusier", "Incorrect app"
     assert model.postgres is not None, "Missing database"
     assert model.postgres.instances == 1, "Missing database"
+    assert model.postgres.database == "corbusier", "Wrong database"
+    assert model.postgres.owner == "corbusier", "Wrong owner"
+    assert model.postgres.storage == "1Gi", "Wrong allocation"
     assert model.cache is not None, "Missing cache"
     assert model.cache.topology == "single-primary", "Missing cache"
+    assert model.cache.client_protocol == "redis", "Wrong cache protocol"
+    assert model.storage.persistence_required is False, "Implied persistence"
+    bindings = model.chart.bindings
+    assert bindings.image_repository == "image.repository", "Wrong repository key"
+    assert bindings.image_tag == "image.tag", "Wrong tag key"
+    assert bindings.image_pull_policy == "image.pullPolicy", "Wrong policy key"
     assert model.environment[1].codec == "redis-uri", "Wrong cache codec"
     assert not model.storage.writable_paths, "Invented writable path"
 
@@ -157,6 +169,7 @@ def test_secret_free_problem(capfd: pytest.CaptureFixture[str]) -> None:
         ('[health]\nlive = "relative"', "/health/live"),
         ("[storage]\npersistence_required = 1", "/storage/persistence_required"),
         ('[storage]\nwritable_paths = ["/tmp/../x"]', "/storage/writable_paths/0"),
+        ('[storage]\nwritable_paths = ["tmp"]', "/storage/writable_paths/0"),
         ('[checks]\nfixtures = ["a","a"]', "/checks/fixtures/1"),
         ('[checks]\nmigrations = ["run me"]', "/checks/migrations/0"),
         ('[checks]\nfunctional = "run"', "/checks/functional"),
@@ -173,14 +186,34 @@ def test_optional_fields(extra: str, field: str) -> None:
     assert caught.value.failure.field == field, "Wrong optional input"
 
 
+@pytest.mark.parametrize(
+    ("present", "missing"),
+    [("ingress_enabled", "ingress_host"), ("ingress_host", "ingress_enabled")],
+)
+def test_incomplete_ingress(present: str, missing: str) -> None:
+    """Identify the absent binding whichever half of the pair is supplied."""
+    with pytest.raises(ContractError) as caught:
+        decode(_MINIMAL + f'{present} = "network.switch"'.encode())
+    expected = f"/chart/bindings/{missing}"
+    assert caught.value.failure.field == expected, "Wrong missing binding"
+
+
+def test_complete_ingress() -> None:
+    """Preserve both application-defined paths in their respective roles."""
+    bindings = decode(
+        _MINIMAL
+        + b'ingress_enabled = "network.enabled"\n'
+        + b'ingress_host = "network.hostname"\n'
+    ).chart.bindings
+    assert bindings.ingress_enabled == "network.enabled", "Lost ingress switch"
+    assert bindings.ingress_host == "network.hostname", "Lost ingress host"
+
+
 def test_minimal_contract() -> None:
     """A stateless application does not acquire a database by default."""
-    minimal = EXAMPLE.split(b"[services.postgres]")[0]
-    with pytest.raises(ContractError) as caught:
-        decode(minimal + b'ingress_enabled="ingress.enabled"')
-    expected = "/chart/bindings/ingress_host"
-    assert caught.value.failure.field == expected, "Incomplete ingress accepted"
-    result = decode(minimal)
+    result = decode(_MINIMAL)
+    assert result.chart.bindings.ingress_enabled is None, "Invented ingress switch"
+    assert result.chart.bindings.ingress_host is None, "Invented ingress host"
     assert result.postgres is None, "Unexpected postgres service"
     assert result.cache is None, "Unexpected cache service"
     assert not result.environment, "Unexpected environment"
@@ -273,3 +306,92 @@ def test_infrastructure_key_priority(section: str) -> None:
     assert failure.field == expected, "Lost known infrastructure pointer"
     wire = encode(failure, command="app.get", request_id="probe")
     assert "aaa_private" not in wire, "Reflected an untrusted key"
+
+
+@given(st.binary())
+def test_decode_bytes(data: bytes) -> None:
+    """An invalid UTF-8 byte after any prefix must fail at the document root."""
+    with pytest.raises(ContractError) as caught:
+        decode(data + b"\xff")
+    failure = caught.value.failure
+    assert failure.code == "INVALID_CONTRACT", "Wrong decoder failure"
+    assert isinstance(failure.field, str), "Missing root pointer"
+    assert not failure.field, "Expected a document rejection"
+
+
+@given(st.text())
+def test_pointer_and_redaction(key: str) -> None:
+    """Escape trusted locations losslessly and discard unknown keys entirely."""
+    pointer = location("/chart", key)
+    prefix, token = pointer.rsplit("/", 1)
+    assert prefix == "/chart", "Unexpected pointer segment"
+    assert token.replace("~1", "/").replace("~0", "~") == key, "Lossy escape"
+    marker = "private_unknown_"
+    quoted = (
+        json.dumps(marker + key, ensure_ascii=False).replace("\x7f", r"\u007f").encode()
+    )
+    with pytest.raises(ContractError) as caught:
+        decode(quoted + b" = true\n" + EXAMPLE)
+    failure = caught.value.failure
+    assert isinstance(failure.field, str), "Missing parent pointer"
+    assert not failure.field, "Unknown key escaped its parent"
+    assert failure.allowed == tuple(sorted(_ALLOWED[""].split())), "Invalid baseline"
+    assert marker not in encode(failure, command="app.get", request_id="probe"), (
+        "Leaked unknown key"
+    )
+
+
+@given(
+    st.lists(
+        st.sampled_from([
+            "a",
+            ".",
+            "..",
+            "%20",
+            "%2e.",
+            "%2f..",
+            "?",
+            "#",
+            " ",
+            "%",
+            "%ZZ",
+            "",
+        ]),
+        min_size=1,
+        max_size=10,
+    )
+)
+def test_path_grammars(parts: list[str]) -> None:
+    """HTTP escapes and query delimiters have no special checkout meaning."""
+    relative = "/".join(["app", *parts, "end"])
+    endpoint = "/" + relative
+    valid_checkout = ".." not in parts
+    valid_endpoint = set(parts) <= {"a", ".", "%20", ""}
+    assert checkout_path(relative) == valid_checkout, "Wrong checkout grammar"
+    assert not checkout_path(endpoint), "Accepted absolute checkout path"
+    assert health_path(endpoint) == valid_endpoint, "Wrong HTTP grammar"
+    assert not health_path(relative), "Accepted relative HTTP path"
+    if valid_checkout:
+        model = decode(
+            EXAMPLE.replace(b'context = "."', f'context = "{relative}"'.encode())
+        )
+        assert model.image.context == relative, "Rewrote checkout spelling"
+    if valid_endpoint:
+        model = decode(EXAMPLE + f'\n[health]\nlive = "{endpoint}"'.encode())
+        assert model.health.live == endpoint, "Rewrote endpoint spelling"
+
+
+def test_ordered_checks() -> None:
+    """Preserve each check sequence even when declaration order differs."""
+    checks = decode(
+        EXAMPLE
+        + b"""
+[checks]
+functional = ["search", "create"]
+fixtures = ["seed", "accounts"]
+migrations = ["upgrade", "backfill"]
+"""
+    ).checks
+    assert checks.migrations == ("upgrade", "backfill"), "Wrong migration sequence"
+    assert checks.fixtures == ("seed", "accounts"), "Wrong fixture sequence"
+    assert checks.functional == ("search", "create"), "Wrong functional sequence"

@@ -650,6 +650,24 @@ The immutable values in `khufu.domain.contract` preserve overlay order and sort
 environment bindings by name. Do not treat successful discovery as a durable
 authorization to use a path.
 
+The v1 schema owns the version, service references, codec pairings, instance
+counts and paired ingress fields. Direct construction of the immutable data
+classes does not validate these rules. Chart bindings describe application
+requirements and carry no Helm execution behaviour. Discovery uses the same
+pure decoder as in-memory validation.
+
+The filesystem adapter checks containment and translates access failures to
+`SourceError` at the `ContractSource` port. Discovery reports an
+`UnavailableInputError` with field components, for example
+`("chart", "values", "0")` for the first overlay. An empty tuple identifies the
+application declaration. Keep host paths and underlying diagnostics out of
+these components. The public `discover(source)` boundary passes that error to
+`khufu.schemas.contract_fields.reject_input`. Only the schema builds the JSON
+Pointer and `ContractError.failure`. Existing workspace consumers can handle
+checkout and decoding failures identically. Reuse this translation for
+application discovery only. Workspace identity errors retain their own
+diagnostics.
+
 Reuse `khufu.schemas.contract.decode` for in-memory application contracts. The
 local table reader in `khufu.schemas.contract_fields` tracks escaped pointers
 through closed tables and array indexes. It is specific to these contract

@@ -1,5 +1,6 @@
 """Controlled manager probes and exact detached service construction."""
 
+import annotationlib
 import asyncio
 import os
 import secrets
@@ -15,7 +16,8 @@ from cmd_mox import CmdMox
 from khufu.adapters.commands import supervision as adapter
 from khufu.domain.ledger import Digest
 from khufu.domain.submission import Manager
-from khufu.domain.supervision import Accepted, Attempt, Observation, Start
+from khufu.domain.supervision import Accepted, Attempt, Observation, Start, Stop, Worker
+from khufu.ports.supervision import Supervisor
 
 if typ.TYPE_CHECKING:
     from cmd_mox import Invocation
@@ -37,9 +39,8 @@ def test_reachable_degraded_manager(monkeypatch: pytest.MonkeyPatch) -> None:
             stdout="degraded\n", exit_code=1
         )
         mox.replay()
-        assert _HOST.probe(_TASK.job) == Manager(_TASK.job, os.getuid()), (
-            "Wrong degraded state"
-        )
+        owner = Manager(_TASK.job, os.getuid())
+        assert _HOST.probe(_TASK.job) == owner, "Wrong degraded state"
         monkeypatch.delenv("XDG_RUNTIME_DIR")
         assert _HOST.probe(_TASK.job) is None, "Missing session accepted"
 
@@ -105,14 +106,10 @@ def test_start(
         )
     ]
     assert log == expected, "Wrong service argv"
-    assert set(log[0]).isdisjoint({"--scope", "--pty", "--pipe", "--wait"}), (
-        "Forbidden attachment"
-    )
-    assert (adapter.PROBE_SECONDS, adapter.START_SECONDS, adapter.INSPECT_SECONDS) == (
-        5,
-        15,
-        5,
-    ), "Deadline drift"
+    forbidden = {"--scope", "--pty", "--pipe", "--wait"}
+    assert forbidden.isdisjoint(log[0]), "Forbidden attachment"
+    deadlines = (adapter.PROBE_SECONDS, adapter.START_SECONDS, adapter.INSPECT_SECONDS)
+    assert deadlines == (5, 15, 5), "Deadline drift"
 
 
 @pytest.mark.parametrize(
@@ -139,9 +136,8 @@ def test_inspection() -> None:
             stdout="ActiveState=inactive\nLoadState=not-found\nResult=success\nInvocationID=\n"
         )
         mox.replay()
-        assert _HOST.inspect(_TASK) == Observation(
-            "not-found", "inactive", "success", ""
-        ), "Incorrect manager read"
+        absent = Observation("not-found", "inactive", "success", "")
+        assert _HOST.inspect(_TASK) == absent, "Incorrect manager read"
 
 
 @pytest.mark.parametrize("output", ["", "LoadState=loaded\n" * 4, "x" * 1025])
@@ -194,3 +190,41 @@ def test_untrusted_receipt(output: str) -> None:
         mox.mock("systemd-run").returns(stdout=output, exit_code=0)
         mox.replay()
         assert _HOST.start(_TASK) is Start.UNCERTAIN, "Invented a receipt"
+
+
+def test_supervisor_capabilities() -> None:
+    """Allow only manager observation and one bounded start by typed identity."""
+    operations = typ.get_protocol_members(Supervisor)
+    assert operations == {"probe", "start", "inspect"}, "Unexpected manager capability"
+    inputs = typ.get_type_hints(
+        adapter.UserServices,
+        localns={"Path": Path},
+        format=annotationlib.Format.FORWARDREF,
+    )
+    assert inputs == {"directory": Path}, "Unexpected manager input"
+
+
+@pytest.mark.parametrize(
+    ("record", "expected"),
+    [
+        (Accepted, {"invocation": str}),
+        (Attempt, {"job": Digest, "number": int}),
+        (Observation, {"load": str, "active": str, "result": str, "invocation": str}),
+        (Stop, {"result": str | None, "status": str | None, "event": str | None}),
+        (
+            Worker,
+            {
+                "attempt": Attempt,
+                "invocation": str | None,
+                "stop": Stop | None,
+                "denied": bool,
+            },
+        ),
+    ],
+)
+def test_service_record_types(record: type, expected: dict[str, object]) -> None:
+    """Prevent conflating receipts, manager observations and durable stop fields."""
+    observed = typ.get_type_hints(
+        record, localns={"Digest": Digest}, format=annotationlib.Format.FORWARDREF
+    )
+    assert observed == expected, "Service identity contract changed"
