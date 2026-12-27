@@ -396,6 +396,12 @@ and vocabulary before returning a Cyclopts app. A submitted job has separate
 execution and observation timeouts. Neither a parsed force flag nor a
 descriptor grants authority to act.
 
+Declare the expected typed values alongside each example in the descriptor. For
+instance, `example("--limit 100 --json", limit=100, json=True)` supplies the
+option tokens and their separate expectations. Include only explicitly supplied
+values. The registry checks command ownership, key sets, values and exact
+Python types. Consumers continue to read token tuples from `Command.examples`.
+
 Add each command to the independent effect and submission expectations in
 `tests/test_command_registry.py`. Run
 `uv run --locked pytest -q tests/test_command_registry.py`. Keep the syrupy
