@@ -1,6 +1,6 @@
 # 1.4.1. Generate Cyclopts registration from command descriptors
 
-Status: IMPLEMENTED. Review corrections await fresh full and hosted gates.
+Status: IMPLEMENTED. The predecessor must land before merge.
 
 ## Purpose
 
@@ -297,3 +297,10 @@ The wheel in `build/registry-order` has SHA-256
 `1fbfa8cff46b1ce9e5bebc9da684765ca635e5413cdb0c0b3f2d5f09c5d7a296`. The
 isolated runtime-only installation bound both smoke plans with JSON true
 without loading espresso.
+
+The repaired candidate at `053f0a8a034adf8e33f7d67a2e0c5dedfb59167f` passed the
+local gates with 306 tests, workflow contracts, dependency audit (excluding the
+unpublished project), Markdown and Mermaid validation. Hosted runs
+[lint-test](https://github.com/leynos/khufu/actions/runs/52115698414) and
+[act-validation](https://github.com/leynos/khufu/actions/runs/52115698443)
+passed on that revision. Pull request #60 remains a merge prerequisite.
