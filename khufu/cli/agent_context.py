@@ -100,6 +100,28 @@ def _commands(selector: object, *, detail: bool) -> list[dict[str, object]]:
     return commands
 
 
+def _application_contracts(
+    inventory: Inventory, application: object, *, detail: bool
+) -> dict[str, object]:
+    """Expand only requested applications with verified contracts.
+
+    Returns
+    -------
+    dict[str, object]
+        An empty mapping for an index or a filtered list under application_contracts.
+    """
+    expand = detail or application is not None
+    if not inventory.contracts or not expand:
+        return {}
+    return {
+        "application_contracts": [
+            public_contract(contract)
+            for contract in inventory.contracts
+            if application is None or application == contract.application
+        ]
+    }
+
+
 def agent_context(
     request: Request, inventory: Inventory = Inventory()
 ) -> dict[str, object]:
@@ -132,16 +154,8 @@ def agent_context(
     )
     detail = options.get("detail") is True
     selector = options.get("command")
-    expanded = {}
-    expand_applications = detail or application is not None
-    if inventory.contracts and expand_applications:
-        expanded["application_contracts"] = [
-            public_contract(contract)
-            for contract in inventory.contracts
-            if application is None or application == contract.application
-        ]
     return {
-        **expanded,
+        **_application_contracts(inventory, application, detail=detail),
         **(
             {"response_schema": response_schema()}
             if detail or selector is not None
