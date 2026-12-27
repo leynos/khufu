@@ -479,6 +479,15 @@ The immutable values in `khufu.domain.contract` preserve overlay order and sort
 environment bindings by name. Do not treat successful discovery as a durable
 authorization to use a path.
 
+The v1 schema owns the version, service references, codec pairings, instance
+counts and paired ingress fields. Direct construction of the immutable data
+classes does not validate these rules. Chart bindings describe application
+requirements and carry no Helm execution behaviour. Discovery uses the same
+pure decoder as in-memory validation. It maps checkout refusals to the
+corresponding contract field so both paths expose the same diagnostics. Only
+the schema constructs the protocol failure. The filesystem adapter performs the
+reads and containment checks.
+
 Reuse `khufu.schemas.contract.decode` for in-memory application contracts. The
 local table reader in `khufu.schemas.contract_fields` tracks escaped pointers
 through closed tables and array indexes. It is specific to these contract

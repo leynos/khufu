@@ -438,3 +438,40 @@ blob `7984a5f4b5e89953a13c456c94abd13df400cff4`. Compare
 isolated interpreter passed both pinned consumer probes, the escaping overlay
 refusal and both PostgreSQL key cases. Only the exact fixed operator field
 extended the table pointer. This supersedes the earlier key-wheel witness.
+
+## Directory checks and generated inputs after review 8121966753
+
+The original 91 contract and discovery tests passed on
+`7d1a7526acb1887319088372c934b67c2357ead3`. Reassessing the tolerance for the
+review findings gives 1469 Python lines across the eight task files, 69 above
+the initial estimate. The additional 134 test lines cover two omitted input
+roles and generated properties. Each file stays below 400 lines. No runtime
+dependency or configuration changed.
+
+Both directory roles now start with a valid consumer and exercise an external
+symlink, missing directory and regular file, with an exact pointer in every
+case. Removing the image context yield from the in-memory discovery module
+failed exactly its three cases. Removing the chart path yield instead failed
+the other three. Both mutation runs exited 1. Generated tests cover symlink
+chains through the public checkout port, path grammar and spelling, pointer
+round trips, unknown-key redaction and arbitrary input bytes. TOML requires
+escaping DEL even when the JSON string writer leaves it literal.
+
+The developer guide records the existing boundary. The pure schema decoder
+enforces v1 policy before constructing data. The domain type now describes the
+data without claiming that direct construction validates the contract.
+Discovery retains its documented field diagnostics and delegates protocol
+failure construction to the schema. This preserves the workspace caller's error
+handling and the approved application-owned chart bindings.
+
+The two contract modules and both import boundary modules passed 185 tests and
+one snapshot with one worker. Ruff and ty passed. CodeScene scored each test
+module 10.00 and returned no score for the data classes. The installed probe
+above passed in `build/contract-directories` on both pinned consumer copies and
+all three refusal cases. The only package edit relative to the revision above
+was the domain docstring. The staged package tree was
+`e47501d1865f9394db0c055f48c7fdaea592424a` and the wheel SHA-256 was
+`db8a2319d32af80cb43b0e78d4d23811ce04b456e32b414affca6eaac02f3504`.
+
+Integrating `4f0f1c6` into `7d1a752` and correcting the assertion and match
+style passed all nine local gates, with 518 tests and five snapshots.

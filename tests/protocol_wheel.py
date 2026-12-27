@@ -1,4 +1,9 @@
-"""Verify installed parser bindings from an isolated Python interpreter."""
+"""Verify installed parser bindings from an isolated Python interpreter.
+
+Exercise khufu.cli.protocol with consumer requests, help and invalid input.
+Running outside the checkout detects packaging omissions and accidental
+dependencies on development tools or the caller's working directory.
+"""
 
 import asyncio
 import io

@@ -86,7 +86,7 @@ class Storage:
 
 @dc.dataclass(frozen=True, slots=True)
 class Contract:
-    """Validated v1 input, with no inferred service or execution authority."""
+    """V1 requirements. The schema decoder validates inputs before construction."""
 
     application: str
     image: Image
