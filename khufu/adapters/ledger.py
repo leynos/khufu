@@ -1,17 +1,27 @@
 """Private SQLite ledger with a closed vocabulary of fixed-width references."""
 
 import contextlib
+import itertools
 import sqlite3
 import typing as typ
 
+from khufu.adapters import job_history
 from khufu.adapters.ledger_location import prepare
-from khufu.adapters.ledger_schema import TABLES, bind_digest, decode_event, verify
+from khufu.adapters.ledger_schema import (
+    CURRENT_VERSION,
+    TABLES,
+    bind_digest,
+    decode_event,
+    verify,
+)
 from khufu.domain import ledger as model
 from khufu.domain.ledger import Digest
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
     from pathlib import Path
+
+    from khufu.domain.jobs import Change
 
 
 class _Store:
@@ -125,16 +135,31 @@ class _Store:
         )
         return tuple(decode_event(row) for row in rows)
 
+    def record(self, job: Digest, change: Change, event: Digest | None) -> None:
+        """Append a typed change to an open writer transaction."""
+        job_history.record(self._db, job, change, event)
+
+    def history(self, job: Digest) -> tuple[Change, ...]:
+        """Read typed changes in order.
+
+        Returns
+        -------
+        tuple[Change,...]
+            The immutable replay sequence.
+        """
+        return job_history.history(self._db, job)
+
 
 def _configure(db: sqlite3.Connection, store: _Store) -> None:
-    """Verify policy and migrate only an empty ledger.
+    """Verify policy and migrate supported ledgers atomically.
 
     Raises
     ------
     LedgerError
         When a required SQLite guarantee is unavailable.
     """
-    version = verify(db)
+    extension = (job_history.HISTORY, job_history.INDEX)
+    version = verify(db, extension)
     db.execute("PRAGMA foreign_keys=ON")
     if db.execute("PRAGMA foreign_keys").fetchone() != (1,) or db.execute(
         "PRAGMA journal_mode=WAL"
@@ -142,13 +167,21 @@ def _configure(db: sqlite3.Connection, store: _Store) -> None:
         message = "unsupported ledger settings"
         raise model.LedgerError(message)
     db.execute("PRAGMA synchronous=FULL")
-    if version:
+    if version == CURRENT_VERSION:
         return
     with store.transaction():
-        if not verify(db):
-            for table in TABLES.values():
-                db.execute(table.ddl())
-            db.execute("PRAGMA user_version=1")
+        _migrate(db, extension)
+
+
+def _migrate(db: sqlite3.Connection, extension: tuple[str, ...]) -> None:
+    """Recheck version under the writer lock before additive migration."""
+    current = verify(db, extension)
+    if current == CURRENT_VERSION:
+        return
+    initial = () if current else (table.ddl() for table in TABLES.values())
+    for statement in itertools.chain(initial, extension):
+        db.execute(statement)
+    db.execute("PRAGMA user_version=2")
 
 
 @contextlib.contextmanager

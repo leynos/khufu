@@ -68,3 +68,25 @@ def test_sidecar_alias(tmp_path: Path, suffix: str) -> None:
     assert not suffix or not (tmp_path / "ledger.db").exists(), (
         "Unsafe sidecar accepted"
     )
+
+
+def test_unambiguous_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Reject relative and traversing state before creating any directory."""
+    monkeypatch.chdir(tmp_path)
+    require_refusal(Path("state"), "invalid ledger path")
+    require_refusal(tmp_path / "alias" / ".." / "state", "invalid ledger path")
+    assert not list(tmp_path.iterdir()), "Rejected paths left state behind"
+
+
+@pytest.mark.parametrize("suffix", ["", "-shm", "-wal", "-journal"])
+def test_hard_link(tmp_path: Path, suffix: str) -> None:
+    """Owner-only files with another name cannot be trusted as private state."""
+    original = tmp_path / "original"
+    original.touch(mode=0o600)
+    original.write_bytes(b"untouched")
+    alias = tmp_path / ("ledger.db" + suffix)
+    alias.hardlink_to(original)
+    require_refusal(tmp_path, "linked ledger file")
+    assert alias.samefile(original), "Refusal replaced the alias"
+    assert original.read_bytes() == b"untouched", "Linked inode was mutated"
+    assert set(tmp_path.iterdir()) == {original, alias}, "Created extra files"

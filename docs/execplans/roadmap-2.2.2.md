@@ -241,3 +241,82 @@ Update this plan during implementation with the predecessor's exact revision,
 the transition table and schema mapping, commands and exit statuses, test
 counts, crash points exercised, and unresolved limitations. Keep secrets and
 unbounded logs out of the plan.
+
+### M1 reconciliation on 27 December 2026
+
+The base at `24c1ce9` exposes ordered events but cannot yet reconstruct a
+classification or a job state. CodeGraph found no job or step reducer. Version
+2 adds an ordered typed job history. Job rows start queued. The current state
+is the fold of its accepted history, so a separate mutable state column cannot
+drift. A step event writes the version 1 fingerprint and the version 2 history
+in one writer transaction. The new reader refuses unclassified version 1
+effects for replay and preserves their original evidence. The additive
+migration retains all version 1 tables. Code rollback must keep the version 2
+reader because the old reader rejects newer schemas.
+
+A step starts a fresh attempt with explicit effect, observer, retry and
+recovery declarations and an immutable input reference. An outcome binds the
+step, attempt and evidence. A failed observed effect requires explicit retry
+authorization. An absent observation only releases a new attempt when the
+policy permits it. Ambiguity ends the job as indeterminate.
+
+### M2–M4 evidence on 27 December 2026
+
+The original diagram test failed at collection because the domain module was
+absent. The integrated focused run now passes all 120 cases, including all 81
+job-state pairs grouped by source, the generated SQLite state machine,
+deterministic coverage of each rule category, the behavioural migration
+scenario and the import-boundary suite.
+
+```sh
+uv run --locked pytest -q tests/test_job*.py tests/test_step_intents.py \
+  tests/test_ledger_schema.py tests/test_import_boundaries*.py
+CI=true PYTEST_XDIST_AUTO_NUM_WORKERS=2 \
+  uv run --locked --with slipcover==1.1.0 --with coverage \
+  python -m slipcover --branch --xml --out build/ledger-coverage.xml \
+  -m pytest -v -n auto tests/test_job*.py tests/test_step_intents.py tests/test_ledger_schema.py
+```
+
+Both commands exited zero. The instrumented subset passed 36 cases. A
+Cuprum-launched interpreter stopped before the effect, after writing its
+marker, or after inserting the outcome fingerprint but before writing the
+history row. Exit codes 21, 22 and 23 distinguished these points. Each reopened
+database contained the preceding intent alone. An independent reader verified
+the intent before writing either marker.
+
+Four in-memory mutations produced the expected failures. Adding a terminal
+restart edge broke the diagram assertion. Accepting an outcome without an
+intent and accepting a stale attempt each defeated a separate required refusal.
+Dropping the history write broke all four terminal rule witnesses at their
+history equality check. The mutations were discarded.
+
+The migration test verifies rollback to populated version 1 after an invalid
+index statement and confirms that the job remains readable after upgrade. Eager
+preparation of initial DDL once consumed the fault fixture before it could
+execute. Lazy iteration restored the intended mid-transaction failure. Hosted
+checks and review remain pending. No worker or application deployment is
+claimed by this local storage and state-machine increment.
+
+### Integrated initializer race and coverage
+
+Integration with `990d3b7eed3af0c6951e3e0decfde53561c8ff92` exposed a stale
+one-argument test hook. The isolated test failed with a signature mismatch. The
+hook now passes the actual schema extension to the verifier. It still commits
+the competing initializer and checks that the delayed opener sees its row. Both
+schema and step test modules passed together, 30 tests in all.
+
+The full instrumented baseline covered 4450 of 4590 repository lines. New tests
+exercise refusal of unpaired history writes, missing and cross-typed policies,
+out-of-order observations, conflicting outcomes and unresolved sibling
+attempts. The focused SlipCover command above with output `build/job-race.xml`
+passed 49 tests and exercised eleven previously missed production lines.
+Replacing the two changed test modules in `build/ledger-coverage-full.xml` and
+counting the newly exercised production lines projects 4523 of 4646 lines
+(97.35%). This estimate requires a full instrumented rerun for confirmation. No
+coverage exclusions changed.
+
+With parent `59f8c60b16742082bc337aee99bcbfb4f2ed28eb`, both the normal and
+instrumented suites passed all 546 tests on ext4. The full run measured 4,750
+of 4,882 lines (97.30%) excluding the virtual environment. Formatting, type
+checks, lint, workflow contracts, audit and Mermaid checks passed. Markdown
+lint found a double blank line, corrected in this revision.

@@ -82,7 +82,10 @@ TABLES: dict[type[model.Record], _Table] = {
 }
 
 
-def verify(db: sqlite3.Connection) -> int:
+CURRENT_VERSION = 2
+
+
+def verify(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
     """Reject alien schema objects, including triggers, before enabling WAL.
 
     Returns
@@ -101,7 +104,9 @@ def verify(db: sqlite3.Connection) -> int:
         for row in db.execute("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL")
     }
     expected = {table.ddl() for table in TABLES.values()} if version else set()
-    if version not in {0, 1} or actual != expected:
+    if version == CURRENT_VERSION:
+        expected.update(extension)
+    if version not in {0, 1, 2} or actual != expected:
         message = "unsupported ledger schema"
         raise model.LedgerError(message)
     return version

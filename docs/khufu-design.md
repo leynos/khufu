@@ -411,7 +411,9 @@ Khufu never conceals it by installing a host package.
 #### Version 1 decoding rules
 
 The decoder accepts only the tables and fields described here. Unknown keys
-fail at their escaped JSON Pointer with the local alternatives. Every table is
+fail at the containing table's JSON Pointer with the local alternatives. The
+pointer omits untrusted key text even for valid identifier spellings. Known
+fields and validated dynamic names retain their locations. Every table is
 closed except the variable names under `environment`. Version 1 requires the
 integer version, application ID, image and chart from the example. Values
 overlays default to an empty list. The four binding paths in the example are
@@ -901,6 +903,16 @@ and Helm rather than assuming an operation failed because the client lost its
 response. An application migration or fixture without safe replay semantics may
 end `indeterminate` and require deliberate recovery. Khufu makes no
 exactly-once claim.
+
+The [job service](developers-guide.md#recording-job-and-step-progress)
+reconstructs the current state from an ordered sequence of typed changes. Each
+accepted step observation matches the step and attempt of a preceding intent. A
+rejected transition leaves the history unchanged. SQLite commits the change and
+its effect reference together. By induction on that sequence, a recovered state
+can neither contain an outcome without an intent nor remove a prior attempt
+during retry. The proof assumes a valid ledger and the application service as
+the writer. It says nothing about whether an external system accepted a request
+whose outcome is missing.
 
 ### 11.5. Cancellation
 

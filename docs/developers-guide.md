@@ -138,10 +138,16 @@ provider-surface checks.
 ### Test tooling
 
 The development group pins `pytest-bdd==9.0.1` and `hypothesis==6.170.42` in
-`pyproject.toml`. `pythonpath = ["."]` under `[tool.pytest.ini_options]` lets
-the test modules import namespace packages such as `tests.decision_records`.
-Hypothesis drives the properties in `tests/test_decision_record_rules.py`;
-pytest-bdd binds `tests/features/decision_records.feature` in
+`pyproject.toml`. Use the locked development requirement `syrupy>=7.0.4` for
+snapshot assertions in `tests/test_command_registry.py` against
+`tests/__snapshots__/test_command_registry.ambr`. The same test module binds
+`tests/features/command_registry.feature` with pytest-bdd. Run
+`tests/test_registry_validation.py` for generated registry invariants.
+
+`pythonpath = ["."]` under `[tool.pytest.ini_options]` lets the test modules
+import namespace packages such as `tests.decision_records`. Hypothesis drives
+the properties in `tests/test_decision_record_rules.py`; pytest-bdd binds
+`tests/features/decision_records.feature` in
 `tests/test_decision_records_bdd.py`. The other decision-record modules are
 listed under "Decision records".
 
@@ -426,6 +432,19 @@ delivery. Do not retry by appending another document. The outer schema version
 is independent of the operation's result schema. Leave absent resource
 identifiers unset. Use the accepted status only for an acknowledged submission.
 
+For deterministic request identifiers or private diagnostics, pass
+`Invocation(check, request_id_factory=make_id, report_error=observe_fault)` as
+the operation. Import `Invocation` from `khufu.cli.protocol`. This object owns
+a single parser generated from the same command descriptors for help and
+dispatch. Reuse it for sequential calls. The factory supplies the complete
+public request ID. The optional error observer receives only
+`("INTERNAL_ERROR", command, stage)`, where the command is the canonical name
+or empty before selection, and the stage is `parse`, `operation` or `render`.
+Route these fields to the private diagnostic sink at composition time. Without
+an observer no diagnostic is retained. An observer failure cannot replace the
+public outcome. Never send tracebacks, exception names or argument contents to
+the observer or write diagnostics to the result streams.
+
 Run `uv run --locked pytest -q tests/test_protocol*.py` after protocol changes.
 Review the stable snapshots and the independent classifications in those tests.
 The isolated wheel probe in `tests/protocol_wheel.py` checks both consumer
@@ -505,3 +524,43 @@ hierarchy trusted and stable during use. Path checks cannot protect against
 concurrent replacement by another process with the same permissions. Do not
 repair a failed migration by deleting the database. Preserve all SQLite
 sidecars and restore from a verified backup if needed.
+
+## Recording job and step progress
+
+Ledger version 2 adds an ordered job history and an index for reading one job.
+The migration keeps every version 1 table and row. Back up the database before
+upgrading. An older reader refuses the new schema. If an old job has effect
+records without attempt metadata, preserve them for manual review. The job
+service refuses to infer intent policy or completion from those rows.
+
+Use `khufu.application.jobs.advance` for one transition and `recover` to read
+the state by job identity. A job starts queued. The service reserves the writer
+before replaying prior transitions. For an intent or an observation, it writes
+the existing ledger event and classified history row in the same transaction.
+The history is the sole source of current state. Only after a successful commit
+may an executor start its effect. For example, with a registered step in a
+running job, the following records an observation.
+
+```python
+from khufu.application.jobs import advance
+from khufu.domain.jobs import Observation, Result
+
+advance(store, job, intent)
+# The executor runs the effect here and obtains a verified evidence reference.
+advance(store, job, Observation(intent.step, intent.attempt, Result.SUCCESS, evidence))
+```
+
+An intent names the effect, immutable input and observer references and the
+retry and recovery policies. Keep evidence and input objects redacted.
+`Retry.SAFE` permits an explicit retry after a confirmed failure. Reuse the
+step and declarations but allocate a fresh attempt identity. `Retry.NEVER`
+forbids replay. If an interruption left no outcome, first record interruption
+and enter reconciliation. A verified absent effect releases a fresh attempt
+only with both `Retry.SAFE` and `Recovery.OBSERVE`. A confirmed result is
+recorded against the original attempt. Ambiguity or unsafe replay ends the job
+as indeterminate. An observer reading an intent alone cannot distinguish a live
+worker from a lost worker or tell whether an external effect ran.
+
+An invalid transition raises `TransitionError` with reason `illegal_transition`
+and appends nothing. The storage port and replay reducer are shared by future
+workers and observers. Neither launches commands.

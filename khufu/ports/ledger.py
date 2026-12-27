@@ -5,6 +5,7 @@ import typing as typ
 if typ.TYPE_CHECKING:
     import contextlib
 
+    from khufu.domain.jobs import Change
     from khufu.domain.ledger import Digest, Event, Inventory, Plan, Record
 
 
@@ -54,5 +55,19 @@ class Ledger(typ.Protocol):
         -------
         tuple[Event, ...]
             Related records in stable order.
+        """
+        ...
+
+    def record(self, job: Digest, change: Change, event: Digest | None) -> None:
+        """Append a change in the same transaction as the step event."""
+        ...
+
+    def history(self, job: Digest) -> tuple[Change, ...]:
+        """Read typed changes in order.
+
+        Returns
+        -------
+        tuple[Change,...]
+            The immutable replay sequence.
         """
         ...

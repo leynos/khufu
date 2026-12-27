@@ -1,0 +1,56 @@
+"""Preserve version 1 identities during the typed history migration."""
+
+import contextlib
+import sqlite3
+import typing as typ
+
+import pytest
+
+from khufu.adapters import job_history
+from khufu.adapters.ledger import ledger
+from khufu.adapters.ledger_schema import TABLES
+from khufu.application.jobs import recover
+from khufu.application.ledger import append
+from khufu.domain import ledger as m
+from khufu.domain.jobs import State
+from tests.job_fixture import JOB, STEP
+from tests.ledger_refusal import require_refusal
+
+if typ.TYPE_CHECKING:
+    from pathlib import Path
+
+
+def test_v1_upgrade(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Roll back failed DDL before reopening a pre-existing job."""
+    path = tmp_path / "ledger.db"
+    path.touch(mode=0o600)
+    env, plan = m.Digest.of(b"env"), m.Digest.of(b"plan")
+    with contextlib.closing(sqlite3.connect(path)) as db, db:
+        for table in TABLES.values():
+            db.execute(table.ddl())
+        db.execute("INSERT INTO environments VALUES (?)", (env.value,))
+        db.execute("INSERT INTO plans VALUES (?,?)", (plan.value, env.value))
+        db.execute(
+            "INSERT INTO jobs VALUES (?,?,?)", (JOB.value, plan.value, env.value)
+        )
+        db.execute("PRAGMA user_version=1")
+    with monkeypatch.context() as patch:
+        patch.setattr(job_history, "INDEX", "invalid DDL")
+        require_refusal(path.parent, "transaction failed")
+    with contextlib.closing(sqlite3.connect(path)) as db:
+        assert db.execute("pragma user_version").fetchone() == (1,), "Migration leaked"
+        assert not db.execute(
+            "select 1 from sqlite_schema where name='job_history'"
+        ).fetchall(), "Partial migration"
+    with ledger(tmp_path) as store:
+        assert store.lookup(m.Job, JOB) == m.Job(JOB, plan, env), (
+            "Old references changed"
+        )
+        assert recover(store, JOB).state is State.QUEUED, "Unexpected initial state"
+        append(
+            store,
+            m.Step(STEP, JOB),
+            m.Event(m.Digest.of(b"legacy"), STEP, m.EventKind.INTENT),
+        )
+        with pytest.raises(m.LedgerError, match="unavailable job history"):
+            recover(store, JOB)

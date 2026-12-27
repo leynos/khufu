@@ -1,8 +1,6 @@
 """Exercise the application service against independent SQLite connections."""
 
 import base64
-import multiprocessing as mp
-import os
 import secrets
 import typing as typ
 import urllib.parse
@@ -12,6 +10,7 @@ import pytest
 from khufu.adapters.ledger import ledger
 from khufu.application.ledger import append
 from khufu.domain import ledger as m
+from tests.ledger_worker import run_writer
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
@@ -82,22 +81,12 @@ def test_canary(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
             assert value not in data, "Canary reached ledger evidence"
 
 
-def _crash(path: Path) -> None:
-    """Exit during a transaction, skipping context manager cleanup."""
-    with ledger(path) as db, db.transaction():
-        db.insert(m.Environment(m.Digest.of(b"partial")))
-        os._exit(17)
-
-
 def test_interrupted(tmp_path: Path) -> None:
     """Verify a second process observes only the original committed row."""
     owner = m.Environment(m.Digest.of(b"original"))
     with ledger(tmp_path) as db:
         append(db, owner)
-    process = mp.get_context("spawn").Process(target=_crash, args=(tmp_path,))
-    process.start()
-    process.join(20)
-    assert process.exitcode == 17, "Worker missed interruption point"
+    run_writer(tmp_path, crash=True)
     with ledger(tmp_path) as reopened:
         assert reopened.lookup(m.Environment, owner.environment) == owner, (
             "Committed row lost"
@@ -120,3 +109,17 @@ def test_late_observer(tmp_path: Path) -> None:
         assert writer.lookup(m.Environment, owner.environment) == owner, (
             "Committed identity missing"
         )
+
+
+def test_required_transaction(tmp_path: Path) -> None:
+    """A refused autocommit cannot publish state or poison a later retry."""
+    owner = m.Environment(m.Digest.of(b"owner"))
+    root = tmp_path / "new" / "state"
+    with ledger(root) as store:
+        with pytest.raises(m.LedgerError, match="transaction required"):
+            store.insert(owner)
+        assert not store.lookup(m.Environment, owner.environment), "Autocommit"
+        append(store, owner)
+    with ledger(root) as reopened:
+        row = reopened.lookup(m.Environment, owner.environment)
+        assert row == owner, "Retry did not persist"
