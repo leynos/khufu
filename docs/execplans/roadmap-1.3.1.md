@@ -1,6 +1,6 @@
 # 1.3.1. Install the Khufu runtime from locked wheels
 
-Status: IMPLEMENTED. Hosted verification pending.
+Status: COMPLETE for local implementation. Renew hosted checks after edits.
 
 ## Purpose and context
 
@@ -164,7 +164,7 @@ remaining workflow metadata as configuration. Keep the existing configuration
 and documentation limits. The scheduled reporting jobs are already on the base
 and outside this change.
 
-- [ ] EP-M2. Verify the hosted probe on the published candidate.
+- [x] 2026-12-27 11:48 UTC. Hosted probe passed on `c083dee` (run 52103576808).
 
 Use `tests/test_runtime_wheels.py` to check the four exact direct pins against
 the locked distributions, the Python range and the uv source-build guard. Run
@@ -200,3 +200,23 @@ Review identified a separate free-threaded 3.14 case. The version constraint
 alone cannot distinguish that build. The guide and CI now request
 `cpython@3.14+gil` explicitly. The earlier default-selection observation
 applies only to the tested host.
+
+## Review correction to EP-M2
+
+The initial controls used local copies. The automated pytest suite now checks
+the current policy and injects each of four faults into temporary copies. It
+changes a direct pin, removes the build guard, widens the Python range or
+changes a wheel URL. With injection disabled all four rejection cases failed
+because the valid inputs raised no assertion. With injection enabled all eight
+cases passed and each fault reached its own diagnostic.
+
+CI runs the same temporary probe twice. Suppressing site packages with `-S`
+must produce a missing Cyclopts diagnostic. The normal isolated run must then
+succeed. Both outcomes were verified locally on 27 December 2026. Compare the
+guide and workflow manually when changing either. Check that cache isolation,
+interpreter request, sync flags and imports agree. CI adds the negative control
+and checks installed versions programmatically.
+
+Revision note: move the negative controls into repeatable tests. Within the
+100-line ceiling, shift six lines from the pytest estimate to the CI step for
+the missing-import check. Renew the hosted result before merging.

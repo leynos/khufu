@@ -45,7 +45,7 @@ jobs:
           export UV_CACHE_DIR="$root/cache" UV_PROJECT_ENVIRONMENT="$root/venv"
           export UV_PYTHON=cpython@3.14+gil
           uv sync --locked --no-dev --no-build --no-install-project
-          "$root/venv/bin/python" -I - <<'PY'
+          cat > "$root/probe.py" <<'PY'
           import sys, sysconfig, tomllib
           from importlib.metadata import version
           import cyclopts, cuprum, femtologging, espresso
@@ -57,6 +57,12 @@ jobs:
                   name, expected = pin.split("==")
                   assert version(name) == expected
           PY
+          if "$root/venv/bin/python" -I -S "$root/probe.py" 2>"$root/error"; then
+            echo "Probe unexpectedly passed without site packages" >&2
+            exit 1
+          fi
+          grep -Fq "ModuleNotFoundError: No module named 'cyclopts'" "$root/error"
+          "$root/venv/bin/python" -I "$root/probe.py"
 
       - name: Set up Rust
         uses: leynos/shared-actions/.github/actions/setup-rust@18bed1ca49a6de3d8882bd72635a32ae3f023d57
