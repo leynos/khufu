@@ -1,8 +1,8 @@
 # 1.4.5. Persist host profiles and explain effective settings
 
-Status: PR #70 passed all nine local gates with 713 tests and both hosted
-checks at `54da877` on `6b0625a`. Pre-merge repairs and final verification
-against landed predecessors remain open.
+Status: PR #70 passed all nine local gates with 724 tests and hosted checks at
+`acf4e7b` on `6b0625a`. Review 8127054124 and verification against landed
+predecessors remain open.
 
 ## Purpose and conformance basis
 
@@ -48,9 +48,9 @@ activity, application discovery or release claims.
 
 Measure staged additions minus deletions with
 `git diff --cached --numstat 57c3717`, excluding ExecPlans and adjusting the
-comparison for integrated predecessors. Allow 2350 code lines for domain and
-services (290), storage (390), CLI and composition (370), tests and installed
-probes (1255) and 45 contingency. Allow 60 configuration lines for packaging,
+comparison for integrated predecessors. Allow 2500 code lines for domain and
+services (290), storage (410), CLI and composition (400), tests and installed
+probes (1355) and 45 contingency. Allow 60 configuration lines for packaging,
 lock metadata and fixtures, including 15 contingency, and 200 documentation
 lines for both guides, design and roadmap, including 20 contingency. Keep each
 module within 400 lines. Reassess before expanding a category.
@@ -255,7 +255,12 @@ domain and storage work and record the precise integration dependency.
       and [CI](https://github.com/leynos/khufu/actions/runs/52146118265)
       passed. Both isolated installations reproduced SHA-256
       `c913a99a0d244709146f69f65902c49dff702b5287b6eb6a753feac03d6875c7`.
-- [ ] Repeat all gates after pre-merge architecture and property repairs.
+- [x] All nine local gates passed with 724 tests on
+      `acf4e7b082873a7f9e75b8670310574c1502925c`.
+      [Act Validation](https://github.com/leynos/khufu/actions/runs/52149473164)
+      and [CI](https://github.com/leynos/khufu/actions/runs/52149473335)
+      passed on that head.
+- [ ] Repeat all gates after review 8127054124.
 - [ ] Confirm the landed predecessors and renew the pre-merge assessment.
 
 ## Surprises & discoveries
@@ -586,3 +591,34 @@ staged CodeScene comparison found no issues and all eight revised Python
 modules scored 10.00. The comparison includes 1,002 production and 1,225 test
 lines, totalling 2,227. Full local gates, hosted checks, review and
 reconciliation against landed predecessors remain pending.
+
+## Review 8127054124
+
+The lead approved 2,500 net Python lines for explicit dispatch dependencies,
+account fallback at composition, and descriptor cleanup controls covering
+staging setup and loss of ownership. The assessed head used 2,227. Preserve the
+private observer as an optional dependency. No additional sink is approved, so
+the installed entry point retains no private diagnostic data.
+
+Five failing controls demonstrated a missing account fallback, an ambient
+dispatch dependency, a leaked staging descriptor and an owned file left behind
+during setup. The console now binds the environment in `main`. Only the process
+composition path supplies a missing home from the account. Explicit mappings
+remain isolated. The BDD and console tests pass their own mappings without
+clearing process variables.
+
+The staged file remains pinned until publication or cleanup. A failed initial
+metadata read triggers a check of the open descriptor via Linux
+`/proc/self/fd`. Cleanup requires the same device and inode. Loss of that
+identity prevents unlinking, including when both metadata sources fail. The
+setup tests replace the directory entry independently during `fdopen` and
+`fstat` failures, assert that the descriptor closed and verify that the
+existing published bytes and any foreign entry survive.
+
+Repeating the focused command for `54da877` above passed 298 tests and four
+snapshots. Both isolated installations produced wheel SHA-256
+`3e71d0c2997bdbe20a4bb7e93cfcdc04f7f47479721aa271c3f4f080e3a8ad6d`. The staged
+CodeScene comparison against `6b0625a` found no issues. All six revised Python
+files scored 10.00. The comparison adds 1,040 production and 1,363 test lines
+(2,403 total), using eight contingency lines for tests. Repeat local and hosted
+gates and reassess the landed parent before merge.

@@ -7,10 +7,13 @@ khufu.cli.protocol.invoke so both inspections use the same wire contract.
 The profile_host boundary binds profile operations to private storage.
 """
 
+import collections
+import functools
 import json
 import os
 import sys
 import typing as typ
+from pathlib import Path
 
 from khufu import profile_host
 from khufu.cli.agent_context import Inventory, agent_context
@@ -20,6 +23,8 @@ from khufu.schemas.envelope import Exit, Failure, Success
 from khufu.skills import workflow
 
 if typ.TYPE_CHECKING:
+    import collections.abc as cabc
+
     from khufu.cli.registry import Request
 
 
@@ -100,7 +105,9 @@ def _skill() -> Success | Failure:
     return Success({"path": path}, summary=path)
 
 
-def dispatch(request: Request) -> Success | Failure | Page:
+def dispatch(
+    request: Request, *, env: cabc.Mapping[str, str]
+) -> Success | Failure | Page:
     """Handle a registered operation without simulating unavailable services.
 
     For example, a skill-path request resolves the installed Markdown file.
@@ -110,7 +117,6 @@ def dispatch(request: Request) -> Success | Failure | Page:
     Success | Failure | Page
         The operation outcome for the shared renderer.
     """
-    env = os.environ
     match request.command.path:
         case ("agent-context",):
             public = profile_host.inventory(env)
@@ -127,7 +133,24 @@ def dispatch(request: Request) -> Success | Failure | Page:
             )
 
 
-def main() -> int:
+def _host_environment() -> cabc.Mapping[str, str]:
+    """Supply the Linux account home only when the process lacks a root.
+
+    Returns
+    -------
+    Mapping
+        The process settings plus the standard home fallback if available.
+    """
+    env = os.environ
+    if "HOME" in env or Path(env.get("XDG_CONFIG_HOME", "")).is_absolute():
+        return env
+    try:
+        return collections.ChainMap({"HOME": str(Path.home())}, env)
+    except OSError, RuntimeError:
+        return env
+
+
+def main(*, env: cabc.Mapping[str, str] | None = None) -> int:
     """Run the installed command, for example khufu skill-path --json.
 
     Returns
@@ -135,4 +158,7 @@ def main() -> int:
     int
         The protocol exit status.
     """
-    return invoke(sys.argv[1:], dispatch, stdout=sys.stdout, stderr=sys.stderr)
+    operation = functools.partial(
+        dispatch, env=_host_environment() if env is None else env
+    )
+    return invoke(sys.argv[1:], operation, stdout=sys.stdout, stderr=sys.stderr)

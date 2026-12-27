@@ -224,13 +224,14 @@ until it is null. Restart from the first page if the profile inventory changes.
 
 Khufu uses `$XDG_CONFIG_HOME/khufu/profiles.json` or
 `$HOME/.config/khufu/profiles.json` when the configured root is absent or
-relative. Supply an absolute `HOME` for that fallback. If neither root is
-absolute, profile and inventory requests fail with exit 6 before accessing the
-filesystem. Keep the Khufu directory private (0700) and its file private
-(0600). The complete file may contain at most 256 KiB. Invalid input exits with
-2, a missing name with 4, a conflict with 5 and unsafe storage with 6. After
-exit 10, inspect the named profile or list before retrying. Replacement
-succeeded but its durability is uncertain.
+relative. If `HOME` is unset, the installed command tries the current account's
+home directory. A relative `HOME` or an unresolvable home without an absolute
+XDG root makes profile and inventory requests fail with exit 6. Khufu never
+uses the working directory as a fallback. Keep the Khufu directory private
+(0700) and its file private (0600). The complete file may contain at most 256
+KiB. Invalid input exits with 2, a missing name with 4, a conflict with 5 and
+unsafe storage with 6. After exit 10, inspect the named profile or list before
+retrying. Replacement succeeded but its durability is uncertain.
 
 Updating or deleting a missing name leaves storage unchanged, even before the
 first profile exists. If the inventory cannot be read safely, `agent-context`

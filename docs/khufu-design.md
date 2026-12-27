@@ -357,11 +357,13 @@ retains its first supplied value and source, even if a lower layer offers the
 same value. The agent context receives only validated public names.
 
 The profile composition boundary receives host paths through an explicit
-environment mapping. Inspection and profile queries preserve existing snapshot
-bytes and modification time. The adapter generates temporary names from random
-bytes and checks the staging file identity. The optional invocation observer
-can distinguish unsafe storage, a filesystem failure and an uncertain
-publication without receiving paths or preference values.
+environment mapping. Only the installed console supplies the standard account
+home when neither an absolute XDG root nor a home variable is present.
+Inspection and profile queries preserve existing snapshot bytes and
+modification time. The adapter generates temporary names from random bytes and
+checks the staging file identity. The optional invocation observer can
+distinguish unsafe storage, a filesystem failure and an uncertain publication
+without receiving paths or preference values.
 
 ### 6.2. Application contract schema
 

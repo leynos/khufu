@@ -13,6 +13,7 @@ import os
 import secrets
 import stat
 import typing as typ
+from pathlib import Path
 
 from khufu.adapters import profile_codec
 from khufu.domain.profiles import MissingProfileError
@@ -20,7 +21,6 @@ from khufu.ports.profiles import IndeterminateWriteError, UnsafeStorageError
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
-    from pathlib import Path
 
     from khufu.domain import profiles as model
     from khufu.ports.profiles import Change
@@ -171,20 +171,32 @@ def _replace(directory: int, raw: bytes, nonce: bytes) -> None:
     name = f".profiles-{nonce.hex()}"
     flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW
     fd = os.open(name, flags, _PRIVATE_FILE, dir_fd=directory)
-    with os.fdopen(fd, "wb") as stream:
+    identity = None
+    published = False
+    try:
         identity = os.fstat(fd)
-        published = False
-        try:
+        with os.fdopen(fd, "wb", closefd=False) as stream:
             stream.write(raw)
             stream.flush()
             os.fsync(fd)
-            if not _same(directory, name, identity):
-                raise UnsafeStorageError
-            os.replace(name, _FILE, src_dir_fd=directory, dst_dir_fd=directory)
-            published = True
+        if not _same(directory, name, identity):
+            raise UnsafeStorageError
+        os.replace(name, _FILE, src_dir_fd=directory, dst_dir_fd=directory)
+        published = True
+    finally:
+        try:
+            if not published:
+                # Linux exposes the still-open inode through procfs even if
+                # fstat failed. Never guess from the staging name alone.
+                pinned = (
+                    identity
+                    if identity is not None
+                    else Path(f"/proc/self/fd/{fd}").stat()
+                )
+                if _same(directory, name, pinned):
+                    os.unlink(name, dir_fd=directory)
         finally:
-            if not published and _same(directory, name, identity):
-                os.unlink(name, dir_fd=directory)
+            os.close(fd)
     try:
         os.fsync(directory)
     except OSError as exc:

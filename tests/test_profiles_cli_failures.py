@@ -1,19 +1,25 @@
 """Exercise profile CLI normalization and handler refusal boundaries."""
 
 import dataclasses as dc
-import typing as typ
+import functools
+import io
+import json
+import secrets
+import sys
+from pathlib import Path
+from unittest import mock
 
 import pytest
 
+from khufu import console
 from khufu.adapters.profiles import FileProfiles
 from khufu.application.profiles import Profiles
 from khufu.cli.profiles import effective, handle
+from khufu.cli.protocol import Invocation, invoke
 from khufu.cli.registry import build_app, parse_request
 from khufu.domain.profiles import InvalidProfileError
+from khufu.ports.profiles import IndeterminateWriteError, UnsafeStorageError
 from khufu.schemas.envelope import Success
-
-if typ.TYPE_CHECKING:
-    from pathlib import Path
 
 
 def test_effective_accepts_bounded_numeric_environment(
@@ -46,3 +52,81 @@ def test_handle_rejects_unregistered_profile_operation(tmp_path: Path) -> None:
     with pytest.raises(InvalidProfileError):
         handle(unknown_request, profiles, {})
     assert profiles.names() == ("local",), "Unknown operation changed storage"
+
+
+def test_dispatch_binds_independent_environment(tmp_path: Path) -> None:
+    """Use two private selections with the same parsed request."""
+    request = parse_request(build_app(), ["profile", "get"])
+    env = {"XDG_CONFIG_HOME": str(tmp_path), "KHUFU_CPU": "3"}
+    first = console.dispatch(request, env=env)
+    second = console.dispatch(request, env={**env, "KHUFU_CPU": "4"})
+    assert isinstance(first, Success), "First read failed"
+    assert isinstance(second, Success), "Second read failed"
+    assert first.result != second.result, "Dispatch ignored environment"
+    assert not list(tmp_path.iterdir()), "Read created storage"
+
+
+def test_account_home_fallback(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A missing HOME uses the account home only at console composition."""
+    root = tmp_path / ".config"
+    Profiles(FileProfiles(root)).create("local", {"cpu": 2})
+    with (
+        mock.patch.object(console, "os", environ={}),
+        mock.patch.object(Path, "home", return_value=tmp_path),
+        mock.patch.object(sys, "argv", ["khufu", "profile", "get", "local", "--json"]),
+    ):
+        status = console.main()
+    out, err = capsys.readouterr()
+    assert status == 0, "Account profile inaccessible"
+    assert not err, "Account fallback emitted diagnostics"
+    assert json.loads(out)["result"]["profile"] == "local", "Read another home"
+
+
+@pytest.mark.parametrize(
+    ("fault", "private", "diagnostic"),
+    [
+        (UnsafeStorageError, "PROFILE_UNSAFE", ("PROFILE_STORAGE", 6)),
+        (OSError, "PROFILE_IO", ("PROFILE_STORAGE", 6)),
+        (IndeterminateWriteError, "PROFILE_UNCERTAIN", ("PROFILE_UNCERTAIN", 10)),
+    ],
+)
+def test_private_storage_diagnostics(
+    tmp_path: Path,
+    fault: type[Exception],
+    private: str,
+    diagnostic: tuple[str, int],
+) -> None:
+    """Report one fixed classification even if the private observer fails."""
+    public, expected = diagnostic
+    config = {"XDG_CONFIG_HOME": str(tmp_path)}
+    canary = secrets.token_hex(16)
+    callback = mock.Mock(side_effect=RuntimeError(canary))
+    context = Invocation(
+        functools.partial(console.dispatch, env=config), report_error=callback
+    )
+    out, err = io.StringIO(), io.StringIO()
+    with mock.patch.object(FileProfiles, "change", side_effect=fault(canary)):
+        status = invoke(["profile", "create", "local"], context, stdout=out, stderr=err)
+    assert status == expected, "Observer replaced storage exit"
+    assert not out.getvalue(), "Failure polluted stdout"
+    raw = err.getvalue()
+    assert canary not in raw, "Leaked private fault"
+    assert json.loads(raw)["error"]["code"] == public, "Changed public diagnostic"
+    callback.assert_called_once_with(private, "profile.create", "storage")
+
+
+def test_missing_account_home(capsys: pytest.CaptureFixture[str]) -> None:
+    """Unavailable account information must not select the working directory."""
+    with (
+        mock.patch.object(console, "os", environ={}),
+        mock.patch.object(Path, "home", side_effect=RuntimeError("unavailable")),
+        mock.patch.object(sys, "argv", ["khufu", "agent-context", "--json"]),
+    ):
+        status = console.main()
+    out, err = capsys.readouterr()
+    assert status == 6, "Missing home did not fail closed"
+    assert not out, "Partial inventory"
+    code = json.loads(err)["error"]["code"]
+    assert code == "CONTEXT_INVENTORY_UNAVAILABLE", "Wrong inventory error"

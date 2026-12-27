@@ -534,17 +534,28 @@ hidden records cannot appear in the summary.
 
 Use `khufu.profile_host` to compose `application.profiles.Profiles` with the
 `ProfileStore` port. Its `profile_root` selects the absolute XDG root or the
-supplied absolute home plus `.config`. It refuses missing roots without
-consulting the account database. The adapter serializes cooperating editors
-using an exclusive lock on the private directory. Each change starts from a
-fresh bounded snapshot and replaces it atomically. Readers get detached values.
-Keep the versioned storage codec private to the adapter. The list revision
-covers sorted names because no other content appears in a page.
+supplied absolute home plus `.config`. The console entry point binds the
+environment once per invocation. When the process has no absolute XDG root and
+`HOME` is unset, it supplies the standard account home if available. Call
+`dispatch(request, env=mapping)` to use only an injected mapping. An injected
+environment never consults ambient account information. The adapter serializes
+cooperating editors using an exclusive lock on the private directory. Each
+change starts from a fresh bounded snapshot and replaces it atomically. Readers
+get detached values. Keep the versioned storage codec private to the adapter.
+The list revision covers sorted names because no other content appears in a
+page.
 
 The `FileProfiles` constructor accepts a byte source for staging identities.
 Production uses `secrets.token_bytes` for 16 random bytes. The adapter owns the
 prefix and hexadecimal encoding. Use deterministic bytes in collision tests
 only. Never let a contract supply staging filenames or identities.
+
+The exclusive staging descriptor stays open throughout publication and cleanup.
+If the initial descriptor stat fails, the adapter attempts to identify that
+same open inode through Linux `/proc/self/fd`. It removes an unpublished name
+only if the directory entry still matches. If both identity checks fail, the
+adapter closes the descriptor and leaves the unverified entry alone.
+Investigate it before any manual cleanup.
 
 The console passes its environment explicitly to separate inspection and
 profile handlers. Inspection reads names only and maps unsafe storage to an

@@ -7,6 +7,7 @@ executing operations that this build does not provide.
 
 import json
 import sys
+import tempfile
 import typing as typ
 
 import pytest
@@ -17,12 +18,6 @@ if typ.TYPE_CHECKING:
     from pathlib import Path
 
 
-@pytest.fixture(autouse=True)
-def isolate_profiles(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Read only the test inventory when inspecting installed commands."""
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
-
-
 def _invoke(capsys: pytest.CaptureFixture[str], expected: int, *args: str) -> str:
     """Require the expected exit and a single output channel.
 
@@ -31,9 +26,11 @@ def _invoke(capsys: pytest.CaptureFixture[str], expected: int, *args: str) -> st
     str
         The complete response on the expected stream.
     """
-    with pytest.MonkeyPatch.context() as patch:
+    with pytest.MonkeyPatch.context() as patch, tempfile.TemporaryDirectory() as root:
         patch.setattr(sys, "argv", ["khufu", *args])
-        assert console.main() == expected, "Unexpected console exit"
+        assert console.main(env={"XDG_CONFIG_HOME": root}) == expected, (
+            "Unexpected console exit"
+        )
     out, err = capsys.readouterr()
     if expected:
         assert not out, "Failure produced stdout"
