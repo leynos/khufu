@@ -41,9 +41,8 @@ def inspect_module(module: tuple[Path, str]) -> tuple[str, ...]:
 @then("the adapter dependency is reported")
 def check_adapter(problems: tuple[str, ...]) -> None:
     """Identify the exact outward edge."""
-    assert problems == ("khufu/domain/plan.py:1: domain imports khufu.adapters",), (
-        "Expected an adapter violation"
-    )
+    expected = ("khufu/domain/plan.py:1: domain imports khufu.adapters",)
+    assert problems == expected, "Expected an adapter violation"
 
 
 @then("no boundary is crossed")

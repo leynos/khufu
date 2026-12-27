@@ -241,3 +241,8 @@ passed. CodeScene scored the registry test file 10.00.
 Peer review added independent effect and control checks, named scenarios,
 isolated CLI binding evidence and a development-only snapshot dependency. The
 accepted examples include both deletion forms and report delivery.
+
+The duplication gate identified repeated test setup. Shared cases now pass the
+pinned detector. All local gates passed with 254 tests at cbfae6e. Merge the
+updated #60 parent at 5152a4b, preserving both the dependency rules and the
+appended registry guide. Measure this task against that parent.
