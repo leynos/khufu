@@ -5,7 +5,7 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current as work proceeds.
 
-Status: APPROVED (review findings incorporated; implementation not started;
+Status: APPROVED (review findings incorporated; EP-M1 focused checks passed;
 population and qualification remain blocked by roadmap 1.2.2 and 2.1.2)
 
 Branch: `roadmap-3.1.1`
@@ -167,7 +167,9 @@ previous increase is treated as permission to exceed these ceilings.
   receipts and the unmerged fixture-bundle candidate identity.
 - [x] (2026-12-27 18:07Z) Independent plan review findings were incorporated;
   the plan is approved for implementation when its stated prerequisites land.
-- [ ] `EP-M1` Implement strict lock model, canonical digest/fingerprint,
+- [x] (2026-12-27 18:34Z) Implemented the independent static model, shared
+  fingerprint preimage and fail-closed loader. The focused run passed 351 tests.
+- [ ] `EP-M1` Complete full milestone gates for the strict lock model, digest,
   resource loading, and deterministic refusal for missing or unqualified
   packaged data.
 - [ ] `EP-M2` Integrate exact Nile Valley fixture bytes and the 1.2.2 source
@@ -232,13 +234,22 @@ previous increase is treated as permission to exceed these ceilings.
   Independent model and packaging work remains eligible. Date/Author:
   2026-12-27, planning agent.
 
+- D5. Reuse the version-one preimage from `khufu.domain.environment` for both
+  candidate and locked inputs. The earlier survey missed `Creation.encoding`.
+  Preserve its compact sorted ASCII JSON, ordered arrays, node reference and
+  digest fields. Keep admission in the existing domain code. A parsed lock
+  never replaces authenticated inputs. The first closed schema admits exactly
+  the two required GVKs, singleton tool versions and the four consumer and two
+  operator charts. Confirm the full inventory and review any widening at M2.
+  Date/Author: 2026-12-27, implementation agent.
+
 ## Outcomes & retrospective
 
-The ExecPlan is approved after independent review and lead revisions. No
-runtime, configuration, or consumer files have changed. M1 can begin under the
-plan's limits; populated-lock work and qualification remain blocked until the
-named predecessors and source publication are verified. No Khufu qualification
-is claimed.
+The static reader and wheel boundary pass the focused EP-M1 controls. The
+existing creation workflow retains its own candidate checks. Full gates remain
+pending. No consumer, production lock, source pins, supported platform or live
+qualification is claimed. Population still requires the source publication and
+predecessor evidence below.
 
 ## Context and orientation
 
@@ -711,3 +722,56 @@ OpenTofu source-render receipts for CNPG and Valkey, including exact source
 revision, chart defaults, resource identities, and receipt digests. Recorded
 the unmerged fixture-bundle candidate digest as pending evidence rather than a
 qualified pin. No implementation or gate result is claimed.
+
+### EP-M1 static evidence at `225c6f0`
+
+The implementation builds on `225c6f05f4e446a9145ebbaeeb82faecfa5b523d`. Against
+`1b30b62`, the ten non-plan files add 536 net Python lines, 130 configuration
+lines in the synthetic TOML and 39 guide lines. No dependency, package-data
+rule or consumer changed. The closed lock layout, repository grammar, explicit
+absence marker for chart constraints and qualification boundary are documented
+in the developer guide.
+
+The Nile Valley workstream confirmed the candidate bundle hash recorded above
+and sidecar SHA-256
+`b4961b6de12eae9bfab1c052c3e542be3e544d5c81f16999e51e5f06650cb79d`. Its sidecar
+ID is `urn:nile-valley:fixture-specifications:schema:1.0.0`. These are unmerged
+source observations only. The test vector uses synthetic repositories and
+independently generated hashes. Its raw SHA-256 is
+`26024aa3fd6dc9beca2de86524f8f090efea8aff7a230125993049f48814c0d8`.
+
+Before implementation, 32 model and loader checks failed against an inert
+boundary. A further 137 property and fingerprint controls failed and the
+formatting-only check passed, showing why that check alone was insufficient.
+After the initial implementation, 40 new controls detected null source pins and
+a repository containing a mutable branch path. Reject null revisions and
+digests and restrict source repositories to owner and project. The installed
+probe also corrupts the test resource and requires the fixed invalid-lock
+refusal. The first Skylos check missed the decoder's call from the generated
+dataclass initializer. A direct constructor now owns validation and freezing.
+No lint exceptions were added.
+
+Run the following focused checks in the 3.1.1 worktree.
+
+```sh
+uv run --locked pytest -q -s tests/test_platform_lock*.py tests/test_platform_fingerprint.py \
+  tests/test_environment_create*.py tests/test_import_boundaries.py tests/test_substrate_fitness.py --tb=short
+```
+
+The staged implementation tree before guide and plan receipts was
+`6dc6d95b582e3db3f12ab1bcd9f9deabb87d80ec`. The focused command returned zero
+with 351 passes. The locked runtime-only wheel had SHA-256
+`28653dd2e5bc351c1ab45b8eb6bc28ad0559cdcb5dd1eaad8de84700722300ee`. An isolated
+interpreter ran outside the checkout with the Python path unset. It checked
+installed origin and missing default data, added the explicitly named test
+resource only inside the disposable installation, checked its bytes and
+fingerprint, and verified continued production refusal. The installation was
+removed on exit. No host, network discovery or consumer operation ran.
+
+Ruff, ty, Pylint, DF12, interrogate, Skylos, Vulture and duplication checks
+passed. Nose 0.20.0 was absent in this worktree. The rerun used the existing
+pinned binary from the 1.4.4 tool directory. Focused logs are
+`/tmp/pr311-static-{lint,focus}.out` and `/tmp/pr311-extra.out`. Full gates and
+hosted verification remain pending. A real package receipt, source byte checks,
+compatibility decisions, command sentinels and the four-chart qualification
+matrix remain open under M2 and M3.

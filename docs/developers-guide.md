@@ -458,6 +458,45 @@ credentials. Both output streams are discarded. A zero status still requires
 authenticated observations. Treat interruption and timeout as uncertain effects
 and reconcile before retrying.
 
+### Inspecting candidate platform inputs
+
+Use `khufu.platform.lock.PlatformLock(source)` for static inspection of TOML
+bytes. Construction validates the closed format and freezes its complete
+canonical JSON encoding. The lowercase SHA-256 `digest` covers the model,
+including the evidence identifier. Preserve the receipt separately so that it
+can refer back to this digest. A parsed model cannot authorize deployment.
+
+Format `1` targets the current Linux amd64 candidate. It requires the complete
+tool, image, chart, schema and shared fixture inventories. Use a two-component
+HTTPS source repository, a full lowercase Git SHA-1 revision and a lowercase
+SHA-256 artefact digest for each source. Null identifiers are invalid. Record
+one exact three-part release per tool, image and chart. For Helm, the artefact
+is the executable. The node version identifies Kubernetes. Keep the registry
+repository free of tags and derive the immutable node reference from its
+digest. The initial Podman and kubectl sets each contain one exact version.
+Optional components require a reviewed schema extension before use.
+
+Record all four application charts and both operator charts. Preserve each
+source `kubeVersion` as `kube_version`, using the empty string for absence.
+Parsing does not evaluate these constraints. Pin the CNPG Cluster and
+Hyperspike Valkey schemas by exact group, version and kind. The fixtures table
+binds the Nile Valley JSON bundle and schema sidecar to one revision with
+distinct digest fields and versioned identifiers. Check authoritative bytes and
+source ownership before populating any release.
+
+For a resolved cluster configuration, `lock.fingerprint(configuration)` uses
+the same versioned encoding as `Creation`. Only public, effective JSON inputs
+belong in this mapping. The caller still resolves defaults and validates the
+topology. A changed node, lock or effective setting changes the fingerprint.
+The existing candidate remains independent of this unqualified inventory.
+
+Production code must enter through `khufu.platform.resources.load_lock()`. It
+accepts no paths or overrides. Missing or unreadable package data raises
+`PLATFORM_LOCK_UNAVAILABLE`. Invalid TOML or schema violations raise
+`INVALID_PLATFORM_LOCK`. Until receipt verification is implemented, even a
+well-formed inventory raises `UNQUALIFIED_PLATFORM_LOCK`. The current wheel
+deliberately ships no lock. Keep synthetic vectors in the test tree.
+
 ### Admission and bootstrap identity
 
 Call `khufu.application.environment.admit` with fresh host readings before

@@ -51,7 +51,39 @@ def _canonical(value: object) -> str:
     str
         Compact ASCII text.
     """
-    return json.dumps(value, separators=(",", ":"), sort_keys=True)
+    return json.dumps(value, separators=(",", ":"), sort_keys=True, allow_nan=False)
+
+
+def platform_encoding(platform_digest: str, node: str, configuration: object) -> bytes:
+    """Encode the effective public cluster mapping for both platform sources.
+
+    For example, changing the control-plane topology changes the preimage.
+    Callers resolve defaults and enforce topology policy before fingerprinting.
+
+    Returns
+    -------
+    bytes
+        Canonical ASCII JSON, preserving the existing version-one encoding.
+
+    Raises
+    ------
+    ValueError
+        If configuration is empty or cannot round-trip as a JSON object.
+    """
+    if isinstance(configuration, dict) and configuration:
+        try:
+            document = _canonical({
+                "version": 1,
+                "platform": platform_digest,
+                "node": node,
+                "configuration": configuration,
+            })
+            if json.loads(document)["configuration"] == configuration:
+                return document.encode("ascii")
+        except TypeError, ValueError, RecursionError:
+            pass
+    msg = "Invalid platform configuration"
+    raise ValueError(msg)
 
 
 class InvalidEnvironmentError(ValueError):
@@ -105,12 +137,9 @@ class Creation:
         bytes
             Versioned fingerprint preimage.
         """
-        return _canonical({
-            "version": 1,
-            "platform": self.platform_digest,
-            "node": self.node,
-            "configuration": json.loads(self.configuration),
-        }).encode("ascii")
+        return platform_encoding(
+            self.platform_digest, self.node, json.loads(self.configuration)
+        )
 
     @property
     def fingerprint(self) -> str:
