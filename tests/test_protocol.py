@@ -34,7 +34,8 @@ def _check_input(text: str) -> None:
             "suggested_argv": ["khufu", "--help"],
         },
     }
-    assert json.loads(text) == expected, "Invalid input schema"
+    actual = json.dumps(json.loads(text), sort_keys=True)
+    assert actual == json.dumps(expected, sort_keys=True), "Invalid input schema"
     assert text.count("\n") == 1, "Extra output"
 
 
@@ -212,19 +213,64 @@ def test_variants(outcome: Success | Failure, snapshot: SnapshotAssertion) -> No
 
 @pytest.mark.parametrize(
     ("field", "value"),
-    [("extra", True), ("status", "succeeded"), ("schema_version", 1), ("error", None)],
+    [
+        ("extra", True),
+        ("status", "succeeded"),
+        ("schema_version", 1),
+        ("error", None),
+        ("retryable", 0),
+    ],
 )
 def test_schema_controls(field: str, value: object) -> None:
     """Check the independent error oracle against single-field corruptions."""
     err = io.StringIO()
     invoke([], mock.Mock(), stdout=io.StringIO(), stderr=err)
     body = json.loads(err.getvalue())
-    if value is None:
+    if field == "retryable":
+        body["error"][field] = value
+    elif value is None:
         del body[field]
     else:
         body[field] = value
     with pytest.raises(AssertionError, match="Invalid input schema"):
         _check_input(json.dumps(body) + "\n")
+
+
+def test_populated_error() -> None:
+    """Compare every optional error field and its JSON type on stderr."""
+    outcome = Failure(
+        Exit.INVALID_INPUT,
+        "BAD_SUITE",
+        "Unknown suite",
+        field="suite",
+        received="missing",
+        allowed=("smoke",),
+        retryable=True,
+        job_id="job_sample",
+        step="validate",
+        suggested_argv=("khufu", "doctor"),
+    )
+    out, err = io.StringIO(), io.StringIO()
+    status = invoke(["doctor"], lambda _: outcome, stdout=out, stderr=err)
+    assert status == 2, "Wrong exit"
+    assert not out.getvalue(), "Unexpected result"
+    expected = {
+        "schema_version": "1.0",
+        "status": "error",
+        "error": {
+            "code": "BAD_SUITE",
+            "message": "Unknown suite",
+            "field": "suite",
+            "received": "missing",
+            "allowed": ["smoke"],
+            "retryable": True,
+            "job_id": "job_sample",
+            "step": "validate",
+            "suggested_argv": ["khufu", "doctor"],
+        },
+    }
+    actual = json.dumps(json.loads(err.getvalue()), sort_keys=True)
+    assert actual == json.dumps(expected, sort_keys=True), "Invalid populated error"
 
 
 class UnexpectedError(Exception):

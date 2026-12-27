@@ -148,7 +148,7 @@ the plan and evidence in a PR targeting roadmap-1.4.1.
 
 Measure with `git diff --numstat origin/roadmap-1.4.1` after staging. The
 registry precedent uses two implementation modules and a test module. Allow
-1050 net code and test lines including the wheel harness and fixtures, 90 guide
+1080 net code and test lines including the wheel harness and fixtures, 90 guide
 and roadmap lines excluding this plan, no configuration changes and at most 400
 lines per code file. Reassess before expanding. A schema validator dependency
 requires checking the lock and recording a separate rationale. If a parser
@@ -176,6 +176,8 @@ or cluster state needs reversal.
 - [x] Local gates with 350 tests and hosted runs 52117874987 and 52117874964
       passed at `fd8dc487d5ff0884977f04ea08e9eb28a5c0643b` against `eb9bade`.
 - [x] Reproduced review 8121944982 and verified the corrected installed wheel.
+- [x] Local gates with 358 tests and hosted runs 52120427536 and 52120427542
+      passed at `53ff379448f69494047a4cf6f2db5cba75598e47`.
 
 ## Surprises & discoveries
 
@@ -286,3 +288,13 @@ snapshots. The first run exceeded a Hypothesis deadline while creating a
 temporary import tree. A private runtime temporary directory and
 `make test PYTEST_XDIST_WORKERS=1` passed with unchanged assertions and
 deadlines.
+
+Review 8122322398 identified a gap in the independent error witness. A mutation
+from JSON `false` to `0` escaped the Python equality comparison. The new
+negative control failed before repair. Compare canonical JSON to retain type
+distinctions and check a second emitted error with every optional field
+populated against an independent literal. The additional test increases the
+allowance from 1050 to 1080 lines. The delta against `eb9bade` is 1011 net
+Python lines and 61 fixture lines. All 54 focused tests and three snapshots
+passed. Ruff and ty passed and CodeScene scored the test file 10.00. The
+runtime and installed wheel code are unchanged.
