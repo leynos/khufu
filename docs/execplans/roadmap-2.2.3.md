@@ -449,7 +449,7 @@ CI=true PYTEST_XDIST_AUTO_NUM_WORKERS=2 uv run --locked --with slipcover==1.1.0 
   tests/test_import_boundaries*.py
 ```
 
-### Local acceptance
+### Historical local acceptance for `a5b1ffd`
 
 All nine commands in the validation section exited 0 on staged tree
 `a5b1ffd93976c1df4c36151466dae03cd8880262` before this evidence note. Logs use
@@ -660,5 +660,64 @@ uv run --locked --with slipcover python -m slipcover --branch --json --out /tmp/
 
 All 32 tests passed. SlipCover reported the existing pytest import rewrite
 warning. The participant increased from 13 to 30 covered lines out of 32 and
-from one to eight covered branches out of ten. Full hosted coverage remains to
-be measured. No threshold, production code or wheel changed.
+from one to eight covered branches out of ten. Hosted coverage for the
+integrated candidate appears below. No threshold or runtime code changed.
+
+### M4 and M5 completion on 27 December 2026
+
+Assessment `8126164917` requested evidence for the complete integrated
+candidate. PR #75 head `0eba30d1c0925fa80e5a592a784a5636ebc9fd8f` combines
+`ff682d2c3099b933ae177bf1cea48654603bb065` with the PR #74 base
+`6de764001bab4eab0bd629568cc38ee25dd6d4e5`. Its Git tree was
+`6bc42abda03523c1b2a59063382aad3c304e5d01` and its complete `khufu` tree was
+`48eaa56f94ce9a587f1cd723a2ee6a51a810ffe8`. The lockfile `uv.lock` had SHA-256
+`b02b1f76eb9ba933200156b77814f4e80a8339ef92a281811a671da253581f88`.
+
+M4 ran from a fresh archive of the exact head. The four-file checksum matched
+the previous run, but contract discovery changed, so the complete wheel was
+rebuilt. The following setup preceded the M4 build and installation commands.
+Here `root` is the active scratch lease.
+
+```sh
+umask 077
+candidate=0eba30d1c0925fa80e5a592a784a5636ebc9fd8f
+private=$(mktemp -d "$root/pr75-0eba30d-XXXXXXXX")
+chmod 00700 "$private"
+mkdir "$private/source" "$private/tmp" "$private/installed"
+export TMPDIR="$private/tmp"
+b="$private/installed"
+git archive "$candidate" | tar -x -C "$private/source"
+cd "$private/source"
+```
+
+With `PYTHONPATH` unset, the isolated interpreter ran the M4 probe from `$b`
+using the copied fixtures. CPython 3.14.7 loaded the installed `khufu-cli`
+0.1.0 wheel with SHA-256
+`d90a8edd9ac137889be165b716365472e0d2f46291172c9781f13fe5192d8835`. The two
+consumer archives were Episodic `93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c` and
+Ghillie `bbdfa6177783d620ec905c1f3171669bdb07c6a1`. Discovery verified the
+distinct chart Secret bindings, database variable names and functional checks.
+Both `environment.create` and `run.create` succeeded for each consumer. These
+four probes yielded four distinct jobs. Each replay preserved its original job.
+Creation and replay envelopes measured 356 and 357 bytes for environments, and
+348 and 349 bytes for runs. All four changed plans produced 214-byte conflicts
+with exit 5. A read-only observer recovered all four jobs as queued. All 32
+installed submission tests passed (exit 0). The private source, installation,
+consumer copies and temporary ledger were removed.
+
+M5 recorded exit 0 for all nine local commands listed above. The local suite
+passed 704 tests and five snapshots. The local SlipCover run counted 6,642 of
+6,841 project lines (97.09%), excluding the virtual environment. Audit excluded
+the unpublished project. Both hosted workflows succeeded on `0eba30d`.
+[Act validation](https://github.com/leynos/khufu/actions/runs/52144142592)
+passed, and [CI](https://github.com/leynos/khufu/actions/runs/52144142608)
+reported 704 passing tests, five snapshots, one warning and 97.09% coverage
+using the following command.
+
+```sh
+.venv-coverage/bin/python -m slipcover --branch --xml --out coverage.xml -m pytest -v -n auto
+```
+
+This qualifies internal persistence and transport. Manager discovery and worker
+dispatch belong to 2.2.4. No live deployment, platform lock, image, publication
+or pinned adoption was exercised. Review remains pending.
