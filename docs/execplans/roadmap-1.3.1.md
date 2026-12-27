@@ -227,3 +227,26 @@ after unsetting UV_PYTHON. Run the same interpreter, import and version checks
 there. This uses five more workflow lines within the 100-line total. CI's
 installed interpreters still bound the evidence. The two scheduled reporting
 jobs remain outside the verified comparison with main.
+
+## EP-M3. Guard the cold-install workflow
+
+The assessment of 010be00 identified a gap. Removing the default installation
+or either validation leaves the policy tests green. The real hosted checks
+passed on that revision. They cannot detect their own deletion.
+
+Exercise the actual Bash step in a temporary directory. Replace uv with a local
+double recording the sync flags, cache, interpreter and environment. Run the
+generated Python against controlled module and distribution data. Verify both
+imports and installed versions, CPython 3.14 and the GIL check. Require the
+site-disabled run to fail for the expected reason. Perturb each branch and
+validation separately and require the harness to fail before restoring the
+workflow. Use the existing workflow tests as a reference. No network or real
+installation belongs in this unit check.
+
+Run the new focused pytest file with the prepared interpreter, then repeat the
+full EP-M2 gates and hosted cold checks. Revert this increment if the harness
+cannot distinguish the deliberate defects. The original 99 lines leave one line
+for this test. Following peer review allow 151 extra test lines, 250 total net
+code lines against 568e19d. Other limits stand.
+
+Revision note: add EP-M3 for review comments 8119874989 and 8119900475.
