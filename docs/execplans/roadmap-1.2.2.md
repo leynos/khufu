@@ -218,3 +218,13 @@ assertion rejects both an absent and a non-empty username.
 
 Revision note: the helper keeps Secret selection independent of resource
 discovery. The corrected candidate needs a fresh repository gate run.
+
+- [x] 2026-12-27 12:11 UTC. Verified the required manual prerequisite
+  gate on `896362a`. An empty setting, relative path, absent absolute directory
+  and mismatched chart tree each failed with the expected diagnostic before
+  Helm. A valid repository reached the Helm sentinel, confirming that the guard
+  detects a render attempt.
+
+Revision note: the developer guide records the required Bash gate. It alters
+the expected tree only in a temporary Makefile. The tracked target and chart
+remain unchanged.
