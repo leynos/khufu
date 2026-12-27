@@ -32,7 +32,7 @@ output. The serializer cannot infer arbitrary secrets from untrusted prose.
 ## Tolerances
 
 Measure staged net lines against 529931e with
-`git diff --cached --numstat 529931e`. Allow 1000 code lines including tests
+`git diff --cached --numstat 529931e`. Allow 1060 code lines including tests
 and features, 70 documentation lines excluding this plan, no configuration
 changes. Reassess before expanding scope or budget. Keep each file below 400
 lines.
@@ -299,3 +299,31 @@ or its base64 form. Inspect both streams in memory and discard the report.
 All 63 focused cases passed after restoring detection. Ruff, ty and the Nose
 duplication check passed. CodeScene scored the changed module 10.00. The two
 additional lines bring the total including features to 988 of 1000.
+
+## Whole-suite failure audit after assessment 8123089536
+
+At `13b6f87`, 314 tests and hosted runs 52125117869 and 52125117968 passed.
+Disabling sensitive-name detection exposed the canary in a failing behavioural
+report. Forcing close to return false after the real drain exposed the canary
+and an encoded form in worker-status failure reports.
+
+Reassess before implementation. At 988 net lines only 12 remain. Allow up to
+1060 lines including features against `529931e` to share a test-only reporting
+guard, move worker assertions after capture and separate behavioural status
+from raw streams. Preserve the existing production API and all assertions.
+
+The shared test guard reports a fixed reason outside the exception handler,
+without showing private operands or chained errors. Apply it only to
+canary-bearing cases. Keep generated credential material out of Hypothesis
+arguments. Inspect both streams after draining the workers, before any status
+assertions. The behavioural step passes only the outcome and Boolean checks to
+the final assertions.
+
+Repeat the isolated children with `--tb=long --showlocals`. The disabled
+redaction control failed the behavioural scenario. The forced close failure
+failed both the behavioural and worker isolation scenarios. The original
+serializer and six worker leakage controls still failed. Neither the canary nor
+its encoded form appeared in the captured reports. No child log was saved. With
+mutations removed all 63 focused tests passed. Ruff, ty, DF12 lint and Nose
+passed. CodeScene scored all four test modules 10.00. The change totals 1045
+lines against `529931e`, including all five feature lines.

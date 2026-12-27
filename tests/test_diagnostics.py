@@ -14,30 +14,7 @@ from hypothesis import strategies as st
 from khufu.adapters import diagnostics as adapter
 from khufu.application.diagnostics import Event, serialize
 from khufu.application.publication import publish_diagnostic
-
-
-def _variants(secret: str) -> tuple[str, ...]:
-    """Build the attack spellings independently of the serializer.
-
-    Returns
-    -------
-    tuple[str, ...]
-        Plain, quoted, mixed-case and base64 spellings.
-    """
-    return (
-        urls.quote(secret, safe="").replace("%2F", "%2f"),
-        urls.quote_plus(secret).replace("%2B", "%2b"),
-        secret,
-        urls.quote(secret, safe=""),
-        urls.quote_plus(secret),
-        base64.b64encode(secret.encode()).decode("ascii"),
-    )
-
-
-def _check_safe(text: str, secret: str) -> None:
-    """Fail without including the diagnostic or canary in pytest output."""
-    if any(item in text for item in _variants(secret)):
-        pytest.fail("Credential reached diagnostic output", pytrace=False)
+from tests.diagnostic_reports import check_safe, private_report, variants
 
 
 @pytest.mark.parametrize(
@@ -53,19 +30,21 @@ def _check_safe(text: str, secret: str) -> None:
         "passwordHash",
     ],
 )
+@private_report("Sensitive field survived")
 def test_binding(binding: str) -> None:
     """Deployment bindings cannot expose a connection string."""
     secret = secrets.token_hex(18)
     event = Event("ready", {binding: secret, "step": "deploy"})
     rendered = serialize(event)
-    _check_safe(rendered, secret)
+    check_safe(rendered, secret)
     assert json.loads(rendered)["fields"] == {"step": "deploy"}, "Unexpected fields"
 
 
-@generate(st.binary(min_size=16, max_size=48))
-def test_nested_redaction(suffix: bytes) -> None:
+@generate(st.integers(min_value=16, max_value=48))
+@private_report("Nested redaction failed")
+def test_nested_redaction(size: int) -> None:
     """Encoded variants and sensitive subtrees cannot survive serialization."""
-    secret = "a +/@:" + suffix.hex()
+    secret = "a +/@:" + secrets.token_hex(size)
     nested = {
         "client-key-data": "drop",
         "token": "drop",
@@ -82,13 +61,14 @@ def test_nested_redaction(suffix: bytes) -> None:
     original = nested.copy()
     event = Event(" ".join(forms), {"manifest": [nested], secret: forms})
     rendered = serialize(event, (secret,))
-    _check_safe(rendered, secret)
+    check_safe(rendered, secret)
     assert json.loads(rendered)["fields"]["manifest"] == [{"step": "safe"}], (
         "Unsafe field"
     )
     assert nested == original, "Input mutated"
 
 
+@private_report("URL redaction failed")
 def test_unknown_url_credentials() -> None:
     """URL omission does not depend on registering the credential first."""
     secret = secrets.token_hex(24)
@@ -98,7 +78,7 @@ def test_unknown_url_credentials() -> None:
             {"target": f"postgresql+asyncpg://user:{secret}@host/db"},
         )
     )
-    _check_safe(result, secret)
+    check_safe(result, secret)
     assert "source" in result, "The entire event was discarded"
 
 
@@ -111,7 +91,7 @@ def _worker_credentials() -> tuple[str, str]:
         The credential and the message payload.
     """
     secret = "X+/ " + secrets.token_hex(24)
-    return secret, " ".join(_variants(secret))
+    return secret, " ".join(variants(secret))
 
 
 def _safe_output(capfd: pytest.CaptureFixture[str], secret: str) -> tuple[str, str]:
@@ -123,12 +103,13 @@ def _safe_output(capfd: pytest.CaptureFixture[str], secret: str) -> tuple[str, s
         Sanitized stdout and stderr.
     """
     out, err = capfd.readouterr()
-    _check_safe(out, secret)
-    _check_safe(err, secret)
+    check_safe(out, secret)
+    check_safe(err, secret)
     return out, err
 
 
 @pytest.mark.timeout(8)
+@private_report("Worker isolation failed")
 def test_independent_workers(capfd: pytest.CaptureFixture[str]) -> None:
     """Each real worker flushes its own records, including after a peer closes."""
     first = adapter.Diagnostics()
@@ -137,13 +118,12 @@ def test_independent_workers(capfd: pytest.CaptureFixture[str]) -> None:
     _, accepted = publish_diagnostic(
         1, Event("first " + forms, {forms: forms}), first, credentials=(secret,)
     )
-    assert accepted, "First message rejected"
-    assert first.close(), "First worker did not drain"
-    assert first.close(), "Close changed its result"
-    assert not first.emit("late"), "Closed worker accepted another event"
-    assert second.emit("second"), "Peer was closed"
-    assert second.close(), "Peer did not drain"
+    first_status = first.close(), first.close(), first.emit("late")
+    peer_status = second.emit("second"), second.close()
     out, err = _safe_output(capfd, secret)
+    assert accepted, "First message rejected"
+    assert first_status == (True, True, False), "Close or late emission failed"
+    assert peer_status == (True, True), "Peer emission or drain failed"
     assert not out, "Unexpected stdout"
     assert "first" in err, "Missing first message"
     assert "second" in err, "Missing second message"
@@ -185,6 +165,7 @@ class BrokenStream:
 
 @pytest.mark.timeout(8)
 @pytest.mark.parametrize("outcome", [0, 1])
+@private_report("Callback failure changed outcome")
 def test_failure_independence(
     monkeypatch: pytest.MonkeyPatch, outcome: int, capfd: pytest.CaptureFixture[str]
 ) -> None:
@@ -210,7 +191,7 @@ def test_failure_independence(
     assert not healthy, "Handler failure ignored"
     assert stream.closed, "Failed handler not closed"
     assert len(stream.received) == 1, "Never reached the handler"
-    _check_safe(stream.received[0], secret)
+    check_safe(stream.received[0], secret)
     assert "marker" in stream.received[0], "Wrong handler input"
     assert result == (outcome, True), "Logging replaced the command outcome"
 
@@ -313,11 +294,12 @@ def test_callback_failure_is_sticky(monkeypatch: pytest.MonkeyPatch) -> None:
     assert not callback.flush(), "Write failure forgotten"
 
 
+@private_report("Key masking failed")
 def test_registered_spellings_in_keys() -> None:
     """Mask mixed percent escape casing before emitting structured keys."""
     secret, forms = _worker_credentials()
     rendered = serialize(Event(forms, {forms: "safe"}), (secret,))
-    _check_safe(rendered, secret)
+    check_safe(rendered, secret)
     assert "safe" in rendered, "Non-sensitive field was discarded"
 
 
@@ -347,9 +329,9 @@ def _verify_worker(
     assert spy.call_count == 1, "Expected exactly one worker callback"
     message = spy.call_args.args[-1]
     for secret in canaries:
-        _check_safe(message, secret)
-        _check_safe(out, secret)
-        _check_safe(err, secret)
+        check_safe(message, secret)
+        check_safe(out, secret)
+        check_safe(err, secret)
     assert healthy, "Diagnostic delivery failed"
     assert result == (7, True), "Diagnostic delivery changed the outcome"
     assert not out, "Unexpected stdout"
@@ -358,6 +340,7 @@ def _verify_worker(
 
 
 @pytest.mark.timeout(8)
+@private_report("Encoded binding reached worker")
 def test_encoded_bindings_at_handler(capfd: pytest.CaptureFixture[str]) -> None:
     """Neither kubeconfig bindings nor partial escapes may reach a sink."""
     binding = secrets.token_hex(18)
@@ -371,6 +354,7 @@ def test_encoded_bindings_at_handler(capfd: pytest.CaptureFixture[str]) -> None:
 @pytest.mark.timeout(8)
 @pytest.mark.parametrize("name", ["SECRET_KEY", "django-secretKey", "secret.key.data"])
 @pytest.mark.parametrize("named", [False, True])
+@private_report("Sensitive field reached worker")
 def test_secret_key_at_handler(
     name: str, capfd: pytest.CaptureFixture[str], *, named: bool
 ) -> None:

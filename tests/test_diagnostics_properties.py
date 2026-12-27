@@ -11,6 +11,7 @@ from hypothesis import strategies as st
 
 from khufu.adapters import diagnostics as adapter
 from khufu.application import diagnostics as policy
+from tests.diagnostic_reports import private_report
 
 # Independent contract inventory so dropping a suffix also fails the test.
 _SUFFIXES = [
@@ -67,6 +68,7 @@ def test_sensitive_suffix(
     size=st.integers(min_value=8, max_value=16),
     escape=st.sampled_from(["%2B", "%2b", "+"]),
 )
+@private_report("Unsafe mixed escape report")
 def test_mixed_escapes(left: str, right: str, size: int, escape: str) -> None:
     """Quoted credentials are removed even in keys with arbitrary neighbours."""
     assert _safe_report(left, right, size, escape), "Unsafe mixed escape report"
@@ -125,6 +127,7 @@ def test_worker_history(actions: list[str]) -> None:
         stream.handler.close.assert_called_once()
 
 
+@private_report("Lost safe context")
 def test_preserve_escaped_context() -> None:
     """Keep the safe prefix and suffix when only escape casing differs."""
     secret = "marker/:" + secrets.token_hex(12)
