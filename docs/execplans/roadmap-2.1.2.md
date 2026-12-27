@@ -77,7 +77,7 @@ protect its credentials, authenticate its target and fail closed.
 ## Tolerances (exception triggers)
 
 Reassess and record the reason before exceeding 18 changed files besides this
-plan, 1,500 net Python and test lines or 200 guide and fixture lines. Keep each
+plan, 2,100 net Python and test lines or 200 guide and fixture lines. Keep each
 code file within 400 lines. Revisit scope for a new dependency, schema
 migration, new public contract or three unsuccessful attempts at one fault. The
 lead resolves implementation trade-offs under the mandate. Escalate changes to
@@ -327,7 +327,8 @@ success, delegation evidence, negative controls and all required gates.
 - [x] 2026-12-27 16:56 UTC — Reconciled dependencies and baseline receipt.
 - [x] Architecture and consumer review, revision and approval.
 - [x] Commit the gated planning checkpoint.
-- [x] EP-M1 — Frozen inputs and typed commands. Full gates pending.
+- [x] EP-M1 — Frozen inputs and typed commands. Original gates passed.
+- [ ] EP-M1 — Exercise the installed supervised worker with these inputs.
 - [x] EP-M2 — Admission and public bootstrap identity policies.
 - [ ] EP-M2 — Durable authenticated creation.
 - [ ] EP-M3 — Installed host qualification and documentation.
@@ -338,6 +339,11 @@ The local IPv4 forwarding value is zero. The historical successful interactive
 scope does not establish delegation requirements for the supervised service.
 
 ## Decision log
+
+- 2026-12-27 — The lead approved an increase from 1,500 to 2,100 net Python
+  and test lines for worker trust, admission and review controls. The review
+  candidate adds 1,503 net Python lines relative to doctor 060b956 and 15
+  feature lines. Reuse the doctor probe set and avoid a second worker path.
 
 - 2026-12-27 — Use the baseline namespace UID as the marker to avoid an
   unauthenticated first write. Require independent node-admin confirmation.
@@ -433,6 +439,55 @@ with the supervised jobs stack. The digest-only inventory observed at `2605339`
 needs a typed persistence decision before recording recoverable identity.
 Reassess the original line allowance and migration scope before integrating
 that change. EP-M2 and EP-M3 remain open.
+
+### Review checkpoint, 27 December 2026
+
+The original EP-M1 checkpoint `ee2008f` passed the nine local gates with 880
+tests and eight snapshots. The isolated wheel SHA-256 was
+`cd890915188e7422adb3978b0035ce2d0418addb9037cb5cb81f2e34e593bd91`. The two
+real chart renders passed the Secret reference assertions described above. The
+admission checkpoint `7f492db` passed 916 tests and eight snapshots. Both
+audits excluded the unpublished local `khufu-cli` 0.1.0 package. These results
+predate the integrated review repairs.
+
+For assessment 8126257701, the integrated candidate uses
+`7f492db7c707d66ebdd6a4b4925926dade4a04ed` with doctor
+`060b9568aff4de3d60754326d96732184a092a80`. Three admission scenarios failed
+after that integration until admission consumed the typed doctor report. Fresh
+checks now use the same asynchronous doctor probe selection as the CLI. The
+[developers' guide](../developers-guide.md#frozen-creation-inputs) records the
+upstream kind sources and worker trust assumptions.
+
+Keep canonicalization in the pure domain. Design §§5 and 8.2 fix kind and make
+compatibility depend on its effective inputs. Both admission and worker checks
+call the same pure function with explicit readings. No adapter generates a
+second encoding or controls the acceptance policy. Tool lookup, process
+environment and execution remain adapter responsibilities.
+
+The earlier effective configuration omitted default networking and inherited
+host DNS settings. Three controls failed for explicit defaults, partial
+defaults and executable selection before repair. The new mapping fixes IPv4
+networking and explicitly clears DNS search inheritance. Worker revalidation
+checks the exact process environment, executable paths and file identities
+around fresh host observations. Removing revalidation in scratch failed six
+cases. Omitting `dnsSearch` failed the equivalence property. Writing a canary
+to standard error failed both command assertions. Restoring the adapter passed
+both again. The integrated focused suite passed 292 tests and one snapshot,
+including identifier properties, worker and doctor controls, bootstrap, import
+and substrate checks. Full integrated gates remain pending.
+
+The staged package tree is `7762bba11d0a11654fbd143c75f407b39823a83f`. The
+offline wheel procedure above produced SHA-256
+`472b61c996770e8353dc48d7cd0adc50e9db6ed179f9bc6fce8b44293570aa38` with the
+same lock. From outside the checkout, isolated Python loaded the installed
+adapter, applied `worker_environment()` in the probe process and checked all
+five tools. Actual doctor readings and the archived receipt's Cluster mapping
+gave both consumer names the new fingerprint
+`721137b6ee02de406f0e6294497f737980a686676df1e228179079fbaffcc506`. Both
+admission and worker revalidation refused disabled forwarding. Replacing the
+search path also refused before dispatch. No creation was attempted. This is
+installed refusal evidence only. The actual supervised worker, successful
+creation, authentication and teardown remain unqualified.
 
 Revision 1, 2026-12-27 — Initial draft for independent review.
 

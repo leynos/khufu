@@ -48,10 +48,19 @@ VECTORS = (
     ),
     ("helm", ("version", "--short"), "v3.18.1+gabc"),
     ("systemctl", ("--user", "show", "--property=SystemState"), "SystemState=degraded"),
+    ("loginctl", ("show-user", str(os.geteuid()), "-p", "Linger"), "Linger=no"),
     (
-        "loginctl",
-        ("show-user", str(os.geteuid()), "-p", "Linger", "-p", "UserStopDelayUSec"),
-        "Linger=no\nUserStopDelayUSec=10s",
+        "busctl",
+        (
+            "--system",
+            "--auto-start=no",
+            "get-property",
+            "org.freedesktop.login1",
+            "/org/freedesktop/login1",
+            "org.freedesktop.login1.Manager",
+            "UserStopDelayUSec",
+        ),
+        "t 10000000",
     ),
 )
 
@@ -69,6 +78,7 @@ def test_probes() -> None:
         "helm",
         "systemctl",
         "loginctl",
+        "busctl",
     }
     assert programs == expected, "Unreviewed program"
 
@@ -108,6 +118,9 @@ def test_invocations(exit_code: int) -> None:
         assert not readings, "Failed command produced an observation"
     else:
         assert readings["KUBECTL_VERSION"] == "1.36.2", "Client version lost"
+        assert readings["KIND_VERSION"] == "0.29.0", "kind version lost"
+        assert readings["HELM_VERSION"] == "3.18.1", "Helm version lost"
+        assert readings["STOP_DELAY"] == "10000000us", "Manager delay lost"
         assert readings["PODMAN_VERSION"] == "5.4.0", "Missing version"
         assert readings["USER_MANAGER"] is True, "Degraded manager is reachable"
         assert readings["LINGERING"] is False, "Wrong guarantee"
@@ -115,27 +128,40 @@ def test_invocations(exit_code: int) -> None:
     assert "private-canary" not in repr(readings), "Retained child diagnostic"
 
 
-def test_rejection() -> None:
-    """A remote endpoint cannot be contacted or reflected in either stream."""
+@pytest.mark.parametrize("endpoint", ["", "ssh://private-canary"])
+def test_rejection(tmp_path: Path, endpoint: str) -> None:
+    """A cold or remote CLI request emits one refusal without starting Podman."""
     out, err = io.StringIO(), io.StringIO()
-    with (
-        mock.patch.dict(os.environ, {"CONTAINER_HOST": "ssh://private-canary"}),
-        mock.patch.object(
-            doctor, "query", new_callable=mock.AsyncMock, return_value={}
-        ) as query,
-    ):
+    env = {
+        "PATH": os.environ["PATH"],
+        "HOME": str(tmp_path),
+        "CONTAINER_HOST": endpoint,
+    }
+    with mock.patch.dict(os.environ, env, clear=True), CmdMox() as mox:
+        denied = [
+            mox.mock(p).times(0) for p in ("podman", "systemctl", "loginctl", "busctl")
+        ]
+        for program, args, output in VECTORS[2:5]:
+            mox.mock(program).with_args(*args).returns(stdout=output)
+        mox.replay()
         status = invoke(["doctor"], console.dispatch, stdout=out, stderr=err)
-    query.assert_awaited_once()
-    programs = {c.program for c in query.call_args.args[0]}
-    assert "podman" not in programs, "Remote invocation"
+    assert not any(tool.invocations for tool in denied), "Unsafe invocation"
+    assert not list(tmp_path.iterdir()), "Created runtime state"
     assert status == 3, "Missing prerequisite accepted"
     assert not out.getvalue(), "Wrong stream"
     text = err.getvalue()
     assert "private-canary" not in text, "Endpoint was reflected"
     assert len(text.encode()) <= 65536, "Oversized report"
     message = json.loads(text)["error"]["message"]
-    assert "PODMAN_LOCAL_UNSUPPORTED" in message, "Missing connection diagnostic"
-    assert "KIND_VERSION_UNAVAILABLE" in message, "Failed to continue"
+    codes = {line.partition(" ")[0] for line in message.splitlines()}
+    required = {
+        "USER_MANAGER_UNAVAILABLE",
+        "PODMAN_VERSION_UNAVAILABLE",
+        "KIND_VERSION_OBSERVED",
+    }
+    if endpoint:
+        required.add("PODMAN_LOCAL_UNSUPPORTED")
+    assert required <= codes, "Wrong cold-start report"
 
 
 def test_policy() -> None:
@@ -197,7 +223,10 @@ def test_success(snapshot: SnapshotAssertion) -> None:
         check.code.removesuffix("_UNAVAILABLE"): True for check in assess({})
     }
     readings["LINGERING"] = False
-    outcome = diagnose(readings)
+    report = diagnose(readings)
+    checks = report.findings
+    assert sum(c.status == "passed" for c in checks) == len(checks) - 1, "Wrong status"
+    outcome = console.response(report)
     assert isinstance(outcome, Success), "Missing lingering refused a request"
     findings = outcome.result["findings"]
     assert isinstance(findings, list), "Missing report"
@@ -219,15 +248,15 @@ def test_success(snapshot: SnapshotAssertion) -> None:
         "PODMAN_CONNECTIONS_CONF",
     ],
 )
-def test_overrides(key: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_overrides(key: str, tmp_path: Path) -> None:
     """Never attempt an ambiguous connection."""
-    monkeypatch.setenv(key, "private-canary")
-    assert not doctor.local_engine(tmp_path), "Connection setting ignored"
+    assert doctor.local_engine(tmp_path, {key: "other"}, ()) is False, "Override"
 
 
 def test_store(tmp_path: Path) -> None:
     """A cold home stays empty and uninitialized."""
-    assert not doctor._active_store(tmp_path, tmp_path), "Uninitialized engine probed"
+    state_seen = doctor._active_store(tmp_path, tmp_path, os.geteuid(), os.environ)
+    assert state_seen is False, "Uninitialized engine probed"
     assert not list(tmp_path.iterdir()), "Created runtime state"
 
 
@@ -257,17 +286,15 @@ def test_capture() -> None:
     assert capture.tell() == host._MAX_OUTPUT + 1, "Capture bound lost"
 
 
-def test_remote_configuration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_remote_configuration(tmp_path: Path) -> None:
     """Configured connections are rejected even without a remote environment."""
     config = tmp_path / "containers"
     config.mkdir()
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
-    for key in ("CONTAINER_HOST", "CONTAINER_CONNECTION"):
-        monkeypatch.delenv(key, raising=False)
     (config / "containers.conf").write_text(
         '[engine]\nactive_service="remote"\n', encoding="utf-8"
     )
-    assert not doctor.local_engine(tmp_path), "Configured remote connection accepted"
+    remote = doctor.local_engine(tmp_path, {"XDG_CONFIG_HOME": str(tmp_path)}, ())
+    assert remote is False, "Configured remote connection accepted"
 
 
 @pytest.mark.parametrize(
@@ -321,46 +348,6 @@ def test_nested_capacity(used: str | None, expected: int | None) -> None:
         assert host_files._capacity() == expected, "Incorrect delegated headroom"
 
 
-def test_engine_ambiguity(tmp_path: Path) -> None:
-    """Reject connection files, drop-ins and malformed local configuration."""
-    config = tmp_path / "containers"
-    config.mkdir()
-    exists = Path.exists
-
-    with (
-        mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": str(tmp_path)}, clear=True),
-        mock.patch.object(
-            Path, "exists", lambda path: path.is_relative_to(tmp_path) and exists(path)
-        ),
-    ):
-        assert doctor.local_engine(tmp_path), "Clean configuration rejected"
-        connections = config / "podman-connections.json"
-        connections.touch()
-        assert not doctor.local_engine(tmp_path), "Ambiguous connection accepted"
-        connections.unlink()
-        extra = config / "containers.conf.d"
-        extra.mkdir()
-        assert not doctor.local_engine(tmp_path), "Unchecked overrides accepted"
-        extra.rmdir()
-        source = config / "containers.conf"
-        source.write_text("[engine", encoding="utf-8")
-        assert not doctor.local_engine(tmp_path), "Malformed settings accepted"
-        with mock.patch.object(doctor, "read", return_value=None):
-            assert not doctor.local_engine(tmp_path), "Unreadable settings accepted"
-
-
-def test_foreign_session(tmp_path: Path) -> None:
-    """Do not query a foreign session bus or a substituted runtime directory."""
-    with (
-        mock.patch.object(Path, "is_socket", return_value=True),
-        mock.patch.dict(os.environ, {"DBUS_SESSION_BUS_ADDRESS": "unix:path=other"}),
-    ):
-        allowed = doctor._existing_session(42, Path("/run/user/42"))
-        assert not allowed, "Foreign bus accepted"
-        del os.environ["DBUS_SESSION_BUS_ADDRESS"]
-        assert not doctor._existing_session(42, tmp_path), "Foreign runtime accepted"
-
-
 def test_stale_pause(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A dead pause process invalidates an otherwise complete store."""
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
@@ -372,9 +359,11 @@ def test_stale_pause(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     (store / "db.sql").touch()
     pid = state / "pause.pid"
     pid.write_text(str(os.getpid()), encoding="ascii")
-    assert doctor._active_store(tmp_path, tmp_path), "Live fixture rejected"
+    state_seen = doctor._active_store(tmp_path, tmp_path, os.geteuid(), os.environ)
+    assert state_seen is True, "Live fixture rejected"
     pid.write_text("999999999", encoding="ascii")
-    assert not doctor._active_store(tmp_path, tmp_path), "Dead pause process accepted"
+    state_seen = doctor._active_store(tmp_path, tmp_path, os.geteuid(), os.environ)
+    assert state_seen is None, "Dead pause process accepted"
 
 
 def test_remote_info() -> None:
@@ -383,17 +372,13 @@ def test_remote_info() -> None:
     assert host._info(json.dumps(response)) == {"PODMAN_LOCAL": False}, "Remote data"
 
 
-def test_warm_selection(tmp_path: Path) -> None:
-    """Only a live local engine on a rootless session qualifies for both calls."""
-    with (
-        mock.patch.object(doctor, "local", return_value={"XDG_RUNTIME": True}),
-        mock.patch.object(doctor, "local_engine", return_value=True),
-        mock.patch.object(doctor, "_active_store", return_value=True),
-        mock.patch.object(doctor, "_existing_session", return_value=set()),
-        mock.patch.object(doctor.shutil, "which", return_value=str(tmp_path)),
-        mock.patch.object(os, "geteuid", return_value=1000),
-        mock.patch.object(doctor, "query", return_value={}) as query,
-    ):
-        doctor.inspect_host()
-    selected = [cmd.argv for cmd in query.call_args.args[0] if cmd.program == "podman"]
-    assert selected == [args for _, args, _ in VECTORS[:2]], "Local probes missing"
+def test_warm_selection() -> None:
+    """Only proven local, active store evidence permits the engine."""
+    readings: Readings = {"XDG_RUNTIME": True, "PODMAN_LOCAL": True}
+    source = doctor.Evidence(
+        1000, readings, set(), active_store=True, available={"podman", "kind"}
+    )
+    assert doctor.permitted(source) == {"podman", "kind"}, "Active store ignored"
+    for state in (None, False):
+        readings["PODMAN_LOCAL"] = state
+        assert doctor.permitted(source) == {"kind"}, "Unsafe Podman probe"

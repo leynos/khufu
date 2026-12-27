@@ -1,41 +1,19 @@
-"""Apply the shared doctor decision before submission and under worker locks."""
+"""Apply the shared doctor decision before submission and under worker locks.
+
+admit converts failed host observations into bounded refusals. It passes
+supported observations to the domain to freeze a reproducible request for
+later comparison. It never schedules a job or executes a host command.
+"""
 
 import typing as typ
 
 from khufu.application.doctor import diagnose
 from khufu.domain.environment import Creation, InvalidEnvironmentError, freeze
+from khufu.domain.preflight import unconfirmed
 from khufu.schemas.envelope import Exit, Failure
 
 if typ.TYPE_CHECKING:
     from khufu.domain.preflight import Readings
-
-
-# Doctor can report raw observations as warnings. A mutation requires
-# positive evidence for the Boolean predicates supplied by host inspection.
-_REQUIRED = (
-    "PLATFORM",
-    "ROOTLESS_USER",
-    "SUBUID",
-    "SUBGID",
-    "PODMAN_LOCAL",
-    "PODMAN_ROOTLESS",
-    "PODMAN_CGROUP",
-    "STORAGE",
-    "CGROUP_V2",
-    "DELEGATION",
-    "DELEGATED_CONTROLLERS",
-    "USER_MANAGER_RUNNING",
-    "USER_MANAGER",
-    "IP_FORWARD",
-    "NETWORK",
-    "PODMAN",
-    "KIND",
-    "KUBECTL",
-    "HELM",
-    "XDG_RUNTIME",
-    "XDG_STATE",
-    "XDG_CACHE",
-)
 
 
 def admit(name: str, readings: Readings, platform: str) -> Creation | Failure:
@@ -47,15 +25,15 @@ def admit(name: str, readings: Readings, platform: str) -> Creation | Failure:
         For example, disabled forwarding returns the original exit-three report.
     """
     report = diagnose(readings)
-    if isinstance(report, Failure):
-        return report
-    for prerequisite in _REQUIRED:
-        if readings.get(prerequisite) is not True:
-            return Failure(
-                Exit.HOST_PREREQUISITE,
-                "HOST_PREREQUISITE",
-                f"Doctor did not confirm {prerequisite}.",
-            )
+    if report.failed:
+        failed = (f.code for f in report.findings if f.status == "failed")
+        return Failure(Exit.HOST_PREREQUISITE, "HOST_PREREQUISITE", ", ".join(failed))
+    if prerequisite := unconfirmed(readings):
+        return Failure(
+            Exit.HOST_PREREQUISITE,
+            "HOST_PREREQUISITE",
+            f"Doctor did not confirm {prerequisite}.",
+        )
     try:
         return freeze(name, readings, platform)
     except InvalidEnvironmentError:

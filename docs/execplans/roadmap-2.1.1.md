@@ -581,3 +581,56 @@ passed all 849 tests and measured 6,772 of 6,966 tracked lines (97.22%). The
 logs are at `/tmp/<target>-roadmap211-d55088e.out` and
 `/tmp/coverage-roadmap211-d55088e.out`. These results do not resolve the host
 observation limits above.
+
+## PR 78 review checkpoint
+
+Assessment 8125664459 verified hosted runs 52140975445 and 52140975489 on
+`52a4507`. The lead authorized 1,850 net implementation and test lines, 21
+non-plan files and 170 documentation lines before this repair. The additional
+space covers explicit probe inputs, separate rendering, a read-only login
+manager query and independent process, kernel and range controls. No new
+dependencies or release numbers are authorized. Repeat focused tests and
+installed qualification. The isolated-host evidence remains outstanding.
+
+### Review repair and host evidence
+
+The controlled test set now challenges rootless overrides, mounted PID limits,
+route flags and link state, Podman backing storage, disabled logging and login
+manager delay. The actual read-only manager query returned `t 10000000`. The
+user query supplied only lingering. The manager probe disables automatic
+activation. Effective oomd supervision remains unavailable because unit
+settings alone do not prove active watches. See the developer guide for that
+boundary. The user guide records migration from the earlier unavailable
+development command. No published release boundary exists.
+
+The first focused evidence run had 14 failures. In disposable source exports,
+changing the ID boundary, removing saturation or the mounted limit, inverting
+the link state, forwarding or disk predicate, accepting the wrong storage,
+loosening delay bounds or ignoring rootless configuration each failed its
+control. Increasing the deadline initially escaped detection because an empty
+reply also counted as a timeout. The stalled coroutine now explicitly fails if
+allowed to finish. Both that mutant and omission of the mounted limit failed
+again on the final export.
+
+Repeat the build above from index tree
+`b9fd0dc88209de8c2cf91ce16050ecd03a91086b`, package tree
+`73dfe26ef2aa3c6ad0e519ece4c11aabd736f29c`. The installed wheel SHA-256 was
+`b5484e465ded8e3a234e878d44e5a6c568bf13a448932b32ea0df11bb1b2715d`. The leased
+`211-review-52a4507-qualify-final/qualify.py` driver ran the installed command
+with closed stdin outside the source tree. Cold, remote and warm cases gave 38
+checks, exit 3, empty stdout and 5227, 5247 and 5004 stderr bytes respectively.
+Both private homes remained empty. The warm result observed the stop delay and
+failed only IPv4 forwarding. Keep real installed qualification separate from
+portable tests because ambient session, engine and kernel state determine its
+expected findings. This shared host still cannot establish isolated
+non-activation. No forwarding change ran.
+
+The focused command below passed 176 tests and one snapshot. Ruff, ty, both
+Pylint passes, duplication, Vulture and Skylos passed. CodeScene rated all nine
+edited Python files 10.00. Against `82eb4b9` this uses 1,670 net code and
+snapshot lines in 17 non-plan files. Renew the full gates and project coverage
+before publication.
+
+```sh
+uv run --locked pytest -q tests/test_doctor*.py tests/test_console_context.py tests/test_command_builders*.py
+```

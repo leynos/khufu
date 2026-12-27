@@ -138,3 +138,42 @@ def assess(readings: Readings) -> tuple[Finding, ...]:
         observed = "unavailable" if value is None else str(value)
         results.append(Finding(code, status, observed, supported, remedy))
     return tuple(results)
+
+
+# Doctor can report raw observations as warnings. A mutation requires
+# positive evidence for the Boolean predicates supplied by host inspection.
+_REQUIRED = (
+    "PLATFORM",
+    "ROOTLESS_USER",
+    "SUBUID",
+    "SUBGID",
+    "PODMAN_LOCAL",
+    "PODMAN_ROOTLESS",
+    "PODMAN_CGROUP",
+    "STORAGE",
+    "CGROUP_V2",
+    "DELEGATION",
+    "DELEGATED_CONTROLLERS",
+    "USER_MANAGER_RUNNING",
+    "USER_MANAGER",
+    "IP_FORWARD",
+    "NETWORK",
+    "PODMAN",
+    "KIND",
+    "KUBECTL",
+    "HELM",
+    "XDG_RUNTIME",
+    "XDG_STATE",
+    "XDG_CACHE",
+)
+
+
+def unconfirmed(readings: Readings) -> str | None:
+    """Identify a missing positive condition before a mutation.
+
+    Returns
+    -------
+    str | None
+        For example, unknown forwarding returns IP_FORWARD.
+    """
+    return next((key for key in _REQUIRED if readings.get(key) is not True), None)

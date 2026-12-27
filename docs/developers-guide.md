@@ -420,15 +420,43 @@ qualified node reference and effective configuration with loopback explicit.
 Array order matters. Environment identifiers, allocated ports and observed node
 identities remain separate. Matching fingerprints cannot prove ownership.
 
-The private creation adapter accepts only this public request and an absolute
-private destination. Cuprum's context overlays inherited variables. Start the
-worker with only checked local `HOME`, `PATH`, `USER`, `LC_CTYPE`,
-`XDG_RUNTIME_DIR`, `TMPDIR` and `DBUS_SESSION_BUS_ADDRESS` values. Any other
-key causes refusal. The adapter fixes the provider and pipes a dedicated
-catalogue's `printf %s` stage into kind. This transports bounded public JSON
-only. Never use this argv technique for credentials. Both output streams are
-discarded. A zero status still requires authenticated observations. Treat
-interruption and timeout as uncertain effects and reconcile before retrying.
+The domain module owns the canonical form. Under design §§5 and 8.2 the fixed
+kind topology and qualified image determine whether plans are compatible. Both
+admission and worker revalidation need the same deterministic encoding. Moving
+that decision into the command adapter would make application policy depend on
+an adapter. The domain reads no environment variables. Doctor's typed readings
+supply observed tool versions. The adapter passes the frozen configuration
+verbatim to kind and never generates a second representation.
+
+The candidate resolves kind v0.32.0 IPv4, loopback, automatic port selection,
+Pod CIDR `10.244.0.0/16`, Service CIDR `10.96.0.0/16`, default CNI and iptables
+proxy mode. An explicit empty `dnsSearch` removes inherited search domains. The
+assigned API port belongs to the later observed identity. See the
+[kind defaults][kind-defaults], [configuration schema][kind-schema],
+[Podman provisioning][kind-engine] and [node entrypoint][kind-entrypoint].
+
+[kind-defaults]: https://github.com/kubernetes-sigs/kind/blob/v0.32.0/pkg/internal/apis/config/default.go
+[kind-schema]: https://github.com/kubernetes-sigs/kind/blob/v0.32.0/pkg/apis/config/v1alpha4/types.go
+[kind-engine]: https://github.com/kubernetes-sigs/kind/blob/v0.32.0/pkg/cluster/internal/providers/podman/provision.go
+[kind-entrypoint]: https://github.com/kubernetes-sigs/kind/blob/v0.32.0/images/base/files/usr/local/bin/entrypoint
+
+The private `khufu.adapters.commands.creation` adapter accepts the public
+request and absolute private destination. Cuprum overlays inherited variables.
+Launch the dedicated worker with the exact values derived by
+`khufu.adapters.commands.creation_host.worker_environment`. It selects the
+account home and user, local runtime directory and session bus, C.UTF-8
+character locale and a fixed search path of `/usr/bin` followed by the account's
+`.local/bin`. Extra variables or changed values cause refusal.
+
+The adapter checks ownership, permissions and symbolic links in executable
+paths and compares file identities across fresh doctor probes. This assumes the
+owner and system administrator are trusted. These metadata checks cannot
+exclude a same-user replacement after the last check. The adapter fixes the
+provider and pipes a dedicated catalogue's `printf %s` stage into kind. This
+transports bounded public JSON only. Never use this argv technique for
+credentials. Both output streams are discarded. A zero status still requires
+authenticated observations. Treat interruption and timeout as uncertain effects
+and reconcile before retrying.
 
 ### Admission and bootstrap identity
 
@@ -716,27 +744,38 @@ runs the protocol probe with closed input. Other wheel witnesses can reuse the
 
 ## Extending the host check
 
-The console composes `khufu.adapters.doctor.inspect_host` with
+The console supplies UID and environment to `khufu.adapters.doctor.collect`.
+The resulting evidence separates metadata and tool availability from the pure
+`permitted` decision. Compose `inspect_host` with
 `khufu.application.doctor.diagnose`. The adapter reads Linux metadata and
 selects a subset of the fixed Cuprum host catalogue. It rebuilds each command
 from the catalogue before execution. Cluster queries are outside this subset,
-even when the caller provides a complete cluster target. The two session tools
+even when the caller provides a complete cluster target. The session tools
 share that catalogue but have a separate project from the four substrate tools.
 Extend the single catalogue and the independent CmdMox vectors together.
 
 Collect public scalar observations only. Discard unrecognized process data,
 paths and child diagnostics. Each process has a five-second deadline and
 bounded stream capture. The pure policy in `khufu.domain.preflight` supplies
-the ordered check inventory, severity and remediation. The application
-serializes those findings through the shared diagnostic redactor before
-building the existing machine response. Never send a diagnostic stream
-alongside that machine document.
+the ordered check inventory, severity and remediation. The CLI adapter
+`khufu.cli.doctor.response` serializes the findings through the shared
+diagnostic redactor before building the existing machine response. Never send a
+diagnostic stream alongside that machine document.
 
-Run `uv run --locked pytest -q tests/test_doctor.py` for the controlled command
-cases. CmdMox is development-only. Separately test an installed wheel with
-closed stdin on a previously active local engine and with an isolated cold
-home. Record service ownership, child activity, changes in monitored paths and
-both output channels. Engine discovery can open local runtime files. Read-only
+Use `loginctl` only for user properties. Query the login manager using
+`busctl --system --auto-start=no` for its unsigned stop delay. Withhold both
+commands unless an existing session and logind are observable. The effective
+`systemd-oomd` watch list can differ from unit preferences and depends on
+ancestor slices. Querying the daemon risks activation, so report
+`OOMD_UNAVAILABLE` until a non-activating effective observation is qualified.
+Treat ambiguous configuration, including rootless drop-ins, as unavailable and
+withhold Podman entirely.
+
+Run `uv run --locked pytest -q tests/test_doctor*.py` for controlled probes.
+CmdMox is development-only. Separately test an installed wheel with closed
+stdin on a previously active local engine and with an isolated cold home.
+Record service ownership, child activity, changes in monitored paths and both
+output channels. Engine discovery can open local runtime files. Read-only
 describes the requested operations and excludes intentional repairs.
 
 ## Selecting private Kubernetes clients

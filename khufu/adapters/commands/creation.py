@@ -1,11 +1,17 @@
-"""Feed bounded public configuration to the approved kind operation."""
+"""Send a frozen, public Cluster configuration to the approved kind operation.
+
+The worker calls create after it has recorded intent. The creation_host adapter
+rechecks tool selection and observations against the domain Creation. A Cuprum
+pipeline feeds the catalogue's _kind command without inheriting selectors or
+recording child output. A zero exit still needs bootstrap authentication.
+"""
 
 import asyncio
-import os
 
 import cuprum
 
 from khufu.adapters.commands import ClusterTarget, _kind
+from khufu.adapters.commands.creation_host import revalidate
 from khufu.domain.environment import Creation
 
 _PRINTF = cuprum.Program("printf")
@@ -16,15 +22,6 @@ _INPUT = cuprum.ProjectSettings(
     noise_rules=(),
 )
 _printf = cuprum.sh.make(_PRINTF, catalogue=cuprum.ProgramCatalogue(projects=(_INPUT,)))
-_ALLOWED = frozenset({
-    "HOME",
-    "LC_CTYPE",
-    "PATH",
-    "USER",
-    "XDG_RUNTIME_DIR",
-    "TMPDIR",
-    "DBUS_SESSION_BUS_ADDRESS",
-})
 _DEADLINE = 300
 
 
@@ -45,10 +42,11 @@ async def create(request: Creation, private: str) -> int:
     --------
     Use `await create(request, "/private/config")` only after committed intent.
     """
-    if type(request) is not Creation or os.environ.keys() - _ALLOWED:
+    if type(request) is not Creation:
         msg = "Unexpected worker environment or creation request"
         raise ValueError(msg)
     target = ClusterTarget(private, "kind-" + request.environment_id)
+    await revalidate(request)
     command = _kind(
         "create",
         "cluster",

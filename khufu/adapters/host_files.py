@@ -8,6 +8,8 @@ import typing as typ
 from pathlib import Path
 
 if typ.TYPE_CHECKING:
+    import collections.abc as cabc
+
     from khufu.domain.preflight import Readings
 
 _MAX = 262144
@@ -126,7 +128,7 @@ def _space(path: Path) -> int | None:
     return None
 
 
-def _xdg(uid: int, home: Path) -> Readings:
+def _xdg(uid: int, home: Path, env: cabc.Mapping[str, str]) -> Readings:
     """Check all XDG roots independently, without creating implicit defaults.
 
     Returns
@@ -136,9 +138,9 @@ def _xdg(uid: int, home: Path) -> Readings:
     """
     result: Readings = {}
     paths = {
-        "RUNTIME": Path(os.environ.get("XDG_RUNTIME_DIR", "")),
-        "STATE": Path(os.environ.get("XDG_STATE_HOME", home / ".local/state")),
-        "CACHE": Path(os.environ.get("XDG_CACHE_HOME", home / ".cache")),
+        "RUNTIME": Path(env.get("XDG_RUNTIME_DIR", "")),
+        "STATE": Path(env.get("XDG_STATE_HOME", home / ".local/state")),
+        "CACHE": Path(env.get("XDG_CACHE_HOME", home / ".cache")),
     }
     for key, path in paths.items():
         valid = directory(path, uid, private=key == "RUNTIME")
@@ -183,6 +185,30 @@ def _hierarchy() -> Path | None:
     return relative
 
 
+def _controller_levels(relative: Path) -> tuple[Path, ...] | None:
+    """Locate constrained ancestors, including a namespaced hierarchy root.
+
+    Returns
+    -------
+    tuple[Path, ...] | None
+        A true root lacks pids.max. Other lookup failures mean unknown limits.
+    """
+    levels = []
+    try:
+        (_BASE / "pids.max").stat()
+    except FileNotFoundError:
+        pass
+    except OSError:
+        return None
+    else:
+        levels.append(_BASE)
+    current = _BASE
+    for component in relative.parts:
+        current /= component
+        levels.append(current)
+    return tuple(levels)
+
+
 def _capacity() -> int | None:
     """Calculate the smallest applicable process allowance, including ancestors.
 
@@ -195,9 +221,10 @@ def _capacity() -> int | None:
     relative = _hierarchy()
     if maximum is None or relative is None:
         return None
-    current = _BASE
-    for component in relative.parts:
-        current /= component
+    levels = _controller_levels(relative)
+    if levels is None:
+        return None
+    for current in levels:
         maximum = _remaining(current, maximum)
         if maximum is None:
             return None
@@ -231,6 +258,30 @@ def _cgroups(uid: int) -> Readings:
     return result
 
 
+def _active_route(line: str) -> bool:
+    """Check the UP and REJECT flags and live interface for a default route.
+
+    Returns
+    -------
+    bool
+        True for an active default route.
+    """
+    match line.split():
+        case [interface, "00000000", _, flags_text, _, _, _, "00000000", *_]:
+            if Path(interface).name != interface or interface == "..":
+                return False
+        case _:
+            return False
+    try:
+        flags = int(flags_text, 16)
+    except ValueError:
+        return False
+    return (
+        flags & 0x201 == 1
+        and read(Path("/sys/class/net") / interface / "operstate") == "up"
+    )
+
+
 def _kernel() -> Readings:
     """Inspect local network and kernel limits without sending any traffic.
 
@@ -249,13 +300,30 @@ def _kernel() -> Readings:
         result["IP_FORWARD"] = forwarding == 1
     routes = read(Path("/proc/net/route"))
     if routes:
-        result["NETWORK"] = any(
-            line.split()[1:2] == ["00000000"] for line in routes.splitlines()[1:]
-        )
+        result["NETWORK"] = any(map(_active_route, routes.splitlines()[1:]))
     return result
 
 
-def local(uid: int, home: Path) -> Readings:
+_LINGER = Path("/var/lib/systemd/linger")
+
+
+def _accounts(uid: int) -> set[str]:
+    """Collect matching local account names for subordinate ID and linger checks.
+
+    Returns
+    -------
+    set[str]
+        An empty set when no local account matches.
+    """
+    passwd = read(Path("/etc/passwd")) or ""
+    return {
+        line.split(":")[0]
+        for line in passwd.splitlines()
+        if line.split(":")[2:3] == [str(uid)]
+    }
+
+
+def local(uid: int, home: Path, env: cabc.Mapping[str, str]) -> Readings:
     """Read identity, kernel and XDG facts without invoking a tool.
 
     Returns
@@ -263,12 +331,7 @@ def local(uid: int, home: Path) -> Readings:
     Readings
         Evidence including unavailable observations.
     """
-    passwd = read(Path("/etc/passwd")) or ""
-    names = {
-        line.split(":")[0]
-        for line in passwd.splitlines()
-        if line.split(":")[2:3] == [str(uid)]
-    }
+    names = _accounts(uid)
     owners = {str(uid), *names}
     result: Readings = {
         "PLATFORM": sys.platform == "linux",
@@ -280,5 +343,5 @@ def local(uid: int, home: Path) -> Readings:
     if names:
         name = next(iter(names))
         with contextlib.suppress(OSError):
-            result["LINGERING"] = (Path("/var/lib/systemd/linger") / name).is_file()
-    return result | _xdg(uid, home) | _cgroups(uid) | _kernel()
+            result["LINGERING"] = (_LINGER / name).is_file()
+    return result | _xdg(uid, home, env) | _cgroups(uid) | _kernel()
