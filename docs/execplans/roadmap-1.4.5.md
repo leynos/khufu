@@ -1,6 +1,7 @@
 # 1.4.5. Persist host profiles and explain effective settings
 
-Status: EP-M2 implemented. Local and installed checks passed.
+Status: PR #70 at `7ab48c1` passed initial local and hosted checks. Review
+8122436038 has focused repair evidence. Integrated checks remain pending.
 
 ## Purpose and conformance basis
 
@@ -46,9 +47,9 @@ activity, application discovery or release claims.
 
 Measure staged additions minus deletions with
 `git diff --cached --numstat 57c3717`, excluding ExecPlans and adjusting the
-comparison for integrated predecessors. Allow 1600 code lines for domain and
-services (275), storage (325), CLI and composition (190), tests and installed
-probes (710) and 100 contingency. Allow 60 configuration lines for packaging,
+comparison for integrated predecessors. Allow 1800 code lines for domain and
+services (290), storage (325), CLI and composition (270), tests and installed
+probes (865) and 50 contingency. Allow 60 configuration lines for packaging,
 lock metadata and fixtures, including 15 contingency, and 130 documentation
 lines for both guides, design and roadmap, including 20 contingency. Keep each
 module within 400 lines. Reassess before expanding a category.
@@ -227,7 +228,9 @@ domain and storage work and record the precise integration dependency.
 - [x] EP-M1. The checkpoint at `282972b` passed 361 local tests.
 - [x] EP-M2. Integrate and verify installed commands and examples.
 - [x] EP-M2. All local gates passed with 520 tests on the integration with
-      `fae73df`. Track hosted evidence on the task PR.
+      `fae73df`. Runs 52121187910 and 52121187890 passed at `7ab48c1`.
+- [x] Verify the four review repairs with focused and installed checks.
+- [ ] Repeat integrated gates and hosted checks after reconciling parents.
 
 ## Surprises & discoveries
 
@@ -323,3 +326,66 @@ integrated predecessor the task uses 765 production lines and 707 test lines,
 including the feature and snapshot, totalling 1472 of 1600. Reallocated 60
 lines from CLI to installed and behavioural tests to cover isolation, page
 continuation, indeterminate writes and malformed storage without new scope.
+
+## Review 8122436038
+
+Reassess the original 1472 lines to permit up to 1800 before editing. The
+increase covers four concrete gaps. Preserve the full agent context metadata
+when paging profile names from a valid 2,000-record store using the shared
+cursor path. Verify human output after page selection. Provide fixed JSON
+Pointers for invalid settings without echoing input. Exercise installed
+failures at exits 2, 4, 5 and 6 with one undecorated diagnostic and no stdout.
+Repeat the integrated checks after reconciling predecessors.
+
+All eight new regression cases failed at `7ab48c1`. The repaired console keeps
+the whole command projection as metadata while the shared page selector bounds
+public names. Both the ordinary and detailed queries traversed the first two
+pages of a 76,026-byte store with 2,000 names and stayed within 65,536 bytes
+per envelope. A Linux pseudo-terminal displayed the empty list, the first name
+with a continuation and the final name. Invalid settings use allowlisted
+pointers at parser, environment and domain validation boundaries.
+
+The following focused run passed 265 tests and seven snapshots.
+
+```sh
+uv run --locked pytest tests/test_profiles*.py tests/test_console_context.py tests/test_agent_context.py \
+  tests/test_protocol.py tests/test_protocol_channels.py tests/test_command_registry.py tests/test_bounds.py -s -q
+```
+
+Installed SHA-256
+`97d1607a69f017eb3a383001b10f66c24bb7f22464059022e34c4b7a86ded26c` passed all
+success operations plus invalid input, missing profile, duplicate name and
+unsafe file mode. Each failure had the expected exit and error code, empty
+stdout and one undecorated JSON diagnostic on stderr. All seven changed Python
+files scored 10.00 in CodeScene. Ruff, ty, DF12 Pylint, Skylos and Nose passed.
+Against `fae73df`, 804 production and 805 test lines total 1609 of 1800,
+including the feature and snapshot. The updated 1.4.4 projection adds response
+metadata. Renew these checks with its actual integrated head.
+
+## Reconcile the 1.4.4 review revision
+
+Integrated `97410e713904330bc966ffcfcc15e8f0a9d511b3`. Preserve the option
+delimiter handling and narrow NoOperationError classification alongside the
+allowlisted setting pointers. Compact the two typed plan examples with their
+independent command strings and expected application names. The combined
+descriptor module now has 399 lines.
+
+The first run passed 345 tests and failed the expanded plan snapshot because
+the parent now publishes request schemas. The snapshot change adds only the
+optional string selector `--profile`. The installed wheel checks the plan and
+run selectors, budget and delivery metadata, both pagination controls and the
+response schema via the detailed index. The following run passed 346 tests and
+seven snapshots.
+
+```sh
+uv run --locked pytest tests/test_profiles*.py tests/test_console_context.py tests/test_agent_context.py \
+  tests/test_protocol.py tests/test_protocol_channels.py tests/test_command_registry.py \
+  tests/test_registry_validation.py tests/test_bounds.py -s -q --tb=short
+```
+
+The installed wheel SHA-256 was
+`de63e0936f806e12acd99daee6cbb3ce449514aa7408504cf0a6e2215193d263`. CodeScene
+scored the descriptor, protocol and installed probe 10.00. Ruff, ty, DF12
+Pylint, Nose and Skylos passed. The integrated comparison includes 797
+production lines and 830 test lines, totalling 1627 of 1800. Renew candidate
+gates before publication.

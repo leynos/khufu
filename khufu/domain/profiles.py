@@ -12,6 +12,7 @@ type Effective = dict[str, dict[str, str | int]]
 
 BUDGETS = ("cpu", "memory_mib", "disk_mib", "deadline_seconds")
 DELIVERIES = ("stdout", "file")
+SETTINGS = (*BUDGETS, "delivery")
 _PREFERENCES = {("delivery", method) for method in DELIVERIES}
 MAX_BUDGET = 2**31 - 1
 _NAME = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
@@ -20,6 +21,11 @@ _MAX_NAME = 32
 
 class InvalidProfileError(ValueError):
     """Invalid or potentially sensitive profile data."""
+
+    def __init__(self, key: str = "") -> None:
+        """Keep only closed setting names, e.g. cpu becomes /cpu."""
+        super().__init__()
+        self.field = f"/{key}" if key in SETTINGS else "/profile"
 
 
 class MissingProfileError(LookupError):
@@ -73,9 +79,9 @@ def _value(key: str, value: object) -> str | int:
     elif type(value) is int:
         valid = key in BUDGETS and 1 <= value <= MAX_BUDGET
     else:
-        raise InvalidProfileError
+        raise InvalidProfileError(key)
     if not valid:
-        raise InvalidProfileError
+        raise InvalidProfileError(key)
     return value
 
 

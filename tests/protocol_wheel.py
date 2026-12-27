@@ -1,5 +1,6 @@
 """Verify installed parser bindings from an isolated Python interpreter."""
 
+import asyncio
 import io
 import json
 import sys
@@ -8,7 +9,7 @@ from pathlib import Path
 
 from khufu.cli import protocol
 from khufu.schemas.bounds import Page
-from khufu.schemas.envelope import Exit, Success
+from khufu.schemas.envelope import Success
 
 if typ.TYPE_CHECKING:
     from khufu.cli.registry import Request
@@ -25,6 +26,28 @@ def _binding(request: Request) -> Success:
     return Success(dict(request.values))
 
 
+def _response(args: list[str], operation: protocol.Operation) -> dict[str, typ.Any]:
+    """Decode a successful invocation only when the error channel is empty.
+
+    Returns
+    -------
+    dict
+        The complete response including any continuation.
+
+    Raises
+    ------
+    RuntimeError
+        If either the shell status or the diagnostic stream signals failure.
+    """
+    out = io.StringIO()
+    err = io.StringIO()
+    status = protocol.invoke(args, operation, stdout=out, stderr=err)
+    if status or err.getvalue():
+        msg = "Consumer invocation failed"
+        raise RuntimeError(msg)
+    return json.loads(out.getvalue())
+
+
 def _verify(name: str) -> None:
     """Check one consumer's parser binding without executing a job.
 
@@ -33,18 +56,62 @@ def _verify(name: str) -> None:
     RuntimeError
         If the parser changes the result or writes to the wrong stream.
     """
-    out = io.StringIO()
-    err = io.StringIO()
     args = ["plan", "create", "--app", name, "--suite", "smoke", "--json"]
-    status = protocol.invoke(args, _binding, stdout=out, stderr=err)
     expected = {"app": name, "suite": "smoke", "json": True}
-    if status or err.getvalue():
-        msg = "Consumer invocation failed"
-        raise RuntimeError(msg)
-    if json.loads(out.getvalue())["result"] != expected:
+    result = _response(args, _binding)["result"]
+    if result != expected or result["json"] is not True:
         msg = "Wrong consumer binding"
         raise RuntimeError(msg)
     print(name, "smoke")
+
+
+async def _child(*argv: str) -> tuple[int, str, str]:
+    """Exercise installed dispatch on real pipes with no available input.
+
+    Returns
+    -------
+    tuple[int, str, str]
+        Exit status, standard output and diagnostics for a fixed test vector.
+    """
+    child = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-I",
+        __file__,
+        "--child",
+        *argv,
+        stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    try:
+        async with asyncio.timeout(10):
+            out, err = await child.communicate()
+    finally:
+        if child.returncode is None:
+            child.kill()
+            await child.wait()
+    return await child.wait(), out.decode(), err.decode()
+
+
+def _input_error(status: int, out: str, err: str) -> bool:
+    """Check the closed-input error independently of the production schema.
+
+    Returns
+    -------
+    bool
+        Whether one safe input diagnostic was the only output.
+    """
+    invalid_input = 2
+    if status != invalid_input or out:
+        return False
+    error = json.loads(err)
+    return all((
+        err.count("\n") == 1,
+        "wheel-canary" not in err,
+        error["status"] == "error",
+        error["schema_version"] == "1.0",
+        error["error"]["code"] == "INVALID_ARGUMENTS",
+    ))
 
 
 def _listing() -> bool:
@@ -58,18 +125,31 @@ def _listing() -> bool:
     apps = ("episodic", "ghillie")
     args = ["app", "list", "--limit", "1"]
     for name in apps:
-        out = io.StringIO()
-        err = io.StringIO()
-        status = protocol.invoke(
-            args, lambda _: Page(apps, "r"), stdout=out, stderr=err
-        )
-        if status or err.getvalue():
-            return False
-        body = json.loads(out.getvalue())
+        body = _response(args, lambda _: Page(apps, "r"))
         if body["result"]["items"] != [name]:
             return False
         args.extend(("--cursor", body["next_cursor"]))
     return args[-1] is None
+
+
+async def _pipes() -> bool:
+    """Check that errors and generated help stay on separate channels.
+
+    Returns
+    -------
+    bool
+        True only after both child processes meet their contracts.
+    """
+    status, out, err = await _child("doctor", "--unknown=wheel-canary")
+    if not _input_error(status, out, err):
+        return False
+    status, out, diagnostic = await _child("plan", "create", "--help")
+    if status or diagnostic:
+        return False
+    if "\\u001b" in err + out or "\x1b" in err + out:
+        return False
+    help_text = json.loads(out)["result"]["help"]
+    return "--suite" in help_text and "smoke" in help_text
 
 
 def main() -> int:
@@ -82,18 +162,17 @@ def main() -> int:
     """
     if not Path(protocol.__file__).is_relative_to(sys.prefix):
         return 1
+    if sys.argv[1:2] == ["--child"]:
+        return protocol.invoke(
+            sys.argv[2:], lambda _: sys.exit(99), stdout=sys.stdout, stderr=sys.stderr
+        )
     for name in ("episodic", "ghillie"):
         _verify(name)
     if not _listing() or "espresso" in sys.modules:
         return 1
-    out = io.StringIO()
-    err = io.StringIO()
-    status = protocol.invoke(["doctor", "--unknown"], _binding, stdout=out, stderr=err)
-    if status != Exit.INVALID_INPUT or out.getvalue():
+    if not asyncio.run(_pipes()):
         return 1
-    if json.loads(err.getvalue())["error"]["code"] != "INVALID_ARGUMENTS":
-        return 1
-    print("invalid input rejected")
+    print("invalid input rejected and generated help verified")
     return 0
 
 

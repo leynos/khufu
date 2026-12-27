@@ -171,7 +171,8 @@ def test_invalid_requests(monkeypatch: pytest.MonkeyPatch) -> None:
     _command("create", "local", expected=5)
     _command("update", "local", expected=2)
     _preferences(monkeypatch, cpu="unknown")
-    _command("get", "--cpu", "1", expected=2)
+    error = _command("get", "--cpu", "1", expected=2)["error"]
+    assert error["field"] == "/cpu", "Environment error lost its location"
 
 
 def test_bad_storage(tmp_path: Path) -> None:
@@ -187,3 +188,77 @@ def test_uncertain_write(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Non
     refuse_directory_sync(monkeypatch, tmp_path)
     _command("create", "local", expected=10)
     assert _command("get", "local")["result"]["profile"] == "local", "Lost write"
+
+
+@pytest.mark.parametrize("detail", [(), ("--detail",)])
+def test_large_context(tmp_path: Path, detail: tuple[str, ...]) -> None:
+    """Page the real 76,026-byte store without dropping command metadata."""
+    names = tuple(f"p{index:031d}" for index in range(2000))
+    store = FileProfiles(tmp_path)
+    store.change(lambda records: records.update({name: {} for name in names}))
+    path = tmp_path / "khufu/profiles.json"
+    assert path.stat().st_size == 76026, "Invalid large store witness"
+    argv = ["agent-context", *detail]
+    for start in (0, 20):
+        out, err = io.StringIO(), io.StringIO()
+        status = invoke(argv, console.dispatch, stdout=out, stderr=err)
+        assert status == 0, "Large inventory rejected"
+        assert not err.getvalue(), "Unexpected diagnostic"
+        assert len(out.getvalue().encode()) <= 65536, "Oversized context"
+        body = json.loads(out.getvalue())
+        assert body["result"]["commands"], "Missing command index"
+        assert body["truncated"], "Missing continuation"
+        page = body["result"]["profiles"]
+        assert tuple(page) == names[start : start + 20], "Wrong names"
+        argv = ["agent-context", *detail, "--cursor", body["next_cursor"]]
+
+
+def _terminal(*extra: str) -> list[str]:
+    """Run the actual writer on a Linux pseudo-terminal.
+
+    Returns
+    -------
+    list[str]
+        Lines observed on the terminal master.
+    """
+    master, slave = os.openpty()
+    err = io.StringIO()
+    try:
+        with os.fdopen(slave, "w") as out:
+            assert out.isatty(), "Terminal required"
+            argv = ["profile", "list", "--limit", "1", *extra]
+            status = invoke(argv, console.dispatch, stdout=out, stderr=err)
+            assert status == 0, "List failed"
+            assert not err.getvalue(), "Unexpected diagnostic"
+            os.set_blocking(master, False)
+            return os.read(master, 4096).decode().splitlines()
+    finally:
+        os.close(master)
+
+
+def test_terminal_page() -> None:
+    """Show only the selected names and cursor on an interactive stream."""
+    assert _terminal() == ["No profiles."], "Unclear empty listing"
+    _command("create", "episodic")
+    _command("create", "ghillie")
+    name, continuation = _terminal()
+    assert name == "episodic", "Selected public name absent"
+    assert continuation.startswith("--cursor v1."), "Missing continuation"
+    assert _terminal(*continuation.split()) == ["ghillie"], "Wrong final page"
+
+
+@pytest.mark.parametrize(
+    ("flag", "value", "pointer"),
+    [
+        ("--cpu", "0", "/cpu"),
+        ("--memory-mib", "zero", "/memory_mib"),
+        ("--disk-mib", "2147483648", "/disk_mib"),
+        ("--deadline-seconds", "0", "/deadline_seconds"),
+        ("--delivery", "bogus", "/delivery"),
+    ],
+)
+def test_bad_field(flag: str, value: str, pointer: str) -> None:
+    """Only allowlisted setting names may appear in error locations."""
+    error = _command("get", flag, value, expected=2)["error"]
+    assert error["field"] == pointer, "Wrong profile field"
+    assert error["received"] is None, "Reflected input"

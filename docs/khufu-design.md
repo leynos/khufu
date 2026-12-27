@@ -774,8 +774,10 @@ the machine result channel.
 names, effect classes, available profiles, and application IDs. `--command`,
 `--application`, and `--detail` expand individual contracts. Metadata covers
 local-state writes, cluster writes, destructive effects, execution and network
-requirements, valid enums, idempotency semantics, and examples. It never loads
-every chart value or Secret path into an agent's context.
+requirements, valid enums, idempotency semantics, and examples. Profile names
+use the shared pagination contract. Each continuation preserves the command
+metadata and remains bound to the selected index. The index never loads every
+chart value or Secret path into an agent's context.
 
 ## 11. Durable jobs and concurrency
 

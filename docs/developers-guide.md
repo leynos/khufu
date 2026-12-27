@@ -436,15 +436,21 @@ bindings without running a job.
 Use `khufu.cli.agent_context.agent_context` with a parsed request and an
 `Inventory` containing only public application and profile IDs. No deployment
 settings or Secret paths belong in this input. The projection deduplicates and
-sorts IDs. Its version describes the index. Descriptor schema names are logical
-references. Keep encoded response limits in the shared writer.
+sorts IDs. Its version describes the index. Descriptor schema names identify
+logical contracts. Expand the parsed request as JSON Schema from each parameter
+and its required set. Include the shared response schema once per expanded
+projection to avoid repeating the same envelope for every command. Keep encoded
+response limits in the shared writer.
 
 Use the same descriptors for the compact index and expanded contracts. Record
 process and network requirements when declaring inputs. Submission implies
-execution and network access. The reported effects describe potential
-operations before dry-run handling. The workflow path resolves beside the
-installed package. Do not extract it into a temporary directory that vanishes
-when the CLI exits.
+execution and network access. Keep cluster writes separate from submission.
+Cancellation can stop owned Jobs without submitting another job. Endpoint
+forwarding changes local state only. File delivery makes report retrieval a
+potential local write. The reported effects describe potential operations
+before dry-run handling. The workflow path resolves beside the installed
+package. Do not extract it into a temporary directory that vanishes when the
+CLI exits.
 
 Keep each command in `khufu/skills/SKILL.md` on its own line inside a shell
 fence marked `sh`. Run `uv run --locked pytest -q tests/test_agent_context.py`
@@ -455,7 +461,12 @@ The console script calls `khufu.console.main`, which passes the original
 arguments and streams to `khufu.cli.protocol.invoke`. Extend the dispatcher
 with an operation returning a shared success or failure object. Never render a
 response in a handler. Unavailable commands must fail without attempting work.
-The console supplies validated profile names to the context projection.
+The console supplies validated profile names to the context projection. It
+pages the names with the shared bounded writer and keeps all other projected
+fields as page metadata. The revision covers the full index, including its
+public identifiers and selected command details. Render terminal profile
+listings only after page selection so hidden records cannot appear in the
+summary.
 
 ## Reusing host profiles
 
@@ -492,6 +503,12 @@ including separators. No separate log byte limit is specified in design table
 3. Check the terminal candidate independently because dropping the token can
 make it fit. The renderer checks the whole machine document, including the
 newline, before choosing a destination.
+
+Machine output uses the destination's binary buffer when available. It writes
+UTF-8 and one LF, bypassing text encodings and newline translation on stdout
+and stderr. A text-only sink such as `StringIO` receives the framed string. If
+forwarding that string to a transport, preserve UTF-8 and LF unchanged. Human
+summaries use the text stream directly.
 
 The cursor binds the offset, source revision, command, collection key, resource
 filters and effective limit. Its public checksum detects accidental changes. It

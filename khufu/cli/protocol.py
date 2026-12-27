@@ -1,14 +1,17 @@
 """Render one application outcome through the generated CLI parser."""
 
 import contextlib
+import dataclasses as dc
 import io
+import itertools
 import secrets
 import typing as typ
 
 import cyclopts
 
 from khufu.cli.descriptors import COMMANDS
-from khufu.cli.registry import Request, build_app, parse_request
+from khufu.cli.registry import NoOperationError, Request, build_app, parse_request
+from khufu.domain.profiles import SETTINGS
 from khufu.schemas.bounds import TOO_LARGE, WIRE_LIMIT, Page, select_page, wire_size
 from khufu.schemas.envelope import Exit, Failure, Success, encode
 
@@ -27,6 +30,17 @@ _INTERNAL = Failure(Exit.INTERNAL, "INTERNAL_ERROR", "Could not produce a respon
 _INTERRUPTED = Failure(
     Exit.CLIENT_INTERRUPTED, "CLIENT_INTERRUPTED", "Client interrupted."
 )
+
+
+def _options(argv: tuple[str, ...]) -> tuple[str, ...]:
+    """Return possible flags, excluding literal identifiers after the delimiter.
+
+    Returns
+    -------
+    tuple[str, ...]
+        For example, ("app", "get", "--", "-h") yields ("app", "get").
+    """
+    return tuple(itertools.takewhile(lambda arg: arg != "--", argv))
 
 
 def _help(argv: tuple[str, ...]) -> Success | Failure:
@@ -55,6 +69,21 @@ def _help(argv: tuple[str, ...]) -> Success | Failure:
     return Success({"commands": names, "help": help_text}, summary=help_text)
 
 
+def _invalid_arguments(exc: Exception) -> Failure:
+    """Locate a known option without disclosing rejected argument text.
+
+    Returns
+    -------
+    Failure
+        A fixed parser diagnostic with an optional setting pointer.
+    """
+    argument = getattr(exc, "argument", None)
+    key = getattr(getattr(argument, "field_info", None), "name", None)
+    if key in SETTINGS:
+        return dc.replace(_INVALID, field=f"/{key}")
+    return _INVALID
+
+
 def _dispatch(
     argv: tuple[str, ...], operation: Operation, request_id: str
 ) -> tuple[str, Success | Failure]:
@@ -65,13 +94,13 @@ def _dispatch(
     tuple[str, Success | Failure]
         The canonical operation name and public result.
     """
-    if "-h" in argv or "--help" in argv:
+    if {"-h", "--help"}.intersection(_options(argv)):
         return "help", _help(argv)
     app = build_app()
     try:
         request = parse_request(app, argv)
-    except cyclopts.CycloptsError, ValueError:
-        return "", _INVALID
+    except (cyclopts.CycloptsError, NoOperationError) as exc:
+        return "", _invalid_arguments(exc)
     command = ".".join(request.command.path)
     outcome = operation(request)
     if isinstance(outcome, Page):
@@ -97,6 +126,25 @@ def _overflow(outcome: Success | Failure) -> tuple[Exit, str]:
     return error.exit, document
 
 
+def _summary(command: str, outcome: Success, document: str) -> str:
+    """Render only the selected page, including its continuation if present.
+
+    Returns
+    -------
+    str
+        Public names for profile lists and the bounded index for agent context.
+    """
+    if command == "agent-context":
+        return document
+    if command == "profile.list":
+        names = typ.cast("list[str]", outcome.result["items"])
+        lines = list(names) or ["No profiles."]
+        if outcome.next_cursor:
+            lines.append(f"--cursor {outcome.next_cursor}")
+        return "\n".join(lines)
+    return outcome.summary or f"{command} {outcome.status}"
+
+
 def _render(
     command: str, outcome: Success | Failure, *, machine: bool, request_id: str = ""
 ) -> tuple[Exit, str]:
@@ -112,8 +160,7 @@ def _render(
         return _overflow(outcome)
     if isinstance(outcome, Failure):
         return outcome.exit, document if machine else outcome.message
-    summary = outcome.summary or f"{command} {outcome.status}"
-    return Exit.SUCCESS, document if machine else summary
+    return Exit.SUCCESS, document if machine else _summary(command, outcome, document)
 
 
 def _response(
@@ -136,6 +183,20 @@ def _response(
     return _render("", _INTERNAL, machine=machine)
 
 
+def _write(destination: typ.TextIO, message: str, *, machine: bool) -> None:
+    """Frame machine bytes independently of text encoding and newline policy.
+
+    Text-only sinks such as StringIO receive the same document and one LF.
+    """
+    framed = message + "\n"
+    buffer = getattr(destination, "buffer", None) if machine else None
+    if buffer is None:
+        destination.write(framed)
+    else:
+        buffer.write(framed.encode("utf-8"))
+        buffer.flush()
+
+
 def invoke(
     argv: cabc.Sequence[str],
     operation: Operation,
@@ -156,12 +217,12 @@ def invoke(
     """
     tokens = tuple(argv)
     machine = not stdout.isatty() or any(
-        token.partition("=")[0] == "--json" for token in tokens
+        token.partition("=")[0] == "--json" for token in _options(tokens)
     )
     try:
         status, message = _response(tokens, operation, machine=machine)
     except KeyboardInterrupt:
         status, message = _render("", _INTERRUPTED, machine=machine)
     destination = stdout if status == Exit.SUCCESS else stderr
-    destination.write(message + "\n")
+    _write(destination, message, machine=machine)
     return int(status)

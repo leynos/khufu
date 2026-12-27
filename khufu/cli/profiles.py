@@ -14,8 +14,6 @@ if typ.TYPE_CHECKING:
     from khufu.application.profiles import Profiles
     from khufu.cli.registry import Request
 
-_KEYS = (*model.BUDGETS, "delivery")
-
 
 def _environment(env: cabc.Mapping[str, str]) -> model.Settings:
     """Parse only named host settings, for example KHUFU_CPU=4.
@@ -31,7 +29,7 @@ def _environment(env: cabc.Mapping[str, str]) -> model.Settings:
         A numeric setting has invalid syntax or exceeds ten digits.
     """
     values: model.Settings = {}
-    for key in _KEYS:
+    for key in model.SETTINGS:
         raw = env.get(f"KHUFU_{key.upper()}")
         if raw is None:
             continue
@@ -40,7 +38,7 @@ def _environment(env: cabc.Mapping[str, str]) -> model.Settings:
         elif re.fullmatch(r"[0-9]{1,10}", raw):
             values[key] = int(raw)
         else:
-            raise model.InvalidProfileError
+            raise model.InvalidProfileError(key)
     return values
 
 
@@ -52,7 +50,7 @@ def _flags(request: Request) -> dict[str, object]:
     dict[str, object]
         For example, --cpu 4 supplies only the cpu field.
     """
-    return {key: request.values[key] for key in _KEYS if key in request.values}
+    return {key: request.values[key] for key in model.SETTINGS if key in request.values}
 
 
 class Explanation(typ.TypedDict):

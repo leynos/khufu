@@ -12,20 +12,20 @@ from khufu.cli.agent_context import Inventory, agent_context
 from khufu.cli.protocol import invoke
 from khufu.domain import profiles as model
 from khufu.ports.profiles import IndeterminateWriteError, UnsafeStorageError
+from khufu.schemas.bounds import Page
 from khufu.schemas.envelope import Exit, Failure, Success
 from khufu.skills import workflow
 
 if typ.TYPE_CHECKING:
     from khufu.cli.registry import Request
-    from khufu.schemas.bounds import Page
 
 
-def _context(request: Request, profiles: Profiles) -> Success | Failure:
+def _context(request: Request, profiles: Profiles) -> Page | Failure:
     """Supply public inventory only when its providers are installed.
 
     Returns
     -------
-    Success | Failure
+    Page | Failure
         The public index or a fixed selection diagnostic.
     """
     inventory = Inventory(profiles=profiles.names())
@@ -35,7 +35,9 @@ def _context(request: Request, profiles: Profiles) -> Success | Failure:
         return Failure(
             Exit.INVALID_INPUT, "INVALID_SELECTION", "Unknown command or application."
         )
-    return Success(index, summary=json.dumps(index, separators=(",", ":")))
+    revision = json.dumps(index, sort_keys=True, separators=(",", ":"))
+    del index["profiles"]
+    return Page(inventory.profiles, revision, key="profiles", metadata=Success(index))
 
 
 def _skill() -> Success | Failure:
@@ -70,12 +72,12 @@ def _profiles(request: Request) -> Success | Failure | Page:
             if request.command.path == ("agent-context",)
             else commands.handle(request, profiles, os.environ)
         )
-    except model.InvalidProfileError:
+    except model.InvalidProfileError as exc:
         return Failure(
             Exit.INVALID_INPUT,
             "INVALID_PROFILE",
             "Invalid profile input.",
-            field="/profile",
+            field=exc.field,
         )
     except model.MissingProfileError:
         return Failure(

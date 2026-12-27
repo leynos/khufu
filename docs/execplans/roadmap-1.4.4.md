@@ -45,12 +45,17 @@ can be empty. Never hard-code example applications as available.
 ## Tolerances
 
 Measure with `git diff --cached --numstat` against the integrated predecessor.
-Allow 350 implementation lines for descriptor facts, projection, resource
-lookup and dispatch, 450 lines for tests and snapshots, and 150 lines for skill
+Allow 420 implementation lines for descriptor facts, projection, resource
+lookup and dispatch, 610 lines for tests and snapshots, and 150 lines for skill
 and guides. Exclude this plan. Keep individual files under 400 lines. Reuse
 locked dependencies and existing CI. Reassess a breach, missing public dispatch
 interface or conflicting contract before proceeding. Record any revision here
 and obtain expert review for changed design assumptions.
+
+Review 8122161786 required concrete schema projection, independently checked
+effects and the missing Unicode and hostile selector combinations. The lead
+approved revising 350 production lines to 420 and 450 test lines to 610 to
+cover these requirements while keeping one descriptor and one wire renderer.
 
 ## Verification plan
 
@@ -208,7 +213,7 @@ from khufu.schemas.envelope import Success
 
 def render(detail, count):
     stdout, stderr = io.StringIO(), io.StringIO()
-    inventory = Inventory(("x" * count,))
+    inventory = Inventory(("界🚀" + "x" * count,))
     args = ["agent-context", *detail]
     operation = lambda request: Success(agent_context(request, inventory))
     code = invoke(args, operation, stdout=stdout, stderr=stderr)
@@ -222,7 +227,7 @@ for detail in ([], ["--detail"]):
         code, out, err = render(detail, target - overhead)
         if target <= 65536:
             assert code == 0 and not err and len(out.encode()) == target
-            assert json.loads(out)["result"]["applications"] == ["x" * (target - overhead)]
+            assert json.loads(out)["result"]["applications"] == ["界🚀" + "x" * (target - overhead)]
         else:
             assert code == 70 and not out and len(err.encode()) <= 65536
             assert json.loads(err)["error"]["code"] == "RESPONSE_TOO_LARGE"
@@ -251,7 +256,8 @@ packaging regresses. Preserve predecessor work and unrelated changes.
 - [x] Verify the independent projection and packaged workflow.
 - [x] Complete EP-M1 and verify the installed console and wire limits.
 - [x] Integrated with `e8ad3f0`. All local gates passed, including 457 tests
-      with one pytest worker. Track hosted results on the task pull request.
+      with one pytest worker on `fae73dfe6941dd7946386d9d2a3771fe09649b0d`.
+      Hosted runs 52119413628 and 52119413494 passed on that head.
 
 ## Surprises & discoveries
 
@@ -347,3 +353,59 @@ Both expansions emitted exactly 65,535 and 65,536 bytes with exit zero and
 empty stderr. At 65,537 bytes each yielded exit 70, empty stdout and a 205-byte
 `RESPONSE_TOO_LARGE` error. These are installed library and console checks.
 Application execution remains outside this task.
+
+## Review corrections after fae73df
+
+Assessment 8122161786 identified incomplete effects, logical schema names
+without field definitions, and missing hostile selector and Unicode cases.
+Three regressions failed before repair. Report file delivery is a potential
+local write (§13.4). Cancellation can terminate owned Jobs (§11.5), while
+endpoint forwarding changes local state (§9). Submission alone cannot determine
+cluster writes. The independent classification test now covers the complete set
+of potential cluster writers.
+
+Project a closed request schema from each descriptor. The shared response
+schema lives beside the envelope encoder and appears once per expansion. Leave
+the operation-specific result object open. This build cannot certify the
+payload shapes of future operation handlers.
+
+On the repaired working tree the following focused command passed 210 tests and
+five snapshots. Ruff, ty and DF12 lint passed. All six changed Python files
+scored 10.00 in CodeScene.
+
+```sh
+uv run --locked pytest -q tests/test_{agent_context,console_context,command_registry,protocol,protocol_channels}.py
+```
+
+Repeated both installed probes above using `build/context-review67`. Wheel
+SHA-256 was `318656857a297e55ee3e50811e1ed8d2b4fbec6b7d0c137ac0eff7cfab547b66`.
+The index and detail emitted 1,699 and 22,533 bytes for 33 commands. Both
+passed the three wire sizes with a Unicode prefix including an astral
+character. The installed skill still bound both consumer plans.
+
+An independent host JSON Schema draft 2020-12 validator accepted all 33
+installed request schemas and their parsed examples. Unknown fields and omitted
+required arguments were rejected. The response schema accepted successful,
+accepted and failed envelopes and rejected a changed version on each. This
+external cross-check adds no project dependency.
+
+Relative to `e8ad3f0` the integrated changes total 348 production Python lines,
+591 test lines including snapshots and features, 89 guide and skill lines and
+three configuration lines. Full and hosted gates for the repair remain to be
+verified.
+
+## Parent integration and lint repair
+
+With parent `3c41e4b0b064c44b50a4ace05b35749331c14d22`, 527 tests passed before
+repair. Nose found duplicated selector diagnostics and spelling flagged the
+versioned wire key in the response schema. Consolidating the assertions applies
+the same fixed-message and terminal checks to every selector failure. An exact
+line exception preserves the envelope spelling.
+
+`make duplication`, `make spelling`, Ruff, ty and 264 focused tests passed,
+including six snapshots. CodeScene scored the console test module 10.00. Both
+installed probes passed using `build/context-integrated67`. The wheel SHA-256
+was `2b62ea4da04cd0a733997df22c567ee051a137e85c30ed8346e69ac564813bb5`. The 33
+commands occupied 1,699 bytes by default and 22,533 with detail. Both consumer
+skill examples and all six Unicode wire cases passed. Compared with the new
+parent, test lines total 593 and configuration lines total five.
