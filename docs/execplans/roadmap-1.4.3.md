@@ -1,7 +1,7 @@
 # 1.4.3. Bound complete responses and resume ordered results
 
-Status: Local and hosted gates passed for the 097867c increment. Formal review
-and integration after PR #64 lands remain open.
+Status: Local and hosted gates passed for `67ba117`. Formal review and
+integration after PR #64 lands remain open.
 
 ## Purpose and conformance basis
 
@@ -651,5 +651,22 @@ isolated build and locked installation above from exported index tree
 `7ec5c0f800d82eec2d6835dd450a65f8b724584ed7bee8773224a04902e0ab4f`. Running the
 installed interpreter with `-I` and closed stdin from outside the checkout
 exited zero. Both consumer smoke bindings, paging, wire boundaries, invalid
-input and generated help passed. No live application was exercised. Refresh
-full gates, hosted checks and review for the merge.
+input and generated help passed. No live application was exercised.
+
+### Integrated gate results at `67ba117`
+
+PR #65 head `67ba1171e385c014e21b6f6d1606c47e2b88c99a` has local gate tree
+`325b348e27b078a31e46c027805997bd1d6bf6d7`. All nine Make targets exited zero
+in sequence. Logs are `/tmp/<target>-khufu-pr76-roadmap-1.4.3-f4fe5fa.out` for
+`fmt`, `check-fmt`, `typecheck`, `lint`, `test`, `test-workflow-contracts`,
+`audit`, `markdownlint` and `nixie`. With one worker, pytest passed 652 tests
+and five snapshots in 56.69 seconds. The audit excluded the unpublished local
+package `khufu-cli` 0.1.0.
+
+[CI](https://github.com/leynos/khufu/actions/runs/52151308366) passed 84
+workflow cases and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52151308408)
+passed 652 tests. Both checked out `1f806ecb9cecbc1a663cbfb975cda2c563856514`,
+a merge into `f4fe5fa0460a599618f0d446cf7076a70ce7b8e1`. Refresh the user and
+developer documentation warnings. Keep 1.4.3 unchecked until PR #64 lands and
+the integrated candidate passes fresh gates and PR verification.
