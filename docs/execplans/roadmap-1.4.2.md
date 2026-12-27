@@ -475,7 +475,7 @@ Raise the approved code and fixture allowance to 1610 lines to cover the
 generated partial binding, channel controls and installed probes. The measured
 delta against `9ffba48` is 1573 net lines. The focused protocol and registry
 suite passed 179 tests including four snapshots. Ruff, ty, Pylint, DF12 and
-duplication checks passed. Full gates remain pending.
+duplication checks passed. See the integrated results below.
 
 The isolated sequence above on staged tree
 `b0260dc2f3f86e381cb7fdffb196d4740ad7c279` produced wheel SHA-256
@@ -512,4 +512,38 @@ fixture delta is 1,609 net lines against `9ffba48`, within the existing
 `063b3e84d68d253a6b55eb881fe308df886e04cf` produced wheel SHA-256
 `e48f7a8d4ae97485f5a8470a536c80e0aa4eb2c6edc2c1e14f0f18b51bf36c91`. The
 closed-input probe exited zero outside the checkout for both consumer bindings,
-invalid input and generated help. Full gates remain pending.
+invalid input and generated help. See the integrated results below.
+
+### Integrated gate results on 27 December 2026
+
+PR #64 head `f4fe5fa0460a599618f0d446cf7076a70ce7b8e1` has tree
+`4b449f8726607a327dd73d0b66684e1645d7f7c8`. The local run began on
+`8501427d23e877efa2c3caebae3edb57db4fa9af`. Only paragraph wrapping in this
+plan changed between that tree and the commit. The logs are in
+`/tmp/<target>-khufu-roadmap-1.4.2-8501427.out`.
+
+All nine commands exited zero in sequence.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+make test PYTEST_XDIST_WORKERS=1
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+Pytest passed 572 tests in 33.57 seconds and four snapshots. The audit excluded
+the unpublished local package `khufu-cli` 0.1.0.
+
+[CI](https://github.com/leynos/khufu/actions/runs/52150169801) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52150169781)
+passed on merge `c9c845034f1b4a4c8bb46f8c8483d098b4291242` with 572 tests and
+84 workflow cases across the two runs. GitHub used base
+`17599a7d9d2860f1c892385efd755b874f132266`. The current base
+`9ffba4872c81f6a962b3e1796c8e3b015415e2c8` differs only in the 1.4.1 plan.
+Refresh the developer documentation and domain architecture warnings and verify
+the actual landing candidate after formal review.
