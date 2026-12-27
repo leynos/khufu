@@ -297,7 +297,8 @@ integration remain unverified.
 Every mismatch above refuses with exit 6. The typed observer must return no
 observation for missing evidence. The guard checks the first and final reads
 against authenticated readiness, including internally consistent decoys. The
-test-only effect counts dispatch without exposing a production execution port.
+application now admits a single command through `dispatch`. A controlled port
+records commands and models ledger and inventory changes.
 
 The first focused run failed to import the missing application guard. Three
 additional invalid path controls failed before tightening the lexical check.
@@ -315,3 +316,20 @@ This does not establish M1, M3 live integration, M4 or M5. Before any real
 effect, bind observation and dispatch to the same worker lock, private client
 and backend. Persist the admitted job's refusal without changing inventory.
 Keep these obligations open until the ledger and real host receipts exist.
+
+### PR 81 assessment 8127102022
+
+The pre-repair controls failed for two writable ancestor modes, file sync, link
+and directory sync. The application lacked a dispatch boundary. Verify
+ownership and sticky protection at every ancestor on selection and publication.
+Classify unsafe paths and collisions as exit 6, other pre-link I/O failures as
+exit 7 and uncertainty after linking as exit 10. A directory sync fault leaves
+a complete destination that a retry must preserve.
+
+The focused command above passed 91 tests after repair. For each changed field
+at both observation positions the application refused before issuing a command.
+The deterministic port retained its seeded ledger and inventory. Matching
+observations issued exactly one bound command and changed both histories.
+Discarding the guard refusal in memory caused the environment ID property to
+fail on unexpected dispatch (exit 1). These histories are test models. Durable
+recording, real mutation and host qualification remain open.

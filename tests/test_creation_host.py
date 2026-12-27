@@ -104,29 +104,61 @@ def test_tools(tmp_path: Path) -> None:
         host._selection("kind")
 
 
-def test_selection() -> None:
-    """Verify all five program paths and ignore changes in access time."""
+def test_selection(tmp_path: Path) -> None:
+    """Resolve five distinct fixture tools in order despite a shadow printf."""
+    system, local = tmp_path / "system", tmp_path / "local"
+    system.mkdir(mode=0o700)
+    local.mkdir(mode=0o700)
+    tools = (
+        system / "printf",
+        local / "kind",
+        local / "kubectl",
+        system / "podman",
+        system / "helm",
+    )
+    for path in (*tools, local / "printf"):
+        path.touch(mode=0o700)
+    trusted = host._trusted
+
+    def protected(path: Path) -> bool:
+        """Isolate only the runner directories above the fixture root.
+
+        Returns
+        -------
+        bool
+            Real permission checks for every fixture directory and file.
+        """
+        return path in tmp_path.parents or trusted(path)
+
+    controlled = {"PATH": os.pathsep.join((str(system), str(local)))}
+    with (
+        mock.patch.object(host, "worker_environment", return_value=controlled),
+        mock.patch.dict(os.environ, controlled, clear=True),
+        mock.patch.object(host, "_trusted", side_effect=protected),
+    ):
+        selected = host._tools()
+        assert [item[1] for item in selected] == [
+            path.stat().st_ino for path in tools
+        ], "Unexpected selected executables"
+        local.chmod(0o777)
+        with pytest.raises(ValueError, match="executable"):
+            host._tools()
+
+
+def test_search_path() -> None:
+    """An account receives the system directory before its own tools."""
     account = mock.Mock(pw_name="alice", pw_dir="/home/alice")
     with (
         mock.patch.object(host.os, "geteuid", return_value=1000),
         mock.patch.object(host.pwd, "getpwuid", return_value=account),
-        mock.patch.dict(os.environ, host.worker_environment(), clear=True),
-        mock.patch.object(
-            host.shutil, "which", return_value="/usr/bin/printf"
-        ) as which,
     ):
-        assert host._tools() == host._tools(), "Unstable executable identity"
-    assert [call.args[0] for call in which.call_args_list] == [
-        "printf",
-        "kind",
-        "kubectl",
-        "podman",
-        "helm",
-    ] * 2, "Unverified tools"
+        assert host.worker_environment()["PATH"] == "/usr/bin:/home/alice/.local/bin", (
+            "Untrusted search path"
+        )
 
 
 def test_recheck() -> None:
-    """A supported worker re-runs every version probe and the engine check."""
+    """Recheck versions without initializing a store or running Podman info."""
     with (
         mock.patch.object(host, "_tools", return_value=()),
         mock.patch.object(doctor, "collect", return_value=_facts()),
@@ -137,15 +169,34 @@ def test_recheck() -> None:
     query.assert_awaited_once()
     commands = query.await_args_list[0].args[0]
     expected = [
-        ("podman", "version"),
-        ("podman", "info"),
-        ("kind", "version"),
-        ("kubectl", "version"),
-        ("helm", "version"),
+        ("podman", ("--version",)),
+        ("kind", ("version",)),
+        ("kubectl", ("version", "--client")),
+        ("helm", ("version", "--short")),
     ]
-    assert [(str(c.program), c.argv[0]) for c in commands] == expected, (
-        "Omitted a runtime observation"
+    actual = [(str(c.program), c.argv) for c in commands]
+    assert actual == expected, "Unexpected worker command"
+
+
+@pytest.mark.parametrize("active", [False, None])
+def test_unverified_store(*, active: bool | None) -> None:
+    """Fresh passive evidence overrides stale positives before creation."""
+    source = _facts()
+    source = doctor.Evidence(
+        source.uid, source.readings, source.session, active, source.available
     )
+    with (
+        mock.patch.object(host, "_tools", return_value=()),
+        mock.patch.object(doctor, "collect", return_value=source),
+        mock.patch.object(doctor, "query", return_value=TOOLS) as query,
+        mock.patch.object(creation.cuprum.Pipeline, "run") as run,
+        pytest.raises(ValueError, match="prerequisites"),
+    ):
+        asyncio.run(creation.create(_request(), PRIVATE))
+    query.assert_awaited_once()
+    commands = query.await_args_list[0].args[0]
+    assert all(c.program != "podman" for c in commands), "Unverified store probed"
+    run.assert_not_called()
 
 
 @pytest.mark.parametrize(

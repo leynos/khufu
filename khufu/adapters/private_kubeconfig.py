@@ -6,6 +6,8 @@ cluster. The caller must still authenticate the target before each effect.
 """
 
 import contextlib
+import dataclasses
+import errno
 import os
 import secrets
 import stat
@@ -25,6 +27,24 @@ _STAGE = os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_WRONLY
 _OWNER_DIR = 0o700
 _OWNER_FILE = 0o600
 _REFUSED = Failure(Exit.POLICY_REFUSAL, "UNSAFE_TARGET", "Private target refused.")
+
+
+def _ancestor(directory: int) -> None:
+    """Require trusted ownership and protection against another user's rename.
+
+    For example, root-owned sticky /tmp protects a user-owned child.
+
+    Raises
+    ------
+    ValueError
+        If another user can replace a child directory.
+    """
+    info = os.fstat(directory)
+    shared = info.st_mode & (stat.S_IWGRP | stat.S_IWOTH)
+    replaceable = shared and not info.st_mode & stat.S_ISVTX
+    if info.st_uid not in {0, os.geteuid()} or replaceable:
+        msg = "Unsafe kubeconfig ancestor"
+        raise ValueError(msg)
 
 
 def _permissions(info: os.stat_result, mode: int) -> bool:
@@ -59,9 +79,11 @@ def _parent(target: ClusterTarget, *, create: bool) -> cabc.Generator[int]:
     with contextlib.ExitStack() as stack:
         directory = os.open("/", _DIRECTORY)
         stack.callback(os.close, directory)
+        _ancestor(directory)
         for part in path.parts[1:-2]:
             directory = os.open(part, _DIRECTORY, dir_fd=directory)
             stack.callback(os.close, directory)
+            _ancestor(directory)
         if create:
             with contextlib.suppress(FileExistsError):
                 os.mkdir(path.parent.name, _OWNER_DIR, dir_fd=directory)
@@ -101,7 +123,41 @@ def _verify(directory: int) -> None:
         os.close(fd)
 
 
-def _install(directory: int, payload: bytes) -> None:
+@dataclasses.dataclass(slots=True)
+class _Publication:
+    """Track visibility through cleanup, final verification and descriptor close."""
+
+    linked: bool = False
+
+    def failure(self, error: OSError | ValueError) -> Failure:
+        """Classify failure by the last completed publication step.
+
+        For example, a failed directory sync requires reconciliation.
+
+        Returns
+        -------
+        Failure
+            A bounded outcome without path or exception details.
+        """
+        if self.linked:
+            return Failure(
+                Exit.INDETERMINATE,
+                "PUBLICATION_UNCERTAIN",
+                "Reconcile private configuration before retry.",
+            )
+        if (
+            isinstance(error, ValueError | FileExistsError | NotADirectoryError)
+            or error.errno == errno.ELOOP
+        ):
+            return _REFUSED
+        return Failure(
+            Exit.EXECUTION_FAILURE,
+            "PUBLICATION_FAILED",
+            "Private configuration could not be installed.",
+        )
+
+
+def _install(directory: int, payload: bytes, publication: _Publication) -> None:
     """Link the complete file once and never replace an existing destination.
 
     Raises
@@ -129,6 +185,7 @@ def _install(directory: int, payload: bytes) -> None:
                 dst_dir_fd=directory,
                 follow_symlinks=False,
             )
+            publication.linked = True
         finally:
             with contextlib.suppress(FileNotFoundError):
                 current = os.stat(name, dir_fd=directory, follow_symlinks=False)
@@ -147,13 +204,14 @@ def publish(target: ClusterTarget, payload: bytes) -> Failure | None:
     Returns
     -------
     Failure | None
-        A bounded refusal or None after complete publication.
+        A classified failure or None after complete publication.
     """
+    publication = _Publication()
     try:
         with _parent(target, create=True) as directory:
-            _install(directory, payload)
-    except OSError, ValueError:
-        return _REFUSED
+            _install(directory, payload, publication)
+    except (OSError, ValueError) as error:
+        return publication.failure(error)
     return None
 
 

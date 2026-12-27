@@ -1,7 +1,6 @@
 """Exercise Linux doctor observations with controlled kernel and engine data."""
 
 import asyncio
-import json
 import os
 from pathlib import Path
 from unittest import mock
@@ -10,7 +9,7 @@ import pytest
 from hypothesis import example, given
 from hypothesis import strategies as st
 
-from khufu.adapters import doctor
+from khufu.adapters import doctor, host_session
 from khufu.adapters import host_files as files
 from khufu.adapters.commands import host, probes
 
@@ -112,32 +111,6 @@ def test_linux_metadata(tmp_path: Path, *, enabled: bool) -> None:
     assert result["INOTIFY_MAX_QUEUED_EVENTS"] is None, "Malformed queue size"
 
 
-@pytest.mark.parametrize(
-    ("driver", "backing", "expected"),
-    [
-        ("overlay", "xfs", True),
-        ("vfs", "xfs", False),
-        ("overlay", "nfs", False),
-        ("overlay", None, None),
-    ],
-)
-def test_engine_support(
-    driver: str, backing: str | None, *, expected: bool | None
-) -> None:
-    """Require the engine to report a usable local backing filesystem."""
-    doc = {
-        "host": {"cgroupManager": "cgroupfs", "logDriver": "none"},
-        "store": {
-            "graphDriverName": driver,
-            "graphStatus": {"Backing Filesystem": backing},
-        },
-    }
-    result = host._info(json.dumps(doc))
-    assert result.get("STORAGE") is expected, "Wrong storage policy"
-    assert result["PODMAN_CGROUP"] is False, "Unexpected cgroup manager"
-    assert result["LOG_DRIVER"] is False, "Disabled logging accepted"
-
-
 def test_real_deadline() -> None:
     """Exercise cancellation by the actual deadline around a stalled command."""
     command = probes(os.geteuid())[0]
@@ -194,8 +167,10 @@ def test_engine_ambiguity(tmp_path: Path) -> None:
 def test_foreign_session(tmp_path: Path) -> None:
     """Reject alternate runtime roots and injected user bus addresses."""
     env = {"DBUS_SESSION_BUS_ADDRESS": "unix:path=other"}
-    assert not doctor._existing_session(42, Path("/run/user/42"), env), "Foreign bus"
-    assert not doctor._existing_session(42, tmp_path, {}), "Foreign runtime"
+    assert not host_session.existing_session(42, Path("/run/user/42"), env), (
+        "Foreign bus"
+    )
+    assert not host_session.existing_session(42, tmp_path, {}), "Foreign runtime"
 
 
 def test_controller_lookup_error(tmp_path: Path) -> None:
@@ -218,21 +193,16 @@ def test_foreign_interface(interface: str) -> None:
     read.assert_not_called()
 
 
-def test_storage_without_driver() -> None:
-    """Report unknown storage independently of an observed logging driver."""
-    info = host._info('{"host":{"logDriver":"journald"},"store":{}}')
-    assert info["STORAGE"] is None, "Missing driver accepted"
-    assert info["LOG_DRIVER"] == "journald", "Independent field discarded"
-
-
 def test_private_runtime_without_session(tmp_path: Path) -> None:
     """An owned directory alone cannot authorize session or Podman probes."""
     env = {"HOME": str(tmp_path), "XDG_RUNTIME_DIR": str(tmp_path), "PATH": ""}
     evidence = doctor.collect(os.geteuid(), env)
     assert evidence.readings["XDG_RUNTIME"] is True, "Fixture must be usable"
     assert not evidence.session, "Runtime path treated as a live session"
-    assert evidence.active_store is False, "Uninitialized engine admitted"
+    assert evidence.active_store is not True, "Uninitialized engine admitted"
     assert not doctor.permitted(evidence), "Executable admitted on empty path"
+    evidence.available.update({"podman", "kind"})
+    assert doctor.permitted(evidence) == {"kind"}, "Uninitialized engine permitted"
     assert not list(tmp_path.iterdir()), "Observation initialized a store"
 
 
@@ -270,9 +240,9 @@ def test_session_admission(sockets: set[str], process: str, expected: set[str]) 
         ): "invalid 99",
         Path("/proc/99/comm"): process,
     }
-    with mock.patch.object(doctor, "read", side_effect=evidence.get):
-        allowed = doctor._existing_session(42, runtime, {})
-        redirected = doctor._existing_session(
+    with mock.patch.object(host_session, "read", side_effect=evidence.get):
+        allowed = host_session.existing_session(42, runtime, {})
+        redirected = host_session.existing_session(
             42, runtime, {"DBUS_SYSTEM_BUS_ADDRESS": "other"}
         )
     assert allowed == expected, "Wrong session probes admitted"

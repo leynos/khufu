@@ -90,3 +90,24 @@ def guard(
     except TargetMismatchError:
         return _REFUSED
     return None
+
+
+def dispatch(
+    recorded: Recorded,
+    observe: cabc.Callable[[], Live | Failure | None],
+    command: cabc.Callable[[Recorded], Failure | None],
+) -> Failure | None:
+    """Check under the worker's lock and immediately issue one bound command.
+
+    For example, dispatch(recorded, observe, apply) refuses a changed second
+    sample before apply receives the recorded target.
+
+    Returns
+    -------
+    Failure | None
+        The first failed observation or the admitted command's result.
+    """
+    refusal = guard(recorded, observe)
+    if refusal is not None:
+        return refusal
+    return command(recorded)

@@ -108,7 +108,10 @@ def test_interrupted(
         monkeypatch.setattr(os, "fsync", mock.Mock(side_effect=OSError))
     if injection == "link":
         monkeypatch.setattr(os, "link", mock.Mock(side_effect=OSError))
-    _refused(publish(target, b"" if injection == "empty" else b"fixture"))
+    result = publish(target, b"" if injection == "empty" else b"fixture")
+    assert isinstance(result, Failure), "Interrupted publication succeeded"
+    expected = 6 if injection == "empty" else 7
+    assert result.exit == expected, "Wrong failure category"
     assert not list(path.parent.iterdir()), "Partial publication"
 
 
@@ -225,3 +228,42 @@ def test_owner(installed: ClusterTarget, monkeypatch: pytest.MonkeyPatch) -> Non
     """Mode alone cannot substitute for matching user identity."""
     monkeypatch.setattr(os, "geteuid", mock.Mock(return_value=os.geteuid() + 1))
     _refused(select(installed, {}))
+
+
+@pytest.mark.parametrize("mode", [0o770, 0o707])
+def test_replaceable_ancestor(
+    tmp_path: Path, installed: ClusterTarget, mode: int
+) -> None:
+    """Refuse a replaceable directory even when the file is private."""
+    tmp_path.chmod(mode)
+    try:
+        _refused(select(installed, {}))
+        other = ClusterTarget(str(tmp_path / "new" / "kubeconfig"), installed.context)
+        _refused(publish(other, b"fixture"))
+        assert not (tmp_path / "new").exists(), "Created an unsafe directory"
+    finally:
+        tmp_path.chmod(0o700)
+
+
+def test_directory_sync(target: ClusterTarget, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Require reconciliation when the complete destination may survive."""
+    sync = os.fsync
+
+    def interrupt(fd: int) -> None:
+        """Fail only after publication.
+
+        Raises
+        ------
+        OSError
+            For the directory barrier.
+        """
+        if stat.S_ISDIR(os.fstat(fd).st_mode):
+            raise OSError
+        sync(fd)
+
+    monkeypatch.setattr(os, "fsync", interrupt)
+    result = publish(target, b"fixture")
+    assert isinstance(result, Failure), "Missed directory sync failure"
+    assert result.exit == 10, "Uncertain outcome reported as refusal"
+    _refused(publish(target, b"replacement"))
+    assert Path(target.kubeconfig).read_bytes() == b"fixture", "Retry replaced file"

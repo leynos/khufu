@@ -7,7 +7,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from khufu.application.target import Live, guard
+from khufu.application.target import Live, Recorded, dispatch
 from khufu.domain import bootstrap as b
 from khufu.schemas.envelope import Failure
 from tests.test_target_verification import _LIVE, _RECORDED
@@ -75,11 +75,38 @@ def test_disagreement(path: str, suffix: str) -> None:
     assert changed != _LIVE, "Control did not change target"
     for samples in ([changed], [_LIVE, changed]):
         observe = mock.Mock(side_effect=samples)
-        effect = mock.Mock()
-        result = guard(_RECORDED, observe)
-        if result is None:
-            effect()
-        effect.assert_not_called()
+        port = _CommandPort()
+        result = dispatch(_RECORDED, observe, port.issue)
+        assert not port.commands, "Unexpected dispatch"
+        assert port.ledger == ["created"], "Unexpected ledger entry"
+        assert port.inventory == {_RECORDED.kubeconfig: 1}, "Changed inventory"
         assert isinstance(result, Failure), "Target mismatch ignored"
         assert result.exit == 6, "Wrong exit"
         assert observe.call_count == len(samples), "Wrong sample order"
+
+
+class _CommandPort:
+    """Record every attempt and model its ledger and inventory effects."""
+
+    def __init__(self) -> None:
+        """Seed pre-existing readiness history."""
+        self.commands: list[Recorded] = []
+        self.ledger = ["created"]
+        self.inventory = {_RECORDED.kubeconfig: 1}
+
+    def issue(self, record: Recorded) -> None:
+        """Apply one controlled command to the selected target."""
+        self.commands.append(record)
+        self.ledger.append("applied")
+        self.inventory[record.kubeconfig] += 1
+
+
+def test_admitted_command() -> None:
+    """Ensure the same port really changes both histories on admission."""
+    port = _CommandPort()
+    observe = mock.Mock(side_effect=[_LIVE, _LIVE])
+    result = dispatch(_RECORDED, observe, port.issue)
+    assert result is None, "Matching target refused"
+    assert port.commands == [_RECORDED], "Wrong target or command count"
+    assert port.ledger == ["created", "applied"], "Lost ledger change"
+    assert port.inventory == {_RECORDED.kubeconfig: 2}, "Lost inventory change"

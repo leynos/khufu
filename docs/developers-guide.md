@@ -465,6 +465,10 @@ reserving any work and again under both locks before mutation. Treat a
 `Failure` as a refusal. Compare the second frozen request against the durable
 one. Unknown Boolean prerequisites cannot authorize creation even when doctor
 reports their raw values as observations. Missing lingering remains advisory.
+Use `Report.failure_codes` for the ordered blocking findings. Worker and
+foreground checks share the same probe selection. The passive store reading
+must be positive even when cached evidence suggests a ready engine. The worker
+may check the Podman client version only after doctor admits it.
 
 Use `khufu.domain.bootstrap.authenticate` only for fresh creation. Its typed
 inputs carry public observations. The adapter must independently prove prior
@@ -744,6 +748,37 @@ runs the protocol probe with closed input. Other wheel witnesses can reuse the
 
 ## Extending the host check
 
+`khufu/adapters/host_files.py` reads bounded Linux metadata.
+`khufu/adapters/host_session.py` inspects existing manager and bus evidence.
+`khufu/adapters/commands/host.py` owns the command allow-list check, timeout
+and output parsing. Keep these adapters outside the pure domain.
+`khufu.domain.preflight` selects permitted probes and qualifies storage, log
+drivers, controller names and systemd scopes. Its scalar `Readings` mapping and
+string statuses preserve the public codes and diagnostic serialization. `Unmet`
+names filesystem and mapping failure values. Discard unrecognized process
+fields before presentation.
+
+`khufu.adapters.host_engine` reads the existing schema-one SQLite `DBConfig`
+graph driver for the selected root through a read-only immutable connection. It
+checks for journals and changed metadata around the query. The observation is
+advisory evidence for the instant sampled, never a transactional snapshot of a
+running engine. Match the filesystem device to mount information, inspect the
+pause scope, and use explicit log settings. A missing setting cannot be
+replaced with a distribution guess.
+
+Use `khufu.adapters.host_storage` for passive Podman store admission. It
+recognizes the default rootless layout and the observed Rocky Linux
+`catatonit -P` process by owner, executable inode, root UID mapping and exact
+arguments. Unknown layouts must withhold engine queries. These checks are a
+point-in-time observation. A process could still exit before invocation. Never
+use them as proof of cluster ownership.
+
+For
+[kind rootless prerequisites](https://kind.sigs.k8s.io/docs/user/rootless/),
+`host_files.packet_filters` combines the running kernel's configuration, loaded
+modules and installed IPv4 and IPv6 module files. A file on disk does not prove
+loading will succeed. Do not invoke a loader to test it.
+
 The console supplies UID and environment to `khufu.adapters.doctor.collect`.
 The resulting evidence separates metadata and tool availability from the pure
 `permitted` decision. Compose `inspect_host` with
@@ -762,9 +797,10 @@ the ordered check inventory, severity and remediation. The CLI adapter
 diagnostic redactor before building the existing machine response. Never send a
 diagnostic stream alongside that machine document.
 
-Use `loginctl` only for user properties. Query the login manager using
-`busctl --system --auto-start=no` for its unsigned stop delay. Withhold both
-commands unless an existing session and logind are observable. The effective
+Keep `loginctl` outside live admission because its default bus call can
+activate a service. Query the login manager using
+`busctl --system --auto-start=no` for its unsigned stop delay. Withhold the
+command unless an existing session and logind are observable. The effective
 `systemd-oomd` watch list can differ from unit preferences and depends on
 ancestor slices. Querying the daemon risks activation, so report
 `OOMD_UNAVAILABLE` until a non-activating effective observation is qualified.
@@ -775,8 +811,11 @@ Run `uv run --locked pytest -q tests/test_doctor*.py` for controlled probes.
 CmdMox is development-only. Separately test an installed wheel with closed
 stdin on a previously active local engine and with an isolated cold home.
 Record service ownership, child activity, changes in monitored paths and both
-output channels. Engine discovery can open local runtime files. Read-only
-describes the requested operations and excludes intentional repairs.
+output channels. The only permitted Podman invocation is `podman --version`
+after existing runtime and storage checks. Trace failures separately from
+successful opens. On Podman 5.8.2 the client attempts to create an existing
+runtime directory. It must return `EEXIST`. A successful creation fails the
+qualification.
 
 ## Selecting private Kubernetes clients
 
@@ -789,22 +828,28 @@ environment into that child. The kubectl and Helm builders also require
 explicit arguments for both path and context.
 
 The private path ends in `kubeconfig` within the environment's owner-only
-directory. Select the original kind-generated file without rewriting it. For an
-already authenticated configuration supplied as bytes, `publish` uses an
-exclusive temporary file and a no-replacement link within the pinned directory.
-Reconcile any uncertain directory synchronization before retry. File checks
-establish privacy only. The caller must separately authenticate the node,
-endpoint, certificate authority and namespace marker before effects.
+directory. Every ancestor must belong to root or the effective user. Shared
+write permission requires the sticky bit so another user cannot replace the
+checked child before the client opens it. Select the original kind-generated
+file without rewriting it. For an already authenticated configuration supplied
+as bytes, `publish` uses an exclusive temporary file and a no-replacement link
+within the pinned directory. Unsafe paths and collisions return exit 6. An I/O
+failure before the link returns exit 7. After linking, a failed cleanup,
+directory synchronization or verification returns exit 10. Reconcile the
+destination before retry. File checks establish privacy only. The caller must
+separately authenticate the node, endpoint, certificate authority and namespace
+marker before effects.
 
 ## Checking a recorded target before effects
 
-Use `khufu.application.target.guard` only under the caller's environment lock.
-Supply the creation identity and private path from the same authenticated
-readiness record. Each observer call must independently check the selected
-private file, inspect the pinned local backend, obtain authenticated client and
-node-admin views, and report the current effective input fingerprint. The
-domain function `khufu.domain.bootstrap.recheck` shares creation checks without
-manufacturing a second claim of initial absence.
+Use `khufu.application.target.dispatch` under the caller's environment lock. It
+calls `guard` immediately before invoking the bound command once. Supply the
+creation identity and private path from the same authenticated readiness
+record. Each observer call must independently check the selected private file,
+inspect the pinned local backend, obtain authenticated client and node-admin
+views, and report the current effective input fingerprint. The domain function
+`khufu.domain.bootstrap.recheck` shares creation checks without manufacturing a
+second claim of initial absence.
 
 A missing observation or mismatch returns a policy refusal. A classified host
 failure retains its category. Only two matching observations let the caller
