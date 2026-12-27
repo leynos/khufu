@@ -1,5 +1,7 @@
 """Protect the inward dependency rules for every Khufu source file."""
 
+import ast
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -144,16 +146,16 @@ def test_process_imports(source: str) -> None:
     assert not allowed, "Unrelated asyncio primitives must remain available"
 
 
-@pytest.mark.parametrize(
-    ("layer", "forbidden"),
-    [
-        ("application", ("adapters", "cli", "tui")),
-        ("ports", ("application", "adapters", "cli", "tui")),
-        ("adapters", ("application", "cli", "tui")),
-        ("cli", ("adapters", "tui")),
-        ("tui", ("adapters", "cli")),
-    ],
-)
+_LAYER_CASES = [
+    ("application", ("adapters", "cli", "tui")),
+    ("ports", ("application", "adapters", "cli", "tui")),
+    ("adapters", ("application", "cli", "tui")),
+    ("cli", ("adapters", "tui")),
+    ("tui", ("adapters", "cli")),
+]
+
+
+@pytest.mark.parametrize(("layer", "forbidden"), _LAYER_CASES)
 def test_outward_dependencies(layer: str, forbidden: tuple[str, ...]) -> None:
     """No client may bypass application services by importing an adapter."""
     source = "\n".join(f"from .. import {name}" for name in forbidden)
@@ -196,3 +198,70 @@ match payload:
     result = rules.violations(Path("domain/job.py"), source)
     assert result == expected, "Rebinding hid an adapter import"
     assert not source_violations(source), "Unrelated attribute flagged as provider API"
+
+
+_COMPONENT = st.from_regex(r"mod_[a-z]{1,6}", fullmatch=True)
+
+
+@given(st.lists(_COMPONENT, max_size=6))
+def test_generated_relative_levels(parts: list[str]) -> None:
+    """One dot stays in the current package and each extra dot climbs once."""
+    ancestors = ["khufu", *parts]
+    package = ".".join(ancestors)
+    for level in range(1, len(ancestors) + 1):
+        node = ast.ImportFrom(
+            module="leaf", names=[ast.alias(name="item")], level=level
+        )
+        expected = ".".join([*ancestors, "leaf"])
+        assert rules._targets(node, package) == (expected,), "Wrong relative target"
+        ancestors.pop()
+    invalid = ast.ImportFrom(module="leaf", names=[], level=len(parts) + 2)
+    with pytest.raises(ImportError, match="beyond top-level package"):
+        rules._targets(invalid, package)
+
+
+@given(st.sampled_from(sorted(rules.DOMAIN_EXCLUSIONS)), _COMPONENT)
+def test_generated_component_matches(root: str, suffix: str) -> None:
+    """Only complete dependency components cross the domain boundary."""
+    for name in (f"{root}.{suffix}", f"{root}_{suffix}.child"):
+        forbidden = name.split(".", maxsplit=1)[0] == root
+        assert rules._forbidden("domain", name) == forbidden, "Incorrect prefix match"
+
+
+@pytest.mark.parametrize(("layer", "forbidden"), _LAYER_CASES)
+@given(module=_COMPONENT)
+def test_generated_layer_pairs(
+    layer: str, forbidden: tuple[str, ...], module: str
+) -> None:
+    """Check all destinations in both import forms against the independent table."""
+    path = Path(layer, "source.py")
+    for destination in LAYERS:
+        target = f"khufu.{destination}.{module}"
+        diagnostic = f"khufu/{path}:1: {layer} imports {target}"
+        expected = (diagnostic,) if destination in forbidden else ()
+        for prefix in ("khufu.", ".."):
+            source = f"from {prefix}{destination}.{module} import value"
+            assert rules.violations(path, source) == expected, "Layer policy changed"
+
+
+@given(st.dictionaries(_COMPONENT, st.sampled_from(LAYERS), min_size=1, max_size=5))
+def test_generated_package_trees(routes: dict[str, str]) -> None:
+    """Compare the scanner with a manifest built independently of traversal."""
+    expected = []
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        for name, destination in routes.items():
+            package = root / "domain" / name
+            package.mkdir(parents=True)
+            source = f"from . import sibling\nfrom ... import {destination}\n"
+            (package / "__init__.py").write_text(source, encoding="utf-8")
+            (package / "sibling.py").write_text("import logging", encoding="utf-8")
+            prefix = f"khufu/domain/{name}"
+            if destination != "domain":
+                expected.append(
+                    f"{prefix}/__init__.py:2: domain imports khufu.{destination}"
+                )
+            expected.append(f"{prefix}/sibling.py:1: domain imports logging")
+        result = rules.scan(root)
+        assert result == tuple(sorted(expected)), "Unexpected package diagnostics"
+        assert rules.scan(root) == result, "Repeated scan changed ordering"
