@@ -363,3 +363,10 @@ khufu/domain/plan.py:1: domain imports khufu.adapters
 Extend the rule and its examples together when adding effect libraries. Dynamic
 imports and dependencies loaded transitively by third-party libraries need
 separate review. The helper is for repository checks only.
+
+Application services depend on ports, never on adapters or clients. Ports
+cannot depend on their callers or implementations. Adapters cannot depend on
+application services or clients. Keep the two clients separate and wire
+concrete adapters outside them. The domain check includes explicit imports of
+asynchronous subprocess APIs. Importing an unrelated asyncio primitive is
+allowed. The check does not analyse attribute access at runtime.
