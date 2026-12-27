@@ -1,0 +1,122 @@
+# 1.3.3. Redact diagnostic events before handler dispatch
+
+Status: APPROVED after peer review under the marathon mandate.
+
+## Purpose and conformance basis
+
+A failed preview must remain a failure even if its diagnostic handler breaks.
+The first handler to see an event must receive a safe message. Follow Khufu
+design sections 5.1, 5.3 and 13.3, roadmap 1.3.3 and ADR 0001. Stack this work
+on PR #60 at `e6cdd6f67c829579798d66077e3a071ad3d06bb0` for the package
+boundaries. Retain the CPython 3.14 and femtologging wheel pins from #58.
+
+## Context and orientation
+
+The new application and adapter packages contain only initializers. There is no
+ledger or application command yet. The logging boundary must be reusable by
+later application services without binding them to a handler. The existing
+pytest suite includes Hypothesis, pytest-bdd and a 30-second timeout. The
+adjacent import fitness change used under 300 lines for a rule and tests. A
+serializer, adapter and actual asynchronous lifecycle need additional cases.
+
+## Constraints and risks
+
+Do not change command results, configure a process-global logger, emit raw
+fallback diagnostics, or put raw events on a worker queue. No new dependency,
+telemetry, persistence or delivery surface. Only use generated test
+credentials. User-defined handlers are test doubles, never a production plug-in
+API. Keep the adapter opt-in so unstructured logs cannot contaminate machine
+output. The serializer cannot infer arbitrary secrets from untrusted prose.
+
+## Tolerances
+
+Measure staged net lines against e6cdd6f with
+`git diff --cached --numstat e6cdd6f`. Allow 540 code lines including tests and
+features, 70 documentation lines excluding this plan, no configuration changes.
+Reassess before expanding scope or budget. Keep each file below 400 lines.
+
+## Verification plan
+
+Model a diagnostic as an application-owned event with text and structured JSON
+fields. Before serialization discard sensitive subtrees including Secret data
+and stringData, token and kubeconfig credentials. Remove credential URLs and
+scrub known literals, percent encodings and base64 forms from text, including
+keys. Never serialize unsupported objects through repr. Refuse malformed input
+without interpolating it. Test non-mutation, nested canaries and ordinary
+values. A property over generated canaries checks containment, with explicit
+examples for Episodic and Ghillie database bindings. Match the parsed structure
+and actual handler input. No solver proof of arbitrary free-form text redaction
+is justified.
+
+The adapter owns a private FemtoLogger and stream handler. The open state
+accepts safe events. Explicit shutdown flushes queued work before detaching and
+closing the owned handler. Repeated shutdown is harmless and later emits are
+refused. Report delivery failures separately from application results. A real
+worker and failing handler must both be exercised under pytest timeout. Do not
+infer durable delivery from enqueue success. No concurrent shutdown guarantee
+is required by this synchronous owner.
+
+## EP-M1. Implement and verify the diagnostic boundary
+
+Set `UV_PYTHON=3.14` and run `uv sync --locked`. First write
+`tests/test_diagnostics.py` and run
+`uv run --locked pytest -q tests/test_diagnostics.py`. Confirm the missing
+implementation fails collection. Define the event and safe serialization in
+`khufu/application/diagnostics.py`. Add the narrow logging adapter in
+`khufu/adapters/diagnostics.py`. Use the wheel's `flush_handlers()` result and
+explicit handler close. Test initialization, dispatch and shutdown failure,
+handler isolation, non-empty flush, repeated close, and both successful and
+unsuccessful application outcomes. Add behavioural scenarios under
+`tests/features`. Require a visible safe marker as well as absence of all
+generated canary forms from handlers and captured streams.
+
+Temporarily bypass redaction in an isolated test run. Require a specific canary
+assertion failure, restore the implementation and repeat the focused suite.
+Never retain the raw message. Document the reuse contract in the developer
+guide. Check off the task only after the actual evidence passes. Run `make fmt`,
+`make check-fmt`, `make typecheck`, `make lint`, `make test`,
+`make test-workflow-contracts`, `make audit`, `make markdownlint`, `make nixie`
+and `git diff --check` sequentially. Require zero exits.
+
+## Recovery
+
+On a timeout inspect the bounded test report and worker lifecycle before
+retrying. Never replace a failing handler with a skip. Revert the
+implementation commit to withdraw the adapter without changing stored
+application results.
+
+## Progress
+
+- [x] 27 December 2026. Checked the locked wheel API in the parent worktree.
+- [ ] EP-M1. Verify redaction and handler lifecycle.
+
+## Surprises & discoveries
+
+The pinned logger flush returned true after a real stream emission. Its
+documented deadline covers flush stages. Closing the handler is separate.
+
+## Decision log
+
+Serialize first and dispatch only safe strings. Keep correctness-critical
+results independent of the diagnostic queue.
+
+## Outcomes & retrospective
+
+Awaiting the red test and implementation evidence.
+
+## Revision note
+
+Initial draft follows the Wyvern findings and the actual wheel probe.
+
+Peer review requires an inward-facing diagnostic port. The application
+publishes an observation through that port and returns the original outcome.
+Use a failing handler which records the safe marker before raising. Exercise
+the actual application call on both outcomes. Keep raw values out of pytest
+failure rendering. Check stdout and stderr independently.
+
+The caller serializes access. The logger dispatches asynchronously. Flush
+before detaching and always attempt close, including after a false flush or
+exception. Report observable setup, dispatch, flush and close failures through
+a boolean health signal without exception text. A true enqueue result cannot
+guarantee delivery. Verify closing one adapter leaves another operational.
+Cover literal, percent-quoted and standard base64 credentials in free text.
