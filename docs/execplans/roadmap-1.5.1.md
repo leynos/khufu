@@ -1,8 +1,8 @@
 # 1.5.1. Discover versioned application contracts without executing code
 
-Status: PR #66. All nine local gates passed at
-`51bd036df8ae960def75a2450b64f9941491a7a7`. Both hosted checks passed on the
-GitHub test merge for that head. Formal review remains open.
+Status: PR #66. All nine local gates passed at `1d16546` with 605 tests. Both
+hosted checks passed on merge `f1aafcf` with 760 tests. Formal review remains
+open.
 
 ## Purpose / big picture
 
@@ -325,6 +325,8 @@ No consumer or cluster state needs reversal.
       742 passes and 98.20% coverage. The assessment comparison base was
       `4f0f1c61f16b3247a51009c5a0765bf5c2116097`. Recheck the integrated
       base and pre-merge testing result before merge.
+- [x] Verify the decoder repair at `1d16546` and record the separate GitHub
+      merge results below.
 - [ ] Complete formal review of the integrated candidate.
 
 ## Surprises & discoveries
@@ -719,3 +721,22 @@ Staged tree `8482f9e70ad4b17ef764224b5b023008a217278d` produced wheel SHA-256
 isolated probe above passed both pinned consumer copies and all three negative
 cases on CPython 3.14.7. Logs are `/tmp/r66-red.out`, `/tmp/r66-green.out` and
 `/tmp/r66-wheel.out`. No cluster was involved.
+
+### Decoder repair gate results
+
+PR #66 head `1d16546642537751c7d3d438647c7be2c273a3c3` has local gate tree
+`0b891a4d46d96287a9dc9d6ba9d93d5ee121f949`. All nine Make targets exited zero
+in sequence. Logs are `/tmp/<target>-khufu-roadmap-1.5.1-0b891a4d.out` for
+`fmt`, `check-fmt`, `typecheck`, `lint`, `test`, `test-workflow-contracts`,
+`audit`, `markdownlint` and `nixie`. Pytest passed 605 tests and five snapshots
+in 32.82 seconds with one worker. The audit excluded the unpublished local
+package `khufu-cli` 0.1.0.
+
+GitHub tested merge `f1aafcfd7cea28e105e690a8565750c72b1d00f8` of that head into
+`91abde7b86628f14b47b7b173359dad9004f5000`.
+[CI](https://github.com/leynos/khufu/actions/runs/52152629079) reported 760
+passes, five snapshots, one warning and 98.12% coverage. Its separate workflow
+suite passed 84 cases.
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52152629248)
+passed 760 tests and five snapshots. Refresh the user documentation, property
+and proof, and domain architecture warnings before merging.
