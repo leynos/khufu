@@ -439,3 +439,22 @@ unset PYTHONPATH
 cd /
 timeout 15 "$out/.venv/bin/python" -I "$root/tests/protocol_wheel.py" </dev/null
 ```
+
+### Registry integration at d29b286
+
+PR #64 candidate `d29b286ab8bc8fd2f079c8e94c57e5715a608e86` integrated parent
+`9ffba4872c81f6a962b3e1796c8e3b015415e2c8`. The reported local gate sequence
+passed with 559 tests, workflow contracts, audit, Markdown and Mermaid checks.
+The audit excluded the unpublished local project. Hosted act-validation run
+52144098581 and lint-test run 52144098591 both passed.
+
+To resolve review 8126153188, repeat the isolated sequence above with a fresh
+`build/protocol-wheel-d29b286` output directory. The clean candidate produced
+`khufu_cli-0.1.0-py3-none-any.whl` with SHA-256
+`8c206de6abdcb04c08274d526308b5bf15d94be8b529184307b0b80fe1868aa1`. This
+independently rebuilt wheel matches the previous digest. The new CPython 3.14.7
+environment used the integrated lock. From outside the checkout, the isolated
+interpreter loaded the protocol from site-packages. The probe exited zero with
+closed stdin, verified both Episodic and Ghillie smoke parser bindings,
+rejected invalid input and verified generated help. These checks do not qualify
+live applications. The worktree remained clean until this evidence update.
