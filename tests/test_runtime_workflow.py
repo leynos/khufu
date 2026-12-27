@@ -40,30 +40,30 @@ if sys.flags.no_site:
         sys.exit(0)
     if fault == "unrelated":
         raise RuntimeError("unrelated")
-elif fault == "missing":
-    sys.modules["cyclopts"] = None
 else:
     for name in ("cyclopts", "cuprum", "femtologging", "espresso"):
-        sys.modules[name] = types.ModuleType(name)
+        sys.modules[name] = None if fault == name else types.ModuleType(name)
 with open("pyproject.toml", "rb") as stream:
     pins = tomllib.load(stream)["project"]["dependencies"]
 versions = dict(pin.split("==") for pin in pins)
 importlib.metadata.version = lambda n: "wrong" if fault == "version" else versions[n]
 sysconfig.get_config_var = lambda key: fault == "gil"
 sys.version_info = (3, 13 if fault == "python" else 14)
+if fault == "implementation":
+    sys.implementation.name = "other"
 runpy.run_path(sys.argv[1])
 """
 
 EXPLICIT = "cpython@3.14+gil"
 
 
-def _run_step(root: Path, target: str, fault: str) -> int:
+def _run_step(root: Path, target: str, fault: str) -> subprocess.CompletedProcess[str]:
     """Run the workflow step with a private environment and no inherited tokens.
 
     Returns
     -------
-    int
-        Bash exit status after running the cold probe.
+    subprocess.CompletedProcess[str]
+        Bash status and captured diagnostics.
     """
     workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_bytes())
     steps = workflow["jobs"]["lint-test"]["steps"]
@@ -73,7 +73,7 @@ def _run_step(root: Path, target: str, fault: str) -> int:
     (root / "pyproject.toml").write_bytes((ROOT / "pyproject.toml").read_bytes())
     script = root / "step.sh"
     script.write_text(INSTALL + probe["run"], encoding="utf-8")
-    result = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - fixed Bash and isolated workflow fixture
+    return subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true] - fixed Bash and isolated workflow fixture
         ["/usr/bin/bash", "-eo", "pipefail", str(script)],
         cwd=root,
         env={
@@ -84,14 +84,15 @@ def _run_step(root: Path, target: str, fault: str) -> int:
             "PATH": "/usr/bin:/bin",
         },
         check=False,
+        capture_output=True,
+        text=True,
         timeout=30,
     )
-    return result.returncode
 
 
 def test_cold_install_branches(tmp_path: Path) -> None:
     """Both fresh environments must run the same isolated validation."""
-    assert _run_step(tmp_path, "", "") == 0, "Valid probe failed"
+    assert _run_step(tmp_path, "", "").returncode == 0, "Valid probe failed"
     flags = "sync --locked --no-dev --no-build --no-install-project"
     installs = (tmp_path / "installs").read_text(encoding="utf-8").splitlines()
     assert installs == [f"{EXPLICIT} {flags}", f"default {flags}"], "Missing sync"
@@ -102,13 +103,29 @@ def test_cold_install_branches(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("target", [EXPLICIT, "default"])
-@pytest.mark.parametrize("fault", ["version", "python", "gil", "missing"])
-def test_bad_install(tmp_path: Path, target: str, fault: str) -> None:
+@pytest.mark.parametrize(
+    ("fault", "diagnostic"),
+    [
+        ("version", "assert version(name) == expected"),
+        ("python", "sys.version_info[:2] == (3, 14)"),
+        ("implementation", 'sys.implementation.name == "cpython"'),
+        ("gil", 'assert not sysconfig.get_config_var("Py_GIL_DISABLED")'),
+        *(
+            (name, f"import of {name} halted")
+            for name in ("cyclopts", "cuprum", "femtologging", "espresso")
+        ),
+    ],
+)
+def test_bad_install(tmp_path: Path, target: str, fault: str, diagnostic: str) -> None:
     """Each bad installation must stop the job."""
-    assert _run_step(tmp_path, target, fault) != 0, "Invalid runtime accepted"
+    result = _run_step(tmp_path, target, fault)
+    assert result.returncode == 1, "Invalid runtime accepted"
+    assert diagnostic in result.stderr, "Unexpected failure"
 
 
 @pytest.mark.parametrize("fault", ["unexpected-pass", "unrelated"])
 def test_site_control(tmp_path: Path, fault: str) -> None:
     """Only the expected missing import qualifies the site-disabled control."""
-    assert _run_step(tmp_path, EXPLICIT, fault) != 0, "Invalid control accepted"
+    assert _run_step(tmp_path, EXPLICIT, fault).returncode == 1, (
+        "Invalid control accepted"
+    )

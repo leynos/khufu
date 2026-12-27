@@ -96,17 +96,34 @@ cluster, published version or consumer pin changes here.
 - [x] 2026-12-27 11:21 UTC. EP-M1 passed cold and repeat installation.
 - [x] 2026-12-27 11:42 UTC. EP-M2. Automate policy and installation checks
       after review.
+- [x] 2026-12-27 12:18 UTC. EP-M3. The workflow harness passed locally.
+      Hosted runs 52106656150 and 52106656151 passed on `1b7d0a4`.
+      The expanded fault matrix awaits fresh hosted checks.
 
 ## Surprises & discoveries
+
+A fresh worktree selected CPython 3.15.2t and tried to build femtologging from
+source. Selection depends on the available interpreters.
 
 The registry offers a beta wheel for femtologging on this host.
 
 ## Decision log
 
+Restrict the manifest to Python 3.14 and prohibit uv source builds of
+femtologging. Request `cpython@3.14+gil` explicitly in the guide and CI. Keep a
+separate default-selection probe to expose selection regressions.
+
 Keep the existing Cyclopts version to isolate runtime qualification from the
 open major upgrade. Test the beta as an explicit pin.
 
 ## Outcomes & retrospective
+
+EP-M2 passed both cold installation paths. EP-M3 exercised the Bash step and
+caught six independent mutations. After review, all nineteen focused cases
+passed. Removing each runtime import or the implementation-name assertion
+separately failed the corresponding test. Each bad installation now requires
+its own import diagnostic or failing assertion. Renew hosted lint-test and
+act-validation before merge.
 
 On Linux x86-64, CPython 3.14.7 and uv 0.13.2, all four imports raised
 `ModuleNotFoundError` on the planning commit. The new lock installed eleven
