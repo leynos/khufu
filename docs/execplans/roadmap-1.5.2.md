@@ -1,8 +1,8 @@
 # 1.5.2. Validate local workspaces against the selected Khufu toolchain
 
-Status: IMPLEMENTED. The property and documentation update passed all nine
-local gates, including 603 tests and six snapshots. Its hosted checks and
-formal review remain open.
+Status: IMPLEMENTED. The combined candidate `1f7298a` passed all nine local
+gates, including 631 tests and six snapshots. Both hosted checks and the
+installed discovery witness passed. Formal review remains separate.
 
 ## Purpose / big picture
 
@@ -641,3 +641,35 @@ from the sibling checkouts' parent directory. Calling
 returned both contracts in order. The first declared writable `/tmp` and the
 second declared `GHILLIE_DATABASE_URL` (exit 0, `/tmp/khufu-152-guide.out`).
 These receipts qualify local discovery only.
+
+## Combined candidate after assessment 8126193918
+
+The merge of `6f6b7d1` and `0a35070` produced
+`1f7298a1264d8a207fb3ec4ebbd9034dc4317afc`. All nine local gates passed,
+including 631 tests and six snapshots. The local logs use
+`/tmp/<target>-khufu152-merge0a35070.out`. Hosted
+[lint-test](https://github.com/leynos/khufu/actions/runs/52144234945) and
+[act-validation](https://github.com/leynos/khufu/actions/runs/52144234955) both
+passed on that revision.
+
+With a clean worktree, export that commit using `git archive`. The source tree
+was `3548890a106c9906bd8143958d57faef0c3720f1` and its package subtree was
+`4a458ed9e5ba59525d42747b2c6cd84f07e64fa5`. Run the installed procedure above
+from the fresh export with `PYTHONPATH` unset and `build/workspace-1f7298a` as
+the build directory. The CPython 3.14.7 run measured these SHA-256 digests.
+
+- Wheel `dbeb2036eec8f1372b93875eebe89c208453aff2f48674e41c7be5af710fc3c1`.
+- Local requirements
+  `8e538fea111dacef65fe30a23bf77f96936f0b892ec1ee735ca50aec16090f8e`.
+- Source lock
+  `b02b1f76eb9ba933200156b77814f4e80a8339ef92a281811a671da253581f88`.
+
+Fresh copies of both pinned consumer archives passed the ordered discovery
+assertions from the foreign directory. Appending a newline to a wheel copy
+alone produced `TOOLCHAIN_PIN_MISMATCH` at `/toolchain/wheel_sha256`. Changing
+only the requirements copy produced the same code at
+`/toolchain/release_lock_sha256`. Reusing the original selection reproduced
+both contracts (exit 0, `/tmp/khufu-152-1f7298a-wheel.out`). The installed
+`workspace-reader` example also returned both contracts with the expected
+writable path and runtime variable (exit 0,
+`/tmp/khufu-152-1f7298a-guide.out`). Publication and adoption remain separate.
