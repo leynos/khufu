@@ -509,3 +509,36 @@ all six checked Python modules 10.00.
 
 The staged repair on `a9e5b4a+e0a6e8e` passed all nine local gates, including
 636 tests. Hosted checks and review remain separate.
+
+### Pre-merge documentation and observability review
+
+Assessment `8125019674` identified two warnings on `e4a9dff`. The developer
+guide and design §11.4 now name the pure transition relation and version 2
+history adapter. The guide includes an independent read-only diagnostic query.
+
+The ledger is the durable observation boundary for this service. A committed
+change is observable after the writer transaction. The attempt phase
+`needs_reconciliation` is derived during replay. Replaying a historical change
+does not establish that it just happened. Emitting a new transition on every
+`recover` would duplicate events, including when `advance` replays history
+before a write that later rolls back. A refused operation returns a bounded
+error to its caller and leaves no transition in the ledger.
+
+This branch lacks the pre-handler redaction and shutdown adapter from 1.3.3.
+Keep supplementary diagnostics behind that adapter when integrated. Only a
+successful commit can justify a new transition notification. Classify failures
+at the calling boundary without raw exceptions, effect inputs or evidence. No
+live alert, handler delivery or metrics are claimed here. The ledger query
+remains usable without an active worker or a logging handler.
+
+Executed the exact guide example against a private version 2 database after
+each of five commits. A running job and a new intent produced no attention
+entries. Interruption and reconciliation identified the original step and
+attempt with phase `needs_reconciliation`. An ambiguous observation produced
+the terminal job and step classification `indeterminate`. Each result matched
+the expected state and the exact list of identity and phase tuples. The
+following command passed 34 tests.
+
+```sh
+uv run --locked pytest -q tests/test_job_queries.py tests/test_step_intents.py
+```
