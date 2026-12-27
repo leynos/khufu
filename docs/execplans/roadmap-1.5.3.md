@@ -5,7 +5,8 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current.
 
-Status: IMPLEMENTED. Local and hosted gates passed at `04733b7`.
+Status: REVIEW REPAIR. All nine integrated gates passed with 617 tests. Hosted
+checks and review remain.
 
 Branch: `roadmap-1.5.3`
 
@@ -78,10 +79,10 @@ Reconnaissance found 1.5.1 contract code and tests in the schema, domain,
 application, ports, adapter, and test trees. The check contract should fit
 those boundaries. No comparable 1.5.3 budget revision history exists yet.
 
-- Files: stop above 15 changed non-ExecPlan files.
-- Code: stop above 760 net lines.
+- Files: stop above 25 changed non-ExecPlan files.
+- Code: stop above 1,500 net lines.
 - Configuration: stop above 80 net lines.
-- Documentation: stop above 100 net lines, excluding ExecPlans.
+- Documentation: stop above 200 net lines, excluding ExecPlans.
 - Interface: stop if consumer execution or infrastructure lifecycle APIs are
   required.
 - Dependencies: stop if a new dependency is required.
@@ -129,6 +130,8 @@ those boundaries. No comparable 1.5.3 budget revision history exists yet.
       revised containing-table diagnostics.
 - [x] Local gates with 530 tests and hosted runs 52125233663 and
       52125233681 passed at `63ebe2a4a3c16726154e9fed6d55fb21741125a1`.
+- [x] Integrate the parent at `7d97453` and verify 592 tests on `3cd5d72`.
+- [ ] Repeat all gates after review 8125126974.
 - [x] Address review 8123103208 and verify installed orphan key rejection.
 - [x] The orphan key repair passed 549 tests at
       `74ec54d783e99543958c2efb5855bea5bcd90783`. Hosted runs 52126373515 and
@@ -393,9 +396,11 @@ uv pip install --no-deps --python build/check-review/.venv/bin/python build/chec
 build/check-review/.venv/bin/python -I - <<'PY'
 import sys
 from pathlib import Path
+from khufu.domain.checks import CheckRefusal
 from khufu.application.checks import HostApproval, PlannedChecks, plan_checks
+from khufu.cli.checks import failure
 from khufu.schemas.contract import decode
-from khufu.schemas.envelope import Exit, Failure
+from khufu.schemas.envelope import Exit
 
 assert Path(sys.prefix) in Path(plan_checks.__code__.co_filename).parents
 fixtures = Path("tests/fixtures/contracts")
@@ -403,7 +408,9 @@ ep = decode((fixtures / "episodic.toml").read_bytes())
 gh = decode((fixtures / "ghillie.toml").read_bytes())
 rev = "93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c"
 refusal = plan_checks(ep, rev)
-assert isinstance(refusal, Failure) and refusal.exit == Exit.POLICY_REFUSAL
+assert isinstance(refusal, CheckRefusal)
+refusal = failure(refusal)
+assert refusal.exit == Exit.POLICY_REFUSAL
 assert refusal.field == "/checks/declarations/alembic-upgrade/entrypoint"
 approval = HostApproval(ep.application, rev, ep.checks.ordered[0])
 plan = plan_checks(ep, rev, (approval,))
@@ -475,7 +482,7 @@ candidate.
 
 ```sh
 set -euo pipefail
-out=build/check-68-orphans
+out=build/check-68-domain-final
 uv build --wheel --out-dir "$out"
 sha256sum "$out"/*.whl
 uv venv --python 3.14 "$out/.venv"
@@ -484,10 +491,12 @@ uv pip install --no-deps --python "$out/.venv/bin/python" "$out"/*.whl
 import os, secrets, subprocess, sys, tarfile, tempfile
 from pathlib import Path
 from khufu.adapters.contract import Checkout
+from khufu.domain.checks import CheckRefusal
 from khufu.application.checks import HostApproval, PlannedChecks, plan_checks
+from khufu.cli.checks import failure
 from khufu.application.contract import discover
 from khufu.schemas.contract import ContractError
-from khufu.schemas.envelope import Exit, Failure, encode
+from khufu.schemas.envelope import Exit, encode
 
 assert Path(sys.prefix) in Path(discover.__code__.co_filename).parents
 pins = {
@@ -512,8 +521,8 @@ for name, revision in pins.items():
         assert model.application == name
         plan = plan_checks(model, revision)
         if name == "episodic":
-            assert isinstance(plan, Failure) and plan.exit == Exit.POLICY_REFUSAL
-            assert plan.field == "/checks/declarations/alembic-upgrade/entrypoint"
+            assert isinstance(plan, CheckRefusal) and failure(plan).exit == Exit.POLICY_REFUSAL
+            assert failure(plan).field == "/checks/declarations/alembic-upgrade/entrypoint"
             approval = HostApproval(name, revision, model.checks.ordered[0])
             plan = plan_checks(model, revision, (approval,))
             assert isinstance(plan, PlannedChecks) and plan.approvals == (approval,)
@@ -620,3 +629,79 @@ defect in the inspected scope. Formal review remains separate.
 
 The staged repair on `27aa28f+e1f246c` passed all nine local gates, including
 587 tests. Hosted checks and review remain separate.
+
+## Review 8125126974
+
+The lead approved 25 non-plan files, 1,500 net Python lines and 200 net
+documentation lines before repairs. Against `7d97453`, `3cd5d72` already
+changed 20 non-plan files and added 1,183 net Python lines. The additional
+budget covers shared domain rules, CLI refusal translation and graph controls.
+CodeScene identified complexity of 13 in `_valid_declaration`, 10 in
+`plan_checks` and 6.80 on average in the planning module. Separate validation
+from approval matching and verify the staged delta against the predecessor.
+
+The integrated candidate `3cd5d728d545708e85948c39d3a15d058ced7a4c` passed 592
+local tests. The hosted
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52137718828) and
+[CI](https://github.com/leynos/khufu/actions/runs/52137718719) runs succeeded
+on that exact head. These results precede this repair.
+
+Six regressions failed before the repair. They covered decoder name parity,
+stable priority and four 129-entry lists. The schema now chooses the earliest
+ready category reference after every selection. Typed validation uses shared
+domain rules. The planner returns a domain refusal and the CLI assigns its
+exit, pointer and diagnostic. The behaviour test checks the refusal and the
+snapshot pairs its reason with the independently asserted adapter mapping.
+
+Run the following focused tests and negative control. The first command passed
+155 tests and two snapshots. The second exited 1 with both properties failing
+when insertion order replaced sorting and cycle detection.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_checks.py tests/test_check_constraints.py \
+    tests/test_application_contract.py tests/test_contract_paths.py tests/test_contract_redaction.py
+.venv/bin/python - <<'PY'
+import importlib, pytest
+module = importlib.import_module("khufu.schemas.checks")
+module._order = lambda table, items: tuple(items.values())
+raise SystemExit(pytest.main([
+    "-q", "--tb=short",
+    "tests/test_checks.py::test_dependency_graph_orders_every_prerequisite_first",
+    "tests/test_checks.py::test_cycle_reports_a_participating_edge",
+]))
+PY
+```
+
+The staged candidate changes 23 non-plan files and adds 1,443 net Python lines
+against `7d97453`. All eight revised Python modules scored 10.00.
+`cs delta --staged origin/roadmap-1.5.1 --error-on-warnings` passed. The
+isolated probe above in `build/check-68-domain-final` passed on CPython 3.14.7
+with wheel SHA-256
+`8cf228223a54fbd37cb1343ac324e29e18337e569467c447422f5cf52f5a6179`. Episodic
+and Ghillie emitted bounded diagnostics of 360 and 354 bytes respectively and
+217 bytes for orphan declarations. This proves installed discovery and inert
+planning only. Full gates and fresh review remain open.
+
+## Integration with 4158b7b
+
+Merged `4158b7bc4b0f8dd5a26db8b6ce1246753493404b` into `3cd5d72` before
+reapplying the review repair. The relocated byte property requires both a
+structured outcome for arbitrary bytes and rejection at the document root after
+adding an invalid UTF-8 suffix. The merge passed `weave check` before
+reapplying the saved repair. The integrated comparison changes 23 non-plan
+files and adds 1,453 net Python lines. CodeScene reported no issues with
+`cs delta --staged 4158b7b`.
+
+Add `tests/test_contract_discovery.py` and `tests/test_contract_refusals.py` to
+the focused command above. The first run passed 199 tests and failed
+`test_link_chain` on timing (323.31 ms, then 43.74 ms on replay). The isolated
+test and all 200 focused tests, including two snapshots, passed on rerun with
+the original 200 ms deadline. Repeat the installed probe with
+`out=build/check-68-4158b7b`. Both archives passed with the same diagnostic
+sizes on CPython 3.14.7 and wheel SHA-256
+`e0a4a554b5ef5f08f123e32ad9250d79f01b348a49d43d5314a2e232e3e20cc1`.
+
+The integration of `4158b7b` with `3cd5d72` passed all nine local gates on tree
+`fc7aa931`. The instrumented run passed 617 tests and covered 97.68% of the
+project lines. The snapshot now records the pointer segments. A separate
+assertion still checks the exact JSON Pointer.

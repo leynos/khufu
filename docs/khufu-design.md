@@ -426,6 +426,11 @@ one declaration with the matching category. An unreferenced declaration fails at
 even when its spelling is a valid ID. Within a referenced declaration the
 ordinary closed-table rules apply, including the fixed forbidden fields above.
 
+Resolve dependencies before dependants. Among ready checks, select the earliest
+reference in the concatenated migrations, fixtures and functional lists after
+every selection. This preserves an already valid list order even when a
+prerequisite unlocks a higher priority check.
+
 Version 1 requires the integer version, application ID, image and chart from
 the example. Values overlays default to an empty list. The four binding paths
 in the example are required. Each path is a dot-separated sequence of chart

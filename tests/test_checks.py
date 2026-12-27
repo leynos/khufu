@@ -16,8 +16,10 @@ from hypothesis import strategies as st
 from pytest_bdd import given, scenario, then, when
 
 from khufu.application.checks import HostApproval, PlannedChecks, plan_checks
+from khufu.cli.checks import failure
+from khufu.domain.checks import CheckRefusal, Reason
 from khufu.schemas.contract import ContractError, decode
-from khufu.schemas.envelope import Exit, Failure
+from khufu.schemas.envelope import Exit
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -62,32 +64,37 @@ def _consumer() -> Contract:
 
 
 @when("the plan omits host approval", target_fixture="refusal")
-def _refuse(consumer: Contract) -> PlannedChecks | Failure:
+def _refuse(consumer: Contract) -> PlannedChecks | CheckRefusal:
     """Exercise omission.
 
     Returns
     -------
-    PlannedChecks | Failure
+    PlannedChecks | CheckRefusal
         The consumer witness.
     """
     return plan_checks(consumer, REV)
 
 
-@then("planning refuses before running any command")
-def _assert_refused(refusal: PlannedChecks | Failure) -> None:
+@then("planning identifies missing host trust for alembic-upgrade")
+def _assert_refused(refusal: PlannedChecks | CheckRefusal) -> None:
     """Observe the specific policy error."""
-    assert isinstance(refusal, Failure), "Implicit permission"
-    assert refusal.exit == Exit.POLICY_REFUSAL, "Wrong classification"
-    assert refusal.code == "HOST_TRUST_REQUIRED", "Wrong reason"
+    assert refusal == CheckRefusal(Reason.HOST_TRUST, "alembic-upgrade"), (
+        "Wrong refusal"
+    )
 
 
 def test_diagnostic(snapshot: syrupy.SnapshotAssertion) -> None:
-    """Preserve the refusal pointer."""
+    """Preserve domain reason and adapter mapping independently."""
     refusal = plan_checks(decode(EP), REV)
-    assert isinstance(refusal, Failure), "Implicit approval"
-    assert refusal.field == PREFIX + "entrypoint", "Wrong trust field"
-    location = refusal.field.split("/")[1:]
-    assert (refusal.code, location) == snapshot, "Unexpected diagnostic"
+    assert isinstance(refusal, CheckRefusal), "Implicit approval"
+    diagnostic = failure(refusal)
+    assert diagnostic.exit == Exit.POLICY_REFUSAL, "Wrong exit"
+    assert diagnostic.code == "HOST_TRUST_REQUIRED", "Wrong reason"
+    assert diagnostic.field == PREFIX + "entrypoint", "Wrong trust field"
+    assert (
+        (refusal.reason.name, refusal.identifier),
+        (diagnostic.code, diagnostic.field.split("/")[1:]),
+    ) == snapshot, "Unexpected diagnostic"
 
 
 @pytest.fixture(autouse=True)
@@ -100,8 +107,8 @@ def _no_command() -> cabc.Iterator[None]:
         command.assert_not_called()
 
 
-def test_exact_review() -> None:
-    """Only the exact reviewed request may pass."""
+def test_exact_approval_match() -> None:
+    """Match every declared field in caller-supplied host approval."""
     model = decode(EP)
     host, job = model.checks.ordered
     assert job.dependencies == (host.identifier,), "Dependency order lost"
@@ -121,8 +128,8 @@ def test_exact_review() -> None:
         ),
     ):
         result = plan_checks(model, REV, (stale,))
-        assert isinstance(result, Failure), "Stale permission"
-        assert result.exit == Exit.POLICY_REFUSAL, "Incorrect exit"
+        assert isinstance(result, CheckRefusal), "Stale permission"
+        assert failure(result).exit == Exit.POLICY_REFUSAL, "Incorrect exit"
 
 
 def _with_ordered_checks(model: Contract, ordered: tuple[Check, ...]) -> Contract:
@@ -136,10 +143,10 @@ def _with_ordered_checks(model: Contract, ordered: tuple[Check, ...]) -> Contrac
     return dc.replace(model, checks=dc.replace(model.checks, ordered=ordered))
 
 
-def _assert_invalid_checks(result: PlannedChecks | Failure, reason: str) -> None:
+def _assert_invalid_checks(result: PlannedChecks | CheckRefusal, reason: str) -> None:
     """Require a malformed direct-domain request to fail before planning."""
-    assert isinstance(result, Failure), reason
-    assert result.code == "INVALID_CHECKS", "Wrong malformed-contract result"
+    assert isinstance(result, CheckRefusal), reason
+    assert failure(result).code == "INVALID_CHECKS", "Wrong malformed-contract result"
 
 
 def _episodic_review() -> tuple[Contract, Check, Check, HostApproval]:
@@ -201,7 +208,12 @@ def test_report() -> None:
     (report,) = result.ordered
     assert report.identifier == "deterministic-report", "Wrong operation"
     assert report.secret_refs == ("GHILLIE_DATABASE_URL",), "Lost binding"
-    assert isinstance(plan_checks(model, "main"), Failure), "Floating revision"
+    invalid = plan_checks(model, "main")
+    assert isinstance(invalid, CheckRefusal), "Floating revision"
+    assert failure(invalid).code == "INVALID_REVISION", "Wrong revision error"
+    malformed = plan_checks(model, REV, typ.cast("tuple[HostApproval,...]", (True,)))
+    assert isinstance(malformed, CheckRefusal), "Boolean approval"
+    assert failure(malformed).code == "INVALID_APPROVAL", "Wrong approval error"
 
 
 def test_job_secret_reference_must_be_declared() -> None:
@@ -224,24 +236,26 @@ def _acyclic_graphs(draw: hypothesis.strategies.DrawFn) -> list[list[int]]:
     list[list[int]]
         A predecessor-index list for each generated node.
     """
-    count = draw(st.integers(min_value=1, max_value=8))
-    return [
+    count = draw(st.integers(min_value=2, max_value=8))
+    return [[], [0]] + [
         draw(st.lists(st.integers(min_value=0, max_value=index - 1), unique=True))
-        if index
-        else []
-        for index in range(count)
+        for index in range(2, count)
     ]
 
 
-@hypothesis.given(graph=_acyclic_graphs())
-def test_dependency_graph_orders_every_prerequisite_first(
-    graph: list[list[int]],
-) -> None:
-    """Every generated DAG orders each prerequisite before its dependent."""
-    identifiers = [f"check-{index}" for index in range(len(graph))]
+def _document(graph: list[list[int]], identifiers: list[str]) -> bytes:
+    """Encode the supplied graph in descending list and declaration order.
+
+    Returns
+    -------
+    bytes
+        A contract requiring reordering for every generated DAG.
+    """
     rows = [
         "[checks]",
-        "functional = [" + ", ".join(f'"{name}"' for name in identifiers) + "]",
+        "functional = ["
+        + ", ".join(f'"{name}"' for name in reversed(identifiers))
+        + "]",
     ]
     for index, dependencies in reversed(list(enumerate(graph))):
         name = identifiers[index]
@@ -257,12 +271,127 @@ def test_dependency_graph_orders_every_prerequisite_first(
             "artefacts = []",
             "secret_refs = []",
         ])
-    contract = decode(EP.split(b"[checks]", 1)[0] + "\n".join(rows).encode())
+    return EP.split(b"[checks]", 1)[0] + "\n".join(rows).encode()
+
+
+@hypothesis.given(graph=_acyclic_graphs())
+def test_dependency_graph_orders_every_prerequisite_first(
+    graph: list[list[int]],
+) -> None:
+    """Every generated DAG orders each prerequisite before its dependent."""
+    identifiers = [f"check-{index}" for index in range(len(graph))]
+    contract = decode(_document(graph, identifiers))
     positions = {
         item.identifier: index for index, item in enumerate(contract.checks.ordered)
     }
+    assert set(positions) == set(identifiers), "Missing declarations"
     for dependent, prerequisites in enumerate(graph):
         for prerequisite in prerequisites:
             assert (
                 positions[identifiers[prerequisite]] < positions[identifiers[dependent]]
             ), "Dependency order violated"
+
+
+@hypothesis.given(size=st.integers(min_value=1, max_value=12))
+def test_cycle_reports_a_participating_edge(size: int) -> None:
+    """Close each chain with a back edge and require a real cycle pointer."""
+    names = [f"node-{index}" for index in range(size)]
+    graph = [[(index - 1) % size] for index in range(size)]
+    with pytest.raises(ContractError) as error:
+        decode(_document(graph, names))
+    assert error.value.failure.field in {
+        f"/checks/declarations/{name}/dependencies/0" for name in names
+    }, "Cycle did not report an offending edge"
+
+
+def test_already_ordered_chain_with_independent_tail() -> None:
+    """Do not promote the tail over a newly ready earlier reference."""
+    model = decode(_document([[], [2], []], ["c", "b", "a"]))
+    assert tuple(item.identifier for item in model.checks.ordered) == ("a", "b", "c"), (
+        "Independent check displaced a ready prerequisite successor"
+    )
+
+
+def test_decoded_names_are_plannable() -> None:
+    """Check ID limits do not constrain application or environment names."""
+    data = GH.replace(
+        b'application = "ghillie"', b'application = "' + b"x" * 129 + b'"'
+    )
+    model = decode(data.replace(b"GHILLIE_DATABASE_URL", b"_DATABASE_URL"))
+    assert isinstance(plan_checks(model, REV), PlannedChecks), "Valid names rejected"
+
+
+def test_incomplete_ingress_precedes_category_mismatch() -> None:
+    """Chart validation must precede check declaration validation."""
+    data = GH.replace(
+        b"[chart.bindings]", b'[chart.bindings]\ningress_host = "ingress.host"'
+    )
+    with pytest.raises(ContractError) as error:
+        decode(data.replace(b'category = "functional"', b'category = "fixtures"'))
+    assert error.value.failure.field == "/chart/bindings/ingress_enabled", (
+        "Lost ingress error"
+    )
+
+
+@pytest.mark.parametrize(
+    "field", ["artefacts", "secret_refs", "functional", "dependencies"]
+)
+def test_direct_collection_bound(field: str) -> None:
+    """Require a complete, otherwise valid model at and just beyond the cap."""
+    for size in (128, 129):
+        candidate = _bounded_contract(field, size)
+        result = plan_checks(candidate, REV)
+        if size == 128:
+            assert isinstance(result, PlannedChecks), "Boundary rejected"
+        else:
+            _assert_invalid_checks(result, "Oversized collection accepted")
+
+
+def _bounded_contract(field: str, size: int) -> Contract:
+    """Construct a Ghillie variant with just one list at the requested size.
+
+    Returns
+    -------
+    Contract
+        A typed candidate for application validation.
+    """
+    model = decode(GH)
+    (report,) = model.checks.ordered
+    names = tuple(f"id-{index}" for index in range(size))
+    match field:
+        case "secret_refs":
+            return _secret_contract(model, report, size)
+        case "artefacts":
+            return _with_ordered_checks(model, (dc.replace(report, artefacts=names),))
+        case _:
+            jobs = tuple(dc.replace(report, identifier=name) for name in names)
+            groups = dc.replace(model.checks, functional=names, ordered=jobs)
+            if field == "dependencies":
+                final = dc.replace(report, dependencies=names)
+                groups = dc.replace(
+                    groups,
+                    migrations=names[:2],
+                    functional=(*names[2:], final.identifier),
+                    ordered=(
+                        *(dc.replace(job, category="migrations") for job in jobs[:2]),
+                        *jobs[2:],
+                        final,
+                    ),
+                )
+            return dc.replace(model, checks=groups)
+
+
+def _secret_contract(model: Contract, report: Check, size: int) -> Contract:
+    """Supply a matching environment declaration for every reference.
+
+    Returns
+    -------
+    Contract
+        A report with the given number of Secret references.
+    """
+    refs = tuple(f"VAR_{index}" for index in range(size))
+    variables = tuple(dc.replace(model.environment[0], name=ref) for ref in refs)
+    return _with_ordered_checks(
+        dc.replace(model, environment=variables),
+        (dc.replace(report, secret_refs=refs),),
+    )

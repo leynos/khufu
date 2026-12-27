@@ -10,6 +10,7 @@ import re
 import tomllib
 
 from khufu.domain import contract as model
+from khufu.domain.checks import APPLICATION, ENVIRONMENT
 from khufu.schemas.checks import checks
 from khufu.schemas.contract_fields import (
     ContractError,
@@ -19,7 +20,6 @@ from khufu.schemas.contract_fields import (
     health_path,
 )
 
-_ID = r"[a-z0-9][a-z0-9_-]*"
 _BINDING = r"[A-Za-z_][A-Za-z0-9_-]*(?:\.[A-Za-z_][A-Za-z0-9_-]*)*"
 _CODECS = {
     "postgres.application-uri": ("postgresql-uri", "postgresql-asyncpg-uri"),
@@ -91,8 +91,8 @@ def _postgres(services: Table) -> model.Postgres | None:
     if type(count) is not int or count < 1:
         raise ContractError(table.at("instances"))
     return model.Postgres(
-        table.text("database", _ID),
-        table.text("owner", _ID),
+        table.text("database", APPLICATION),
+        table.text("owner", APPLICATION),
         count,
         table.text("storage", r"[1-9][0-9]*(?:Ki|Mi|Gi|Ti)"),
     )
@@ -132,7 +132,7 @@ def _variables(table: Table, services: Table) -> tuple[model.Variable, ...]:
     sources = tuple(f"{name}.application-uri" for name in services.data)
     result = []
     for name in sorted(table.data):
-        if not re.fullmatch(r"[A-Z_][A-Z0-9_]*", name):
+        if not re.fullmatch(ENVIRONMENT, name):
             raise ContractError(table.pointer)
         child = table.child(name)
         child.closed("source", "codec")
@@ -252,7 +252,7 @@ def decode(data: bytes) -> model.Contract:
     services.closed("postgres", "cache")
     variables = _variables(root.child("environment", optional=True), services)
     return model.Contract(
-        root.text("application", _ID),
+        root.text("application", APPLICATION),
         model.Image(image.path("context"), image.path("dockerfile")),
         _chart(root.child("chart")),
         _postgres(services),

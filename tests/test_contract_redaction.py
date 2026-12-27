@@ -75,6 +75,13 @@ def test_declaration_key_priority(field: str) -> None:
 @given(st.binary())
 def test_decode_bytes(data: bytes) -> None:
     """Arbitrary bytes must yield a contract or a structured rejection."""
+    with pytest.raises(ContractError) as caught:
+        decode(data + b"\xff")
+    rejection = caught.value.failure
+    assert rejection.code == "INVALID_CONTRACT", "Wrong decoder failure"
+    assert isinstance(rejection.field, str), "Missing root pointer"
+    assert not rejection.field, "Expected a document rejection"
+
     try:
         model = decode(data)
     except ContractError as error:

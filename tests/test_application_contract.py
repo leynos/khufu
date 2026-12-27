@@ -146,6 +146,7 @@ def test_secret_free_problem(capfd: pytest.CaptureFixture[str]) -> None:
         ('[health]\nlive = "relative"', "/health/live"),
         ("[storage]\npersistence_required = 1", "/storage/persistence_required"),
         ('[storage]\nwritable_paths = ["/tmp/../x"]', "/storage/writable_paths/0"),
+        ('[storage]\nwritable_paths = ["tmp"]', "/storage/writable_paths/0"),
         ('[checks]\nfixtures = ["a","a"]', "/checks/fixtures/1"),
         ('[checks]\nmigrations = ["run me"]', "/checks/migrations/0"),
         ('[checks]\nfunctional = "run"', "/checks/functional"),

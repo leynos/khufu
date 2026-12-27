@@ -200,6 +200,10 @@ artefacts = ["report"]
 secret_refs = ["GHILLIE_DATABASE_URL"]
 ```
 
+Khufu chooses the first ready check in migrations, fixtures, then functional
+list order. It checks this priority again after each prerequisite. If `b`
+requires `a`, the list `a, b, c` keeps its order.
+
 Dependencies name other checks and must form an acyclic graph. Declare both
 dependencies and expected artefact IDs even when empty. Use positive integral
 seconds and a Boolean required flag. Select `exit-v1` or `json-v1`. Job checks

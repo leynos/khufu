@@ -6,28 +6,16 @@ references, pinned images, and dependency edges without executing checks.
 """
 
 import graphlib
-import re
+import heapq
 import typing as typ
 
+from khufu.domain.checks import CATEGORIES, IDENTIFIER, identifier
 from khufu.domain.contract import Check, Checks
 from khufu.schemas.check_limits import bounded_ids, pinned_image
 from khufu.schemas.contract_fields import ContractError, Table
 
 if typ.TYPE_CHECKING:
     from khufu.domain.contract import Variable
-
-_CATEGORIES = ("migrations", "fixtures", "functional")
-
-
-def _identifier(value: str) -> bool:
-    """Recognize opaque IDs such as alembic-upgrade.
-
-    Returns
-    -------
-    bool
-        Whether the value is a bounded identifier.
-    """
-    return bool(re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,127}", value))
 
 
 def _declaration(table: Table, name: str, secrets: set[str]) -> Check:
@@ -54,14 +42,14 @@ def _declaration(table: Table, name: str, secrets: set[str]) -> Check:
     deadline, required = _limits(table)
     return Check(
         name,
-        table.choice("category", _CATEGORIES),
-        bounded_ids(table, "dependencies", _identifier),
+        table.choice("category", CATEGORIES),
+        bounded_ids(table, "dependencies", identifier),
         executor,
         deadline,
         required,
         table.choice("result_schema", ("exit-v1", "json-v1")),
-        bounded_ids(table, "artefacts", _identifier),
-        table.text("entrypoint", r"[a-z0-9][a-z0-9_-]{0,127}") if host else None,
+        bounded_ids(table, "artefacts", identifier),
+        table.text("entrypoint", IDENTIFIER) if host else None,
         pinned_image(table) if "image" in table.data else None,
         bounded_ids(table, "secret_refs", lambda ref: ref in secrets),
     )
@@ -87,11 +75,34 @@ def _order(table: Table, items: dict[str, Check]) -> tuple[Check, ...]:
                 raise ContractError(f"{table.at(name)}/dependencies/{index}")
         graph.add(name, *item.dependencies)
     try:
-        return tuple(items[key] for key in graph.static_order())
+        return _prioritize(graph, items)
     except graphlib.CycleError as exc:
         source, target = exc.args[1][:2]
         index = items[target].dependencies.index(source)
         raise ContractError(f"{table.at(target)}/dependencies/{index}") from None
+
+
+def _prioritize(
+    graph: graphlib.TopologicalSorter[str], items: dict[str, Check]
+) -> tuple[Check, ...]:
+    """Reconsider original category priority after each completed node.
+
+    Returns
+    -------
+    tuple[Check,...]
+        For example, a, b, c stays in order when b requires a.
+    """
+    graph.prepare()
+    positions = {key: index for index, key in enumerate(items)}
+    ordered = []
+    ready: list[tuple[int, str]] = []
+    while graph.is_active():
+        for key in graph.get_ready():
+            heapq.heappush(ready, (positions[key], key))
+        _, key = heapq.heappop(ready)
+        ordered.append(items[key])
+        graph.done(key)
+    return tuple(ordered)
 
 
 def checks(table: Table, variables: tuple[Variable, ...]) -> Checks:
@@ -107,9 +118,9 @@ def checks(table: Table, variables: tuple[Variable, ...]) -> Checks:
     ContractError
         On an unreferenced check declaration.
     """
-    table.closed(*_CATEGORIES, "declarations")
+    table.closed(*CATEGORIES, "declarations")
     declarations = table.child("declarations", optional=True)
-    groups = {key: bounded_ids(table, key, _identifier) for key in _CATEGORIES}
+    groups = {key: bounded_ids(table, key, identifier) for key in CATEGORIES}
     items = _resolve(declarations, groups, {v.name for v in variables})
     # Dynamic IDs are user data, not a closed vocabulary of alternatives.
     if declarations.data.keys() != items.keys():
