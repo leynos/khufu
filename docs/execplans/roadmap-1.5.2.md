@@ -305,7 +305,8 @@ checkout, cluster or external release needs modification.
       52121427010 and 52121426959 succeeded on the same revision.
 - [x] Repeated the installed witness and repaired malformed key diagnostics
       and workspace example placement after assessment 8122506082.
-- [ ] Repeat integrated gates on the review repair.
+- [x] Repeated the integrated gates and installed witness on the review
+      repair. See the candidate evidence for assessment 8123613955.
 
 ## Surprises & discoveries
 
@@ -409,5 +410,43 @@ A diagnostic run loaded only the sibling `khufu/schemas/contract_fields.py`
 (SHA-256 `b4ee774423c715fa3d8d8e70cda1215ae67f3d17d8136eabc054b8e4f7c2769b`)
 before importing this branch's workspace and contract modules. The 53 tests in
 the two workspace modules and one snapshot passed. Ruff, ty and CodeScene
-passed on all three Python edits. Repeat the focused command and installed
-probe on the actual parent integration before publication.
+passed on all three Python edits. The integrated checks below supersede this
+diagnostic run.
+
+### Integrated candidate evidence for assessment 8123613955
+
+The nine local gates ran before the merge commit, with the working tree
+containing the staged merge of `d3ea0e3` into `d92d1b1`. No unstaged changes
+remained at publication. The test invocation did not capture a separate
+working-tree status at startup. The suffix `khufu152-d3ea0e3.out` identifies
+the incoming parent. The merge became
+`526ed580dce93c4202514ee4c1820aedf05c4d37`. Running
+`git merge-tree --write-tree d92d1b1 d3ea0e3` reproduced its exact tree
+`1e784c402fb1dea7ff3d991af7622151f9ab1a59`. All nine gates passed, including
+557 tests and six snapshots.
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52127231625) and
+[CI](https://github.com/leynos/khufu/actions/runs/52127231645) passed on that
+commit.
+
+With `git status --short` empty before and after the checks on that revision,
+the focused workspace command passed 53 tests and one snapshot. The installed
+probe above used `build/workspace-526ed58`, CPython 3.14.7 and the two fresh
+consumer copies at the revisions listed under Installed consumer witnesses. The
+measured SHA-256 digests were
+
+- `khufu_cli-0.1.0-py3-none-any.whl`
+  `f4efbf9971f6b80c977670edb137a82f045733436a49ea07795efec848dd7814`.
+- Local candidate lock `runtime.txt`
+  `a3d29617f502ab14c9968be6f04c12121f40dff2c6e53ab26b981a3cbc1cd571`.
+- Source `uv.lock`
+  `b02b1f76eb9ba933200156b77814f4e80a8339ef92a281811a671da253581f88`.
+
+The isolated interpreter discovered Episodic with its writable path, migration,
+series-profile operation and top-level Secret binding. Ghillie retained its
+nested Secret binding, database environment name, asynchronous URI codec and
+deterministic report operation. Appending a newline to a copy of the wheel
+alone raised `TOOLCHAIN_PIN_MISMATCH` at `/toolchain/wheel_sha256`. Changing
+only the local lock raised the same code at `/toolchain/release_lock_sha256`.
+Restoring the original selection returned both identical contracts. This
+qualifies installed discovery only. No cluster, platform lock, application
+execution, publication or pinned adoption was involved.
