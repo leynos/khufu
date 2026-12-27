@@ -549,6 +549,7 @@ and ledger. After the M4 development sync, all 30 installed submission tests
 passed from the separate directory. This evidence covers reservation and
 transport only. Full repository gates remain separate.
 
-On `169b801` with parent `7bdadc4`, all nine local gates passed with 637 tests
-and five snapshots. The installed replay and conflict probes satisfy 2.2.3.
-Hosted checks and review remain separate.
+The staged integration of `169b801` and `7bdadc4`, committed as `712f43d`,
+passed all nine local gates with 637 tests and five snapshots. The installed
+replay and conflict probes satisfy 2.2.3. Hosted checks and review remain
+separate.
