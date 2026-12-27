@@ -303,3 +303,34 @@ Documenting the nested mount fixture restored 100% focused interrogate
 coverage. CodeScene scored the three adapter modules 10.00 after factoring the
 two enumeration paths into one typed query. The 418-test run above includes
 these recovery changes.
+
+### Hosted coverage repair
+
+The integrated candidate at `24c1ce999cf926860edc55b6574641a8bded4967` passed
+456 tests locally.
+[Hosted run 52121556375](https://github.com/leynos/khufu/actions/runs/52121556375)
+failed before either ledger writer started. In instrumented xdist workers the
+multiprocessing spawn path imported frozen `runpy`, and SlipCover raised an
+attribute error while constructing its loader for that module.
+
+The following focused reproduction used the hosted SlipCover 1.1.0 and xdist
+3.8.0 with two workers on local CPython 3.14.7. The hosted interpreter was
+3.14.11. Both tests failed with the same missing `get_resource_reader`
+attribute before repair and both passed afterwards.
+
+```sh
+mkdir -p build
+CI=true PYTEST_XDIST_AUTO_NUM_WORKERS=2 \
+  uv run --locked --with slipcover==1.1.0 --with coverage \
+  python -m slipcover --branch --xml --out build/ledger-coverage.xml \
+  -m pytest -v -n auto tests/test_ledger_recovery.py::test_recover \
+  tests/test_ledger_transactions.py::test_interrupted
+```
+
+The test helper now runs the same writer bodies in a fresh interpreter through
+a Cuprum catalogue allowing only the current Python executable. The 20-second
+timeout, commit and interruption exit codes, process exit during an open
+transaction, and subsequent independent reads are preserved. The XML includes
+branch and line measurements for the ledger adapters. No coverage exclusion or
+production change was needed. This focused result does not establish the hosted
+result for the repaired head.
