@@ -106,12 +106,19 @@ async def _pipes() -> bool:
     Returns
     -------
     bool
-        True only after both child processes meet their contracts.
+        True only after all child processes meet their contracts.
     """
     status, out, err = await _child("doctor", "--unknown=wheel-canary")
     if not _input_error(status, out, err):
         return False
-    status, out, diagnostic = await _child("plan", "create", "--help")
+    status, out, diagnostic = await _child("app", "get", "episodic", "-h")
+    if status or diagnostic:
+        return False
+    if json.loads(out)["result"]["commands"] != ["app get"]:
+        return False
+    status, out, diagnostic = await _child(
+        "plan", "create", "--app", "ghillie", "--help"
+    )
     if status or diagnostic:
         return False
     if "\\u001b" in err + out or "\x1b" in err + out:

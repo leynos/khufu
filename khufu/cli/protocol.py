@@ -17,7 +17,13 @@ import typing as typ
 import cyclopts
 
 from khufu.cli.descriptors import COMMANDS
-from khufu.cli.registry import NoOperationError, Request, build_app, parse_request
+from khufu.cli.registry import (
+    NoOperationError,
+    Request,
+    build_app,
+    parse_request,
+    valid_help_arguments,
+)
 from khufu.schemas.envelope import Exit, Failure, Success, encode
 
 if typ.TYPE_CHECKING:
@@ -97,7 +103,7 @@ def _switch(argv: tuple[str, ...], flag: str) -> bool | None:
 
 
 def _help_path(argv: tuple[str, ...]) -> tuple[str, ...] | None:
-    """Remove only validated global controls from a help request.
+    """Resolve the registered prefix and check supplied help arguments.
 
     Returns
     -------
@@ -105,14 +111,23 @@ def _help_path(argv: tuple[str, ...]) -> tuple[str, ...] | None:
         For example, doctor --help --json=true selects doctor. Invalid
         controls return None, distinct from an empty root command path.
     """
+    if "--" in argv or argv.count("-h") + argv.count("--help") != 1:
+        return None
     controls = {"--json", "--no-input"}
     if any(_switch(argv, flag) is None for flag in controls):
         return None
-    return tuple(
-        arg
-        for arg in argv
-        if arg not in {"-h", "--help"} and arg.partition("=")[0] not in controls
-    )
+    position = argv.index("-h" if "-h" in argv else "--help")
+    if any(arg.partition("=")[0] not in controls for arg in argv[position + 1 :]):
+        return None
+    tokens = argv[:position]
+    for item in COMMANDS:
+        size = len(item.path)
+        if tokens[:size] == item.path:
+            arguments = tokens[size:]
+            if arguments and not valid_help_arguments(item, arguments):
+                return None
+            return item.path
+    return tuple(arg for arg in tokens if arg.partition("=")[0] not in controls)
 
 
 def _help(app: cyclopts.App, argv: tuple[str, ...]) -> Success | Failure:

@@ -458,3 +458,30 @@ interpreter loaded the protocol from site-packages. The probe exited zero with
 closed stdin, verified both Episodic and Ghillie smoke parser bindings,
 rejected invalid input and verified generated help. These checks do not qualify
 live applications. The worktree remained clean until this evidence update.
+
+### Help after arguments on PR #64
+
+Review 5066767670 exposed a path lookup that included operands. At `88bcf41`
+the new controls produced five failures, including partial plan input in both
+output modes and duplicate help switches. Resolve the registered prefix first.
+For arguments preceding help, reuse the registry's generated Cyclopts leaf with
+required names cleared. Missing operation inputs are allowed, while a supplied
+flag still needs its value. Catching a missing argument alone could hide
+unknown flags and invalid choices. Only global controls can follow help. The
+original app still renders help and binds ordinary requests. After the
+delimiter, a help spelling remains a literal identifier.
+
+Raise the approved code and fixture allowance to 1610 lines to cover the
+generated partial binding, channel controls and installed probes. The measured
+delta against `9ffba48` is 1573 net lines. The focused protocol and registry
+suite passed 179 tests including four snapshots. Ruff, ty, Pylint, DF12 and
+duplication checks passed. Full gates remain pending.
+
+The isolated sequence above on staged tree
+`b0260dc2f3f86e381cb7fdffb196d4740ad7c279` produced wheel SHA-256
+`8d4ebe52fb78a04a73a815c9c458675009a58d8cb88277df9c6f2d81574f92c7`. The probe
+exited zero and verified both consumer smoke bindings, rejection of invalid
+input, and help for `app get episodic -h` and
+`plan create --app ghillie --help` without dispatch. An additional isolated
+`app get episodic --help` check confirmed the identifier stayed out of usage
+and the operation received no calls. This evidence covers parser behaviour.
