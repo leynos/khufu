@@ -4,6 +4,7 @@ import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 
 from khufu.adapters import commands as cmd
+from tests.command_targets import conflict_with_target
 
 scenarios("features/command_builders.feature")
 
@@ -16,8 +17,9 @@ def private_target(monkeypatch: pytest.MonkeyPatch) -> cmd.ClusterTarget:
     -------
     cmd.ClusterTarget
     """
-    monkeypatch.setenv("KUBECONFIG", "/ambient/config")
-    return cmd.ClusterTarget("/private/preview", "kind-example")
+    return conflict_with_target(
+        monkeypatch, cmd.ClusterTarget("/private/preview", "kind-example")
+    )
 
 
 @when(

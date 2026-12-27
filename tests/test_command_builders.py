@@ -8,6 +8,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from khufu.adapters import commands as cmd
+from tests.command_targets import conflict_with_target
 
 TARGET = cmd.ClusterTarget("/private/config", "kind-preview")
 
@@ -55,6 +56,11 @@ def test_invalid_config(path: str) -> None:
 @pytest.mark.parametrize("value", ["", " ", "--help", "a;b", "a/b", "a\n", "a" * 64])
 def test_bad_names(value: str) -> None:
     """Check all caller-controlled name slots independently."""
+    _reject_names(value)
+
+
+def _reject_names(value: str) -> None:
+    """Check both namespace positions and the release slot."""
     with pytest.raises(ValueError, match="namespace"):
         cmd.namespace_query(TARGET, value)
     with pytest.raises(ValueError, match="namespace"):
@@ -117,8 +123,42 @@ def test_literal_arguments(name: str, suffix: str) -> None:
     assert (status.program, status.argv) == expected_status, "Incorrect Helm vector"
 
 
+def test_episodic_release(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The preview uses episodic as both namespace and release."""
+    target = conflict_with_target(monkeypatch, TARGET)
+    status = cmd.release_status(target, "episodic", "episodic")
+    expected = (
+        "status",
+        "episodic",
+        "--namespace",
+        "episodic",
+        "--kubeconfig",
+        "/private/config",
+        "--kube-context",
+        "kind-preview",
+    )
+    assert status.program == "helm", "Expected Helm"
+    assert status.argv == expected, "Incorrect Episodic release vector"
+
+
+def _reject_cluster_names(value: str) -> None:
+    """Require each name slot to reject this value for the intended reason."""
+    _reject_names(value)
+    with pytest.raises(ValueError, match="context"):
+        cmd.ClusterTarget("/private/config", value)
+
+
 @given(st.text())
 def test_option_prefix(text: str) -> None:
     """A leading dash is always invalid even with arbitrary Unicode suffixes."""
-    with pytest.raises(ValueError, match="release"):
-        cmd.release_status(TARGET, "reports", "-" + text)
+    _reject_cluster_names("-" + text)
+
+
+@given(
+    prefix=st.from_regex("[a-z]{1,16}", fullmatch=True),
+    invalid=st.characters(min_codepoint=128),
+    suffix=st.from_regex("[a-z]{1,16}", fullmatch=True),
+)
+def test_non_ascii_names(prefix: str, invalid: str, suffix: str) -> None:
+    """A non-ASCII character inside an otherwise valid short name must fail."""
+    _reject_cluster_names(prefix + invalid + suffix)

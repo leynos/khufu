@@ -1,6 +1,6 @@
 # 1.3.4. Build approved command vectors with cuprum
 
-Status: IMPLEMENTED locally. Parent integration and hosted gates pending.
+Status: IMPLEMENTED. Review corrections in progress. PR #60 remains open.
 
 ## Purpose
 
@@ -12,7 +12,7 @@ Construction never invokes the tool.
 ## Conformance basis
 
 Stack this task on Khufu PR #60, task 1.3.2 at
-`e6cdd6f67c829579798d66077e3a071ad3d06bb0`. Follow
+`da41a19d5d7619cd03774ed24555c91de430c4fa`. Follow
 [roadmap 1.3.4](../roadmap.md), [design](../khufu-design.md) sections 5.1
 through 5.3 and 8.3, and
 [ADR 0002](../adrs/adr-0002-fixed-kind-rootless-substrate.md). Require the
@@ -44,12 +44,14 @@ deployment, logging, cancellation or release claims.
 
 ## Tolerances (exception triggers)
 
-Measure staged additions minus deletions against `e6cdd6f` with
-`git diff --cached --numstat e6cdd6f`. Exclude ExecPlans. Allow 420 code lines
-for the catalogue and guards (140), pytest and behavioural cases (230) and 50
-contingency. Allow zero configuration lines and 50 documentation lines for the
-developer guide and roadmap, including ten contingency. Reassess before
-exceeding any category or adding a dependency.
+Measure staged additions minus deletions against `da41a19` with
+`git diff --cached --numstat da41a19`. Exclude ExecPlans. Allow 480 code lines.
+The original 420 left one line after integration. The review identified two
+missing verification obligations. Retain the 419 lines and allow 20 for the
+Episodic release vector, 30 for generated invalid names and 11 contingency.
+Allow zero configuration lines and 50 documentation lines for the developer
+guide and roadmap, including ten contingency. Reassess before exceeding any
+category or adding a dependency.
 
 ## Risks
 
@@ -163,7 +165,11 @@ withdraw the API. No external resources need teardown.
 - [x] 27 December 2026. EP-M1. Implemented the four read probes and
       verified argument positions and rejections.
 - [x] Complete repository gates before parent integration.
-- [ ] Verify parent integration and hosted gates.
+- [x] 27 December 2026. Integrated PR #60 at `da41a19`. All repository
+      gates passed with 272 tests at `5f7b566`. Hosted runs 52112529815 and
+      52112529768 passed at that head. The audit excludes unpublished Khufu.
+- [ ] Verify the expanded tests and renew hosted checks.
+- [ ] Confirm PR #60 has landed before merging PR #61.
 
 ## Surprises & discoveries
 
@@ -220,3 +226,13 @@ repository gates and check the published delta before merge.
 
 Integrate the explicit process checks from #60 at da41a19 and verify the
 complete candidate against that parent before publication.
+
+Review 8121039636 identified incomplete consumer and generated-name coverage.
+The Episodic status case now checks the full release vector with a conflicting
+ambient config. Generated option-like names and short names containing a
+non-ASCII character exercise the context, both namespace positions and the
+release. A temporary copy with a wrong Helm context flag and disabled context
+guard failed all three targeted tests. The unmodified suite passed all 35
+focused cases. Sharing the conflicting ambient config setup resolved the pinned
+duplication check. The revised code and test delta is 479 of 480 lines. The
+integrated parent remains a merge prerequisite.
