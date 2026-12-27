@@ -138,10 +138,16 @@ provider-surface checks.
 ### Test tooling
 
 The development group pins `pytest-bdd==9.0.1` and `hypothesis==6.170.42` in
-`pyproject.toml`. `pythonpath = ["."]` under `[tool.pytest.ini_options]` lets
-the test modules import namespace packages such as `tests.decision_records`.
-Hypothesis drives the properties in `tests/test_decision_record_rules.py`;
-pytest-bdd binds `tests/features/decision_records.feature` in
+`pyproject.toml`. Use the locked development requirement `syrupy>=7.0.4` for
+snapshot assertions in `tests/test_command_registry.py` against
+`tests/__snapshots__/test_command_registry.ambr`. The same test module binds
+`tests/features/command_registry.feature` with pytest-bdd. Run
+`tests/test_registry_validation.py` for generated registry invariants.
+
+`pythonpath = ["."]` under `[tool.pytest.ini_options]` lets the test modules
+import namespace packages such as `tests.decision_records`. Hypothesis drives
+the properties in `tests/test_decision_record_rules.py`; pytest-bdd binds
+`tests/features/decision_records.feature` in
 `tests/test_decision_records_bdd.py`. The other decision-record modules are
 listed under "Decision records".
 
