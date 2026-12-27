@@ -20,6 +20,7 @@ dev = [
     "ruff==0.17.8",
     "pyyaml==6.0.3",
     "types-pyyaml",
+    "tomli-w==1.2.0",
     "pyright",
     "ty==0.0.56",
     "pytest-timeout",

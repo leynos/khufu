@@ -274,3 +274,10 @@ explicitly made the missing-import control effective. All eleven cases passed.
 Removing the interpreter request, either sync, either positive validation or
 the diagnostic check in temporary copies failed the corresponding test. The
 unrelated-error case detects removal of the diagnostic check.
+
+### Integration with the landed Episodic baseline
+
+The candidate combining `0f5de0c` with `bf4d5c3` passed all nine local gates,
+including 307 tests. The audit excluded the unpublished local package. The logs
+use the prefix `/tmp/<target>-bb12e9bc-6458-4028-89d8-ebd9ea48ed1b` and suffix
+`-roadmap-1.3.1.out`. Both procedures remain in the developer guide.
