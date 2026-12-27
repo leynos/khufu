@@ -201,7 +201,8 @@ dependency order if needed. No persistent state requires rollback.
       on attempt one and
       CI 52126609310 passed on attempt two after a dictionary bootstrap issue.
 - [x] Verify `58d8854` against `4f0f1c6` and record the fresh wheel receipt.
-- [ ] Integrate the updated PR #64 and renew review on the resulting head.
+- [x] Integrate #64 at `6a604f4` and renew review on `b6677b9`. The roadmap
+      stays open pending verification after the predecessor lands.
 - [ ] Renew integrated gates and complete PR verification after the
       predecessor lands.
 
