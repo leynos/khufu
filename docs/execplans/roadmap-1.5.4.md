@@ -91,10 +91,10 @@ broader introspection surface. The reviewed 1.5.2 plan at `6479aa5` specifies
 workspace pin and mapping semantics. This task is narrower and should reuse its
 composition work and the 1.4.3 wire bounds.
 
-- Files: stop above 18 changed non-ExecPlan files.
-- Code: allow 450 production and 550 test lines after the review below.
+- Files: stop above 20 changed non-ExecPlan files.
+- Code: allow 450 production and 900 test lines after the review below.
 - Configuration: stop above 80 net lines.
-- Documentation: stop above 120 net lines, excluding ExecPlans.
+- Documentation: stop above 160 net lines, excluding ExecPlans.
 - Interface: stop if a second dispatcher or public execution API is needed.
 - Dependencies: stop if a new dependency is required.
 - Architecture: stop if discovery needs imports, hooks, arbitrary directory
@@ -603,3 +603,100 @@ comparisons. All five successful calls reproduced the byte counts above. The
 escaped Dockerfile still gave exit 2 with the same 214-byte diagnostic and
 field. The independent Episodic get still passed. Restored the original file in
 cleanup (exit 0, `/tmp/khufu-154-nose-wheel.out`). Full gates remain due.
+
+### Combined qualification on e3dcec3
+
+The projection extraction on `ee8a3fa` produced
+`e3dcec30319e8af3059b2fb684da63cbad95cc44`. Its Git tree was
+`516651feda33e5d8bb471068afaeea1b35996ef4`, with package subtree
+`8f56b7d89471a4a451dbfb00fe349be5be68c689`. The nine local targets passed,
+including 810 cases and ten snapshots. See
+`/tmp/<target>-khufu-roadmap-1.5.4-staged-ee8a3fa.out`. Hosted checks
+[52146627604](https://github.com/leynos/khufu/actions/runs/52146627604) and
+[52146627503](https://github.com/leynos/khufu/actions/runs/52146627503) passed.
+
+Using the same locked installation procedure and isolated commands above, wheel
+SHA-256 `506eed6648e9df553f5f4c4501b3c4304a6c3e1c418cdd457e21f90f70fff8ec`
+reproduced the five successful byte counts, both distinct consumer contracts,
+the escaped Dockerfile refusal and the independent Episodic get (exit 0,
+`/tmp/khufu-154-projection-wheel.out`). The earlier 16 controlled mutations
+were recorded during the repair on staged tree
+`5f9007622c3228769819efc3f97168077a87a05f`, package
+`49bc1ef8abf8ca7b27dc14ed47b5bac89dea91ff`. Each field removal failed
+`test_public_contract[episodic]` and the substituted missing code failed
+`test_absent` (exit 1, `/tmp/79-mut-<field>.log`). Those receipts predate the
+extraction. The expanded run below covers the current projection.
+
+### Review repair after assessment 8126587036
+
+The lead approved 20 files, 450 production lines, 900 test lines and 160
+documentation lines to cover the remaining fields, installed integrity checks,
+generated pagination and migration guidance. Against `09fed6c`, this repair
+uses 18 files, 386 production lines, 900 test lines, 37 fixture and snapshot
+lines and 116 documentation lines excluding this plan.
+
+Report chart image and ingress bindings plus PostgreSQL database and owner
+identifiers. The declared variable source contributes only its service family.
+Both exact fixture comparisons and a third case changing the bindings and
+database identifiers failed before repair (exit 1,
+`/tmp/khufu-154-review-red.out`). All three then passed. The installed probe
+also compares each consumer against these independently enumerated facts.
+
+Generated cases exercise recorded package inventory differences, duplicate
+package and unrelated members, service and persistence variants, detail page
+bounds, profile separation and stale cursors. The installed test changes
+package bytes, METADATA and WHEEL independently, restoring each before the next
+trial. Injecting an unrelated checkout read into an installed get yields exit
+70, empty stdout and a bounded internal error without the sibling path. The
+earlier check that only invoked the test guard has been retired.
+
+Reproduce each omission in a separate process from the worktree using the
+following command with `field` set to each key of the expected record in
+`tests/discovery_state.py`. For the final control set it to
+`APPLICATION_NOT_FOUND`. All 19 processes exited 1 at the intended assertion
+(`/tmp/79-fresh-mut-<field>.log`, summary `/tmp/khufu-154-review-mut.out`).
+
+```sh
+.venv/bin/python - "$field" <<'PY'
+import sys, pytest
+from pathlib import Path
+from khufu.cli import discovery
+field = sys.argv[1]
+test = "test_public_contract[episodic]"
+if field == "APPLICATION_NOT_FOUND":
+    text = Path(discovery.__file__).read_text()
+    exec(compile(text.replace(field, "WRONG_CODE"), discovery.__file__, "exec"), discovery.__dict__)
+    test = "test_invalid_sibling"
+else:
+    original = discovery.public_contract
+    def omit(contract, **kwargs):
+        result = original(contract, **kwargs)
+        if not kwargs.get("summary_only"):
+            result.pop(field)
+        return result
+    discovery.public_contract = omit
+raise SystemExit(pytest.main(["-q", "tests/test_app_discovery.py::" + test, "--tb=short"]))
+PY
+```
+
+The staged installation used source tree
+`1ea22f40cda1ca64e6864dd0c414a643193f97cd`, package
+`6e63a89495e6778072cc5def4d8b08a0d5b29dd7` and unchanged source lock.
+Subsequent test helper and plan edits leave the package unchanged. Wheel SHA-256
+`b2996d60c342f8a71baa525fac171e3842407c4f041d8ea871b50773c417b03b` passed the
+isolated command sequence with the same two pinned archives. List measured 341
+bytes. Episodic get and selected context measured 855 and 2,413 bytes. Ghillie
+measured 849 and 2,406 bytes. The escape still returned exit 2 and a 214-byte
+error at `/image/dockerfile`. Episodic get still passed with 855 bytes. The
+Dockerfile was restored (exit 0, `/tmp/khufu-154-review-wheel.out`).
+
+```sh
+uv run --locked pytest -q tests/test_installed_context.py tests/test_app_discovery.py tests/test_console_context.py \
+  tests/test_agent_context.py tests/test_context_pages.py tests/test_workspace*.py tests/test_import_boundaries*.py \
+  tests/test_candidate_verification.py tests/test_contract_pages.py --tb=short
+```
+
+All 292 tests and four snapshots passed (exit 0,
+`/tmp/khufu-154-review-focused.out`). Ruff, ty, Pylint, Interrogate, DF12,
+Vulture and Nose passed. CodeScene scored the eight changed Python files 10.00.
+Full gates and requalification on the restacked parents remain due.

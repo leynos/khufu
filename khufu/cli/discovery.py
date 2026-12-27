@@ -1,4 +1,9 @@
-"""Project only public discovery facts onto the shared wire contract."""
+"""Project validated application contracts into public discovery records.
+
+The console passes domain Contract values to listing and detail for conversion
+into a bounded Page or a Success or Failure envelope. Expanded agent context
+uses the same field allowlist, keeping private paths and Secret references out.
+"""
 
 import hashlib
 import json
@@ -61,7 +66,22 @@ def public_contract(
     }
     if summary_only:
         return result
+    bindings = contract.chart.bindings
     result.update(
+        image_bindings={
+            "repository": bindings.image_repository,
+            "tag": bindings.image_tag,
+            "pull_policy": bindings.image_pull_policy,
+        },
+        ingress_bindings={
+            "enabled": bindings.ingress_enabled,
+            "host": bindings.ingress_host,
+        }
+        if bindings.ingress_enabled is not None
+        else None,
+        services={
+            item.name: item.source.partition(".")[0] for item in contract.environment
+        },
         health={"live": contract.health.live, "ready": contract.health.ready},
         cache_requirements={
             "client_protocol": cache.client_protocol,
@@ -70,6 +90,8 @@ def public_contract(
         if cache
         else None,
         postgres_requirements={
+            "database": postgres.database,
+            "owner": postgres.owner,
             "instances": postgres.instances,
             "storage": postgres.storage,
         }
@@ -78,7 +100,7 @@ def public_contract(
         persistence_required=contract.storage.persistence_required,
         writable_mounts=len(contract.storage.writable_paths),
         codecs={item.name: item.codec for item in contract.environment},
-        chart_binding=contract.chart.bindings.application_secret,
+        chart_binding=bindings.application_secret,
         variables=[item.name for item in contract.environment],
         functional=contract.checks.functional,
         migrations=contract.checks.migrations,

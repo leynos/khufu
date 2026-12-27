@@ -1,4 +1,10 @@
-"""Compare checkout contents without treating atime changes as writes."""
+"""Support source and installed discovery checks with independent evidence.
+
+The application discovery and installed context tests compare fixture contents
+before and after commands, excluding access times. Their expected public facts
+come from pinned consumer declarations. Run this file in the installed
+interpreter to detect checkout access, hook execution and network effects.
+"""
 
 import typing as typ
 
@@ -32,6 +38,54 @@ def use_local_workspace(patch: pytest.MonkeyPatch, root: Path) -> Path:
     patch.setenv("XDG_CONFIG_HOME", str(root / "config"))
     patch.chdir(root)
     return root / "khufu.workspace.toml"
+
+
+def expected_contract(name: str) -> dict[str, object]:
+    """Describe the two pinned fixtures independently of the CLI projection.
+
+    Returns
+    -------
+    dict[str, object]
+        The complete public wire fields for Episodic or Ghillie.
+    """
+    first = name == "episodic"
+    variable = "DATABASE_URL" if first else "GHILLIE_DATABASE_URL"
+    return {
+        "application": name,
+        "schema_version": 1,
+        "postgres": True,
+        "cache": False,
+        "chart_binding": "existingSecretName"
+        if first
+        else "secrets.existingSecretName",
+        "image_bindings": {
+            "repository": "image.repository",
+            "tag": "image.tag",
+            "pull_policy": "image.pullPolicy",
+        },
+        "ingress_bindings": None,
+        "services": {variable: "postgres"},
+        "variables": [variable],
+        "codecs": {variable: "postgresql-asyncpg-uri"},
+        "migrations": ["alembic-upgrade"] if first else [],
+        "fixtures": [],
+        "functional": [
+            "series-profile-create-read" if first else "deterministic-report"
+        ],
+        "health": {
+            "live": "/health/live" if first else "/health",
+            "ready": "/health/ready" if first else "/ready",
+        },
+        "postgres_requirements": {
+            "database": name,
+            "owner": name,
+            "instances": 1,
+            "storage": "1Gi",
+        },
+        "cache_requirements": None,
+        "persistence_required": False,
+        "writable_mounts": int(first),
+    }
 
 
 def guard(event: str, args: tuple[object, ...], sibling: str) -> None:

@@ -1,4 +1,9 @@
-"""Exercise discovery through the shared console and generated registry."""
+"""Exercise the discovery console with the shared generated command registry.
+
+The scenario in tests/features/app_discovery.feature covers read-only inventory
+and paging. Additional checks exercise pin refusal before access, selected
+checkout isolation and the public contract shared with agent context.
+"""
 
 import json
 import socket
@@ -16,7 +21,7 @@ from khufu.domain.workspace import Toolchain
 from khufu.schemas.bounds import Page, select_page
 from khufu.schemas.envelope import Success
 from khufu.schemas.workspace import decode
-from tests.discovery_state import checkout_state, use_local_workspace
+from tests.discovery_state import checkout_state, expected_contract, use_local_workspace
 from tests.test_console_context import _invoke
 from tests.test_contract_discovery import _checkout
 
@@ -255,32 +260,7 @@ def test_public_contract(
     workspace: Path, capsys: pytest.CaptureFixture[str], name: str
 ) -> None:
     """Expose the same selected public facts, excluding paths and Secret sources."""
-    first = name == "episodic"
-    variable = "DATABASE_URL" if first else "GHILLIE_DATABASE_URL"
-    expected = {
-        "application": name,
-        "schema_version": 1,
-        "postgres": True,
-        "cache": False,
-        "chart_binding": "existingSecretName"
-        if first
-        else "secrets.existingSecretName",
-        "variables": [variable],
-        "codecs": {variable: "postgresql-asyncpg-uri"},
-        "migrations": ["alembic-upgrade"] if first else [],
-        "fixtures": [],
-        "functional": [
-            "series-profile-create-read" if first else "deterministic-report"
-        ],
-        "health": {
-            "live": "/health/live" if first else "/health",
-            "ready": "/health/ready" if first else "/ready",
-        },
-        "postgres_requirements": {"instances": 1, "storage": "1Gi"},
-        "cache_requirements": None,
-        "persistence_required": False,
-        "writable_mounts": int(first),
-    }
+    expected = expected_contract(name)
     result = json.loads(_invoke(capsys, 0, "app", "get", name))["result"]
     assert result == expected, "Unexpected public contract"
     selected = _invoke(
@@ -320,6 +300,9 @@ def test_detailed_inventory(
         text = _invoke(capsys, 0, *args, *cursor)
         assert len(text.encode()) <= 65536, "Oversized application page"
         page = json.loads(text)
+        assert page["result"]["profiles"] == [], (
+            "Expanded contracts leaked into profiles"
+        )
         actual.extend(page["result"]["application_contracts"])
         if not page["truncated"]:
             break
@@ -330,3 +313,58 @@ def test_detailed_inventory(
     path.write_bytes(path.read_bytes().replace(b"=true", b"=false"))
     issue = json.loads(_invoke(capsys, 5, *args, *cursor))["error"]
     assert issue["code"] == "STALE_PAGE", "Stale application metadata"
+
+
+def test_binding_changes(workspace: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Preserve distinct configured chart paths and database identities."""
+    path = workspace / "ghillie/.khufu.toml"
+    declaration = path.read_text(encoding="utf-8")
+    fields = {
+        "image.repository": "container.source",
+        "image.tag": "container.version",
+        "image.pullPolicy": "container.policy",
+        'database = "ghillie"': 'database = "reports"',
+        'owner = "ghillie"': 'owner = "writer"',
+        "[chart.bindings]": (
+            '[chart.bindings]\ningress_enabled="net.on"\ningress_host="net.name"'
+        ),
+    }
+    for old, new in fields.items():
+        assert old in declaration, "Fixture changed"
+        declaration = declaration.replace(old, new)
+    path.write_text(declaration, encoding="utf-8")
+    result = json.loads(_invoke(capsys, 0, "app", "get", "ghillie"))["result"]
+    assert result["image_bindings"] == {
+        "repository": "container.source",
+        "tag": "container.version",
+        "pull_policy": "container.policy",
+    }, "Lost overridden image bindings"
+    assert result["ingress_bindings"] == {"enabled": "net.on", "host": "net.name"}, (
+        "Lost ingress"
+    )
+    postgres = result["postgres_requirements"]
+    assert postgres["database"] == "reports", "Lost database ID"
+    assert postgres["owner"] == "writer", "Lost database owner"
+
+
+def test_unreadable_workspace(
+    workspace: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Keep operating system errors distinct from absent workspaces."""
+
+    def unavailable(path: Path) -> None:
+        """Model a denied lookup containing private path text.
+
+        Raises
+        ------
+        PermissionError
+            For every lookup.
+        """
+        raise PermissionError(str(path))
+
+    monkeypatch.setattr(WorkspaceFile, "locate", unavailable)
+    text = _invoke(capsys, 2, "app", "list")
+    assert json.loads(text)["error"]["code"] == "INVALID_WORKSPACE", (
+        "Wrong lookup failure"
+    )
+    assert str(workspace) not in text, "Private workspace path disclosed"

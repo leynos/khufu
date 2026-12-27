@@ -1,4 +1,9 @@
-"""Compose installed read operations at the shared protocol boundary."""
+"""Compose the generated command registry and the shared response protocol.
+
+For discovery, combine the candidate and workspace adapters with the workspace
+inspection service. The CLI discovery and agent context projections share the
+same verified contracts, page selector and machine output boundary.
+"""
 
 import json
 import os

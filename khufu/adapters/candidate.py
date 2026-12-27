@@ -1,4 +1,9 @@
-"""Measure explicit local selection without consulting consumer metadata."""
+"""Measure an explicit local selection for the discovery console.
+
+Compare the installed distribution inventory and bytes with the supplied wheel
+before constructing a domain Toolchain. The workspace service compares this
+independent measurement with the requested pin before opening any checkout.
+"""
 
 import hashlib
 import io

@@ -742,6 +742,9 @@ owned Jobs. Availability still depends on the installed handlers.
 
 ## Inspect a local application candidate
 
+See the [unpublished 0.1.0 migration guide](v0-1-0-migration-guide.md) for
+changes to discovery and agent output.
+
 Select an independently obtained candidate wheel and its lock file. Install
 that wheel in a separate environment. Set `KHUFU_CANDIDATE_WHEEL` and
 `KHUFU_CANDIDATE_RELEASE_LOCK` to those files. For a development build the
@@ -758,11 +761,13 @@ khufu agent-context --application episodic --limit 60 --json
 A missing workspace gives an empty inventory. A present workspace requires a
 matching selection before any checkout opens. An invalid sibling blocks the
 list and the inventory in agent context. Getting a single application reads
-only its checkout. The result includes the public chart binding, environment
-variable names and codecs, check identifiers, health endpoints, PostgreSQL
-capacity, cache protocol and topology, writable mount count and persistence
-requirement. Credentials, Secret sources, mount paths and checkout paths stay
-private. An unknown ID returns `APPLICATION_NOT_FOUND` with exit 4.
+only its checkout. The result includes image and optional ingress chart
+bindings, the application Secret binding name, environment variable names,
+service families, codecs, check identifiers and health endpoints. It includes
+PostgreSQL database and owner identifiers, instance count and storage, cache
+protocol and topology, writable mount count and persistence requirements.
+Credentials, raw Secret sources, mount paths and checkout paths stay private.
+An unknown ID returns `APPLICATION_NOT_FOUND` with exit 4.
 
 The default agent context lists application IDs. Use `--application` for one
 application or `--detail` for all applications. Follow the returned cursor with

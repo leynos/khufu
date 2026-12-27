@@ -656,7 +656,12 @@ The listing revision covers the projected fields only. In `khufu.cli.discovery`,
 the zero or one matching contract from the service. It returns a success or an
 `APPLICATION_NOT_FOUND` failure. The projections consume validated records. Keep
 `public_contract` as the explicit field allowlist shared by `app get` and
-expanded agent context. Do not serialize domain records wholesale.
+expanded agent context. Do not serialize domain records wholesale. The
+`services` map reports only the declared service family for each variable. The
+validated source vocabulary is closed, so `postgres` and `cache` identify the
+dependency without copying credential references. Preserve the chart keys in
+`image_bindings` and the optional `ingress_bindings` pair. A null pair means
+the contract declares no ingress mapping.
 
 The default context contains IDs. Expanded contexts paginate public contracts
 in a separate array alongside the other record groups. Include those records in

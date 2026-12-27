@@ -1,4 +1,9 @@
-"""Qualify installed metadata commands and consumer bindings without a checkout."""
+"""Check the console and candidate adapter against an isolated wheel.
+
+Install the locked runtime outside the source import path and compare discovery
+with pinned consumer facts. Controlled changes to installed files test that
+the workspace selection cannot attest a different package.
+"""
 
 import asyncio
 import contextlib
@@ -16,7 +21,7 @@ from khufu.adapters import candidate
 from khufu.domain.workspace import Toolchain
 from khufu.schemas.workspace import WorkspaceError
 from tests import protocol_wheel
-from tests.discovery_state import checkout_state, guard, use_local_workspace
+from tests.discovery_state import checkout_state, expected_contract, use_local_workspace
 from tests.test_contract_discovery import _checkout
 from tests.test_package_boundaries import ROOT, _builder, _require_success
 
@@ -81,10 +86,23 @@ def _verify_candidate(python: Path, patch: pytest.MonkeyPatch, root: Path) -> No
     for key, value in environment.items():
         patch.setenv(key, value)
     _check_apps(python, root, expected)
-    member = site / "khufu/__init__.py"
-    member.unlink()
-    member.write_bytes(b"changed")
-    _assert_invalid_candidate(environment)
+    _tamper_installation(site, environment, expected)
+
+
+def _tamper_installation(
+    site: Path, environment: dict[str, str], expected: Toolchain
+) -> None:
+    """Change one installed member at a time without writing through hard links."""
+    info = site / f"khufu_cli-{expected.version}.dist-info"
+    for member in (site / "khufu/__init__.py", info / "METADATA", info / "WHEEL"):
+        original = member.read_bytes()
+        member.unlink()
+        try:
+            member.write_bytes(original + b"\n")
+            _assert_invalid_candidate(environment)
+        finally:
+            member.write_bytes(original)
+        assert candidate.selection(environment) == expected, "Failed to restore member"
 
 
 def _assert_invalid_candidate(environment: dict[str, str]) -> None:
@@ -118,12 +136,14 @@ release_lock_sha256 = "{pin.release_lock_sha256}"
         encoding="utf-8",
     )
     _check_installed_context(python, root)
+    _forbidden_read(python, root)
     before = checkout_state(root)
     items = _query(python, root, "app", "list")["result"]["items"]
     assert [row["application"] for row in items] == ["episodic", "ghillie"], "Wrong IDs"
     for row in items:
         name = row["application"]
         result = _query(python, root, "app", "get", name)["result"]
+        assert result == expected_contract(name), "Incomplete installed contract"
         context = _query(
             python, root, "agent-context", "--application", name, "--limit", "60"
         )
@@ -138,6 +158,9 @@ release_lock_sha256 = "{pin.release_lock_sha256}"
     assert safe["functional"] == ["series-profile-create-read"], "Read broken sibling"
 
 
+_PROBE = str(ROOT / "tests/discovery_state.py")
+
+
 def _query(python: Path, root: Path, *args: str, status: int = 0) -> dict[str, typ.Any]:
     """Run installed discovery outside the source checkout.
 
@@ -146,7 +169,20 @@ def _query(python: Path, root: Path, *args: str, status: int = 0) -> dict[str, t
     dict
         A single bounded response.
     """
-    probe = _builder(str(python))("-IB", str(ROOT / "tests/discovery_state.py"), *args)
+    return _run_probe(python, root, (_PROBE, *args), status)
+
+
+def _run_probe(
+    python: Path, root: Path, args: tuple[str, ...], status: int
+) -> dict[str, typ.Any]:
+    """Verify channels, framing and size for ordinary and faulted probes.
+
+    Returns
+    -------
+    dict
+        The decoded envelope.
+    """
+    probe = _builder(str(python))("-IB", *args)
     result = probe.run_sync(
         context=cuprum.ExecutionContext(cwd=root), capture=True, echo=False
     )
@@ -162,13 +198,26 @@ def _query(python: Path, root: Path, *args: str, status: int = 0) -> dict[str, t
     return json.loads(text)
 
 
-@pytest.mark.parametrize(
-    "event", ["open", "socket.connect", "socket.getaddrinfo", "subprocess.Popen"]
-)
-def test_audit_guard(event: str) -> None:
-    """Check that the installed probe detects each prohibited operation."""
-    with pytest.raises(AssertionError, match=r"Unexpected|Unrelated"):
-        guard(event, ("/other/file",), "/other/")
+def _forbidden_read(python: Path, root: Path) -> None:
+    """Prove that a sibling read prevents an installed get from succeeding."""
+    inject = """
+import runpy, sys
+from pathlib import Path
+from khufu import console
+
+inspect = console.inspect_workspace
+def read_both(*args, **kwargs):
+    Path("ghillie/.khufu.toml").resolve().read_bytes()
+    return inspect(*args, **kwargs)
+
+console.inspect_workspace = read_both
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+    args = ("-c", inject, _PROBE, "app", "get", "episodic")
+    record = _run_probe(python, root, args, 70)
+    assert record["error"]["code"] == "INTERNAL_ERROR", "Missed access"
+    assert "ghillie" not in json.dumps(record), "Sibling path disclosed"
 
 
 def _check_installed_context(python: Path, root: Path) -> None:
