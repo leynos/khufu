@@ -485,3 +485,31 @@ input, and help for `app get episodic -h` and
 `plan create --app ghillie --help` without dispatch. An additional isolated
 `app get episodic --help` check confirmed the identifier stayed out of usage
 and the operation received no calls. This evidence covers parser behaviour.
+
+### CodeScene repair on PR #64
+
+The comparison of `9ffba48` with `3cb656f` flagged complexity 12 for
+`_help_path` and 10 for `_pipes`. Separate control recognition and switch
+position validation from the existing registered-prefix lookup. Keep the
+delimiter, assigned controls, rejected suffixes and partial binding rules
+unchanged. Check Episodic help in its own child assertion and retain the
+Ghillie check and invalid-input stream assertions.
+
+The protocol and registry selection passed 179 tests and four snapshots. Ruff
+and ty passed. Repeat with the current staged candidate using the following
+commands. The staged comparison takes one base because the index provides the
+other endpoint.
+
+```sh
+uv run --locked pytest -q tests/test_protocol*.py tests/test_command_registry.py tests/test_registry_validation.py
+cs check khufu/cli/protocol.py tests/protocol_wheel.py
+cs delta --staged --error-on-warnings 9ffba48
+```
+
+Both files scored 10.00. The staged delta reported no new issues. The code and
+fixture delta is 1,609 net lines against `9ffba48`, within the existing
+1,610-line allowance. The isolated wheel sequence above on source tree
+`063b3e84d68d253a6b55eb881fe308df886e04cf` produced wheel SHA-256
+`e48f7a8d4ae97485f5a8470a536c80e0aa4eb2c6edc2c1e14f0f18b51bf36c91`. The
+closed-input probe exited zero outside the checkout for both consumer bindings,
+invalid input and generated help. Full gates remain pending.
