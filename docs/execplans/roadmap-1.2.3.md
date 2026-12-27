@@ -399,3 +399,16 @@ create secondaries or that one establishes high availability failed the
 observation check (`/tmp/khufu-123-replicas-mutations.out`). The 232 Python
 lines and 129 TOML lines fit the current allowances. Ruff, ty and CodeScene
 passed. The two full gate records above predate this change.
+
+### Replica correction qualification
+
+At `4a107ea6bb4cbab38b9a8227b0443ee50550bbf5`, all nine commands under Concrete
+steps exited 0 in sequence. Logs are
+`/tmp/<target>-khufu123-replica-caveat.out`. The suite passed 231 tests,
+including 13 hazard cases. Hosted runs 52127987703 and 52127987666 passed. The
+earlier assessment request reused an obsolete 156-test count. The PR
+description now gives the verified result.
+
+The comparison from `d41bd84` to `87771db` on #72 changes the replay plan and
+test documentation only. The hazard sources, mappings and upstream blob
+identities are unchanged. Recheck the predecessor at landing.
