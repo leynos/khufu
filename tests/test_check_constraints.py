@@ -1,5 +1,6 @@
 """Verify closed check declarations, limits, and pinned image inputs."""
 
+import dataclasses as dc
 from pathlib import Path
 
 import hypothesis
@@ -272,3 +273,22 @@ def test_secret_reference_limit() -> None:
     with pytest.raises(ContractError) as error:
         decode(data.replace(reference, reference + b"S"))
     assert error.value.failure.field == REPORT + "secret_refs/0", "Lost reference"
+
+
+def test_reference_order_and_identity() -> None:
+    """Direct construction preserves category priority and one-to-one binding."""
+    checks = decode(EP).checks
+    host, job = checks.ordered
+    free = dc.replace(job, dependencies=())
+    for invalid in (
+        (host,),
+        (host, job, job),
+        (free, host),
+        (host, dc.replace(job, category="fixtures")),
+        (host, dc.replace(job, dependencies=("unknown",))),
+    ):
+        with pytest.raises(ValueError, match="Invalid application requirement"):
+            dc.replace(checks, ordered=invalid)
+    with pytest.raises(ValueError, match="Invalid application requirement"):
+        dc.replace(checks, fixtures=(host.identifier,))
+    assert dc.replace(checks, ordered=(host, free)).consistent(), "Valid order refused"

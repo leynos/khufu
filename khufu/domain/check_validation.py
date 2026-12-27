@@ -7,14 +7,18 @@ the decoder even when no TOML crosses the boundary.
 import re
 
 from khufu.domain.checks import (
-    APPLICATION,
     CAP,
-    CATEGORIES,
-    ENVIRONMENT,
     valid_pinned_image,
 )
 from khufu.domain.checks import identifier as valid_id
-from khufu.domain.contract import Check, Checks, Contract, Variable
+from khufu.domain.contract import (
+    ENVIRONMENT_NAME,
+    IDENTIFIER,
+    Check,
+    Checks,
+    Contract,
+    Variable,
+)
 
 
 def valid_checks(contract: Contract) -> bool:
@@ -28,13 +32,13 @@ def valid_checks(contract: Contract) -> bool:
     if not isinstance(contract, Contract) or not _valid_application_inputs(contract):
         return False
     checks = contract.checks
-    if not isinstance(checks, Checks):
+    if not isinstance(checks, Checks) or not checks.consistent():
         return False
-    group_by_id = _grouped_checks(checks)
-    if group_by_id is None:
+    groups = (checks.migrations, checks.fixtures, checks.functional)
+    if any(len(group) > CAP for group in groups):
         return False
     secret_names = {item.name for item in contract.environment}
-    return _ordered_checks(checks, group_by_id, secret_names)
+    return all(_valid_declaration(item, secret_names) for item in checks.ordered)
 
 
 def _valid_application_inputs(contract: Contract) -> bool:
@@ -48,9 +52,9 @@ def _valid_application_inputs(contract: Contract) -> bool:
     if not isinstance(contract.environment, tuple):
         return False
     return all((
-        _matches(APPLICATION, contract.application),
+        _matches(IDENTIFIER, contract.application),
         all(
-            isinstance(item, Variable) and _matches(ENVIRONMENT, item.name)
+            isinstance(item, Variable) and _matches(ENVIRONMENT_NAME, item.name)
             for item in contract.environment
         ),
     ))
@@ -65,50 +69,6 @@ def _matches(pattern: str, value: object) -> bool:
         True for strings matching the full grammar.
     """
     return isinstance(value, str) and re.fullmatch(pattern, value) is not None
-
-
-def _grouped_checks(checks: Checks) -> dict[str, str] | None:
-    """Build the declaration category index from valid reference groups.
-
-    Returns
-    -------
-    dict[str, str] | None
-        The category for each check ID, or ``None`` for malformed groups.
-    """
-    groups = (checks.migrations, checks.fixtures, checks.functional)
-    if not isinstance(checks.ordered, tuple) or not all(map(_ids, groups)):
-        return None
-    group_by_id: dict[str, str] = {}
-    for category, group in zip(CATEGORIES, groups, strict=True):
-        for identifier in group:
-            if identifier in group_by_id:
-                return None
-            group_by_id[identifier] = category
-    return group_by_id
-
-
-def _ordered_checks(
-    checks: Checks, group_by_id: dict[str, str], secret_names: set[str]
-) -> bool:
-    """Require every declaration exactly once and every prerequisite first.
-
-    Returns
-    -------
-    bool
-        Whether the ordered declarations match references and dependencies.
-    """
-    seen: set[str] = set()
-    for item in checks.ordered:
-        if not isinstance(item, Check) or not _valid_declaration(item, secret_names):
-            return False
-        if not all((
-            item.identifier not in seen,
-            group_by_id.get(item.identifier) == item.category,
-            seen.issuperset(item.dependencies),
-        )):
-            return False
-        seen.add(item.identifier)
-    return seen == group_by_id.keys()
 
 
 def _valid_declaration(item: Check, secret_names: set[str]) -> bool:

@@ -479,11 +479,16 @@ The immutable values in `khufu.domain.contract` preserve overlay order and sort
 environment bindings by name. Do not treat successful discovery as a durable
 authorization to use a path.
 
-The v1 schema owns the version, service references, codec pairings, instance
-counts and paired ingress fields. Direct construction of the immutable data
-classes does not validate these rules. Chart bindings describe application
-requirements and carry no Helm execution behaviour. Discovery uses the same
-pure decoder as in-memory validation.
+Use the domain constructors for in-memory requirements. They enforce the v1
+version, service references, codec pairings, instance counts, paired ingress
+fields and lexical path rules. The decoder shares these predicates and
+vocabularies so it can locate an invalid leaf before construction. Direct
+construction raises a fixed ValueError without the rejected value. Preserve the
+distinction between the static types `CheckoutPath` and `ContainerPath` when
+passing requirements to adapters. Their string representations retain the
+original spelling. Only the checkout adapter verifies physical containment.
+Chart bindings describe application requirements and carry no Helm execution
+behaviour. Discovery uses the same pure decoder as in-memory validation.
 
 The filesystem adapter checks containment and translates access failures to
 `SourceError` at the `ContractSource` port. Discovery reports an
@@ -513,10 +518,15 @@ Reuse `khufu.schemas.contract.decode` for check declarations. Its
 deterministic topological order. Missing dependencies and cycles report the
 offending edge. Each reference has exactly one matching declaration.
 
-Share the name grammars, collection cap and pinned image rules in
-`khufu.domain.checks`. Reuse `khufu.domain.check_validation.valid_checks` for
-direct domain input. The application returns a typed `CheckRefusal`. Only
-`khufu.cli.checks.failure` maps its reason to a diagnostic and exit code.
+Reuse the application and variable grammars in `khufu.domain.contract`. Use
+`khufu.domain.checks` for check names, collection limits, pinned images and the
+shared `prioritize` function. Both decoding and direct construction select the
+earliest ready reference after each choice. At construction and before planning,
+`Checks.consistent()` verifies that each reference matches one declaration in
+the right category and that the order is canonical. Reuse
+`khufu.domain.check_validation.valid_checks` for direct domain input. The
+application returns a typed `CheckRefusal`. Only `khufu.cli.checks.failure`
+maps its reason to a diagnostic and exit code.
 
 Pass the decoded contract, verified full application commit ID and explicit
 `HostApproval` values to `khufu.application.checks.plan_checks`. Each value is

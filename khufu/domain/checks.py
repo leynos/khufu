@@ -6,10 +6,14 @@ of which input adapter constructs the declaration. No wire types are needed.
 
 import dataclasses as dc
 import enum
+import graphlib
+import heapq
 import re
+import typing as typ
 
-APPLICATION = r"[a-z0-9][a-z0-9_-]*"
-ENVIRONMENT = r"[A-Z_][A-Z0-9_]*"
+if typ.TYPE_CHECKING:
+    from khufu.domain.contract import Check
+
 IDENTIFIER = r"[a-z0-9][a-z0-9_-]{0,127}"
 CATEGORIES = ("migrations", "fixtures", "functional")
 CAP = 128
@@ -86,3 +90,29 @@ class CheckRefusal:
 
     reason: Reason
     identifier: str | None = None
+
+
+def prioritize(items: dict[str, Check]) -> tuple[Check, ...]:
+    """Reconsider category priority after each selection in a closed graph.
+
+    Callers verify all prerequisites exist first. A cycle raises CycleError.
+
+    Returns
+    -------
+    tuple[Check,...]
+        For example, a, b, c stays in order when b requires a.
+    """
+    graph = graphlib.TopologicalSorter({
+        key: item.dependencies for key, item in items.items()
+    })
+    graph.prepare()
+    positions = {key: index for index, key in enumerate(items)}
+    ordered = []
+    ready: list[tuple[int, str]] = []
+    while graph.is_active():
+        for key in graph.get_ready():
+            heapq.heappush(ready, (positions[key], key))
+        _, key = heapq.heappop(ready)
+        ordered.append(items[key])
+        graph.done(key)
+    return tuple(ordered)

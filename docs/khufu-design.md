@@ -410,6 +410,12 @@ Khufu never conceals it by installing a host package.
 
 #### Version 1 decoding rules
 
+The immutable application requirements enforce the same value constraints when
+constructed in memory. The domain owns their lexical rules and closed choices.
+The schema checks those rules at the original document location for
+diagnostics. The domain distinguishes checkout references from container mounts
+without resolving either against the host.
+
 The decoder accepts only the tables and fields described here. The fixed
 forbidden fields from §4.2 are `chart_version`, `cluster_engine`,
 `controller_image`, `kind`, `lifecycle_hook`, `operator`, `raw_manifest` and

@@ -705,3 +705,26 @@ The integration of `4158b7b` with `3cd5d72` passed all nine local gates on tree
 `fc7aa931`. The instrumented run passed 617 tests and covered 97.68% of the
 project lines. The snapshot now records the pointer segments. A separate
 assertion still checks the exact JSON Pointer.
+
+## Integration with 0a35070
+
+Reconciled `b0a9b4f` with `0a35070`. Keep the predecessor's validated
+constructors and field diagnostics. Pass the decoded environment to the typed
+check decoder. Share the pure priority calculation across decoding,
+construction and planning. Before repair, direct construction accepted a
+dependency inversion and then, after checking dependencies alone, a priority
+inversion between independent checks. Both controls now reject the invalid
+order. A separate bypass still exercises the planning boundary.
+
+Reviewed both `weave check` findings. Each repeated false return rejects a
+distinct invalid input. The refusal tests import `EXAMPLE` from the shared
+fixture module following its relocation. Focused Ruff, ty, DF12 and Pylint
+checks passed. The contract, check and import boundary suites passed 313 tests
+including two snapshots. Full gates remain pending.
+
+Repeated the installed probe above in a fresh directory under `build` with
+CPython 3.14.7 and wheel SHA-256
+`75511eca0807943558beaf16f4f0d2c0b2bcab43d359fcfac47512f996f0e710`. The same
+pinned Episodic and Ghillie archives passed planning with 360 and 354 byte
+diagnostics respectively. Both orphan responses measured 217 bytes. This
+verifies installed planning only.

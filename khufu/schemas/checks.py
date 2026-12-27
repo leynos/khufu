@@ -6,10 +6,9 @@ references, pinned images, and dependency edges without executing checks.
 """
 
 import graphlib
-import heapq
 import typing as typ
 
-from khufu.domain.checks import CATEGORIES, IDENTIFIER, identifier
+from khufu.domain.checks import CATEGORIES, IDENTIFIER, identifier, prioritize
 from khufu.domain.contract import Check, Checks
 from khufu.schemas.check_limits import bounded_ids, pinned_image
 from khufu.schemas.contract_fields import ContractError, Table
@@ -68,41 +67,16 @@ def _order(table: Table, items: dict[str, Check]) -> tuple[Check, ...]:
     ContractError
         On a dangling edge or cycle.
     """
-    graph = graphlib.TopologicalSorter[str]()
     for name, item in items.items():
         for index, edge in enumerate(item.dependencies):
             if edge not in items:
                 raise ContractError(f"{table.at(name)}/dependencies/{index}")
-        graph.add(name, *item.dependencies)
     try:
-        return _prioritize(graph, items)
+        return prioritize(items)
     except graphlib.CycleError as exc:
         source, target = exc.args[1][:2]
         index = items[target].dependencies.index(source)
         raise ContractError(f"{table.at(target)}/dependencies/{index}") from None
-
-
-def _prioritize(
-    graph: graphlib.TopologicalSorter[str], items: dict[str, Check]
-) -> tuple[Check, ...]:
-    """Reconsider original category priority after each completed node.
-
-    Returns
-    -------
-    tuple[Check,...]
-        For example, a, b, c stays in order when b requires a.
-    """
-    graph.prepare()
-    positions = {key: index for index, key in enumerate(items)}
-    ordered = []
-    ready: list[tuple[int, str]] = []
-    while graph.is_active():
-        for key in graph.get_ready():
-            heapq.heappush(ready, (positions[key], key))
-        _, key = heapq.heappop(ready)
-        ordered.append(items[key])
-        graph.done(key)
-    return tuple(ordered)
 
 
 def checks(table: Table, variables: tuple[Variable, ...]) -> Checks:

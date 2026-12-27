@@ -194,9 +194,12 @@ def test_mutable_job_image_cannot_hide_behind_host_approval() -> None:
 def test_direct_domain_order_cannot_bypass_review() -> None:
     """Reject a dependency inversion constructed without the schema decoder."""
     model, host, job, approval = _episodic_review()
-    reordered_contract = _with_ordered_checks(model, (job, host))
-    reordered_result = plan_checks(reordered_contract, REV, (approval,))
-    _assert_invalid_checks(reordered_result, "Broken prerequisite order approved")
+    with pytest.raises(ValueError, match="Invalid application requirement"):
+        _with_ordered_checks(model, (job, host))
+    # A caller bypassing the frozen constructor still cannot obtain a plan.
+    object.__setattr__(model.checks, "ordered", (job, host))
+    result = plan_checks(model, REV, (approval,))
+    _assert_invalid_checks(result, "Broken prerequisite order approved")
 
 
 def test_report() -> None:

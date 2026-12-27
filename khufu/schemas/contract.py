@@ -1,8 +1,7 @@
-"""Decode versioned application contracts into validated domain values.
+"""Decode application contracts without consulting consumer code or paths.
 
-Application services call this boundary before planning. It accepts document
-bytes and reports structured field errors without importing consumer modules
-or reading paths from the consumer repository.
+Validate closed tables through khufu.schemas.contract_fields and construct
+khufu.domain.contract values for discovery and in-memory callers.
 """
 
 import dataclasses as dc
@@ -10,7 +9,6 @@ import re
 import tomllib
 
 from khufu.domain import contract as model
-from khufu.domain.checks import APPLICATION, ENVIRONMENT
 from khufu.schemas.checks import checks
 from khufu.schemas.contract_fields import (
     ContractError,
@@ -19,12 +17,6 @@ from khufu.schemas.contract_fields import (
     container_path,
     health_path,
 )
-
-_BINDING = r"[A-Za-z_][A-Za-z0-9_-]*(?:\.[A-Za-z_][A-Za-z0-9_-]*)*"
-_CODECS = {
-    "postgres.application-uri": ("postgresql-uri", "postgresql-asyncpg-uri"),
-    "cache.application-uri": ("redis-uri",),
-}
 
 
 def _bindings(table: Table) -> model.Bindings:
@@ -45,12 +37,12 @@ def _bindings(table: Table) -> model.Bindings:
     )
     ingress = bool({"ingress_enabled", "ingress_host"} & table.data.keys())
     return model.Bindings(
-        table.text("image_repository", _BINDING),
-        table.text("image_tag", _BINDING),
-        table.text("image_pull_policy", _BINDING),
-        table.text("application_secret", _BINDING),
-        table.text("ingress_enabled", _BINDING) if ingress else None,
-        table.text("ingress_host", _BINDING) if ingress else None,
+        table.text("image_repository", model.BINDING),
+        table.text("image_tag", model.BINDING),
+        table.text("image_pull_policy", model.BINDING),
+        table.text("application_secret", model.BINDING),
+        table.text("ingress_enabled", model.BINDING) if ingress else None,
+        table.text("ingress_host", model.BINDING) if ingress else None,
     )
 
 
@@ -88,13 +80,13 @@ def _postgres(services: Table) -> model.Postgres | None:
     table = services.child("postgres")
     table.closed("database", "owner", "instances", "storage")
     count = table.data.get("instances")
-    if type(count) is not int or count < 1:
+    if not model.instances_valid(count):
         raise ContractError(table.at("instances"))
     return model.Postgres(
-        table.text("database", APPLICATION),
-        table.text("owner", APPLICATION),
+        table.text("database", model.IDENTIFIER),
+        table.text("owner", model.IDENTIFIER),
         count,
-        table.text("storage", r"[1-9][0-9]*(?:Ki|Mi|Gi|Ti)"),
+        table.text("storage", model.QUANTITY),
     )
 
 
@@ -111,8 +103,8 @@ def _cache(services: Table) -> model.Cache | None:
     table = services.child("cache")
     table.closed("client_protocol", "topology")
     return model.Cache(
-        table.choice("client_protocol", ("redis",)),
-        table.choice("topology", ("single-primary",)),
+        table.choice("client_protocol", model.PROTOCOLS),
+        table.choice("topology", model.TOPOLOGIES),
     )
 
 
@@ -132,13 +124,13 @@ def _variables(table: Table, services: Table) -> tuple[model.Variable, ...]:
     sources = tuple(f"{name}.application-uri" for name in services.data)
     result = []
     for name in sorted(table.data):
-        if not re.fullmatch(ENVIRONMENT, name):
+        if not re.fullmatch(model.ENVIRONMENT_NAME, name):
             raise ContractError(table.pointer)
         child = table.child(name)
         child.closed("source", "codec")
         source = child.choice("source", sources)
         result.append(
-            model.Variable(name, source, child.choice("codec", _CODECS[source]))
+            model.Variable(name, source, child.choice("codec", model.CODECS[source]))
         )
     return tuple(result)
 
@@ -183,7 +175,9 @@ def _storage(table: Table) -> model.Storage:
     persistent = table.data.get("persistence_required", False)
     if not isinstance(persistent, bool):
         raise ContractError(table.at("persistence_required"))
-    return model.Storage(table.strings("writable_paths", container_path), persistent)
+    return model.Storage(
+        table.strings("writable_paths", container_path), persistence_required=persistent
+    )
 
 
 def _document(data: bytes) -> Table:
@@ -204,7 +198,7 @@ def _document(data: bytes) -> Table:
     except ValueError, RecursionError:
         raise ContractError("") from None
     version = table.data.get("schema_version")
-    if type(version) is not int or version != 1:
+    if not model.version_valid(version):
         raise ContractError("/schema_version", ("1",))
     return table
 
@@ -252,7 +246,7 @@ def decode(data: bytes) -> model.Contract:
     services.closed("postgres", "cache")
     variables = _variables(root.child("environment", optional=True), services)
     return model.Contract(
-        root.text("application", APPLICATION),
+        root.text("application", model.IDENTIFIER),
         model.Image(image.path("context"), image.path("dockerfile")),
         _chart(root.child("chart")),
         _postgres(services),
