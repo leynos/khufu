@@ -16,6 +16,7 @@ if typ.TYPE_CHECKING:
 
 _MAX = 262144
 _BASE = Path("/sys/fs/cgroup")
+_LINGER = Path("/var/lib/systemd/linger")
 
 
 def read(path: Path) -> str | None:
@@ -352,9 +353,6 @@ def _kernel() -> Readings:
     )
 
 
-_LINGER = Path("/var/lib/systemd/linger")
-
-
 def _accounts(uid: int) -> set[str]:
     """Collect matching local account names for subordinate ID and linger checks.
 
@@ -364,11 +362,21 @@ def _accounts(uid: int) -> set[str]:
         An empty set when no local account matches.
     """
     passwd = read(Path("/etc/passwd")) or ""
-    return {
-        line.split(":")[0]
-        for line in passwd.splitlines()
-        if line.split(":")[2:3] == [str(uid)]
-    }
+    records = (line.split(":") for line in passwd.splitlines())
+    return {fields[0] for fields in records if fields[2:3] == [str(uid)]}
+
+
+def _record_lingering(result: Readings, names: set[str]) -> None:
+    """Record marker evidence only for a unique local account."""
+    if len(names) == 1:
+        marker = _LINGER / next(iter(names))
+        with contextlib.suppress(OSError):
+            try:
+                mode = marker.stat(follow_symlinks=False).st_mode
+            except FileNotFoundError:
+                result["LINGERING"] = False
+            else:
+                result["LINGERING"] = True if stat.S_ISREG(mode) else None
 
 
 def local(uid: int, home: Path, env: cabc.Mapping[str, str]) -> Readings:
@@ -388,13 +396,5 @@ def local(uid: int, home: Path, env: cabc.Mapping[str, str]) -> Readings:
         "SUBGID": subordinate(read(Path("/etc/subgid")), owners),
         "REBOOT": "interrupted",
     }
-    if len(names) == 1:
-        marker = _LINGER / next(iter(names))
-        with contextlib.suppress(OSError):
-            try:
-                mode = marker.stat(follow_symlinks=False).st_mode
-            except FileNotFoundError:
-                result["LINGERING"] = False
-            else:
-                result["LINGERING"] = True if stat.S_ISREG(mode) else None
+    _record_lingering(result, names)
     return result | _xdg(uid, home, env) | _cgroups(uid) | _kernel()

@@ -865,3 +865,13 @@ the marker directory in that process to a temporary fixture yielded
 `LINGERING_UNAVAILABLE` after removing directory access. Restore mode 0700 in a
 finally block and remove the fixture. The check verified cleanup. No host login
 policy, engine configuration or service was changed.
+
+### Complexity review at 6741ac7
+
+The lead reported 914 local tests passing before this refactor. The CodeScene
+delta against `82eb4b9` flagged mean complexity 4.06 in `host_files.py`.
+Separate lingering evidence from general host collection and split each account
+record once. The existing permission and absence tests remain intact.
+`cs delta --staged --error-on-warnings --output-format json --include-metadata`
+reported the finding fixed at 3.95 and file health 10.00. The focused run above
+passed 219 tests and one snapshot. Renew full gates on the new tree.
