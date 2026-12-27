@@ -18,9 +18,12 @@ RECORD = Path(__file__).parent / "fixtures" / "baseline" / "episodic" / "preview
 
 
 def verify_preview(path: Path) -> None:
-    """Check one saved record, for example verify_preview(RECORD).
+    """Check a record without executing commands, e.g. verify_preview(RECORD).
 
-    This file boundary never executes the recorded commands.
+    Parameters
+    ----------
+    path : Path
+        TOML file containing the observed preview and teardown.
     """
     _verify_record(_read(path))
 
@@ -214,12 +217,12 @@ def test_failed_node_command_must_stop(step: str, replacement: str) -> None:
 
 
 def _read(path: Path = RECORD) -> dict[str, typ.Any]:
-    """Load an independent witness for each mutation.
+    """Load a fresh witness.
 
     Returns
     -------
     dict[str, Any]
-        A fresh record, including its mutable step order.
+        Parsed replay evidence.
     """
     with path.open("rb") as stream:
         return tomllib.load(stream)
@@ -364,12 +367,12 @@ def _check_creation(script: str) -> None:
 
 
 def _creation_block() -> str:
-    """Read the actual node creation example.
+    """Extract the creation recipe.
 
     Returns
     -------
     str
-        The shell block used for manual cluster creation.
+        The first Bash block in the plan.
     """
     plan = Path(__file__).resolve().parents[1] / "docs/execplans/roadmap-1.2.1.md"
     return plan.read_text(encoding="utf-8").split("```bash\n", 1)[1].split("```", 1)[0]

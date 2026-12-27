@@ -307,8 +307,13 @@ at `deployment.migration_revision` with its locked Python environment
 installed. The consumer parser is outside Khufu, so this check is manual and
 separate from the ordinary test suite. Missing inputs block it.
 
+Export all three paths before starting Python. Isolated mode ignores Python
+environment settings, so also pass `-B` to keep the source exports pristine.
+
 ```sh
-"$MIGRATION/.venv/bin/python" -I - <<'PY'
+export SOURCE LEGACY MIGRATION
+export PYTHONDONTWRITEBYTECODE=1
+"$MIGRATION/.venv/bin/python" -I -B - <<'PY'
 import hashlib
 import os
 import sys
@@ -357,3 +362,17 @@ The focused suite additionally compares the first Bash block in this plan to
 the validated record. Removing or delaying the pull or digest comparison failed
 its precondition check in all four controls. All 80 tests passed (exit 0,
 `/tmp/khufu-121-controls-review.out`).
+
+## Review 6522058734
+
+At `d41bd847c92f446e286b2b04b80b8eb6db71c5ce`, the local suite passed 218 tests
+(exit 0, `/tmp/test-khufu121-pr72-premerge.out`). Hosted runs 52127470650 and
+52127470570 passed on the same candidate.
+
+The corrected integration block above ran from the repository root with fresh
+Git archives, initially unexported shell variables and the clean migration
+checkout. All five digests matched, all three current cards loaded and all
+three legacy cards failed for the expected reason (exit 0,
+`/tmp/khufu-121-real-inputs-reassessment.out`). Comparing the source trees
+against the archives confirmed the same entries, file contents and link
+targets. Neither export acquired a bytecode cache.
