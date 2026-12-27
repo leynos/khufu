@@ -6,7 +6,8 @@ design_blob = "d88b5e9b1694709dc2168628e8289190a3fa3c6e"
 [[cases]]
 case_id = "KH-HZ-VALKEY-GVK"
 paragraph_id = "HZ-P1"
-hazard = "Both helpers emit valkey.io/v1alpha1 instead of hyperspike.io/v1. One replica does not establish HA."
+hazard = "Valkey resource identity and topology"
+observed = { helpers = "valkey.io/v1alpha1", upstream = "hyperspike.io/v1", kind = "Valkey", nodes = "primary shards" }
 evidence_class = "source observation"
 sources = [
   "leynos/corbusier@613f23b309366302c1a04e9201fc5189c05dad4e:scripts/local_k8s/valkey.py",
@@ -21,7 +22,8 @@ status = "pending"
 [[cases]]
 case_id = "KH-HZ-GHILLIE-HEALTH"
 paragraph_id = "HZ-P2"
-hazard = "Health can pass without report routes. Verify report content for a known event even when health passes."
+hazard = "Health without report functionality"
+observed = { without_database = "health only", domain = "report" }
 evidence_class = "acceptance requirement"
 sources = [
   "leynos/ghillie@494d7c8ed4d36cc21a217fc42d71ba30e526c901:ghillie/runtime.py",
@@ -35,7 +37,8 @@ status = "pending"
 [[cases]]
 case_id = "KH-HZ-GHILLIE-ENV"
 paragraph_id = "HZ-P2"
-hazard = "The helper writes DATABASE_URL. The chart preserves names while the runtime requires GHILLIE_DATABASE_URL."
+hazard = "Ghillie database binding"
+observed = { helper = "DATABASE_URL", chart = "envFrom", runtime = "GHILLIE_DATABASE_URL" }
 evidence_class = "source observation"
 sources = [
   "leynos/ghillie@494d7c8ed4d36cc21a217fc42d71ba30e526c901:scripts/local_k8s/deployment.py",
@@ -49,7 +52,8 @@ status = "pending"
 [[cases]]
 case_id = "KH-HZ-GHILLIE-DRIVER"
 paragraph_id = "HZ-P2"
-hazard = "The wheel installation omits the development group containing asyncpg. Exercise the packaged driver."
+hazard = "Ghillie runtime driver availability"
+observed = { driver = "asyncpg", group = "development", image = "wheel only" }
 evidence_class = "source observation"
 sources = [
   "leynos/ghillie@494d7c8ed4d36cc21a217fc42d71ba30e526c901:pyproject.toml",
@@ -63,7 +67,8 @@ status = "pending"
 [[cases]]
 case_id = "KH-HZ-KUBE-RANGE"
 paragraph_id = "HZ-P3"
-hazard = "The Wildside chart range >=1.26.0-0 <1.32.0-0 may exclude the locked node or operator requirements."
+hazard = "Wildside chart and node compatibility"
+observed = { chart = "Wildside", kubernetes = ">=1.26.0-0 <1.32.0-0" }
 evidence_class = "source observation"
 sources = [
   "leynos/wildside@9f4baf0b192c67f6e08eda4ced686a0fbd65a002:docs/local-k8s-preview-design.md",
@@ -76,7 +81,8 @@ status = "pending"
 [[cases]]
 case_id = "KH-HZ-URI-SCHEME"
 paragraph_id = "HZ-P4"
-hazard = "Corbusier percent-encodes for redis. Ghillie interpolates for valkey. Verify each client independently."
+hazard = "Cache client scheme and credential encoding"
+observed = { corbusier = "redis encoded", ghillie = "valkey interpolated" }
 evidence_class = "source observation"
 sources = [
   "leynos/corbusier@613f23b309366302c1a04e9201fc5189c05dad4e:scripts/local_k8s/config.py",
@@ -92,7 +98,8 @@ status = "pending"
 [[cases]]
 case_id = "KH-HZ-IMAGE-NAME"
 paragraph_id = "HZ-P4"
-hazard = "Short names can resolve differently between Podman and Kubernetes. Match the pod to the built image."
+hazard = "Container image name resolution"
+observed = { builder = "Podman short name", resolver = "Kubernetes" }
 evidence_class = "source observation"
 sources = [
   "leynos/wildside@9f4baf0b192c67f6e08eda4ced686a0fbd65a002:docs/local-k8s-preview-design.md",
@@ -105,7 +112,8 @@ status = "pending"
 [[cases]]
 case_id = "KH-HZ-INGRESS-HOST"
 paragraph_id = "HZ-P5"
-hazard = "An empty Ghillie host can capture another application's traffic. Reject any unresolved ambiguity."
+hazard = "Catch-all ingress routing"
+observed = { application = "ghillie", host = "" }
 evidence_class = "source observation"
 sources = [
   "leynos/ghillie@494d7c8ed4d36cc21a217fc42d71ba30e526c901:tests/helm/fixtures/values_local.yaml",

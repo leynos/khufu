@@ -114,7 +114,7 @@ roadmap/provenance updates. This task adds only the hazard register and
 regression indexing, so use a tighter budget.
 
 - Files: stop above 5 changed non-ExecPlan files.
-- Code: stop above 180 net lines.
+- Code: stop above 235 net lines.
 - Configuration: stop above 180 net lines.
 - Documentation: stop above 100 net lines, excluding ExecPlans.
 - Dependencies: stop if a new dependency is required.
@@ -144,9 +144,12 @@ regression indexing, so use a tighter budget.
 - [x] Review case IDs, evidence labels, and downstream closure assignments.
 - [x] Add the machine-readable hazard register and named pending tests.
 - [x] Verify the five paragraph IDs map to exactly eight case IDs.
-- [x] Passed all nine gates including 155 tests on parent `e099aa2`.
-- [x] Reconciled the pricing-card correction in #72 at `a492dd8` and
-      Corbusier #59 at `158423f`. Neither changes the eight closure cases.
+- [x] Integrated #72 at `24d4f0f` in candidate `6102e4e`. All nine local
+      gates passed with 159 tests. Both hosted checks passed.
+- [x] Reconciled the updated #72 head `80fde81` and Corbusier #59 at
+      `158423f` against the same design blob. Neither changes the eight cases.
+- [x] Replaced free-form source statements with checked facts and added three
+      independent reversal controls after review 8123112595.
 
 ## Surprises & discoveries
 
@@ -174,7 +177,7 @@ reproduction is claimed. The two prerequisites remain open.
 
 On 27 December 2026 both PRs targeted
 `568e19d79cd89776ad07c6241718c335a3df4f5e`. PR #72 advanced to
-`e099aa22775abea3b9c0e93baabdece8cddbbba7`. Its Episodic preview uses
+`80fde8110a4ddd8855c7e62ccc4e0c78fc21d7e2`. Its Episodic preview uses
 `93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c` and records an explicit host
 migration. PR #59 remained at `158423f355691028c1f29a9dad1466dc8ce9c8c0`. Its
 hosting record retains the historical Corbusier revision above and marks the
@@ -190,7 +193,38 @@ detected, including both health-only and status-only evidence, a premature
 closure, a skipped status, a credential assignment in memory, and drift in
 evidence class, sources, task or paragraph. The complete register passed all
 nine tests (exit 0). Ruff, ty and CodeScene passed, with a score of 10.00. The
-register uses 116 TOML lines and the tests use 164 Python lines.
+initial register used 116 TOML lines and the tests used 164 Python lines.
+
+### Integrated evidence and review 8123112595
+
+The register, its source pins and the initial negative-control evidence were
+committed at `238fc88`. Task 1.2.3 can be checked because its deliverable is a
+regression index. The checkbox does not close any hazard, qualify a runtime or
+waive either predecessor review. Keep all eight cases pending.
+
+At `6102e4e29fd8e3f62e058bf878c22462d80b66fe` with parent
+`24d4f0fdbc2c5e24a829e1c9911a2eb5d10e983b`, each of the nine sequential Make
+commands under Concrete steps exited 0. Local logs for this candidate follow
+`/tmp/<target>-khufu123-integrated.out`, where `<target>` is the literal Make
+target. The test log recorded 159 passes. Audit excluded the unpublished local
+project. Local actionlint disabled its ShellCheck integration. Hosted runs
+[lint-test](https://github.com/leynos/khufu/actions/runs/52125144817) and
+[act-validation](https://github.com/leynos/khufu/actions/runs/52125144831)
+succeeded. The next parent update to `80fde81` changed only the Episodic plan.
+
+The earlier description check accepted swapped Valkey API groups in memory.
+Separate the historical `observed` table from the `expected` assertions in each
+case, and check its role names and values independently. Increase the test
+allowance to 235 lines for the eight source records, title checks and three
+repeatable negative controls. The revised tests use 229 lines and the register
+uses 124. No new dependencies or consumer changes are required.
+
+The focused command above initially failed eight cases without observations
+(exit 1, `/tmp/khufu-123-facts-red.out`). It passed all 12 after repair (exit 0,
+`/tmp/khufu-123-facts-final.out`). The controls reverse the helpers and
+upstream API versions, the helper and runtime database keys, and the two cache
+clients. Ruff, ty, DF12 lint, Vulture and CodeScene passed. These focused
+results are separate from the preceding candidate's full gate results.
 
 ## Verification plan
 

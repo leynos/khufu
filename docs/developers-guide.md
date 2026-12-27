@@ -307,6 +307,11 @@ mapping, pinned sources, expected observations and closure tasks. A green
 result means the register is complete. It says nothing about whether a pending
 hazard has been eliminated.
 
+The `observed` table assigns historical values to their source roles. The
+`expected` list names assertions required for closure. For example, swapping
+the two Valkey API groups invalidates the register even if the topology
+requirements are unchanged.
+
 Keep case IDs stable. A source observation records a specific revision. An
 acceptance requirement identifies an outcome the application must demonstrate.
 Reclassify a case as a reproduced failure only with a failing execution record.

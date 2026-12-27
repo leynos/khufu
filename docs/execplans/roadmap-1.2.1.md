@@ -85,7 +85,9 @@ control-plane configuration to kind on standard input.
 
 ```bash
 node=docker.io/kindest/node:v1.36.1@sha256:3489c7674813ba5d8b1a9977baea8a6e553784dab7b84759d1014dbd78f7ebd5
-podman pull "$node"
+podman pull "$node" || exit 1
+expected="docker.io/kindest/node@${node##*@}"
+podman image inspect "$node" --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep -Fx -- "$expected" || exit 1
 systemd-run --scope --user -p Delegate=yes env KIND_EXPERIMENTAL_PROVIDER=podman \
   kind create cluster --name "$cluster" --config - --wait 180s --image "$node" --kubeconfig "$KUBECONFIG"
 ```

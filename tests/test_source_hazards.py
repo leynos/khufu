@@ -104,6 +104,50 @@ CASES = {
 }
 
 
+# Source facts describe the historical inputs. They are never acceptance results.
+FACTS = {
+    "KH-HZ-VALKEY-GVK": {
+        "helpers": "valkey.io/v1alpha1",
+        "upstream": "hyperspike.io/v1",
+        "kind": "Valkey",
+        "nodes": "primary shards",
+    },
+    "KH-HZ-GHILLIE-HEALTH": {
+        "without_database": "health only",
+        "domain": "report",
+    },
+    "KH-HZ-GHILLIE-ENV": {
+        "helper": "DATABASE_URL",
+        "chart": "envFrom",
+        "runtime": "GHILLIE_DATABASE_URL",
+    },
+    "KH-HZ-GHILLIE-DRIVER": {
+        "driver": "asyncpg",
+        "group": "development",
+        "image": "wheel only",
+    },
+    "KH-HZ-KUBE-RANGE": {"chart": "Wildside", "kubernetes": ">=1.26.0-0 <1.32.0-0"},
+    "KH-HZ-URI-SCHEME": {
+        "corbusier": "redis encoded",
+        "ghillie": "valkey interpolated",
+    },
+    "KH-HZ-IMAGE-NAME": {"builder": "Podman short name", "resolver": "Kubernetes"},
+    "KH-HZ-INGRESS-HOST": {"application": "ghillie", "host": ""},
+}
+
+
+TITLES = {
+    "KH-HZ-VALKEY-GVK": "Valkey resource identity and topology",
+    "KH-HZ-GHILLIE-HEALTH": "Health without report functionality",
+    "KH-HZ-GHILLIE-ENV": "Ghillie database binding",
+    "KH-HZ-GHILLIE-DRIVER": "Ghillie runtime driver availability",
+    "KH-HZ-KUBE-RANGE": "Wildside chart and node compatibility",
+    "KH-HZ-URI-SCHEME": "Cache client scheme and credential encoding",
+    "KH-HZ-IMAGE-NAME": "Container image name resolution",
+    "KH-HZ-INGRESS-HOST": "Catch-all ingress routing",
+}
+
+
 def _register() -> list[dict[str, typ.Any]]:
     """Read pending evidence separately from its independent expectations.
 
@@ -146,7 +190,7 @@ def test_pending_hazard(case_id: str) -> None:
     paragraph, evidence, sources, owners, assertions = CASES[case_id]
     fields = (
         "case_id paragraph_id evidence_class status sources "
-        "closure_tasks expected hazard"
+        "closure_tasks expected hazard observed"
     )
     assert set(row) == set(fields.split()), "Unexpected case fields"
     assert row["paragraph_id"] == paragraph, "Wrong hazard paragraph"
@@ -154,11 +198,32 @@ def test_pending_hazard(case_id: str) -> None:
     assert row["status"] == "pending", "Require a reviewed closure witness"
     assert row["sources"] == [SOURCES[key] for key in sources], "Source drift"
     assert row["closure_tasks"] == owners.split(), "Wrong closure tasks"
+    _check_observation(case_id, row["observed"])
     assert row["expected"] == assertions.split(), "Weakened acceptance"
-    title = row["hazard"]
-    assert isinstance(title, str), "Invalid hazard description"
-    assert title.strip(), "Missing hazard description"
-    if "://" in title or "=" in title.replace(">=", ""):
-        pytest.fail("A hazard description cannot contain URLs or assignments")
+    if row["hazard"] != TITLES[case_id]:
+        pytest.fail("Unknown hazard title")
     for task in owners.split():
         assert f"] {task}." in ROADMAP, "Unknown closure task"
+
+
+def _check_observation(case_id: str, observed: dict[str, str]) -> None:
+    """Compare every role without including rejected data in test diagnostics."""
+    if observed != FACTS[case_id]:
+        pytest.fail("Source observation drift")
+
+
+@pytest.mark.parametrize(
+    ("case_id", "left", "right"),
+    [
+        ("KH-HZ-VALKEY-GVK", "helpers", "upstream"),
+        ("KH-HZ-GHILLIE-ENV", "helper", "runtime"),
+        ("KH-HZ-URI-SCHEME", "corbusier", "ghillie"),
+    ],
+)
+def test_reversed_observation(case_id: str, left: str, right: str) -> None:
+    """Swapping two real observations must fail even with all roles present."""
+    (row,) = [item for item in _register() if item["case_id"] == case_id]
+    facts = row["observed"].copy()
+    facts[left], facts[right] = facts[right], facts[left]
+    with pytest.raises(pytest.fail.Exception, match="Source observation drift"):
+        _check_observation(case_id, facts)
