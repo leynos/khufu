@@ -504,11 +504,18 @@ parse a cursor. The pure selector can raise TypeError or ValueError for invalid
 producer data, including non-JSON values and multi-line log records. The
 protocol handles these faults before writing either stream.
 
-The selector uses fixed-width request identifiers and cursor tokens. It
-measures the encoded empty page, then charges each complete JSON item and
-separator once. The escaped string representation costs at least the UTF-8 line
-length. Thus the 65,536-byte wire cap also enforces the aggregate log budget,
-including separators. No separate log byte limit is specified in design table
+The selector uses fixed-width request identifiers and cursor tokens. The
+default request identifier occupies 22 JSON bytes including quotes. Injected
+factories must preserve that encoded width for pageable responses so that a
+fresh identifier cannot change the page boundary on replay. A mismatch fails at
+rendering with exit 70 and no partial standard output. Other responses retain
+the ordinary identifier contract.
+
+The selector measures the encoded empty page, then charges each complete JSON
+item and separator once. The escaped string representation costs at least the
+UTF-8 line length. Thus the 65,536-byte wire cap also enforces the aggregate
+log budget, including separators. No separate log byte limit is specified in
+design table
 3. Check the terminal candidate independently because dropping the token can
 make it fit. The renderer checks the whole machine document, including the
 newline, before choosing a destination.
@@ -530,8 +537,15 @@ removing oversized detail preserves the original code.
 The context handler supplies a single ordered collection to the shared page
 selector. It groups selected records back into command, application and profile
 arrays. A tuple marks each profile internally so an application and profile
-with identical names stay distinct. The marker conservatively adds two bytes
-per profile to the budget. The revision covers all public data. Supply both ID
-sets in one Inventory so neither requires a second cursor. Declare local writes
-explicitly on non-submitting command inputs, even when the highest effect is a
-cluster write. Submitting a job writes local state.
+with identical names stay distinct. Measure each emitted string without the
+marker. Charge a comma only after an earlier record in the same contiguous
+group. The revision covers all public data. Supply both ID sets in one
+Inventory so neither requires a second cursor. Declare local writes explicitly
+on non-submitting command inputs, even when the highest effect is a cluster
+write. Submitting a job writes local state.
+
+When a Page implementation changes the representation of an item, its
+`record_cost` method must measure the exact bytes added to the rendered page.
+Use the same empty envelope and shared selector. The installed context test
+runs the protocol probe with closed input. Other wheel witnesses can reuse the
+`installed_python` context manager in `tests/test_installed_context.py`.

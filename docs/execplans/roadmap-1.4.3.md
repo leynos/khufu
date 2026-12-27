@@ -1,7 +1,8 @@
 # 1.4.3. Bound complete responses and resume ordered results
 
-Status: IMPLEMENTED. PR #65 at `061195b` passed local and hosted checks. Review
-8122727841 has focused repair evidence. Integrated checks are pending.
+Status: IMPLEMENTED. PR #65 at `a03bd1b` passed local and hosted checks. Review
+8123099352 has focused evidence. Renew gates and PR verification on the new
+integration.
 
 ## Purpose and conformance basis
 
@@ -193,6 +194,9 @@ dependency order if needed. No persistent state requires rollback.
       package digests below.
 - [x] Verify review 8122727841 through the generated parser and an installed
       wheel, including report reconstruction.
+- [x] Verify `a03bd1b` against `8e02c93` with 448 tests, five snapshots and
+      both hosted workflows.
+- [x] Integrate `68cfecc` and enforce a stable encoded replay budget.
 - [ ] Renew integrated gates and complete PR verification after the
       predecessor lands.
 
@@ -340,8 +344,8 @@ single supplied identifier. Report producer faults at the render stage. The
 command adapter receives the parsed request and the same canonical command used
 for the envelope.
 
-The boundary test uses a short injected identifier and a terminal report page
-of exactly 65,536 bytes. Substituting a longer identifier only during selection
+That revision used a short injected identifier and a terminal report page of
+exactly 65,536 bytes. Substituting a longer identifier only during selection
 caused the expected failure with exit 70. After restoration the focused bounds,
 protocol and registry run above passed 197 tests and five snapshots. Ruff, ty,
 DF12 Pylint, Nose and Skylos passed and all six changed Python modules scored
@@ -351,5 +355,32 @@ The installed wheel in `build/bounds-parent.EgtMOv` had SHA-256
 `e9276d80e833291246ce26389cf53339c02e4ef5795a016ac16456b50898b802`. The
 isolated probe verified both smoke bindings, list and report continuation, help
 and invalid input rejection. Against this parent the staged task uses 832 net
-code and fixture lines and 65 guide and roadmap lines. Repository gates and
-hosted review remain pending on this integration.
+code and fixture lines and 65 guide and roadmap lines.
+
+At `a03bd1b8ab83c28e9f542864fa329c8c8ffdd6be`, local formatting, type, lint,
+test, workflow, audit, Markdown and Mermaid gates passed, including 448 tests
+and five snapshots. Hosted Act Validation 52125041764 and CI 52125041697 passed
+on that head.
+
+## Review 8123099352 and replay identity
+
+Merged `68cfecc731beb00a10df0f8c0b91c11ac6ac066b` with the parent's assigned
+flag handling intact. Fresh identifiers must preserve the default JSON cost of
+22 bytes for pageable results. Otherwise a cursor can return a different prefix
+or fail at the wire ceiling. Reject a producer mismatch before output.
+
+Before the fix, three replay cases failed in
+`uv run --locked pytest tests/test_page_identity.py -q`. A short identifier, a
+long one and a 20-character identifier containing an escaped character all
+violated the contract. The tests reuse the cursor after rejection and require a
+fresh valid identifier to recover the same 65,536-byte page.
+
+The focused bounds, identity, protocol and registry run passed 219 tests and
+five snapshots. Ruff, ty, DF12 Pylint, Nose and Skylos passed. CodeScene scored
+all four checked modules 10.00. The installed isolated wheel under
+`build/bounds-id.jJirv2` had SHA-256
+`58ed893ce83aca3c2c3ef3511ca52286dcd474b7cf9781d023b6fa9384db4625`. The probe
+verified both smoke bindings, continued listings and reports, help and invalid
+input handling. The integration uses 890 net code and fixture lines and 72
+guide and roadmap lines. Repository gates, hosted checks and review remain
+pending for this repair.

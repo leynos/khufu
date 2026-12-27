@@ -17,6 +17,19 @@ if typ.TYPE_CHECKING:
 class _ContextPage(Page):
     """Partition a shared page into the public arrays without adding fields."""
 
+    @staticmethod
+    def record_cost(item: object, prior: list[object], *, logs: bool) -> int:
+        """Measure only the emitted string or command in its destination array.
+
+        Returns
+        -------
+        int
+            Exact cost including a comma only within the same contiguous group.
+        """
+        same_group = prior and type(prior[-1]) is type(item)
+        value = item[0] if isinstance(item, tuple) else item
+        return Page.record_cost(value, prior if same_group else [], logs=logs)
+
     def result(self, items: list[object], cursor: str | None) -> Success:
         """Restore the three arrays after the shared selector bounds the records.
 

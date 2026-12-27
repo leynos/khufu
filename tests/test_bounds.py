@@ -10,12 +10,15 @@ import hypothesis
 import pytest
 from hypothesis import strategies as st
 
-from khufu.cli.protocol import Invocation, invoke
+from khufu.cli.protocol import invoke
 from khufu.schemas.bounds import Page, select_page
 from khufu.schemas.envelope import Exit, Failure, Success, encode
 
 if typ.TYPE_CHECKING:
     from syrupy.assertion import SnapshotAssertion
+
+
+_REQUEST = "req_" + "0" * 16
 
 
 def _invoke(
@@ -43,7 +46,7 @@ def _invoke(
 @pytest.mark.parametrize("limit", [0, -1, False, True, 201, 1.5, "20"])
 def test_invalid_limit(limit: object) -> None:
     """Reject bool and non-integer controls before reading any record."""
-    result = select_page(Page([], "r"), "app.list", {"limit": limit}, "req")
+    result = select_page(Page([], "r"), "app.list", {"limit": limit}, _REQUEST)
     assert isinstance(result, Failure), "Invalid limit accepted"
     assert result.exit == 2, "Wrong failure classification"
 
@@ -130,7 +133,9 @@ def _token(offset: int) -> str:
 )
 def test_bad_token(token: object) -> None:
     """Reject invalid offsets even when their checksums are consistent."""
-    result = select_page(Page(range(21), "rev"), "app.list", {"cursor": token}, "r")
+    result = select_page(
+        Page(range(21), "rev"), "app.list", {"cursor": token}, _REQUEST
+    )
     assert isinstance(result, Failure), "Invalid token accepted"
     assert result.exit == 2, "Invalid cursor was not input error"
 
@@ -138,7 +143,7 @@ def test_bad_token(token: object) -> None:
 def test_reposition() -> None:
     """An in-range offset only selects from the caller's authorized sequence."""
     page = Page(range(21), "rev")
-    result = select_page(page, "app.list", {"cursor": _token(3)}, "r")
+    result = select_page(page, "app.list", {"cursor": _token(3)}, _REQUEST)
     assert isinstance(result, Success), "Valid position rejected"
     assert result.result["items"] == list(range(3, 21)), "Wrong position"
 
@@ -170,11 +175,11 @@ def _recover(items: list[str], limit: int) -> int:
     controls: dict[str, object] = {"limit": limit}
     recovered = []
     for count in range(1, len(items) + 2):
-        result = select_page(page, "app.list", controls, "r")
+        result = select_page(page, "app.list", controls, _REQUEST)
         assert isinstance(result, Success), "Unexpected rejection"
-        wire = encode(result, command="app.list", request_id="r") + "\n"
+        wire = encode(result, command="app.list", request_id=_REQUEST) + "\n"
         assert len(wire.encode()) <= 65536, "Oversized page"
-        replay = select_page(page, "app.list", controls, "s")
+        replay = select_page(page, "app.list", controls, "req_" + "1" * 16)
         assert result == replay, "Replay changed"
         values = result.result["items"]
         assert isinstance(values, list), "Missing items"
@@ -339,7 +344,7 @@ def test_unusable_continuation() -> None:
 def test_invalid_producer(command: str, record: object, error: type[Exception]) -> None:
     """Surface malformed records before writing any partial result."""
     with pytest.raises(error):
-        select_page(Page([record], "rev"), command, {}, "req")
+        select_page(Page([record], "rev"), command, {}, _REQUEST)
 
 
 def test_read_only() -> None:
@@ -356,24 +361,3 @@ def test_read_only() -> None:
     assert json.loads(out.getvalue())["result"]["items"] == records[:1], "Wrong slice"
     assert records == [{"value": "a"}, {"value": "b"}], "Records mutated"
     assert page.metadata == Success({"suite": "smoke"}), "Metadata mutated"
-
-
-def test_injected_page_identity() -> None:
-    """Size the terminal page using exactly the identifier sent to the client."""
-    request_id = "req_short"
-    empty = encode(
-        Success({"items": [""]}), command="report.get", request_id=request_id
-    )
-    row = "x" * (65536 - len(empty.encode()) - 1)
-    factory = mock.Mock(return_value=request_id)
-    operation = mock.Mock(return_value=Page([row], "revision"))
-    context = Invocation(operation, request_id_factory=factory)
-    out, err = io.StringIO(), io.StringIO()
-    status = invoke(["report", "get", "report_a"], context, stdout=out, stderr=err)
-    assert status == 0, "Fitting summary rejected"
-    factory.assert_called_once_with()
-    operation.assert_called_once()
-    assert not err.getvalue(), "Unexpected diagnostic"
-    wire = out.getvalue()
-    assert len(wire.encode()) == 65536, "Wrong page budget"
-    assert json.loads(wire)["request_id"] == request_id, "Identity changed"

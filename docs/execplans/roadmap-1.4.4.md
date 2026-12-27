@@ -46,7 +46,7 @@ can be empty. Never hard-code example applications as available.
 
 Measure with `git diff --cached --numstat` against the integrated predecessor.
 Allow 465 implementation lines for descriptor facts, projection, resource
-lookup and dispatch, 730 lines for tests and snapshots, and 150 lines for skill
+lookup and dispatch, 875 lines for tests and snapshots, and 150 lines for skill
 and guides. Exclude this plan. Keep individual files under 400 lines. Reuse
 locked dependencies and existing CI. Reassess a breach, missing public dispatch
 interface or conflicting contract before proceeding. Record any revision here
@@ -145,7 +145,7 @@ codes with pipefail and bounded logs. A missing test or tool blocks its check.
 export UV_PYTHON=3.14
 git branch --show-current
 git status --short
-uv run --locked pytest -q tests/test_agent_context.py
+uv run --locked pytest -q tests/test_{agent_context,console_context,installed_context,context_pages}.py
 mkdir build/context-final
 uv build --wheel --out-dir build/context-final
 uv venv --python 3.14 build/context-final/.venv
@@ -205,18 +205,24 @@ for document, expanded in ((index, False), (detail, True)):
 assert "espresso" not in sys.modules
 PYTHON
 "$bin/python" -I - <<'PYTHON'
+import functools
 import io
 import json
-from khufu.cli.agent_context import Inventory, agent_context
-from khufu.cli.protocol import invoke
-from khufu.schemas.envelope import Success
+from khufu import console
+from khufu.cli.agent_context import Inventory
+from khufu.cli.descriptors import COMMANDS
 
 def render(detail, count):
+    inventory = Inventory(profiles=("界🚀" + "x" * count,))
+    operation = functools.partial(console._context, inventory=inventory)
+    args = ["agent-context", *detail, "--limit", str(len(COMMANDS))]
+    first, diagnostic = io.StringIO(), io.StringIO()
+    assert console.invoke(args, operation, stdout=first, stderr=diagnostic) == 0
+    assert not diagnostic.getvalue()
+    page = json.loads(first.getvalue())
+    assert page["truncated"] and not page["result"]["profiles"]
     stdout, stderr = io.StringIO(), io.StringIO()
-    inventory = Inventory(("界🚀" + "x" * count,))
-    args = ["agent-context", *detail]
-    operation = lambda request: Success(agent_context(request, inventory))
-    code = invoke(args, operation, stdout=stdout, stderr=stderr)
+    code = console.invoke([*args, "--cursor", page["next_cursor"]], operation, stdout=stdout, stderr=stderr)
     return code, stdout.getvalue(), stderr.getvalue()
 
 for detail in ([], ["--detail"]):
@@ -227,10 +233,11 @@ for detail in ([], ["--detail"]):
         code, out, err = render(detail, target - overhead)
         if target <= 65536:
             assert code == 0 and not err and len(out.encode()) == target
-            assert json.loads(out)["result"]["applications"] == ["界🚀" + "x" * (target - overhead)]
+            assert json.loads(out)["result"]["profiles"] == ["界🚀" + "x" * (target - overhead)]
         else:
             assert code == 70 and not out and len(err.encode()) <= 65536
             assert json.loads(err)["error"]["code"] == "RESPONSE_TOO_LARGE"
+        print(bool(detail), target, code, len(out.encode()), len(err.encode()))
 PYTHON
 ```
 
@@ -437,3 +444,40 @@ occupied 1,287 and 830 bytes. Detail occupied 15,368 and 9,051 bytes. Both
 second calls used the first returned cursor with the same selectors and
 terminated without another cursor. Recheck integrated and hosted gates on the
 new head.
+
+## Exact context paging after review 8123223619
+
+At `44bfc8bfe6a0295849e9de6e8d0cb28e5b5bf9ac` the local run passed 574 tests.
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52125921027) and
+[CI](https://github.com/leynos/khufu/actions/runs/52125920875) passed. The
+older 1,692-byte measurement predates pagination. Integrate the shared protocol
+at `4269b5d2174a6c2e10936d5a2f31e6be7f0a4639`. The lead approved 875 test lines
+to cover the installed console and generated inventories required by the saved
+testing review. The scoped comparison now contains 406 production Python lines
+and 848 test lines.
+
+Four final-profile cases originally failed at 65,535 and 65,536 bytes. Two
+mixed-array cases also failed because moving to a new array added a phantom
+comma. Count only the emitted value and separators. Exercise the actual context
+handler and continuation in both the tests and installed probe. In each view, a
+profile yielding 65,537 bytes on its own final page returns exit 70 and a
+205-byte error with empty stdout. Both lower sizes succeed exactly. The
+installed skill now explains how to follow the cursor.
+
+The installed probe used `build/context-final67fix`, with SHA-256
+`c2ad874a22e30677dcb5d28513c14bc10bd47354eadc2e210dc4e9e75b266953`. The first
+index and detail pages held 20 commands each at 1,287 and 15,368 bytes. The
+ordinary test suite now runs `test_installed_context`, which installs the wheel
+and launches the isolated protocol probe. It checks the actual executable,
+valid and invalid selections, consumer bindings and the file returned by the
+skill command. A temporary always-missing skill outcome defeated
+`test_skill_location`. Generated pagination tests recover all three arrays and
+reject continuations across changed public inventories.
+
+The following run passed 285 tests and five snapshots. The pinned duplicate
+detector passed. Repeat full checks and the saved review before merge.
+
+```sh
+uv run --locked pytest tests/test_{agent_context,console_context,context_pages,installed_context}.py \
+  tests/test_{bounds,page_identity,protocol,protocol_channels}.py -q --tb=short
+```

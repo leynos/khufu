@@ -5,6 +5,8 @@ import io
 import json
 
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from khufu import console
 from khufu.cli import descriptors
@@ -75,3 +77,93 @@ def test_independent_local_write() -> None:
     both = descriptors._command("both", cluster, descriptors._Inputs(local_write=True))
     assert not remote.local_write, "Highest effect implied a local write"
     assert both.local_write, "Explicit local write omitted"
+
+
+def _last(value: str, flags: list[str], expected: int = 0) -> str:
+    """Follow a command page to its sole remaining profile.
+
+    Returns
+    -------
+    str
+        Exact response bytes decoded as UTF-8.
+    """
+    inventory = Inventory(profiles=(value,))
+    args = [*flags, "--limit", str(len(COMMANDS))]
+    first = json.loads(_read(inventory, args))
+    assert first["truncated"], "Missing final profile"
+    return _read(inventory, [*args, "--cursor", first["next_cursor"]], expected)
+
+
+@pytest.mark.parametrize("detail", [[], ["--detail"]])
+@pytest.mark.parametrize("target", [65535, 65536, 65537])
+def test_final_profile(detail: list[str], target: int) -> None:
+    """Charge the emitted Unicode string exactly, excluding its internal tag."""
+    prefix = "界🚀"
+    size = len(_last(prefix, detail).encode())
+    value = prefix + "x" * (target - size)
+    if target > 65536:
+        problem = json.loads(_last(value, detail, 70))
+        assert problem["error"]["code"] == "RESPONSE_TOO_LARGE", "Overflow accepted"
+    else:
+        document = _last(value, detail)
+        assert len(document.encode()) == target, "Wrong wire size"
+        assert json.loads(document)["result"]["profiles"] == [value], "Lossy profile"
+
+
+@pytest.mark.parametrize("detail", [[], ["--detail"]])
+def test_array_separators(detail: list[str]) -> None:
+    """The first entry of each array needs no comma."""
+    args = [*detail, "--limit", "200"]
+    prefix = ("界🚀",)
+    sample = _read(Inventory(prefix, prefix), args)
+    value = prefix[0] + "x" * (65536 - len(sample.encode()))
+    document = _read(Inventory(prefix, (value,)), args)
+    assert len(document.encode()) == 65536, "Charged a phantom separator"
+    assert not json.loads(document)["truncated"], "Unexpected continuation"
+
+
+_NAMES = st.lists(st.text(alphabet="a界🚀", min_size=1, max_size=48), max_size=15)
+_STORES = st.builds(Inventory, _NAMES.map(tuple), _NAMES.map(tuple))
+
+
+@settings(max_examples=15, deadline=5000)
+@given(inventory=_STORES, limit=st.integers(10, 200), detailed=st.booleans())
+def test_reconstruct(inventory: Inventory, limit: int, *, detailed: bool) -> None:
+    """A bounded cursor walk recovers every distinct public item in order."""
+    flags = ["--limit", str(limit)]
+    if detailed:
+        flags.append("--detail")
+    expected = {
+        "commands": [" ".join(c.path) for c in COMMANDS],
+        "applications": sorted(set(inventory.applications)),
+        "profiles": sorted(set(inventory.profiles)),
+    }
+    collected = {key: [] for key in expected}
+    cursor = []
+    for _ in range(7):
+        page = json.loads(_read(inventory, [*flags, *cursor]))
+        result = page["result"]
+        collected["commands"].extend(c["name"] for c in result["commands"])
+        for key in ("applications", "profiles"):
+            collected[key].extend(result[key])
+        if not page["truncated"]:
+            break
+        cursor = ["--cursor", page["next_cursor"]]
+    else:
+        pytest.fail("Exceeded page count for 63 small records")
+    assert collected == expected, "Records lost or repeated"
+
+
+@settings(max_examples=15, deadline=5000)
+@given(before=_STORES, after=_STORES, profile=st.booleans())
+def test_changed_inventory(
+    before: Inventory, after: Inventory, *, profile: bool
+) -> None:
+    """Make at least one collection differ, even on identical generated pairs."""
+    changed = Inventory(
+        after.applications if profile else (*after.applications, "extra"),
+        (*after.profiles, "extra") if profile else after.profiles,
+    )
+    first = json.loads(_read(before, []))
+    error = json.loads(_read(changed, ["--cursor", first["next_cursor"]], 5))
+    assert error["error"]["code"] == "STALE_PAGE", "Stale cursor accepted"
