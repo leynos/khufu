@@ -1,6 +1,6 @@
 # 1.3.1. Install the Khufu runtime from locked wheels
 
-Status: COMPLETE.
+Status: APPROVED for review remediation.
 
 ## Purpose and context
 
@@ -30,10 +30,11 @@ acceleration optional. Never use a source build to rescue a missing wheel.
 ## Tolerances (exception triggers)
 
 Use `git diff --numstat 568e19d` with additions minus deletions per category.
-Exclude ExecPlans. Allow zero code, 500 configuration lines across the manifest
-and lock (including platform wheel variants), and 60 documentation lines in the
-roadmap and developer guide for reproduction and results. Reassess before
-exceeding any limit or changing the distribution channel.
+Exclude ExecPlans. Allow 100 code lines for tests and executable workflow
+steps, 500 configuration lines across the workflow metadata, manifest and lock
+(including platform wheel variants), and 60 documentation lines in the roadmap
+and developer guide for reproduction and results. Reassess before exceeding any
+limit or changing the distribution channel.
 
 ## Risks
 
@@ -93,6 +94,7 @@ cluster, published version or consumer pin changes here.
 
 - [x] 2026-12-27 11:19 UTC. Resolved all four wheels in a dry run.
 - [x] 2026-12-27 11:21 UTC. EP-M1 passed cold and repeat installation.
+- [ ] EP-M2. Automate policy and installation checks after review.
 
 ## Surprises & discoveries
 
@@ -148,3 +150,40 @@ Revision note: include default selection in EP-M1 because a clean installation
 must work without an interpreter override. Renew review on the repaired head.
 
 [^1]: <https://files.pythonhosted.org/packages/de/50/604a16c0d83219f8f0e8dff137248fdd2a636657e10a29460b1e2e66dd2d/femtologging-0.2.0b1-cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64.whl>
+
+## EP-M2. Automate the installation regression check
+
+The fresh-worktree failure demonstrated that a manually selected interpreter
+can conceal a broken default. Review also identified a missing automated check.
+Under the owner's authority to revise the plan, replace the original zero code
+estimate with 100 net lines. The existing CI job installs uv and Python 3.14
+before Rust. Allow 20 lines for a cold probe there and 80 for pytest cases,
+including negative controls. Count executable workflow lines as code and
+remaining workflow metadata as configuration. Keep the existing configuration
+and documentation limits. The scheduled reporting jobs are already on the base
+and outside this change.
+
+- [ ] EP-M2. Run the new tests and exercise the CI probe locally and remotely.
+
+Use `tests/test_runtime_wheels.py` to check the four exact direct pins against
+the locked distributions, the Python range and the uv source-build guard. Run
+`uv run --locked pytest -q tests/test_runtime_wheels.py` against a temporary
+copy of the previous manifest and lock, then the current files. Require the
+earlier configuration to fail on interpreter or build policy. Exercise a wrong
+pin and a missing guard independently. These cases protect the known failure
+without assuming the installer implements its flags.
+
+In `.github/workflows/ci.yml` run the guide's isolated sync and imports before
+Rust setup. A deliberately missing import must fail the probe. Repeat all EP-M1
+gates, verify the hosted step on the repaired commit and renew assessment.
+Revert the test and workflow change together if recovery is necessary. Retain
+the working Python restriction and wheel policy.
+
+Revision note: automate the observed regression and cold installation. The
+original local evidence remains valid for its recorded host.
+
+Peer review requires the current locked pytest environment to read the old
+files as inputs. Verify each failure reason separately. Check the installed
+versions and ordinary CPython 3.14 with the global interpreter lock enabled in
+CI. Use one import statement with a missing first module as the negative
+control. CI preselects 3.14, so retain the multi-interpreter host evidence.
