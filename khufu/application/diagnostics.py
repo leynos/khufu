@@ -1,0 +1,194 @@
+"""Serialize safe application observations before crossing the diagnostic port.
+
+Supply known credentials separately for free-form text. Do not rely on this
+boundary to recognize unknown secrets in arbitrary process output.
+"""
+
+import base64
+import dataclasses as dc
+import json
+import re
+import typing as typ
+import urllib.parse as urls
+
+if typ.TYPE_CHECKING:
+    import collections.abc as cabc
+
+    from khufu.ports.diagnostics import DiagnosticSink
+
+_SENSITIVE = (
+    "token",
+    "password",
+    "credential",
+    "credentials",
+    "secret",
+    "authorization",
+    "clientcertificate",
+    "clientcertificatedata",
+    "clientkey",
+    "clientkeydata",
+    "certificateauthoritydata",
+    "apikey",
+    "databaseurl",
+    "valkeyurl",
+)
+_URL = re.compile(r"\b[a-zA-Z][a-zA-Z0-9+.-]*://[^\s]+")
+_MASK = "[redacted]"
+
+
+@dc.dataclass(frozen=True, slots=True, repr=False)
+class Event:
+    """A message and JSON-compatible fields awaiting redaction.
+
+    Examples
+    --------
+    >>> Event("checked", {"step": "readiness"}).message
+    'checked'
+    """
+
+    message: str
+    fields: dict[str, object]
+
+
+def _sensitive(key: str) -> bool:
+    """Recognize common manifest keys despite case and separator differences.
+
+    Returns
+    -------
+    bool
+        Whether to omit the entire field.
+    """
+    normalized = re.sub(r"[^a-z0-9]", "", key.casefold())
+    return normalized in {"data", "stringdata"} or normalized.endswith(_SENSITIVE)
+
+
+def _forms(credentials: tuple[str, ...]) -> list[str]:
+    """Collect known spellings longest first to avoid partial substitutions.
+
+    Returns
+    -------
+    list[str]
+        Non-empty credential forms.
+    """
+    forms = set()
+    for value in credentials:
+        if value:
+            encoded = base64.b64encode(value.encode()).decode("ascii")
+            forms.update((
+                value,
+                urls.quote(value, safe=""),
+                urls.quote_plus(value),
+                encoded,
+            ))
+    return sorted(forms, key=len, reverse=True)
+
+
+def _text(value: str, forms: list[str]) -> str:
+    """Mask URLs conservatively, including credentials in query strings.
+
+    Returns
+    -------
+    str
+        Sanitized text.
+    """
+    result = _URL.sub(_MASK, value)
+    for form in forms:
+        result = result.replace(form, _MASK)
+    return result
+
+
+def _fields(
+    items: cabc.Iterable[tuple[object, object]], forms: list[str]
+) -> dict[str, object]:
+    """Omit sensitive subtrees before inspecting their contents.
+
+    Returns
+    -------
+    dict[str, object]
+        Safe fields.
+
+    Raises
+    ------
+    TypeError
+        For non-string keys.
+    """
+    clean = {}
+    for key, child in items:
+        if not isinstance(key, str):
+            msg = "Expected string diagnostic keys"
+            raise TypeError(msg)
+        if not _sensitive(key):
+            clean[_text(key, forms)] = _clean(child, forms)
+    return clean
+
+
+def _clean(value: object, forms: list[str]) -> object:
+    """Rebuild a JSON tree without stringifying unknown objects.
+
+    Returns
+    -------
+    object
+        An independent sanitized value.
+
+    Raises
+    ------
+    TypeError
+        For unsupported keys or values.
+    """
+    match value:
+        case str():
+            return _text(value, forms)
+        case dict():
+            return _fields(value.items(), forms)
+        case list():
+            return [_clean(child, forms) for child in value]
+        case None | bool() | float() | int():
+            return value
+    msg = "Expected a JSON diagnostic value"
+    raise TypeError(msg)
+
+
+def serialize(event: Event, credentials: tuple[str, ...] = ()) -> str:
+    """Produce the only representation passed to diagnostic handlers.
+
+    Returns
+    -------
+    str
+        JSON without credential fields or known credential spellings.
+
+    Examples
+    --------
+    >>> serialize(Event("ok", {"token": "hidden"}))
+    '{"message":"ok","fields":{}}'
+    """
+    forms = _forms(credentials)
+    record = {
+        "message": _text(event.message, forms),
+        "fields": _clean(event.fields, forms),
+    }
+    return json.dumps(record, allow_nan=False, separators=(",", ":"))
+
+
+def observe[T](
+    outcome: T, event: Event, sink: DiagnosticSink, *, credentials: tuple[str, ...] = ()
+) -> T:
+    """Publish a best-effort diagnostic without replacing the original result.
+
+    Returns
+    -------
+    T
+        The same outcome regardless of logging availability.
+
+    Examples
+    --------
+    >>> class Offline:
+    ...     def emit(self, message: str) -> bool:
+    ...         return False
+    >>> observe(False, Event("failed", {}), Offline())
+    False
+    """
+    try:
+        sink.emit(serialize(event, credentials))
+    except TypeError, ValueError, RuntimeError, OSError:
+        return outcome
+    return outcome

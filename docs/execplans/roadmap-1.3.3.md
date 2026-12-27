@@ -120,3 +120,15 @@ exception. Report observable setup, dispatch, flush and close failures through
 a boolean health signal without exception text. A true enqueue result cannot
 guarantee delivery. Verify closing one adapter leaves another operational.
 Cover literal, percent-quoted and standard base64 credentials in free text.
+
+The parent advanced to fc777a5. Measure only this task against that parent.
+Allow 660 lines after reviewing the additional logger failure and malformed
+input tests and the field validation helper. Scope and dependencies remain
+unchanged.
+
+A real Python callback exception printed a traceback even when the logger
+reported a successful flush. Contain stream failures within the callback and
+retain failure through close. Disabling key detection defeated all three
+binding tests. An unavailable port and a nested non-string key initially failed
+two tests. Both now preserve the outcome and reject unsafe delivery. All 19
+focused tests pass.
