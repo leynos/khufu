@@ -1,4 +1,9 @@
-"""Read closed TOML tables and retain the original JSON Pointer for errors."""
+"""Read closed TOML tables and retain safe JSON Pointers for diagnostics.
+
+The contract decoder uses Table to validate individual fields. ContractError
+maps invalid locations and allowed alternatives to khufu.schemas.envelope
+failures without including the rejected values.
+"""
 
 import dataclasses as dc
 import re

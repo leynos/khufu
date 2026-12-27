@@ -1,4 +1,8 @@
-"""Read-only operations required for application contract discovery."""
+"""Define the read-only checkout operations required for discovery.
+
+The application service uses ContractSource to read the contract and check
+its inputs. Filesystem details belong to the implementing adapter.
+"""
 
 import typing as typ
 

@@ -48,7 +48,7 @@ def _checkout(root: Path, name: str = "episodic") -> Path:
     values = (
         "tests/helm/fixtures/values_local.yaml"
         if name == "ghillie"
-        else "charts/episodic/values.local.yaml"
+        else f"charts/{name}/values.local.yaml"
     )
     (root / values).parent.mkdir(exist_ok=True, parents=True)
     (root / values).touch()
@@ -367,3 +367,33 @@ def test_foreign_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     assert documents[0] == documents[1], "Different serialized responses"
     assert errors[0] == errors[1], "Different diagnostics"
     assert errors[0].field == "/image/dockerfile", "Wrong failure"
+
+
+def test_distinct_bindings(tmp_path: Path) -> None:
+    """Discover non-default service, chart and writable mount declarations."""
+    root = _checkout(tmp_path / "example", "corbusier")
+    manifest = root / ".khufu.toml"
+    source = manifest.read_text(encoding="utf-8")
+    source = source.replace('database = "corbusier"', 'database = "records"')
+    source = source.replace('owner = "corbusier"', 'owner = "writer"')
+    source = source.replace('storage = "1Gi"', 'storage = "8Gi"')
+    source = source.replace("instances = 1", "instances = 3")
+    source = source.replace('"image.', '"worker.image.')
+    storage = """
+[storage]
+persistence_required = true
+writable_paths = ["/var/data", "/srv/state"]
+"""
+    manifest.write_text(source + storage, encoding="utf-8")
+    model = discover(Checkout(root))
+    assert model.postgres is not None, "Missing database"
+    assert model.postgres.database == "records", "Wrong database"
+    assert model.postgres.owner == "writer", "Wrong owner"
+    assert model.postgres.storage == "8Gi", "Wrong allocation"
+    assert model.postgres.instances == 3, "Wrong instance count"
+    assert model.storage.persistence_required is True, "Lost persistence"
+    assert model.storage.writable_paths == ("/var/data", "/srv/state"), "Mount order"
+    bindings = model.chart.bindings
+    assert bindings.image_repository == "worker.image.repository", "Wrong repository"
+    assert bindings.image_tag == "worker.image.tag", "Wrong tag"
+    assert bindings.image_pull_policy == "worker.image.pullPolicy", "Wrong pull policy"

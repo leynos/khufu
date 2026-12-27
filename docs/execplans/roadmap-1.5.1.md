@@ -1,6 +1,7 @@
 # 1.5.1. Discover versioned application contracts without executing code
 
-Status: PR #66. Fixed vocabulary verified on the integrated candidate.
+Status: PR #66. Local and hosted gates passed at `ba1259c`. Renew verification
+for the additional decoder mapping controls.
 
 ## Purpose / big picture
 
@@ -298,6 +299,14 @@ No consumer or cluster state needs reversal.
       Hosted runs 52126830860 and 52126830793 passed. Local logs use
       `/tmp/*-khufu151-flags.out`. The installed witness below predates only
       the protocol change, which did not alter discovery or encoding.
+- [x] 27 December 2026. Parent `ce9b896` added generated routing tests.
+      Parent `4f0f1c6` corrected their assertion formatting.
+- [x] 27 December 2026. Head `e1f246c` integrated `4f0f1c6`, checked both
+      directory roles and passed the nine local gates with 518 tests.
+- [x] 27 December 2026. Head `ba1259c` verified ingress field combinations.
+      All 521 tests and five snapshots passed. Hosted CI 52133933418 and Act
+      Validation 52133933476 passed.
+- [ ] Renew integrated gates and hosted review for the mapping tests.
 
 ## Surprises & discoveries
 
@@ -475,3 +484,42 @@ was the domain docstring. The staged package tree was
 
 Integrating `4f0f1c6` into `7d1a752` and correcting the assertion and match
 style passed all nine local gates, with 518 tests and five snapshots.
+
+## Candidate evidence and review 8124541960
+
+At `ba1259c7a2345599b5b545e63ae6f8822d31bd32` on
+`4f0f1c61f16b3247a51009c5a0765bf5c2116097`, the reported gate sequence was
+`make fmt`, `make check-fmt`, `make typecheck`, `make lint`,
+`make test PYTEST_XDIST_WORKERS=1`, `make test-workflow-contracts`,
+`make audit`, `make markdownlint` and `make nixie`. The audit excluded the
+unpublished local project. Hosted CI confirmed 521 tests and five snapshots.
+
+Omitting either directory role independently defeated its three checks for
+external links, missing directories and files. Omitting either ingress binding
+defeated both the corresponding incomplete-pair test and the complete-pair
+test. Ignoring a lone host binding defeated its incomplete-pair case. All five
+mutation runs exited 1. Assessment 8124541960 found no confirmed runtime defect
+and requested this record.
+
+Reassess before expanding the positive mapping coverage. The integrated task
+uses 1522 Python lines across eight files. Allow 1580 for direct decoder and
+filesystem discovery assertions against `4f0f1c6`, retaining the existing
+fixture and guide limits. Keep the approved schema and public API unchanged.
+
+The Corbusier example declares identical database and owner names. A second
+checkout uses distinct names, a different size and instance count, nested image
+bindings and ordered mount paths. The original fixture checks the omitted
+persistence flag and Redis protocol. A separate declaration supplies different
+sequences in each check category, in a different table order.
+
+Fourteen isolated mutations exited 1 at the intended assertions. Redirect each
+check category, database and owner, and each of the three image bindings to
+another field in turn. Substitute the fixture defaults for instance count and
+storage, change the cache protocol, invert the persistence default, discard
+explicit persistence and reverse the mount order. The unmodified focused
+command above passed 106 tests and one snapshot. Ruff, ty, both Pylint checks,
+Interrogate, Ambrleaks, Skylos, Vulture and Nose passed. CodeScene scored both
+399-line test modules 10.00. The task now uses 1577 net Python lines.
+
+The staged repair on `ba1259c` passed all nine local gates, including 523
+tests. Hosted checks and review remain separate.
