@@ -10,13 +10,14 @@ The Python package can parse the command examples in design section 9. For
 example, the registry binds both Ghillie and Episodic smoke-plan arguments
 without contacting a cluster. See the
 [developer guide](developers-guide.md#command-descriptors) to exercise the
-parser. There is no installed `khufu` executable, application orchestration or
-validation report yet. The workflow below describes planned behaviour. The
-[Khufu design](khufu-design.md) is the source of truth: the application
-contract in §6.2, the command surface in §9, the agent-native protocol and exit
-codes in §10, durable jobs in §11, and reports in §13. The
-[roadmap](roadmap.md) sequences delivery; this guide will document each command
-as it ships, starting with the Episodic golden path in phase 2.
+parser. The installed `khufu` executable supports the two inspection commands
+below. Application orchestration and validation reports remain planned. The
+workflow below describes planned behaviour. The [Khufu design](khufu-design.md)
+is the source of truth: the application contract in §6.2, the command surface
+in §9, the agent-native protocol and exit codes in §10, durable jobs in §11,
+and reports in §13. The [roadmap](roadmap.md) sequences delivery; this guide
+will document each command as it ships, starting with the Episodic golden path
+in phase 2.
 
 The application examples below have not yet been exercised against a live Khufu
 deployment. They are temporary specifications of the
@@ -624,6 +625,17 @@ in Episodic and deterministic report generation in Ghillie.
 
 The command index describes potential effects before any dry run. Empty profile
 and application lists mean no IDs were supplied to the index. They are not a
-claim that the host has no configured applications. The command metadata and
-packaged instructions are available to the Python client. Terminal dispatch
-still needs integration with the shared response writer.
+claim that the host has no configured applications. Use the installed
+executable to inspect the index, then request the plan contract. The skill path
+points to a file that remains available after exit.
+
+```sh
+khufu agent-context --json
+khufu agent-context --command "plan create" --detail --json
+khufu skill-path --json
+```
+
+Use `--application` only with an advertised ID. Unknown selectors return exit
+2. A missing skill or a command without an implemented handler returns exit 4.
+In machine mode, read the successful payload from `result` on stdout and the
+error record from stderr. Piped output defaults to JSON.

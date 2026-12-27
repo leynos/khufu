@@ -141,12 +141,12 @@ export UV_PYTHON=3.14
 git branch --show-current
 git status --short
 uv run --locked pytest -q tests/test_agent_context.py
-uv build --wheel --out-dir build/context-wheel
-uv venv --python 3.14 build/context/.venv
-UV_PROJECT_ENVIRONMENT=build/context/.venv uv sync --locked --no-dev --no-build --no-install-project
-uv pip install --no-deps --python build/context/.venv/bin/python build/context-wheel/*.whl
-sha256sum build/context-wheel/*.whl
-KHUFU_BIN="$PWD/build/context/.venv/bin/khufu" uv run --locked pytest -q tests/test_installed_context.py
+mkdir build/context-final
+uv build --wheel --out-dir build/context-final
+uv venv --python 3.14 build/context-final/.venv
+UV_PROJECT_ENVIRONMENT=build/context-final/.venv uv sync --locked --no-dev --no-build --no-install-project
+uv pip install --no-deps --python build/context-final/.venv/bin/python build/context-final/*.whl
+sha256sum build/context-final/*.whl
 make fmt
 make check-fmt
 make typecheck
@@ -159,11 +159,75 @@ make nixie
 git diff --check
 ```
 
-The installed test must build its own wheel when no explicit executable is
-provided, or live in a separately invoked qualification suite outside ordinary
-collection. Never pass by skipping. Use a fresh output directory and require
-exactly one wheel. Launch from a temporary unrelated working directory without
-checkout imports. Verify the reported skill path is inside the installation.
+Run installed qualification in a fresh shell from the repository root. Require
+exactly one wheel in the new output directory above. Run both probes after
+integrating 1.4.3. Never count the second probe as passing beforehand.
+
+```sh
+set -eu
+bin="$PWD/build/context-final/.venv/bin"
+source_skill="$PWD/khufu/skills/SKILL.md"
+unset PYTHONPATH
+cd /
+skill=$("$bin/khufu" skill-path --json)
+index=$("$bin/khufu" agent-context)
+detail=$("$bin/khufu" agent-context --detail)
+"$bin/python" -I - "$source_skill" "$skill" "$index" "$detail" <<'PYTHON'
+import json
+from pathlib import Path
+import shlex
+import sys
+from khufu.cli.registry import build_app, parse_request
+
+source, skill, index, detail = sys.argv[1:]
+path = Path(json.loads(skill)["result"]["path"])
+assert path.is_relative_to(sys.prefix)
+assert path.read_bytes() == Path(source).read_bytes()
+app = build_app()
+plans = []
+for line in path.read_text(encoding="utf-8").splitlines():
+    if line.startswith("khufu "):
+        request = parse_request(app, shlex.split(line)[1:])
+        if request.command.path == ("plan", "create"):
+            plans.append(request.values)
+assert plans == [{"app": name, "suite": "smoke", "json": True} for name in ("episodic", "ghillie")]
+for document, expanded in ((index, False), (detail, True)):
+    size = len(document.encode()) + 1
+    assert size <= 65536
+    commands = json.loads(document)["result"]["commands"]
+    assert commands and all(("examples" in item) == expanded for item in commands)
+    print(size, len(commands))
+assert "espresso" not in sys.modules
+PYTHON
+"$bin/python" -I - <<'PYTHON'
+import io
+import json
+from khufu.cli.agent_context import Inventory, agent_context
+from khufu.cli.protocol import invoke
+from khufu.schemas.envelope import Success
+
+def render(detail, count):
+    stdout, stderr = io.StringIO(), io.StringIO()
+    inventory = Inventory(("x" * count,))
+    args = ["agent-context", *detail]
+    operation = lambda request: Success(agent_context(request, inventory))
+    code = invoke(args, operation, stdout=stdout, stderr=stderr)
+    return code, stdout.getvalue(), stderr.getvalue()
+
+for detail in ([], ["--detail"]):
+    code, sample, err = render(detail, 1)
+    assert code == 0 and not err
+    overhead = len(sample.encode()) - 1
+    for target in (65535, 65536, 65537):
+        code, out, err = render(detail, target - overhead)
+        if target <= 65536:
+            assert code == 0 and not err and len(out.encode()) == target
+            assert json.loads(out)["result"]["applications"] == ["x" * (target - overhead)]
+        else:
+            assert code == 70 and not out and len(err.encode()) <= 65536
+            assert json.loads(err)["error"]["code"] == "RESPONSE_TOO_LARGE"
+PYTHON
+```
 
 ## Validation and acceptance
 
@@ -237,3 +301,21 @@ Use the excluded virtual environment name under build/context so Markdown
 checks avoid third-party licence text. Recreate it for fresh qualification
 because existing script launchers may retain the prior absolute location. Read
 the packaged Markdown explicitly as UTF-8.
+
+## Dispatcher integration
+
+The shared response predecessor 57c3717 was integrated in 6dba05c. The new
+console tests initially failed at the missing composition root. The installed
+console now routes only inspection requests through the shared protocol.
+Unknown selectors are rejected without reflecting input. Existing commands
+without an implementation fail explicitly. All 183 focused console, registry,
+context and package checks passed, including two snapshots.
+
+The candidate wheel digest before 1.4.3 integration was
+`774cc50c2b50b58a6dbed0038fa0a44335e60b8571056f61002869a7af7e2fbb`. The first
+installed probe passed from the filesystem root. It observed 33 commands and
+1,692 and 10,180 bytes on the wire. The second probe failed as expected at the
+oversized response because 1.4.2 does not enforce the cap. Wait for the shared
+1.4.3 writer before qualifying the integrated candidate. The installed probes
+replace the provisional pytest invocation to keep wheel qualification separate
+from repository tests.

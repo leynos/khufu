@@ -444,3 +444,10 @@ Keep each command in `khufu/skills/SKILL.md` on its own line inside a shell
 fence marked `sh`. Run `uv run --locked pytest -q tests/test_agent_context.py`
 after any change. The behavioural test parses every invocation with Cyclopts
 and checks both smoke plans independently.
+
+The console script calls `khufu.console.main`, which passes the original
+arguments and streams to `khufu.cli.protocol.invoke`. Extend the dispatcher
+with an operation returning a shared success or failure object. Never render a
+response in a handler. Unavailable commands must fail without attempting work.
+When profile discovery lands, supply only validated profile names to the
+context projection.
