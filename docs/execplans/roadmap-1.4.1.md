@@ -1,6 +1,6 @@
 # 1.4.1. Generate Cyclopts registration from command descriptors
 
-Status: IMPLEMENTED locally. Full repository and hosted gates pending.
+Status: IMPLEMENTED. Review corrections await fresh full and hosted gates.
 
 ## Purpose
 
@@ -12,7 +12,7 @@ definition must fail during registry construction, before dispatch.
 ## Conformance basis
 
 Base this branch on [PR #60](https://github.com/leynos/khufu/pull/60),
-`e6cdd6f67c829579798d66077e3a071ad3d06bb0`, which supplies the package layout
+`da41a19d5d7619cd03774ed24555c91de430c4fa`, which supplies the package layout
 and import checks from 1.3.2. Merge only after that predecessor lands. Follow
 [roadmap 1.4.1](../roadmap.md#L159), [design](../khufu-design.md) sections 2,
 5.3, 9 and 10.1, the [context](../context.md) vocabulary and
@@ -45,7 +45,7 @@ provider flag, compatibility alias or change to accepted decisions.
 ## Tolerances (exception triggers)
 
 Measure additions minus deletions by purpose with
-`git diff --cached --numstat e6cdd6f` after staging all intended files. Exclude
+`git diff --cached --numstat da41a19` after staging all intended files. Exclude
 ExecPlans. Allow 950 code lines including up to 310 for the vocabulary and
 command definitions, 220 for validation and Cyclopts integration, 320 for tests
 and 100 contingency. Allow 180 configuration lines for the development-only
@@ -196,7 +196,13 @@ registry. Recheck dependent work before restacking.
 - [x] 27 December 2026 12:35 UTC. Confirmed the predecessor and parser API.
 - [x] 27 December 2026 12:43 UTC. EP-M1 implementation, mutation checks
       and isolated wheel verification passed.
-- [ ] Run full gates, verify the stack and publish EP-M1.
+- [x] 27 December 2026. All local gates passed with 283 tests on
+      `762528385e475d83a153e350cf35bc13eefd766f`. PR #62 targets the
+      unmerged PR #60 at `da41a19`. Actions 52112550310 and 52112550226
+      passed on that published head.
+- [x] 27 December 2026 13:12 UTC. Repaired preflight, example expectations
+      and help dispatch coverage after review.
+- [ ] Renew repository and hosted results against the corrected candidate.
 
 ## Surprises & discoveries
 
@@ -259,3 +265,18 @@ expected smoke values without loading espresso.
 
 Integrate the explicit process checks from #60 at da41a19 and verify the
 complete candidate against that parent before publication.
+
+Review 8121063631 exposed three gaps. Extend the initial code allowance by 180
+net lines for typed expectations, full definition preflight and focused
+regressions. Keep the existing configuration and documentation limits. All ten
+new cases failed before repair. With the new checks all 54 parser tests passed.
+The pinned duplication check passed and CodeScene scored each changed Python
+file 10.00. The help scenario now fails on request creation. Expected binding
+pairs are independent of token parsing. Changing a suite, dropping a switch,
+adding a switch or treating a boolean as an integer all triggered rejection. An
+invalid option retained its Cyclopts cause.
+
+The corrected wheel under `build/registry-review` had SHA-256
+`0638b3159588f19e389bdd43163b925ccef9a9acd0e7d40a9adfe9c6eb002b9f`. The
+isolated interpreter bound Ghillie and Episodic smoke plans with JSON true and
+left espresso unloaded. This evidence is limited to parsing.

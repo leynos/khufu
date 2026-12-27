@@ -1,6 +1,6 @@
 # 1.4.2. Deliver a single machine response per request
 
-Status: APPROVED after expert review under the marathon mandate.
+Status: IMPLEMENTED locally. Integration and hosted review pending.
 
 ## Purpose and conformance basis
 
@@ -164,7 +164,8 @@ or cluster state needs reversal.
 - [x] Review and revise the plan under the marathon mandate.
 - [x] Commit the approved checkpoint at ee0314a.
 - [x] Implement EP-M1 and verify the installed parser boundary.
-- [ ] Complete repository gates and PR review.
+- [x] Complete repository gates with 310 tests on the initial registry.
+- [ ] Verify the integrated registry and PR review.
 
 ## Surprises & discoveries
 
@@ -213,3 +214,12 @@ then flagged the wire key in the tracked serializer and two snapshots. Preserve
 the exact section 10.2 spelling with three line-specific exceptions. Allow
 these configuration changes and the generated spelling configuration without
 changing the vocabulary or the dependency set.
+
+Integrate the revised example and package validation from #62 at 6a36275.
+Measure the scoped changes against that parent. Recheck the parser bindings and
+closed-input child against a fresh installation before publication.
+
+The integrated wheel in `build/protocol-integrated` has SHA-256
+`77347d8aca49911fd2eef1a34e5092f87343c5d19416a298ffc26b56e96d9cf4`. After a
+locked runtime sync and reinstall, the isolated harness with closed stdin
+reported both smoke bindings and invalid input rejection (exit 0).
