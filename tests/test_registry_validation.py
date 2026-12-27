@@ -7,7 +7,7 @@ import pytest
 from cyclopts import CycloptsError
 
 from khufu.cli import registry
-from khufu.cli.descriptors import COMMANDS
+from khufu.cli.descriptors import COMMANDS, VOCABULARY
 
 PLAN = next(item for item in COMMANDS if item.path == ("plan", "create"))
 
@@ -15,6 +15,10 @@ PLAN = next(item for item in COMMANDS if item.path == ("plan", "create"))
 @pytest.mark.parametrize(
     ("change", "diagnostic"),
     [
+        (
+            {"parameters": (*PLAN.parameters, VOCABULARY["identifier"])},
+            "Invalid parameter order",
+        ),
         ({"effect": "read"}, "Invalid effect"),
         ({"submits": 1}, "Invalid submission"),
         ({"aliases": ("other",)}, "Forbidden command alias"),
