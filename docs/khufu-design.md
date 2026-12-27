@@ -822,6 +822,13 @@ filesystem or inside a repository. Profiles live under XDG config, reusable
 immutable artefacts under XDG cache, and short-lived sockets and locks under
 XDG runtime storage.
 
+The ledger adapter matches the procfs mount ID of the backing path against
+`/proc/self/mountinfo`. It accepts only `ext4`, `xfs`, `btrfs`, `f2fs` and
+`zfs`. It refuses other mounts, including `tmpfs`, and unresolved mount
+identities. A supported mount can sit below an unsupported ancestor mount.
+Every existing ancestor is still checked for symlinks, a `.git` marker or the
+combination of `HEAD` and `objects` that identifies a bare repository.
+
 The ledger stores environments, plans, jobs, steps, resource inventories,
 idempotency keys, events, and artefact references. It never stores secret
 values or credential-bearing command input. Large bounded logs and reports live

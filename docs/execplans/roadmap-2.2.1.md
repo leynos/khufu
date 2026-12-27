@@ -561,3 +561,29 @@ are at `/tmp/<target>-khufu221-pr71-wal-reader.out`. Hosted checks are separate.
 The combined candidate `e0a6e8e` with `4158b7b` passed all nine local gates,
 including 604 tests. Logs are at `/tmp/<target>-khufu-roadmap-2.2.1.out`. The
 audit excluded the unpublished local package.
+
+### Discovery integration review and refusal controls
+
+Commit `084bfe9a9b833c026aa021460a20816dd1310d4a` records the integrated
+604-test local gate result above. Hosted Act Validation run `52140864010` and
+CI run `52140863908` both passed on that exact head. Assessment `8125653128`
+answered request `8125623944` without identifying further implementation
+defects. Separate pre-merge checks identified two missing negative controls and
+a documentation gap.
+
+Design §11.1 now records the supported filesystems, procfs mount identity check
+and repository exclusions. One new test verifies that a bare repository
+ancestor stops creation before the directory or database appears. Another holds
+an uncommitted write and proves a rival cannot enter its transaction body
+before obtaining the writer reservation. After commit the rival sees the
+committed record.
+
+Removing the bare repository condition in memory let the database open.
+Replacing `BEGIN IMMEDIATE` with `BEGIN` in a separate process allowed the
+rival read. Each mutation failed the corresponding test with pytest exit 1. The
+unmodified adapter passed all 66 ledger tests on ext4 with the following
+command. Ruff format, Ruff check and ty passed on the two changed test files.
+
+```sh
+uv run --locked pytest -q tests/test_ledger*.py --tb=short
+```
