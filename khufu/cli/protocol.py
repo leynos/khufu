@@ -2,13 +2,14 @@
 
 import contextlib
 import io
+import itertools
 import secrets
 import typing as typ
 
 import cyclopts
 
 from khufu.cli.descriptors import COMMANDS
-from khufu.cli.registry import Request, build_app, parse_request
+from khufu.cli.registry import NoOperationError, Request, build_app, parse_request
 from khufu.schemas.envelope import Exit, Failure, Success, encode
 
 if typ.TYPE_CHECKING:
@@ -26,6 +27,17 @@ _INTERNAL = Failure(Exit.INTERNAL, "INTERNAL_ERROR", "Could not produce a respon
 _INTERRUPTED = Failure(
     Exit.CLIENT_INTERRUPTED, "CLIENT_INTERRUPTED", "Client interrupted."
 )
+
+
+def _options(argv: tuple[str, ...]) -> tuple[str, ...]:
+    """Return possible flags, excluding literal identifiers after the delimiter.
+
+    Returns
+    -------
+    tuple[str, ...]
+        For example, ("app", "get", "--", "-h") yields ("app", "get").
+    """
+    return tuple(itertools.takewhile(lambda arg: arg != "--", argv))
 
 
 def _help(argv: tuple[str, ...]) -> Success | Failure:
@@ -64,12 +76,12 @@ def _dispatch(
     tuple[str, Success | Failure]
         The canonical operation name and public result.
     """
-    if "-h" in argv or "--help" in argv:
+    if {"-h", "--help"}.intersection(_options(argv)):
         return "help", _help(argv)
     app = build_app()
     try:
         request = parse_request(app, argv)
-    except cyclopts.CycloptsError, ValueError:
+    except cyclopts.CycloptsError, NoOperationError:
         return "", _INVALID
     return ".".join(request.command.path), operation(request)
 
@@ -127,7 +139,7 @@ def invoke(
     """
     tokens = tuple(argv)
     machine = not stdout.isatty() or any(
-        token.partition("=")[0] == "--json" for token in tokens
+        token.partition("=")[0] == "--json" for token in _options(tokens)
     )
     try:
         status, message = _response(tokens, operation, machine=machine)

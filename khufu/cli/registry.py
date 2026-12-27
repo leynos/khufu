@@ -128,6 +128,10 @@ def _register(items: tuple[Command, ...]) -> cyclopts.App:
     return app
 
 
+class NoOperationError(ValueError):
+    """The parser selected help in place of a command."""
+
+
 def parse_request(app: cyclopts.App, tokens: cabc.Sequence[str]) -> Request:
     """Parse ordinary command tokens without printing diagnostics or exiting.
 
@@ -140,13 +144,13 @@ def parse_request(app: cyclopts.App, tokens: cabc.Sequence[str]) -> Request:
 
     Raises
     ------
-    ValueError
+    NoOperationError
         If help was requested instead of a command.
     """
     function, bound, _ = app.parse_args(tokens, print_error=False, exit_on_error=False)
     if function == app.help_print:
         msg = "Expected an operation, not help"
-        raise ValueError(msg)
+        raise NoOperationError(msg)
     return function(*bound.args, **bound.kwargs)
 
 
