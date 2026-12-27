@@ -586,3 +586,52 @@ When a Page implementation changes the representation of an item, its
 Use the same empty envelope and shared selector. The installed context test
 runs the protocol probe with closed input. Other wheel witnesses can reuse the
 `installed_python` context manager in `tests/test_installed_context.py`.
+
+## Application contract discovery
+
+Use `khufu.application.contract.discover` with a `ContractSource` from
+`khufu.ports.contract`. The filesystem adapter `Checkout` binds a single
+consumer root. It checks canonical containment before reading the contract,
+then checks each referenced input without loading charts or application code.
+The immutable values in `khufu.domain.contract` preserve overlay order and sort
+environment bindings by name. Do not treat successful discovery as a durable
+authorization to use a path.
+
+The v1 schema owns the version, service references, codec pairings, instance
+counts and paired ingress fields. Direct construction of the immutable data
+classes does not validate these rules. Chart bindings describe application
+requirements and carry no Helm execution behaviour. Discovery uses the same
+pure decoder as in-memory validation. It maps checkout refusals to the
+corresponding contract field so both paths expose the same diagnostics. Only
+the schema constructs the protocol failure. The filesystem adapter performs the
+reads and containment checks.
+
+Reuse `khufu.schemas.contract.decode` for in-memory application contracts. The
+local table reader in `khufu.schemas.contract_fields` tracks escaped pointers
+through closed tables and array indexes. It is specific to these contract
+diagnostics. Each decoder reports `ContractError.failure` through the shared
+input-error taxonomy. Pass that failure to the existing renderer without
+including raw parser exceptions or rejected values. Exercise the installed
+witness in the [ExecPlan](execplans/roadmap-1.5.1.md) separately from live
+application qualification.
+
+### Workspace inspection
+
+Use `inspect_workspace` in `khufu.application.workspace` with the
+`WorkspaceFile` adapter and a `Toolchain` from `khufu.domain.workspace`. Supply
+the expected distribution, version, wheel SHA-256 and release lock SHA-256
+independently of the workspace. Discovery raises `MissingIdentityError`,
+`PinMismatchError`, `ApplicationMismatchError` or `UnavailableWorkspaceError`
+for inspection failures. At the response boundary, pass these errors to
+`khufu.schemas.workspace.inspection_failure`. An absent selection maps to
+`MISSING_TOOLCHAIN_IDENTITY`. A different digest maps to a conflict at the
+affected toolchain field. The reader performs no installation or network
+discovery.
+
+The `WorkspaceSource` port separates the workspace read from checkout
+construction. Keep paths opaque until the comparison passes. Reuse
+`version_one_document`, the shared identifier grammar and the closed-table
+reader for application and workspace declarations. The workspace decoder
+translates table errors to its own safe `WorkspaceError.failure`. Application
+contract errors retain their own field pointers. Do not duplicate checkout
+containment or provenance checks in individual consumers.

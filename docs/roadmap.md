@@ -199,7 +199,7 @@ This step answers whether application contracts can express each consumer's
 needs while rejecting infrastructure selection. Its outcome is the schema set
 that discovery and planning consume. See khufu-design.md §6 and §13.1.
 
-- [ ] 1.5.1. Implement the `.khufu.toml` application contract schema and
+- [x] 1.5.1. Implement the `.khufu.toml` application contract schema and
   read-only discovery.
   - Requires 1.4.2.
   - Reject unknown fields and versions with JSON Pointer locations and the
@@ -209,7 +209,7 @@ that discovery and planning consume. See khufu-design.md §6 and §13.1.
   - See khufu-design.md §§6.1-6.2 and §4.2.
   - Success: Hypothesis-generated contracts with injected forbidden fields
     are always rejected with the offending pointer.
-- [ ] 1.5.2. Implement the `khufu.workspace.toml` schema and exact toolchain
+- [x] 1.5.2. Implement the `khufu.workspace.toml` schema and exact toolchain
   pin validation.
   - Requires 1.5.1.
   - Success: a floating or non-matching toolchain pin fails with a stable

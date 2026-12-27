@@ -93,8 +93,8 @@ services, environment bindings, and checks. It cannot select a cluster engine,
 pin an operator version, or supply platform manifests; the schema rejects every
 field listed as consumer-forbidden in the design (§4.2).
 
-The following illustrative Corbusier contract shows the proposed schema version
-1 and is reproduced from the design (§6.2):
+The following illustrative Corbusier contract shows the implemented schema
+version 1 and is reproduced from the design (§6.2):
 
 ```toml
 schema_version = 1
@@ -132,6 +132,30 @@ codec = "postgresql-uri"
 source = "cache.application-uri"
 codec = "redis-uri"
 ```
+
+The installed Python package can inspect a checkout before the discovery
+commands are available. For example, run this from a repository containing the
+contract and the referenced files.
+
+```python
+from pathlib import Path
+
+from khufu.adapters.contract import Checkout
+from khufu.application.contract import discover
+
+contract = discover(Checkout(Path.cwd()))
+print(contract.application)
+```
+
+With the Corbusier example, this prints `corbusier`. Invalid contracts raise
+`ContractError` from `khufu.schemas.contract_fields`. Its `failure.field`
+contains a JSON Pointer such as `/chart/values/0` for the first overlay. For a
+fixed forbidden field, `failure.field` identifies that field, for example
+`/services/postgres/operator`. For other unknown keys, `failure.field`
+identifies the containing table. The empty pointer identifies the document root.
+`failure.allowed` contains only the valid alternatives. See the
+[version 1 decoding rules](khufu-design.md#version-1-decoding-rules) for
+optional check IDs, health endpoints, storage and ingress fields.
 
 A `postgres` declaration always uses the bundled CloudNativePG implementation,
 and a `cache` declaration always uses the bundled Hyperspike Valkey
@@ -171,6 +195,40 @@ When values conflict, precedence from highest to lowest is: explicit flags,
 `KHUFU_*` environment variables, the selected profile, the workspace, the
 application contract, and packaged defaults. The platform lock is a hard
 compatibility constraint, not a layer in that order.
+
+### Workspace version 1
+
+For this example, put `khufu.workspace.toml` inside an `estate` directory
+beside the `episodic` and `ghillie` directories. The hashes illustrate the
+format only. Replace both with independently verified SHA-256 values for the
+exact release and version. The examples identify no published release.
+
+<!-- tested-example: workspace-v1 -->
+```toml
+schema_version = 1
+
+[applications]
+episodic = "../episodic"
+ghillie = "../ghillie"
+
+[toolchain]
+distribution = "khufu-cli"
+version = "0.1.0"
+wheel_sha256 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+release_lock_sha256 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+```
+
+The paths are relative to the workspace file. Unrecognized workspace keys point
+to the containing table, even when they resemble valid identifiers. The empty
+pointer denotes the document root. Errors for malformed application names point
+to `/applications` without repeating the rejected key. Known fields and valid
+application IDs retain their specific pointers. Each checkout must have a
+`.khufu.toml` declaring the mapped ID. An application cannot use its own
+contract to read a neighbouring checkout. The library rejects floating pins with
+`INVALID_TOOLCHAIN_PIN` and different selections with
+`TOOLCHAIN_PIN_MISMATCH`. Check the distribution, exact version, wheel and
+release requirements file before retrying. Never copy a mismatched pin into the
+expected identity to bypass verification.
 
 ## Validation workflow
 

@@ -1,0 +1,18 @@
+# serializer version: 1
+# name: test_invalid_version
+  dict({
+    'allowed': tuple(
+      '1',
+    ),
+    'code': 'INVALID_CONTRACT',
+    'exit': <Exit.INVALID_INPUT: 2>,
+    'field': '/schema_version',
+    'job_id': None,
+    'message': 'Invalid application contract',
+    'received': None,
+    'retryable': False,
+    'step': None,
+    'suggested_argv': tuple(
+    ),
+  })
+# ---

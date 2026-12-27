@@ -349,10 +349,35 @@ the selected profile, the workspace, the application contract, and packaged
 defaults. The platform lock is a hard compatibility constraint, not a layer in
 that order. A credential reference is never a plaintext profile value.
 
+#### Workspace schema version 1
+
+The [workspace example](users-guide.md#workspace-version-1) shows the required
+fields. The integer version, non-empty application map and toolchain table are
+mandatory. Keys in the map follow the application ID grammar. Values are
+literal local directory names, absolute or relative to the selected workspace
+file. No shell substitution occurs. The two tables accept no other settings.
+
+The distribution must be `khufu-cli`. Exact versions use three decimal
+components without leading zeroes, optionally followed by an explicit `rcN`
+candidate suffix with the same numeric rule. Both SHA-256 fields take 64
+hexadecimal digits and compare independently after case normalization. The lock
+digest covers the complete release requirements file defined in ADR 0001. The
+workspace records no tag provenance or installation authority.
+
+The application service asks the domain toolchain to compare every field with a
+separately selected identity before opening or resolving any consumer.
+Inspection errors identify the differing component or declared application.
+Only the response schema assigns exit classes and field pointers. After the
+identity check, the service reads each checkout in ID order and checks the
+declared application ID. This order keeps pin failures independent of checkout
+state. An accepted workspace alone cannot authenticate an installation. The
+caller must establish the expected identity using verified local artefacts or
+trusted release evidence.
+
 ### 6.2. Application contract schema
 
-The following illustrative Corbusier contract shows the proposed schema version
-1.
+The following illustrative Corbusier contract shows the implemented schema
+version 1.
 
 ```toml
 schema_version = 1
@@ -407,6 +432,47 @@ Ghillie's contract binds `GHILLIE_DATABASE_URL` for its current runtime and
 selects a URI codec compatible with the asynchronous driver packaged in its
 image. Promoting that driver into the runtime image is an application change;
 Khufu never conceals it by installing a host package.
+
+#### Version 1 decoding rules
+
+The decoder accepts only the tables and fields described here. The fixed
+forbidden fields from §4.2 are `chart_version`, `cluster_engine`,
+`controller_image`, `kind`, `lifecycle_hook`, `operator`, `raw_manifest` and
+`readiness_algorithm`. Report the first matching constant in that order at its
+exact field pointer. Other unknown keys fail at the containing table's JSON
+Pointer with the local alternatives. Never copy untrusted key text into
+diagnostics, even when it resembles a known name. Known fields and validated
+dynamic names retain their locations. Every table is closed except the variable
+names under `environment`. Version 1 requires the integer version, application
+ID, image and chart from the example. Values overlays default to an empty list.
+The four binding paths in the example are required. Each path is a
+dot-separated sequence of chart keys. The optional `ingress_enabled` and
+`ingress_host` binding paths must occur together.
+
+Application, check, database and owner identifiers start with a lowercase ASCII
+letter or digit and continue with lowercase letters, digits, underscores or
+hyphens. PostgreSQL and cache declarations are optional and each requires all
+its illustrated fields. Instances are positive integers and storage is a
+positive integer followed by Ki, Mi, Gi or Ti. The cache accepts `redis` and
+`single-primary`. Environment names start with an uppercase ASCII letter or
+underscore and continue with those characters or digits. Each variable needs a
+source from a declared service and a compatible codec. PostgreSQL accepts
+`postgresql-uri` and `postgresql-asyncpg-uri`. Cache accepts `redis-uri`. No
+Secret value belongs in a contract.
+
+Optional `health.live` and `health.ready` declare absolute HTTP paths. Require
+a single leading slash, HTTP path characters and complete hexadecimal percent
+escapes. Reject raw spaces, query or fragment delimiters, and parent segments
+even when percent-encoded. Keep the original spelling of valid escapes.
+Container mount names follow filesystem rules independently. Optional
+`checks.migrations`, `checks.fixtures` and `checks.functional` contain ordered
+check IDs. They grant no execution authority. Optional `storage.writable_paths`
+contains absolute container paths, while `storage.persistence_required`
+defaults to false. Arrays contain distinct entries and default to empty. Parent
+traversal is invalid in all paths. Discovery validates checkout-relative paths
+against the canonical consumer root, including symlinks, and checks file and
+directory kinds. This is a snapshot of the checkout. Execution must revalidate
+inputs before use.
 
 ### 6.3. Checks and trust
 
