@@ -281,3 +281,33 @@ The candidate combining `0f5de0c` with `bf4d5c3` passed all nine local gates,
 including 307 tests. The audit excluded the unpublished local package. The logs
 use the prefix `/tmp/<target>-bb12e9bc-6458-4028-89d8-ebd9ea48ed1b` and suffix
 `-roadmap-1.3.1.out`. Both procedures remain in the developer guide.
+
+### Mutation working copy after assessment 8125410041
+
+[CI](https://github.com/leynos/khufu/actions/runs/52139432024) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52139431986)
+passed at `ea08372602223ddb2881618c22eb692548ff05ff`. The pinned shared
+workflow at `859416a90eb3987b46a57682c5d6b8964ad3f0a6` injects mutmut 3.6.0
+with uv. Its test working copy also needs the lock read by the wheel policy. Add
+`uv.lock` to `tool.mutmut.also_copy` without changing the suite selection.
+
+Run the following command on CPython 3.14.7 from separate fresh Git archives of
+the original head and the corrected staged tree. Limit mutation execution to
+one child on the shared host.
+
+```sh
+uv run --with mutmut==3.6.0 mutmut run --max-children 1
+```
+
+The original exited 1 during statistics collection after 237 passes. The
+Cyclopts policy test raised `FileNotFoundError` on `mutants/uv.lock`. Staged
+tree `5cfbb21b2847f21bd88899ebb307f02e71c0b97f` passed statistics collection,
+clean tests and the forced failure control, then exited 0.
+`uv run --with mutmut==3.6.0 mutmut results --all true` confirmed that all
+three generated mutants in `khufu.pure.hello` were killed. Both copies of
+`uv.lock` had SHA-256
+`b8b8701a0ba1e2e6f5f9203ccbdbbabcb7cc1e5c0f1a21a84aa41df748eb9d06`. The lock
+check and 27 focused runtime tests also passed.
+
+This local run covers the pinned mutation baseline. It does not exercise hosted
+change detection, publication or scheduled failure reporting.
