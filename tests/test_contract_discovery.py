@@ -9,6 +9,7 @@ from khufu.adapters.contract import Checkout
 from khufu.application.contract import discover
 from khufu.domain.contract import Contract
 from khufu.schemas.contract import ContractError
+from khufu.schemas.envelope import encode
 
 
 def test_absent(tmp_path: Path) -> None:
@@ -233,6 +234,7 @@ def test_foreign_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     root = _checkout(tmp_path / "consumer")
     (root / "Dockerfile").unlink()
     errors = []
+    documents = []
     for name in ("left", "right"):
         folder = tmp_path / name
         folder.mkdir()
@@ -241,5 +243,9 @@ def test_foreign_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
         with pytest.raises(ContractError) as caught:
             discover(Checkout(root))
         errors.append(caught.value.failure)
+        documents.append(
+            encode(caught.value.failure, command="app get", request_id="probe")
+        )
+    assert documents[0] == documents[1], "Different serialized responses"
     assert errors[0] == errors[1], "Different diagnostics"
     assert errors[0].field == "/image/dockerfile", "Wrong failure"
