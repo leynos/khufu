@@ -410,15 +410,19 @@ Khufu never conceals it by installing a host package.
 
 #### Version 1 decoding rules
 
-The decoder accepts only the tables and fields described here. Unknown keys
-fail at the containing table's JSON Pointer with the local alternatives. The
-pointer omits untrusted key text even for valid identifier spellings. Known
-fields and validated dynamic names retain their locations. Every table is
-closed except the variable names under `environment`. Version 1 requires the
-integer version, application ID, image and chart from the example. Values
-overlays default to an empty list. The four binding paths in the example are
-required. Each path is a dot-separated sequence of chart keys. The optional
-`ingress_enabled` and `ingress_host` binding paths must occur together.
+The decoder accepts only the tables and fields described here. The fixed
+forbidden fields from §4.2 are `chart_version`, `cluster_engine`,
+`controller_image`, `kind`, `lifecycle_hook`, `operator`, `raw_manifest` and
+`readiness_algorithm`. Report the first matching constant in that order at its
+exact field pointer. Other unknown keys fail at the containing table's JSON
+Pointer with the local alternatives. Never copy untrusted key text into
+diagnostics, even when it resembles a known name. Known fields and validated
+dynamic names retain their locations. Every table is closed except the variable
+names under `environment`. Version 1 requires the integer version, application
+ID, image and chart from the example. Values overlays default to an empty list.
+The four binding paths in the example are required. Each path is a
+dot-separated sequence of chart keys. The optional `ingress_enabled` and
+`ingress_host` binding paths must occur together.
 
 Application, check, database and owner identifiers start with a lowercase ASCII
 letter or digit and continue with lowercase letters, digits, underscores or
@@ -829,7 +833,11 @@ with a 500 ms busy timeout. A reader can open an initialized ledger without
 reserving the writer. Schema version 1 accepts only typed digests for
 identities and relationships. A sequence number orders immutable intent and
 outcome events. A reader can enumerate per-environment plan and inventory
-references and resolve their immutable objects by verified content digest. This
+references and resolve their immutable objects by verified content digest. The
+inventory key pairs the resource digest with its environment because identical
+content can occur in multiple environments. Ownership must still be verified
+against the live target. Recovery starts with a job ID and enumerates all
+steps, including those without events, and each event's evidence digests. This
 excludes general payload columns. The schema alone cannot certify the
 provenance of arbitrary digest bytes.
 
@@ -838,6 +846,15 @@ provenance of arbitrary digest bytes.
 Submission transactionally creates or finds a job by its scope-qualified
 idempotency key. Reusing a key with a different plan hash is a conflict (exit
 `5`).
+
+The submission map associates each environment, canonical operation and caller
+key with a single job and its frozen plan. SQLite reserves the writer before
+lookup. A missing entry adds the job and mapping together. For an existing
+entry, following the job's plan reference suffices to decide replay or conflict
+without copying its digest into the mapping. Neither branch writes any history,
+so even a repeat after completion preserves the original state. A uniqueness
+collision rolls back both inserts before one fresh lookup. Without a matching
+mapping the caller receives an integrity failure.
 
 ### 11.3. Supervision
 

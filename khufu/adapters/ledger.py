@@ -43,17 +43,27 @@ class _Store:
         Raises
         ------
         LedgerError
-            On contention or integrity failure.
+            On general transaction failure.
+        LedgerBusyError
+            When another writer holds the reservation.
+        LedgerUniqueError
+            When a unique key already exists.
         """
         try:
             with self._db:
                 self._db.execute("BEGIN IMMEDIATE")
                 yield
         except sqlite3.Error as error:
-            if error.sqlite_errorcode in {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}:
+            code = getattr(error, "sqlite_errorcode", None)
+            if code in {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}:
                 message = "ledger busy"
-                raise model.LedgerError(message) from None
+                raise model.LedgerBusyError(message) from None
             message = "ledger transaction failed"
+            if code in {
+                sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY,
+                sqlite3.SQLITE_CONSTRAINT_UNIQUE,
+            }:
+                raise model.LedgerUniqueError(message) from None
             raise model.LedgerError(message) from None
 
     def insert(self, record: model.Record) -> None:
@@ -102,6 +112,30 @@ class _Store:
             return typ.cast("T", decode_event(row[1:]))
         return kind(*(Digest._restore(part) for part in row))
 
+    def _references[T: (model.Plan, model.Inventory, model.Step, model.Artefact)](
+        self, kind: type[T], parent: Digest
+    ) -> tuple[T, ...]:
+        """Read a two-digest relation using its closed table declaration.
+
+        Returns
+        -------
+        tuple[T, ...]
+            Records matching the parent in stable child order.
+        """
+        table = TABLES[kind]
+        child, owner = table.columns.split(",")
+        sql = " ".join((
+            "SELECT",
+            child,
+            "FROM",
+            table.name,
+            "WHERE",
+            owner,
+            "=? ORDER BY 1",
+        ))
+        rows = self._db.execute(sql, (bind_digest(parent),))
+        return tuple(kind(Digest._restore(row[0]), parent) for row in rows)
+
     def owned[T: (model.Plan, model.Inventory)](
         self, kind: type[T], environment: Digest
     ) -> tuple[T, ...]:
@@ -111,14 +145,36 @@ class _Store:
         -------
         tuple[T, ...]
             Plans or resources in digest order.
+
+        Raises
+        ------
+        LedgerError
+            When a caller supplies a relation from another scope.
         """
-        sql = (
-            "SELECT plan FROM plans WHERE environment=? ORDER BY 1"
-            if kind is model.Plan
-            else "SELECT resource FROM inventories WHERE environment=? ORDER BY 1"
-        )
-        rows = self._db.execute(sql, (bind_digest(environment),))
-        return tuple(kind(Digest._restore(row[0]), environment) for row in rows)
+        if kind not in {model.Plan, model.Inventory}:
+            message = "invalid environment relation"
+            raise model.LedgerError(message)
+        return self._references(kind, environment)
+
+    def steps(self, job: Digest) -> tuple[model.Step, ...]:
+        """Enumerate steps, for example store.steps(job_id).
+
+        Returns
+        -------
+        tuple[model.Step, ...]
+            All steps for this job in digest order.
+        """
+        return self._references(model.Step, job)
+
+    def artefacts(self, event: Digest) -> tuple[model.Artefact, ...]:
+        """Enumerate artefacts, for example store.artefacts(event_id).
+
+        Returns
+        -------
+        tuple[model.Artefact, ...]
+            All artefacts for this event in digest order.
+        """
+        return self._references(model.Artefact, event)
 
     def events(self, job: Digest) -> tuple[model.Event, ...]:
         """Read a job history, for example store.events(job.job).

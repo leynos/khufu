@@ -28,16 +28,21 @@ def _local(path: Path) -> bool:
         os.close(fd)
 
 
-def _repository(path: Path) -> bool:
-    """Recognize ordinary checkouts, linked worktrees and bare Git roots.
+def _check_ancestor(parent: Path) -> None:
+    """Check each existing component independently of its mount type.
 
-    Returns
-    -------
-    bool
-        Whether a repository marker is present.
+    Raises
+    ------
+    LedgerError
+        For a symlink or a repository root.
     """
-    bare = (path / "HEAD").exists() and (path / "objects").exists()
-    return bare or (path / ".git").exists(follow_symlinks=False)
+    if parent.is_symlink():
+        message = "unsupported ledger location"
+        raise LedgerError(message)
+    bare = (parent / "HEAD").exists() and (parent / "objects").exists()
+    if bare or (parent / ".git").exists(follow_symlinks=False):
+        message = "repository ledger location"
+        raise LedgerError(message)
 
 
 def _check_path(path: Path) -> None:
@@ -48,15 +53,17 @@ def _check_path(path: Path) -> None:
     LedgerError
         If storage cannot safely be created here.
     """
+    backing = Path(path.anchor)
     for parent in (*reversed(path.parents), path):
         if not parent.exists(follow_symlinks=False):
             break
-        if parent.is_symlink() or not _local(parent):
-            message = "unsupported ledger location"
-            raise LedgerError(message)
-        if _repository(parent):
-            message = "repository ledger location"
-            raise LedgerError(message)
+        backing = parent
+        _check_ancestor(parent)
+    # A nested local mount may live below an unsupported root filesystem.
+    # Check before mkdir, then recheck each actual object in _private.
+    if not _local(backing):
+        message = "unsupported ledger location"
+        raise LedgerError(message)
 
 
 def _private(path: Path, mode: int) -> None:

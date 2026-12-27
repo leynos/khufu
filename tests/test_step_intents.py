@@ -268,3 +268,45 @@ def test_ambiguous_sibling() -> None:
     assert sibling.phase is j.Phase.INDETERMINATE, "Sibling remains replayable"
     assert sibling.intent == second, "Concurrent intent lost"
     assert sibling.outcome is None, "Unobserved outcome fabricated"
+
+
+@pytest.mark.parametrize("source", ["another job", "another step", "wrong kind"])
+@pytest.mark.parametrize("change", [FIRST, observed(j.Result.SUCCESS)])
+def test_unrelated_event(
+    tmp_path: Path, source: str, change: j.Intent | j.Observation
+) -> None:
+    """A port caller cannot classify another step's evidence or swap event kinds."""
+    from khufu.application.ledger import append
+    from khufu.domain import ledger as m
+
+    other = Digest.of(b"other")
+    event = Digest.of(b"event")
+    sibling = Digest.of(b"sibling")
+    sources = {"another job": other, "another step": sibling, "wrong kind": STEP}
+    kinds = (EventKind.INTENT, EventKind.OUTCOME)
+    if isinstance(change, j.Observation):
+        kinds = (EventKind.OUTCOME, EventKind.INTENT)
+    kind = kinds[1] if source == "wrong kind" else kinds[0]
+    row = m.Event(event, sources[source], kind)
+    with ledger(tmp_path) as store:
+        enqueue(store)
+        append(
+            store,
+            m.Environment(other),
+            m.Plan(other, other),
+            m.Job(other, other, other),
+            m.Step(other, other),
+            m.Step(sibling, JOB),
+            row,
+        )
+        with (
+            pytest.raises(m.LedgerError, match="unrelated ledger event"),
+            store.transaction(),
+        ):
+            store.record(JOB, change, event)
+    with ledger(tmp_path) as reader:
+        owner = other if source == "another job" else JOB
+        assert reader.events(owner) == (row,), "Refusal changed evidence"
+        with pytest.raises(m.LedgerError, match="unavailable job history"):
+            reader.history(owner)
+        assert not reader.history(JOB if owner == other else other), "History leaked"

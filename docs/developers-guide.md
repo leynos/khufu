@@ -502,12 +502,24 @@ parent deletion. Use a forward migration to add new state fields, never an
 unbounded text or JSON payload. Transition logic belongs to roadmap 2.2.2 and
 submission to 2.2.3.
 
-To recover a job, use `store.lookup(Job, job_id)` and `store.events(job_id)`.
-The latter returns intents and outcomes in insertion order across steps. Use
+Start recovery with `store.lookup(Job, job_id)`. Enumerate every step with
+`store.steps(job_id)`, including steps with no events. Read intents and
+outcomes in insertion order across steps with `store.events(job_id)`. For each
+event, discover its evidence with `store.artefacts(event.event)`. Use
 `store.owned(Plan, environment)` or `store.owned(Inventory, environment)` to
-enumerate each scope. Stage immutable, redacted plan and resource objects
-before appending their references. Name each private file with its lowercase
-SHA-256 hex digest in a dedicated local object directory. The storage adapter's
+enumerate each environment's references. These four two-digest relations share
+a private reader for child and parent pairs in the closed schema. Use a
+separate reader when ordering depends on sequence, as for events.
+
+Inventory lookup requires both identities, as in
+`store.lookup(Inventory, resource, environment)`. Two environments can
+reference identical content. Neither the digest nor a scoped reference proves
+live resource ownership. Verify the authenticated cluster, resource identity
+and ownership before acting on a reference.
+
+Stage immutable, redacted plan and resource objects before appending their
+references. Name each private file with its lowercase SHA-256 hex digest in a
+dedicated local object directory. The storage adapter's
 `ledger_location.resolve` checks the permissions and digest before returning
 bytes. Refuse missing or mismatched objects. Resolving a record does not
 authorize cluster mutation.
@@ -518,12 +530,15 @@ boundary cannot defend against a process modifying its own Python objects or
 making unsupported direct writes to the database.
 
 State requires a private 0700 directory and 0600 files. The Linux adapter uses
-mount IDs from procfs and accepts ext4, XFS, Btrfs, F2FS and ZFS. Unknown
-mounts, links and Git repositories are refused. Keep the parent directory
-hierarchy trusted and stable during use. Path checks cannot protect against
-concurrent replacement by another process with the same permissions. Do not
-repair a failed migration by deleting the database. Preserve all SQLite
-sidecars and restore from a verified backup if needed.
+mount IDs from procfs and accepts ext4, XFS, Btrfs, F2FS and ZFS. It checks the
+nearest existing directory before creation, then qualifies the directory and
+existing files individually. An unsupported ancestor mount may contain a
+separate supported mount. All ancestors remain subject to symlink and Git
+repository checks. Keep the parent directory hierarchy trusted and stable
+during use. Path checks cannot protect against concurrent replacement by
+another process with the same permissions. Do not repair a failed migration by
+deleting the database. Preserve all SQLite sidecars and restore from a verified
+backup if needed.
 
 ## Recording job and step progress
 
@@ -537,9 +552,12 @@ Use `khufu.application.jobs.advance` for one transition and `recover` to read
 the state by job identity. A job starts queued. The service reserves the writer
 before replaying prior transitions. For an intent or an observation, it writes
 the existing ledger event and classified history row in the same transaction.
-The history is the sole source of current state. Only after a successful commit
-may an executor start its effect. For example, with a registered step in a
-running job, the following records an observation.
+The storage port verifies that the job owns the step and that the event belongs
+to that step with the corresponding intent or outcome kind. It rejects a
+mismatched reference before writing the classification. The history is the sole
+source of current state. Only after a successful commit may an executor start
+its effect. For example, with a registered step in a running job, the following
+records an observation.
 
 ```python
 from khufu.application.jobs import advance
@@ -564,3 +582,21 @@ worker from a lost worker or tell whether an external effect ran.
 An invalid transition raises `TransitionError` with reason `illegal_transition`
 and appends nothing. The storage port and replay reducer are shared by future
 workers and observers. Neither launches commands.
+
+### Internal job submission
+
+Use `khufu.application.submission.submit` for reservation and replay. The
+caller supplies the registered plan, the submitting descriptor's canonical path
+and a digest of the caller key. For example, both Episodic and Ghillie use
+`("run", "create")`, hashed as `run.create`. Their environment digests keep the
+key spaces independent. The manager evidence is a trusted input from the
+caller. Absent evidence or a mismatch in user or environment returns
+`USER_MANAGER_UNAVAILABLE` before storage access.
+
+A new receipt represents a committed queued job. An identical request returns
+the same job with `created=False`. Use `acknowledgement` to encode either as
+`accepted`. Observe the job separately to determine its outcome. A changed plan
+yields `IDEMPOTENCY_CONFLICT` (exit 5). A busy writer returns retryable
+`LEDGER_BUSY`. A uniqueness collision without a resolvable winner returns
+`LEDGER_INTEGRITY`. Both storage failures use exit 7. The service performs no
+manager probe or dispatch and has no public command in this increment.

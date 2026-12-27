@@ -13,10 +13,6 @@ if typ.TYPE_CHECKING:
     from pathlib import Path
 
 COLUMNS = {
-    "job_history": (
-        "sequence job action step attempt event effect inputs observer "
-        "retry recovery result evidence"
-    ),
     "environments": "environment",
     "plans": "plan environment",
     "jobs": "job plan environment",
@@ -38,15 +34,73 @@ def test_schema(tmp_path: Path) -> None:
             "Incorrect schema version"
         )
         assert db.execute("pragma journal_mode").fetchone() == ("wal",), "WAL disabled"
-        actual = {
-            name: " ".join(
-                r[1] for r in db.execute("select * from pragma_table_info(?)", (name,))
-            )
-            for (name,) in db.execute(
-                "select name from sqlite_schema where type='table'"
-            )
-        }
-        assert actual == COLUMNS, "Column allowlist violated"
+        tables = dict(
+            db.execute("SELECT name,sql FROM sqlite_schema WHERE type='table'")
+        )
+        _check_history(db, tables.pop("job_history"))
+        assert tables.keys() == COLUMNS.keys(), "Table allowlist violated"
+        for name, fields in COLUMNS.items():
+            rows = db.execute("SELECT * FROM pragma_table_xinfo(?)", (name,))
+            actual = [row[1:] for row in rows]
+            expected = _declarations(name, fields, tables[name])
+            assert actual == expected, "Column declaration drift"
+
+
+def _check_history(db: sqlite3.Connection, ddl: str) -> None:
+    """Check optional version 2 fields and digest bounds including foreign keys."""
+    rows = db.execute("SELECT * FROM pragma_table_xinfo('job_history')")
+    actual = [row[1:] for row in rows]
+    expected = [
+        ("sequence", "INTEGER", 0, None, 1, 0),
+        ("job", "BLOB", 1, None, 0, 0),
+        ("action", "TEXT", 1, None, 0, 0),
+        ("step", "BLOB", 0, None, 0, 0),
+        ("attempt", "BLOB", 0, None, 0, 0),
+        ("event", "BLOB", 0, None, 0, 0),
+        ("effect", "INTEGER", 0, None, 0, 0),
+        ("inputs", "BLOB", 0, None, 0, 0),
+        ("observer", "BLOB", 0, None, 0, 0),
+        ("retry", "INTEGER", 0, None, 0, 0),
+        ("recovery", "INTEGER", 0, None, 0, 0),
+        ("result", "INTEGER", 0, None, 0, 0),
+        ("evidence", "BLOB", 0, None, 0, 0),
+    ]
+    assert actual == expected, "History declaration drift"
+    assert ddl.endswith(" STRICT"), "History type enforcement disabled"
+    for field in ("attempt", "inputs", "observer", "evidence"):
+        assert f"CHECK(length({field})=32)" in ddl, "Unbounded history digest"
+    refs = db.execute("SELECT * FROM pragma_foreign_key_list('job_history')")
+    targets = {row[3]: (row[2], row[4]) for row in refs}
+    assert targets == {
+        "job": ("jobs", None),
+        "step": ("steps", None),
+        "event": ("events", "event"),
+    }, "History lost its typed references"
+
+
+def _declarations(
+    name: str, fields: str, ddl: str
+) -> list[tuple[str, str, int, None, int, int]]:
+    """Check key and value constraints independently.
+
+    Returns
+    -------
+    list[tuple[str, str, int, None, int, int]]
+        Allowed name, type, nullability, default, key position and hidden flag.
+    """
+    columns = fields.split()
+    widths = {"plans": 2, "inventories": 2, "idempotency": 3, "artefacts": 2}
+    expected = []
+    for index, field in enumerate(columns, 1):
+        key = index if index <= widths.get(name, 1) else 0
+        kind = "INTEGER" if field in {"sequence", "kind"} else "BLOB"
+        expected.append((field, kind, int(field != "sequence"), None, key, 0))
+        if kind == "BLOB":
+            assert f"CHECK(length({field})=32)" in ddl, "Unbounded digest"
+    if name == "events":
+        assert "CHECK(kind IN (1,2))" in ddl, "Open event vocabulary"
+    assert ddl.endswith(" STRICT"), "SQLite type enforcement disabled"
+    return expected
 
 
 @pytest.mark.parametrize("version", [0, 1, 2, 3, -1])

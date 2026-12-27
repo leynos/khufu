@@ -1,9 +1,10 @@
 # 2.2.3. Submit jobs with scope-qualified idempotency
 
-Status: APPROVED. This task makes a submission retry return the one durable job
-for that request, including when two processes submit at once. Success is
-observable when identical scoped submissions converge on one job, a changed
-plan conflicts with exit code 5, and unrelated scopes remain independent.
+Status: IMPLEMENTED (review pending). This task makes a submission retry return
+the one durable job for that request, including when two processes submit at
+once. Success is observable when identical scoped submissions converge on one
+job, a changed plan conflicts with exit code 5, and unrelated scopes remain
+independent.
 
 ## Scope and design traceability
 
@@ -79,13 +80,13 @@ and transactional adapter.
   leaves job, key, and event counts unchanged.
 - Repeating a tuple with a different digest returns the documented conflict
   code and exit code `5`, and leaves the complete ledger history unchanged.
-- A two-process race test uses a Cuprum-controlled barrier so both processes
-  owned IPC barrier before either process reserves SQLite's writer. Each
-  bounded round confirms both processes are ready before release and waits for
-  both to finish. Repeated matching-digest races produce exactly one key row
-  and one job, and both callers return the same job ID. In different-digest
-  races either digest may win. The other caller receives conflict `5` without
-  an extra job.
+- A two-process race test uses a Cuprum-controlled barrier to hold both
+  processes before either process reserves SQLite's writer. Each bounded round
+  confirms both processes are ready before release and waits for both to
+  finish. Repeated matching-digest races produce exactly one key row and one
+  job, and both callers return the same job ID. In different-digest races
+  either digest may win. The other caller receives conflict `5` without an
+  extra job.
 - Tests inject a failure between job and key inserts and verify rollback from
   a reopened connection. They simulate a committed transaction with a lost
   reply, then repeat the same request and verify it returns the queued job
@@ -245,3 +246,200 @@ During implementation, update this plan with predecessor and candidate SHAs,
 two-process race counts, Hypothesis coverage, conflict and unchanged-history
 evidence, exact installed wheel digest, consumer revisions, gate results, and
 remaining limitations. Keep credentials and unbounded logs out of the plan.
+
+### M1 reconciliation on 27 December 2026
+
+At predecessor `9e1870a` the version 2 storage port exposes transactions,
+lookup by composite primary key and typed inserts. Its idempotency relation
+already references the job in the same environment. No schema change is needed.
+The requested scope uses the descriptor's canonical command path. The
+application compares trusted manager evidence to the expected user and
+environment before the first port call. Systemd discovery and dispatch are
+separate work under 2.2.4.
+
+| Input after manager check                        | Pure decision | Transaction            | Exit |
+| ------------------------------------------------ | ------------- | ---------------------- | ---- |
+| New scoped key and registered frozen plan        | Create        | Insert job and mapping | 0    |
+| Existing scoped key and matching referenced plan | Replay        | Read key, job and plan | 0    |
+| Existing scoped key and different digest         | Conflict      | Read key, job and plan | 5    |
+
+The outcome is an internal receipt with a typed job identity or a bounded
+failure. Serialize the receipt as an accepted acknowledgement. A replay says
+nothing about completion. The writer reserves SQLite before lookup. Decode
+unique collisions separately and re-read once after rollback. Return a storage
+error if no winner exists. Busy and other failures never count as a successful
+replay.
+
+### M2 and M3 evidence on 27 December 2026
+
+The state machine compares the persisted map and recovered states after every
+rule. It runs up to 15 examples of eight steps, with a separate required replay
+for every state. The independent database reader observed no extra job after a
+failed mapping insert. Reopening after losing a receipt preserved the job and
+complete history. The behaviour scenario repeats this through a fresh
+connection. Each run of the race suite used three matching rounds, three
+different-plan rounds and one independent-operation round. Both interpreters
+signalled readiness in every round. All seven rounds converged.
+
+An initial control patched a different module from the one pytest collected.
+Calling the test functions directly with fresh directories and in-memory
+patches then demonstrated all three failures at the intended assertions.
+Forcing requests into one environment triggered `Distinct identities merged`.
+Forcing replay on any existing plan triggered `Changed digest was accepted`.
+Inserting a new environment on conflict triggered
+`Replay or conflict mutated history`. No patch persisted.
+
+The following focused run passed 149 tests with one SlipCover assertion rewrite
+warning. The only missed statements in the two submission modules were imports
+guarded by `TYPE_CHECKING`.
+
+```sh
+CI=true PYTEST_XDIST_AUTO_NUM_WORKERS=2 uv run --locked --with slipcover==1.1.0 --with coverage \
+  python -m slipcover --branch --xml --out build/submission-coverage.xml -m pytest -v -n auto \
+  tests/test_submission*.py tests/test_ledger*.py tests/test_import_boundaries*.py
+```
+
+### M4 installed evidence on 27 December 2026
+
+The candidate was the implementation over `439f08f`, before its first commit.
+The runtime source checksum below was
+`cf11d2f1c353e5e4b9ebdce07271a6ab814df804592d5c7ab2a57efcc836717d`. The
+installed `khufu-cli` 0.1.0 wheel on CPython 3.14.7 had SHA-256
+`80732456b671ce7122203103bdb7e6892e7f53d24748cf3adbda4eefe7dd39d5`. Set `ep` and
+`ghillie` to the clean archives of Episodic
+`93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c` and Ghillie
+`bbdfa6177783d620ec905c1f3171669bdb07c6a1` respectively.
+
+```sh
+sha256sum khufu/{adapters/ledger,application/submission,domain/{ledger,submission}}.py | sha256sum
+set -eo pipefail; b=build/submission-wheel
+uv build --wheel --out-dir "$b"
+sha256sum "$b"/*.whl
+uv venv --python 3.14 "$b/.venv"
+UV_PROJECT_ENVIRONMENT="$b/.venv" uv sync --locked --no-dev --no-build --no-install-project
+uv pip install --no-deps --python "$b/.venv/bin/python" "$b"/*.whl
+build/submission-wheel/.venv/bin/python -I - "$ep" "$ghillie" <<'PY'
+import dataclasses, json, shutil, sys, tempfile
+from pathlib import Path
+from khufu.adapters.contract import Checkout
+from khufu.application.contract import discover
+from khufu.adapters.ledger import ledger
+from khufu.application.jobs import recover
+from khufu.application.ledger import append
+from khufu.application.submission import acknowledgement, submit
+from khufu.domain.jobs import State
+from khufu.domain.ledger import Digest, Environment, Plan
+from khufu.domain.submission import Manager, Receipt, Request
+from khufu.schemas.envelope import Exit, Failure, encode
+
+assert Path(sys.prefix) in Path(submit.__code__.co_filename).parents
+jobs = set()
+with tempfile.TemporaryDirectory() as td:
+    state = Path(td)/"state"
+    for src, app, secret, name, check in (
+        (sys.argv[1],"episodic","existingSecretName","DATABASE_URL","series-profile-create-read"),
+        (sys.argv[2],"ghillie","secrets.existingSecretName","GHILLIE_DATABASE_URL","deterministic-report"),
+    ):
+        root = shutil.copytree(src,Path(td)/app,symlinks=True)
+        raw = Path(f"tests/fixtures/contracts/{app}.toml").read_bytes()
+        (root/".khufu.toml").write_bytes(raw)
+        model = discover(Checkout(root))
+        assert model.application == app and model.chart.bindings.application_secret == secret
+        assert model.environment[0].name == name and model.checks.functional == (check,)
+        env = Digest.of(model.chart.path.encode())
+        owner = Manager(env,1000)
+        req = Request(Plan(Digest.of(raw),env),("run","create"),Digest.of(b"smoke"))
+        assert req.scope == Digest.of(b"run.create")
+        with ledger(state) as store:
+            append(store,Environment(env),req.plan)
+            receipt = submit(store,req,owner,owner)
+            assert isinstance(receipt,Receipt) and receipt.created
+            jobs.add(receipt.job.job)
+        with ledger(state) as reader:
+            replay = submit(reader,req,owner,owner)
+            assert replay == Receipt(receipt.job,created=False)
+            assert recover(reader,replay.job.job).state is State.QUEUED
+            changed = dataclasses.replace(req,plan=Plan(Digest.of(b"changed"),env))
+            refusal = submit(reader,changed,owner,owner)
+            assert isinstance(refusal,Failure) and refusal.exit is Exit.CONFLICT
+            assert refusal.code == "IDEMPOTENCY_CONFLICT"
+            for value in (acknowledgement(receipt),acknowledgement(replay),refusal):
+                doc = encode(value,command="run.create",request_id="probe")
+                assert len(doc) <= 65536
+                print(app,len(doc),json.loads(doc)["status"])
+    assert len(jobs)==2
+assert not Path(td).exists()
+PY
+```
+
+Both consumers returned accepted envelopes of 348 and 349 bytes for creation
+and replay respectively, followed by a 214-byte conflict envelope. The private
+copies and database were removed. The contract bytes stand in for frozen plan
+inputs and chart paths distinguish test environments. Manager evidence was
+supplied directly. No application operation ran, and no image, cluster,
+platform lock, publication or pinned adoption was qualified here.
+
+The same installed wheel passed all 32 focused tests with development
+dependencies added. A first run attempted to write pytest's cache under `/dev`
+because its configuration file was `/dev/null`. The following local
+configuration kept the cache in the build directory and passed cleanly.
+
+```sh
+(
+set -eo pipefail
+b=build/submission-wheel
+UV_PROJECT_ENVIRONMENT="$b/.venv" uv sync --locked --no-build --no-install-project --inexact
+mkdir -p "$b/tests/fixtures"
+touch "$b/tests/__init__.py"
+cp tests/*submission*.py tests/submission.feature "$b/tests/"
+cp -r tests/fixtures/contracts "$b/tests/fixtures/"
+cd "$b"
+unset PYTHONPATH
+printf '[pytest]\n' > pytest.ini
+.venv/bin/python -c 'import khufu,sys; assert khufu.__file__.startswith(sys.prefix)'
+.venv/bin/python -m pytest -c pytest.ini -q tests
+)
+```
+
+### M5 handoff
+
+The design and developer guide describe the reservation boundary. Focused Ruff,
+ty, Pylint, DF12, interrogate, Skylos, Vulture and Nose checks passed.
+CodeScene reported 10.00 on each changed Python file. Repeat installed
+qualification after any predecessor change that alters the candidate.
+
+### Integrated predecessor qualification
+
+After integrating `e4dab8efceac3b82c6cceb0fc730908219c2ebf7` into the staged
+candidate, the `khufu` Git tree was `e0349860358c0263ade44a8cd27654f593bc53d9`.
+The four-file checksum was
+`0d2abda4e4bda40350b39c4f4313ee7da6cd68696b4170795381b0bc8bae845b`. Rebuilding
+with the M4 commands and adding `--clear` to `uv venv` for the dedicated
+environment produced wheel SHA-256
+`09ecf41c32b37381b75c49ee03cea68bd2f914b4bde2bf1d56a5d0137b64ca87`. Both pinned
+archive probes retained the same envelope lengths, identities on replay and
+conflict behaviour. Temporary copies and ledger were removed. All 32 installed
+tests passed. No change to the submission code was needed for the integrated
+storage revisions.
+
+The focused run below passed 208 tests with one SlipCover rewrite warning. The
+three M2 mutations failed at the same assertions when repeated from a pytest
+hook after scenario registration. Importing the behaviour module outside pytest
+had failed because no feature configuration was active.
+
+```sh
+CI=true PYTEST_XDIST_AUTO_NUM_WORKERS=2 uv run --locked --with slipcover==1.1.0 --with coverage \
+  python -m slipcover --branch --xml --out build/submission-coverage.xml -m pytest -v -n auto \
+  tests/test_submission*.py tests/test_ledger*.py tests/test_job_state_machine*.py tests/test_step_intents.py \
+  tests/test_import_boundaries*.py
+```
+
+### Local acceptance
+
+All nine commands in the validation section exited 0 on staged tree
+`a5b1ffd93976c1df4c36151466dae03cd8880262` before this evidence note. Logs use
+`/tmp/*-khufu-roadmap-2.2.3.out`. Ordinary and instrumented runs each passed
+610 tests with five snapshots. SlipCover counted 5,614 of 5,770 repository
+lines (97.30%) outside the virtual environment. The instrumented run emitted
+one assertion rewriting warning. Audit excluded the unpublished local project.
+No worker was started.
