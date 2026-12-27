@@ -587,3 +587,34 @@ command. Ruff format, Ruff check and ty passed on the two changed test files.
 ```sh
 uv run --locked pytest -q tests/test_ledger*.py --tb=short
 ```
+
+### Integrated verification at `3ab44e4`
+
+The tested revision was `3ab44e40b6ebe34f311e0cc3444379737f72f80a` with parent
+`0a350707d200f889f38433d06dc52d370b21cd43`. Each command below exited zero. The
+test target passed 634 tests and 5 snapshots. The audit excluded the
+unpublished local package. Local gate logs are at
+`/tmp/<target>-khufu-roadmap-2.2.1-merged-0a35070.out`.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+make test PYTEST_XDIST_WORKERS=1
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52144165089) and
+[CI](https://github.com/leynos/khufu/actions/runs/52144165104) passed on that
+head. The hosted coverage run reported 634 passes, one warning and 97.17%
+project coverage against a 97.99% baseline.
+
+This verifies the version 1 ledger and includes the bare repository and writer
+reservation controls. The 97.38% coverage result belongs to the earlier
+`990d3b7` candidate. This task does not establish a consumer job submission
+flow. PR #66 remains open. Verify the landed base, integrated head, required
+checks and formal review before merge.
