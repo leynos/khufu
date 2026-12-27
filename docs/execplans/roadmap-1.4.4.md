@@ -48,7 +48,7 @@ can be empty. Never hard-code example applications as available.
 
 Measure with `git diff --cached --numstat` against the integrated predecessor.
 Allow 465 implementation lines for descriptor facts, projection, resource
-lookup and dispatch, 875 lines for tests and snapshots, and 150 lines for skill
+lookup and dispatch, 915 lines for tests and snapshots, and 150 lines for skill
 and guides. Exclude this plan. Keep individual files under 400 lines. Reuse
 locked dependencies and existing CI. Reassess a breach, missing public dispatch
 interface or conflicting contract before proceeding. Record any revision here
@@ -651,3 +651,25 @@ The integration of `04995fa` with `f3d287a` passed all nine local gates,
 including 629 tests and six snapshots. The installed skill probe now compares
 the bytes with the packaged source and verifies all four command bindings. The
 altered content and missing binding controls failed as expected.
+
+## Installed probe coverage repair
+
+[CI 52140588713](https://github.com/leynos/khufu/actions/runs/52140588713)
+passed 629 tests at `b8cb7cd7d355f5b3ac247897bbe548168fb6ac0d` but measured
+96.96% coverage against a 97.99% baseline. The isolated script checked the
+installed examples without exercising its verification logic in the test
+process. Preserve that independent run and repeat the installed console checks
+from the test process. Reject an identical copy outside the environment,
+altered installed bytes and an invalid selection passed to the success reader.
+Restore the temporary skill in a finally block and require its bindings again.
+
+The lead approved 915 test and fixture lines for these controls. The measured
+total is 907 against `b6677b9`. Ruff, ty, Pylint, DF12, Nose and CodeScene
+passed. The focused run below passed 12 tests with the existing SlipCover
+assertion rewriting warning. It covered 156 of 183 lines in the wheel probe.
+Repeat the full coverage run before claiming a project result.
+
+```sh
+uv run --locked --with slipcover==1.1.0 python -m slipcover --branch --xml --out build/context-coverage.xml \
+  -m pytest -n 2 -q tests/test_{installed_context,protocol_wheel}.py --tb=short
+```

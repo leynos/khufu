@@ -5,13 +5,16 @@ Exercise khufu.console and verify that the path from khufu.skills.workflow
 still exposes both consumer smoke examples after the command exits.
 """
 
+import asyncio
 import contextlib
 import tempfile
 import typing as typ
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
+from tests import protocol_wheel
 from tests.test_package_boundaries import ROOT, _builder, _require_success
 
 if typ.TYPE_CHECKING:
@@ -51,3 +54,32 @@ def test_installed_context(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
         monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
         probe = _builder(str(python))("-I", str(ROOT / "tests/protocol_wheel.py"))
         _require_success(probe, tmp_path)
+
+        monkeypatch.chdir(tmp_path)
+        runtime = SimpleNamespace(prefix=str(python.parents[1]), executable=str(python))
+        monkeypatch.setattr(protocol_wheel, "sys", runtime)
+        _check_installed_controls(tmp_path, python.parents[1])
+
+
+def _check_installed_controls(root: Path, prefix: Path) -> None:
+    """Reject redirected and altered files, then recheck the restored wheel."""
+    assert asyncio.run(protocol_wheel._context()), (
+        "Installed command metadata disagrees"
+    )
+    result = asyncio.run(protocol_wheel._result("skill-path"))
+    skill = Path(result["path"])
+    assert skill.resolve().is_relative_to(prefix), "Unsafe path"
+    original = skill.read_bytes()
+    outside = root / "SKILL.md"
+    outside.write_bytes(original)
+    assert not protocol_wheel._check_skill(outside), "Accepted an external copy"
+    try:
+        skill.write_bytes(original + b"\n")
+        assert not asyncio.run(protocol_wheel._context()), (
+            "Accepted altered skill bytes"
+        )
+    finally:
+        skill.write_bytes(original)
+    assert protocol_wheel._check_skill(skill), "Restoration lost workflow bindings"
+    with pytest.raises(RuntimeError, match="Installed invocation failed"):
+        asyncio.run(protocol_wheel._result("agent-context", "--command", "unknown"))
