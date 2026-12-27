@@ -7,6 +7,9 @@ import hypothesis
 import pytest
 from hypothesis import strategies as st
 
+from khufu.application.checks import HostApproval, plan_checks
+from khufu.cli.checks import failure
+from khufu.domain.checks import CheckRefusal
 from khufu.schemas.contract import ContractError, decode
 from khufu.schemas.envelope import encode
 
@@ -292,3 +295,67 @@ def test_reference_order_and_identity() -> None:
     with pytest.raises(ValueError, match="Invalid application requirement"):
         dc.replace(checks, fixtures=(host.identifier,))
     assert dc.replace(checks, ordered=(host, free)).consistent(), "Valid order refused"
+
+
+def test_job_secret_reference_must_be_declared() -> None:
+    """Reject a job Secret name with no matching environment declaration."""
+    declaration = b'secret_refs = ["GHILLIE_DATABASE_URL"]'
+    undeclared = b'secret_refs = ["UNDECLARED_SECRET"]'
+    with pytest.raises(ContractError) as error:
+        decode(GH.replace(declaration, undeclared, 1))
+    assert error.value.failure.field == (
+        "/checks/declarations/deterministic-report/secret_refs/0"
+    ), "Undeclared Secret reference accepted"
+
+
+def test_incomplete_ingress_precedes_category_mismatch() -> None:
+    """Chart validation must precede check declaration validation."""
+    data = GH.replace(
+        b"[chart.bindings]", b'[chart.bindings]\ningress_host = "ingress.host"'
+    )
+    with pytest.raises(ContractError) as error:
+        decode(data.replace(b'category = "functional"', b'category = "fixtures"'))
+    assert error.value.failure.field == "/chart/bindings/ingress_enabled", (
+        "Lost ingress error"
+    )
+
+
+@pytest.mark.parametrize(
+    ("target", "field", "value"),
+    [
+        ("application", "application", "Invalid"),
+        ("variable", "name", "bad-name"),
+        ("job", "identifier", "bad name"),
+        ("job", "identifier", []),
+        ("job", "deadline_seconds", 0),
+        ("job", "deadline_seconds", 2**63),
+        ("job", "deadline_seconds", True),
+        ("job", "required", 1),
+        ("job", "result_schema", "python"),
+        ("job", "entrypoint", "script"),
+        ("job", "executor", "shell"),
+        ("job", "secret_refs", ("UNKNOWN",)),
+        ("job", "secret_refs", ("GHILLIE_DATABASE_URL",) * 2),
+        ("job", "secret_refs", ["GHILLIE_DATABASE_URL"]),
+        ("job", "artefacts", ("a", "a")),
+        ("job", "artefacts", ("bad name",)),
+        ("host", "image", "registry.example/app@sha256:" + "a" * 64),
+        ("host", "secret_refs", ("DATABASE_URL",)),
+    ],
+)
+def test_direct_refusal(target: str, field: str, value: object) -> None:
+    """Bypass construction on fresh values to isolate the planner's validation."""
+    candidate = decode(EP if target == "host" else GH)
+    declaration = candidate.checks.ordered[0]
+    if target == "variable":
+        # A dangling reference would mask a missing variable-name check.
+        object.__setattr__(declaration, "secret_refs", ())
+    subject = {"application": candidate, "variable": candidate.environment[0]}
+    object.__setattr__(subject.get(target, declaration), field, value)
+    revision = "a" * 40
+    approvals = ()
+    if target == "host":
+        approvals = (HostApproval(candidate.application, revision, declaration),)
+    result = plan_checks(candidate, revision, approvals)
+    assert isinstance(result, CheckRefusal), "Invalid direct declaration accepted"
+    assert failure(result).code == "INVALID_CHECKS", "Wrong validation refusal"

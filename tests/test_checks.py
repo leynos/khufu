@@ -107,29 +107,37 @@ def _no_command() -> cabc.Iterator[None]:
         command.assert_not_called()
 
 
-def test_exact_approval_match() -> None:
-    """Match every declared field in caller-supplied host approval."""
-    model = decode(EP)
-    host, job = model.checks.ordered
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("application", "other"),
+        ("revision", "b" * 40),
+        ("identifier", "other"),
+        ("entrypoint", "other"),
+        ("required", False),
+        ("category", "functional"),
+        ("dependencies", ("other",)),
+        ("deadline_seconds", 181),
+        ("result_schema", "json-v1"),
+        ("artefacts", ("report",)),
+        ("executor", "job"),
+        ("image", "registry.example/app@sha256:" + "a" * 64),
+        ("secret_refs", ("DATABASE_URL",)),
+    ],
+)
+def test_exact_approval_match(field: str, value: object) -> None:
+    """Changing any one reviewed field must invalidate the approval."""
+    model, host, job, approval = _episodic_review()
     assert job.dependencies == (host.identifier,), "Dependency order lost"
-    approval = HostApproval(model.application, REV, host)
     expected = PlannedChecks("episodic", REV, (host, job), (approval,))
     assert plan_checks(model, REV, (approval,)) == expected, "Approval not consumed"
-    for stale in (
-        dc.replace(approval, application="other"),
-        dc.replace(approval, revision="b" * 40),
-        *(
-            dc.replace(approval, declaration=changed)
-            for changed in (
-                dc.replace(host, identifier="other"),
-                dc.replace(host, entrypoint="other"),
-                dc.replace(host, required=False),
-            )
-        ),
-    ):
-        result = plan_checks(model, REV, (stale,))
-        assert isinstance(result, CheckRefusal), "Stale permission"
-        assert failure(result).exit == Exit.POLICY_REFUSAL, "Incorrect exit"
+    if field in {"application", "revision"}:
+        stale = dc.replace(approval, **{field: value})
+    else:
+        stale = dc.replace(approval, declaration=dc.replace(host, **{field: value}))
+    result = plan_checks(model, REV, (stale,))
+    assert isinstance(result, CheckRefusal), "Stale permission"
+    assert failure(result).exit == Exit.POLICY_REFUSAL, "Incorrect exit"
 
 
 def _with_ordered_checks(model: Contract, ordered: tuple[Check, ...]) -> Contract:
@@ -217,17 +225,6 @@ def test_report() -> None:
     malformed = plan_checks(model, REV, typ.cast("tuple[HostApproval,...]", (True,)))
     assert isinstance(malformed, CheckRefusal), "Boolean approval"
     assert failure(malformed).code == "INVALID_APPROVAL", "Wrong approval error"
-
-
-def test_job_secret_reference_must_be_declared() -> None:
-    """Reject a job Secret name with no matching environment declaration."""
-    declaration = b'secret_refs = ["GHILLIE_DATABASE_URL"]'
-    undeclared = b'secret_refs = ["UNDECLARED_SECRET"]'
-    with pytest.raises(ContractError) as error:
-        decode(GH.replace(declaration, undeclared, 1))
-    assert error.value.failure.field == (
-        "/checks/declarations/deterministic-report/secret_refs/0"
-    ), "Undeclared Secret reference accepted"
 
 
 @hypothesis.strategies.composite
@@ -322,18 +319,6 @@ def test_decoded_names_are_plannable() -> None:
     )
     model = decode(data.replace(b"GHILLIE_DATABASE_URL", b"_DATABASE_URL"))
     assert isinstance(plan_checks(model, REV), PlannedChecks), "Valid names rejected"
-
-
-def test_incomplete_ingress_precedes_category_mismatch() -> None:
-    """Chart validation must precede check declaration validation."""
-    data = GH.replace(
-        b"[chart.bindings]", b'[chart.bindings]\ningress_host = "ingress.host"'
-    )
-    with pytest.raises(ContractError) as error:
-        decode(data.replace(b'category = "functional"', b'category = "fixtures"'))
-    assert error.value.failure.field == "/chart/bindings/ingress_enabled", (
-        "Lost ingress error"
-    )
 
 
 @pytest.mark.parametrize(

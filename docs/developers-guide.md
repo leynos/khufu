@@ -518,7 +518,9 @@ application qualification.
 Reuse `khufu.schemas.contract.decode` for check declarations. Its
 `khufu.schemas.checks` helper preserves the category arrays and produces a
 deterministic topological order. Missing dependencies and cycles report the
-offending edge. Each reference has exactly one matching declaration.
+offending edge. Each reference has exactly one matching declaration. Reuse
+`khufu.schemas.check_limits` for field-specific schema checks before
+constructing the typed declarations.
 
 Reuse the application and variable grammars in `khufu.domain.contract`. Use
 `khufu.domain.checks` for check names, collection limits, pinned images and the

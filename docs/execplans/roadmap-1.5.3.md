@@ -5,8 +5,10 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current.
 
-Status: REVIEW REPAIR. All nine integrated gates passed with 617 tests. Hosted
-checks and review remain.
+Status: REVIEW REPAIR. All nine local gates (658 tests) and both hosted runs
+passed on `1fa7691`. The integration with `51bd036` passed focused tests,
+mutation controls and installed discovery. Full gates and review for the
+integrated candidate remain outstanding.
 
 Branch: `roadmap-1.5.3`
 
@@ -80,7 +82,7 @@ application, ports, adapter, and test trees. The check contract should fit
 those boundaries. No comparable 1.5.3 budget revision history exists yet.
 
 - Files: stop above 25 changed non-ExecPlan files.
-- Code: stop above 1,500 net lines.
+- Code: stop above 1,600 net lines.
 - Configuration: stop above 80 net lines.
 - Documentation: stop above 200 net lines, excluding ExecPlans.
 - Interface: stop if consumer execution or infrastructure lifecycle APIs are
@@ -131,7 +133,7 @@ those boundaries. No comparable 1.5.3 budget revision history exists yet.
 - [x] Local gates with 530 tests and hosted runs 52125233663 and
       52125233681 passed at `63ebe2a4a3c16726154e9fed6d55fb21741125a1`.
 - [x] Integrate the parent at `7d97453` and verify 592 tests on `3cd5d72`.
-- [ ] Repeat all gates after review 8125126974.
+- [x] Repeat all gates after review 8125126974 on `1fa7691` (658 tests).
 - [x] Address review 8123103208 and verify installed orphan key rejection.
 - [x] The orphan key repair passed 549 tests at
       `74ec54d783e99543958c2efb5855bea5bcd90783`. Hosted runs 52126373515 and
@@ -140,6 +142,23 @@ those boundaries. No comparable 1.5.3 budget revision history exists yet.
       `d3ea0e3d6641997b0da1a746b9a8d006ef013a88`. Local gates passed after a
       test rerun with 568 tests and six snapshots. Hosted runs 52127449609
       and 52127449533 passed at `04733b789abb827c54c5b70d43b0180ba909f4ff`.
+
+- [x] `27aa28f` reconciled bounds and evidence. CI 52129471327 and Act
+      52129471346 passed.
+- [x] `17ff2cc` strengthened ordering and approval tests. No separate hosted
+      run was found. The integrated successor `3cd5d72` retained discovery
+      controls and passed 592 tests, CI 52137718719 and Act 52137718828.
+- [x] `b0a9b4f` separated planning from wire failures. CI 52143292742 and Act
+      52143292740 passed.
+- [x] `90ef014` enforced typed group ordering. CI 52144921754 and Act
+      52144921760 passed.
+- [x] `6331289` separated ordering and consistency. Act 52145601471 passed.
+      CI 52145601526 failed the integrated module length check.
+- [x] `1fa7691` moved typed declarations and order validation into the
+      checks module. CI 52146435226 and Act 52146435228 passed.
+- [x] Reconcile `51bd036`, exercise all approval fields, run targeted
+      mutations and repeat installed discovery for review 8126576195.
+- [ ] Verify full gates and hosted checks on this integration.
 
 ## Surprises & discoveries
 
@@ -183,6 +202,13 @@ references, pinned Job image rule, known Secret references, and topological
 dependency order. A matching typed host assertion cannot make malformed values
 planable. The assertion remains caller-trusted input; downstream plan review
 and exact revision binding are the caller's responsibility.
+
+The last fully gated revision was `1fa7691` with 658 local tests. The
+subsequent integration with `51bd036` retains strict primitive rejection and
+checks the entire host declaration. The latest installed evidence appears under
+review 8126576195 below.
+
+### Historical baseline
 
 On the working tree based on `bb339c2`, the following commands passed.
 
@@ -752,3 +778,47 @@ Hosted run 52145601526 checked the merge with `ec82f7a`. The branch alone had
 400-line limit. Move the declaration and its order check alongside
 prioritization in the domain checks module. Preserve the existing import from
 the contract module for callers and remove the type-only reverse import.
+
+## Review 8126576195 and integration with 51bd036
+
+The lead approved 1,600 net Python lines for direct predicate and complete
+approval controls. The integration uses 1,546 relative to `51bd036`. Keep the
+typed constructor's `consistent()` guard. It checks tuple shape, requires a
+string matching the bounded identifier grammar before any hash lookup and
+rejects duplicates across all categories. These checks cover the parent's
+primitive guards and retain the stronger reference and order rules. Keep the
+parent's exact-error tests for non-string, unhashable and absent values.
+
+The focused suite above, including the import boundaries, passed 375 tests and
+two snapshots. Ruff, ty, DF12, Pylint and Nose passed. The direct cases bypass
+frozen construction only on fresh fixtures. Isolate the invalid variable
+grammar from dangling references by omitting the optional reference. A matching
+approval cannot legitimize an invalid host declaration.
+
+Run the leased controls from the worktree with
+`.venv/bin/python -m pytest -q -s "$lease/mutate68-fields.py"`. Each mutation
+changes one predicate in memory, invokes the parameterized test bodies, checks
+the failures and restores the original function. All eleven variants of
+`_authorize` ignoring a single declaration field admitted the stale approval
+for that field alone. Removing the identifier check from `ordered_checks`
+raised a type error on an unhashable ID instead of returning the required
+refusal. Sixteen validation variants admitted invalid inputs. These covered
+both name grammars, the deadline type and both endpoints, required status,
+result schema, executor, host image and Secret fields, Job entrypoint, Secret
+membership, tuple shape and uniqueness, and artefact syntax and uniqueness.
+
+One of 29 targeted mutations was equivalent at the public planning boundary.
+Removing `valid_id(item.identifier)` from `_valid_limits` cannot change the
+result because `Checks.consistent()` already applies that same predicate via
+`ordered_checks` before declaration validation. All unmodified controls passed
+again. This experiment is limited to the named mutations.
+
+Repeat the isolated wheel procedure above with
+`out=build/check-68-51bd036-XGZzbU` in a fresh directory. Package tree
+`0dd6d66ba3e27a1bc5cb79ed2bc402ad44e8789a` produced wheel SHA-256
+`f73b1504371ea60801d2d900be1a0eff27e211f5480e7f3f2aec086f4de46d7a`. On CPython
+3.14.7 both pinned archives passed discovery. Episodic refused the unapproved
+migration and accepted the exact review in dependency order. Ghillie selected
+the deterministic report with its database Secret reference. Invalid keys
+yielded 360 and 354 bytes respectively. Both orphan responses were 217 bytes.
+This evidence covers installed planning only.

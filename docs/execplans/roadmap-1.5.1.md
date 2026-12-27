@@ -1,8 +1,8 @@
 # 1.5.1. Discover versioned application contracts without executing code
 
-Status: PR #66. Integrated and hosted checks passed at `0a35070`. The nested
-type and ordering repairs passed focused and installed checks. Renew integrated
-verification and formal review.
+Status: PR #66. Integrated and hosted checks passed at `ec82f7a`. The primitive
+type repair passed focused and installed checks. Renew integrated verification
+and formal review.
 
 ## Purpose / big picture
 
@@ -311,6 +311,9 @@ No consumer or cluster state needs reversal.
 - [x] Verify `0a35070` with 568 tests, five snapshots and both hosted runs.
 - [x] Reproduce the constructor and ordering defects from 8126109003 and
       verify the corrected domain in source and installed tests.
+- [x] Verify `ec82f7a` with 580 local tests and both hosted runs.
+- [x] Reproduce the primitive type exceptions from 8126435518 and verify
+      the fixed diagnostic on source and installed models.
 - [ ] Complete formal review of the integrated candidate.
 
 ## Surprises & discoveries
@@ -639,3 +642,42 @@ installed check also reversed the Corbusier bindings and confirmed equality
 after reconstruction. A Boolean database, absent chart, database in place of
 cache and null variable each raised the fixed ValueError. These checks cover
 discovery and direct construction only.
+
+### Primitive type refusal after assessment 8126435518
+
+All nine local gates passed at `ec82f7a4d74cfdaad1a70f430eb8c3710e45765b` with
+580 tests and five snapshots. Local logs use
+`/tmp/<target>-khufu-roadmap-1.5.1-final.out`.
+[Hosted CI](https://github.com/leynos/khufu/actions/runs/52145180738) reported
+722 tests, five snapshots and 98.19% coverage. Its audit excluded the
+unpublished package.
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52145180779) also
+passed. These results precede the following repair.
+
+The first focused direct-construction run produced 16 failures. Non-text
+arguments reached path or regular expression operations, and unhashable values
+reached set or dictionary lookups. Validate the primitive type before those
+operations and require the complete fixed ValueError message. The focused
+command above passed 265 tests and one snapshot after the repair. Ruff, ty,
+Pylint, DF12, Nose and CodeScene passed. The Python change totals 2046 of 2100
+net lines against `4f0f1c6`. The domain module has 338 lines.
+
+The installed probe used a fresh Git archive of staged tree
+`b07e8bc0be999c97f10b83903f0e2f0519ad58ea`. Compare the following Git objects
+with the candidate using the following command.
+
+```sh
+git rev-parse HEAD:khufu HEAD:pyproject.toml HEAD:uv.lock
+```
+
+- Package subtree `8bf55fd66b95283fcb7d66c791debf9488b47f32`.
+- Project metadata `7984a5f4b5e89953a13c456c94abd13df400cff4`.
+- Dependency lock `7d734d3d6d7dc90436e15e5e1b36b599aaeb9203`.
+
+The CPython 3.14.7 wheel SHA-256 was
+`df37e02c8f4f81fffc793273aff33f705c30e4222aa37b6539b9ff630337c0b2`. Both fresh
+consumer archives and all three refusal cases passed (exit 0). From outside the
+checkout, the isolated interpreter also verified equality after reversing the
+Corbusier environment and rejected nine malformed direct inputs with exactly
+`Invalid application requirement`, including a null image context, unhashable
+sequence elements and a list used as a variable source.
