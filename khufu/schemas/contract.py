@@ -1,4 +1,8 @@
-"""Decode application contracts without consulting consumer code or paths."""
+"""Decode application contracts without consulting consumer code or paths.
+
+Validate closed tables through khufu.schemas.contract_fields and construct
+khufu.domain.contract values for discovery and in-memory callers.
+"""
 
 import dataclasses as dc
 import re
