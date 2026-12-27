@@ -13,33 +13,37 @@ def _verify_record(source: str) -> None:
     """Check the replay witness, e.g. reject a deployment before migration."""
     record = tomllib.loads(source)
     run = record["run"]
-    assert run["order"] == [
-        "preflight",
-        "build",
-        "create",
-        "identify",
-        "save",
-        "load",
-        "namespace",
-        "bootstrap",
-        "database",
-        "migrate",
-        "deploy",
-        "write",
-        "health",
-        "create_profile",
-        "list",
-        "repeat",
-        "persist",
-        "verify",
-        "delete",
-        "absence",
-    ], "Unsafe replay order"
-    for step in run["order"]:
-        assert run[step].strip(), f"Missing instructions for {step}"
+    instructions = {
+        "preflight": "podman info",
+        "build": "podman build",
+        "create": "kind create cluster",
+        "identify": "kubectl get ns kube-system",
+        "save": "podman save",
+        "load": "kind load image-archive",
+        "namespace": "kubectl create namespace episodic",
+        "bootstrap": "secret_manifest(config)",
+        "database": "local_postgres_manifest(config)",
+        "migrate": ".venv/bin/alembic upgrade head",
+        "deploy": "upgrade --install episodic",
+        "write": "tempfile.TemporaryFile",
+        "health": "GET /health/live",
+        "create_profile": "POST /v1/series-profiles",
+        "list": "GET /v1/series-profiles",
+        "repeat": "uv run --locked alembic upgrade head",
+        "persist": "Repeat the authenticated GET",
+        "verify": "Recheck the original node",
+        "delete": "kind delete cluster",
+        "absence": "podman container exists",
+    }
+    assert run["order"] == list(instructions), "Unsafe replay order"
+    for step, marker in instructions.items():
+        assert marker in run[step], f"Wrong instructions for {step}"
     build = record["build"]
     assert build["config"] == build["archive_config"] == build["loaded_config"], (
         "Image changed"
+    )
+    assert build["loaded_manifest"] == build["running_manifest"], (
+        "Running manifest changed"
     )
     deployment = record["deployment"]
     for revision in (
@@ -50,6 +54,7 @@ def _verify_record(source: str) -> None:
     ):
         assert re.fullmatch(r"[0-9a-f]{40}", revision), "Missing revision"
     for digest in (
+        build["runtime_base_digest"],
         build["dockerfile"],
         build["lock"],
         build["project"],
@@ -104,3 +109,27 @@ def test_incomplete_witness_is_rejected(before: str, after: str, reason: str) ->
     assert source.count(before) == 1, "Negative control not unique"
     with pytest.raises(AssertionError, match=reason):
         _verify_record(source.replace(before, after))
+
+
+def test_swapped_instructions_are_rejected() -> None:
+    """Keep ordered labels intact while swapping their executable recipes."""
+    source = RECORD.read_text(encoding="utf-8")
+    swapped = (
+        source
+        .replace("migrate =", "placeholder =")
+        .replace("deploy =", "migrate =")
+        .replace("placeholder =", "deploy =")
+    )
+    with pytest.raises(AssertionError, match="Wrong instructions for migrate"):
+        _verify_record(swapped)
+
+
+def test_running_manifest_must_match_import() -> None:
+    """A syntactically valid but unrelated manifest cannot prove image use."""
+    source = RECORD.read_text(encoding="utf-8")
+    other = "0" * 64
+    changed = re.sub(
+        r'running_manifest = "[0-9a-f]{64}"', f'running_manifest = "{other}"', source
+    )
+    with pytest.raises(AssertionError, match="Running manifest changed"):
+        _verify_record(changed)

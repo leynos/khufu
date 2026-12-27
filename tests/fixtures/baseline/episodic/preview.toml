@@ -6,6 +6,7 @@ comparison = "baa4d21a4bb4e6e09807827d39872791b40dfe84"
 khufu = "73007a8c8ab30c53d2423d1a84a52d3545d45145"
 differences = [
   "Preview commands, config, manifests, chart metadata and local values match.",
+  "Chart values.yaml changed updateStrategy.type from RollingUpdate to Recreate. The local overlay inherits it.",
   "The builder dropped the PyO3 forward compatibility setting.",
   "Use the new lock and project file together. Cyclopts and Pydantic are direct dependencies.",
   "The runtime drops eventlet and changes the tei-rapporteur revision.",
@@ -31,11 +32,20 @@ project = "0367a79456bca776a4341840a84016222ad5ad5ade7595638818d23caac00579"
 lock = "fadc271f0ccd46fe500ac1d964130b39db3d7f8425127760e31907cc374e4aaa"
 builder = "ghcr.io/astral-sh/uv:python3.14-bookworm-slim"
 runtime = "python:3.14-slim"
+# org.opencontainers.image.base.digest on the built application image.
+runtime_base_digest = "8548aabd3961a19911cca28aabb3791b9301a018a99af27e5105b49db1b15b12"
+replay_limits = """
+Builder, runtime and PostgreSQL tags can move. The builder digest, apt repository snapshot and installed
+PostgreSQL server version were not captured. The database pod manifest identifies the observed image.
+Rebuilding from tags cannot guarantee byte-for-byte replay. Record fresh digests on each run.
+"""
 pricing = "config/pricing-snapshots"
 image = "localhost/episodic:khufu-bb12e9bc-93d0a3b"
 config = "5f07476edf87cc59d68c461389ff03194e3bbea0f09d1205e95dfa4312deef83"
 archive_config = "5f07476edf87cc59d68c461389ff03194e3bbea0f09d1205e95dfa4312deef83"
 loaded_config = "5f07476edf87cc59d68c461389ff03194e3bbea0f09d1205e95dfa4312deef83"
+# CRI repoDigests for the loaded config and imageID reported by the running pod.
+loaded_manifest = "5f3dbfecb49a95c842878aee155f14fb38e3b9f76582fa749dbc79e7da0f3f49"
 running_manifest = "5f3dbfecb49a95c842878aee155f14fb38e3b9f76582fa749dbc79e7da0f3f49"
 
 [cluster]

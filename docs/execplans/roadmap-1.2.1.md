@@ -210,3 +210,28 @@ the two required live driver checks, which both ran and passed.
 The missing fixture test failed with FileNotFoundError. Six focused cases
 passed after recording the witness, including altered order, missing node
 digest, missing write visibility, lost persistence and incomplete teardown.
+
+## Review 8122561442
+
+At `94e4bc7`, 144 tests and hosted runs 52121865348 and 52121865313 passed.
+Render both source snapshots from their respective roots with the same local
+overlay selection.
+
+```sh
+helm template episodic charts/episodic -f charts/episodic/values.local.yaml --show-only templates/deployment.yaml
+```
+
+The comparison rendered RollingUpdate and the tested revision rendered
+Recreate. The overlay inherits the chart default. The loaded CRI repository
+manifest digest matched the running pod image ID. Record this pair separately
+from the configuration digest comparison. The retained Podman image with the
+recorded configuration ID supplied the runtime base digest through its OCI
+annotation. Mutable tags, unrecorded builder identity and changing apt inputs
+limit exact replay. The PostgreSQL manifest was observed, but the server
+version was not collected.
+
+Two controls initially failed because the validator accepted swapped migration
+and Helm bodies and an unrelated running manifest. Bind each step to its
+command or observation and compare the manifest pair. All eight focused tests
+then passed. Ruff, ty and CodeScene passed, with a score of 10.00 for the test
+module.
