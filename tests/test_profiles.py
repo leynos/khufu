@@ -177,6 +177,8 @@ def test_byte_limit(
     [
         b"not-json",
         b"\xff",
+        b'{"version":1}',
+        b'{"version":1,"profiles":{},"unexpected":{}}',
         b'{"version":true,"profiles":{}}',
         b"[]",
         b'{"version":2,"profiles":{}}',

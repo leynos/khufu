@@ -270,18 +270,25 @@ def _check_skill(path: Path) -> bool:
     Returns
     -------
     bool
-        Whether both required smoke bindings survived packaging.
+        Whether the bytes and all four command bindings survived packaging.
     """
     if not path.resolve().is_relative_to(sys.prefix):
         return False
+    source = Path(__file__).resolve().parents[1] / "khufu/skills/SKILL.md"
+    if (raw := path.read_bytes()) != source.read_bytes():
+        return False
     app = build_app()
-    names = []
-    for line in path.read_text(encoding="utf-8").splitlines():
+    bindings = []
+    for line in raw.decode().splitlines():
         if line.startswith("khufu "):
             request = parse_request(app, shlex.split(line)[1:])
-            if request.values.get("suite") == "smoke":
-                names.append(request.values["app"])
-    return names == ["episodic", "ghillie"]
+            bindings.append((request.command.path, request.values))
+    return bindings == [
+        (("agent-context",), {"json": True}),
+        (("agent-context",), {"command": "plan create", "detail": True, "json": True}),
+        (("plan", "create"), {"app": "episodic", "suite": "smoke", "json": True}),
+        (("plan", "create"), {"app": "ghillie", "suite": "smoke", "json": True}),
+    ]
 
 
 async def _context() -> bool:

@@ -1,4 +1,9 @@
-"""Check the read-only projection against independent workflow expectations."""
+"""Check the read-only projection against independent workflow expectations.
+
+Compare khufu.cli.agent_context with the declarations in khufu.cli.descriptors
+and the envelope from khufu.schemas.envelope. Parse examples from the file
+located by khufu.skills.workflow with khufu.cli.registry to detect drift.
+"""
 
 import json
 import shlex
