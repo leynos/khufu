@@ -1,6 +1,7 @@
 """Generate adversarial diagnostic names, encodings and worker histories."""
 
 import json
+import secrets
 import urllib.parse as urls
 from unittest import mock
 
@@ -63,19 +64,34 @@ def test_sensitive_suffix(
 @given(
     left=st.text(),
     right=st.text(),
-    tail=st.binary(min_size=8, max_size=16),
+    size=st.integers(min_value=8, max_value=16),
     escape=st.sampled_from(["%2B", "%2b", "+"]),
 )
-def test_mixed_escapes(left: str, right: str, tail: bytes, escape: str) -> None:
+def test_mixed_escapes(left: str, right: str, size: int, escape: str) -> None:
     """Quoted credentials are removed even in keys with arbitrary neighbours."""
-    secret = "marker/:+" + tail.hex()
-    quoted = left + "marker%2f%3A" + escape + tail.hex() + right
+    assert _safe_report(left, right, size, escape), "Unsafe mixed escape report"
+
+
+def _safe_report(left: str, right: str, size: int, escape: str) -> bool:
+    """Check mixed escapes without exposing values, e.g. on a leaking key.
+
+    Returns
+    -------
+    bool
+        Whether safe content survives and every canary disappears.
+    """
+    # Hypothesis reports arguments on failure. Keep the canary out of them
+    # and keep pytest --showlocals from rendering the diagnostic record.
+    tail = secrets.token_hex(size)
+    secret = "marker/:+" + tail
+    quoted = left + "marker%2f%3A" + escape + tail + right
     event = Event(quoted, {"safe": "present", quoted: quoted})
     record = json.loads(serialize(event, (secret,)))
-    assert record["fields"]["safe"] == "present", "Safe sibling lost"
-    for text in (record["message"], *record["fields"], *record["fields"].values()):
-        assert secret not in urls.unquote(text), "Decoded credential survived"
-        assert tail.hex() not in text, "Credential suffix survived"
+    fields = record["fields"]
+    texts = (record["message"], *fields, *fields.values())
+    return fields.get("safe") == "present" and all(
+        secret not in urls.unquote(text) and tail not in text for text in texts
+    )
 
 
 @given(actions=st.lists(st.sampled_from(["emit", "drop", "close"]), max_size=24))

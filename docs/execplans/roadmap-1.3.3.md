@@ -231,3 +231,22 @@ close and repeated the drain. After restoration,
 `uv run --locked pytest -q tests/test_diagnostics*.py --tb=short` passed 60
 tests. Ruff and ty passed and CodeScene scored the new module 10.00. The 109
 additional lines bring the total including features to 931 of 950.
+
+## Failure reporting after review 8122416943
+
+At `791835d`, 311 tests passed. Hosted runs 52121010703 and 52121010771 passed.
+The review identified a separate disclosure risk in pytest operand rendering.
+An in-memory mutation bypassing text masking reproduced it in a child process
+with assertion rewriting and local variable reporting enabled.
+
+Generate the canary inside a helper and let Hypothesis vary its length,
+surrounding strings and escape style. Only the Boolean result and safe inputs
+reach the assertion. The same mutation exited 1 in an isolated child with
+`--tb=long --showlocals --hypothesis-verbosity=verbose` and the Hypothesis
+example database disabled. The captured report included the expected failure
+and Hypothesis failing test case, with neither the injected suffix nor the
+credential. The parent inspected both streams in memory without saving them.
+
+All 60 focused diagnostics cases passed after restoration. Ruff formatting,
+Ruff checks and ty passed. CodeScene scored the module 10.00. The additional 16
+lines bring the total including features to 947 of 950.
