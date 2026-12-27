@@ -5,7 +5,7 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current.
 
-Status: IMPLEMENTED. Gates passed at `45dbe68`. Integrated bounds await gates.
+Status: IMPLEMENTED. Gates passed at `63ebe2a`. Orphan key repair awaits gates.
 
 Branch: `roadmap-1.5.3`
 
@@ -78,7 +78,7 @@ Reconnaissance found 1.5.1 contract code and tests in the schema, domain,
 application, ports, adapter, and test trees. The check contract should fit
 those boundaries. No comparable 1.5.3 budget revision history exists yet.
 
-- Files: stop above 14 changed non-ExecPlan files.
+- Files: stop above 15 changed non-ExecPlan files.
 - Code: stop above 760 net lines.
 - Configuration: stop above 80 net lines.
 - Documentation: stop above 100 net lines, excluding ExecPlans.
@@ -127,7 +127,10 @@ those boundaries. No comparable 1.5.3 budget revision history exists yet.
       52123837652 passed at `45dbe683f86ce0001a180e3988a0608e6b6abd3f`.
 - [x] Address review 8122885952 and verify installed discovery with the
       revised containing-table diagnostics.
-- [ ] Verify complete local and hosted gates on the integrated bounds.
+- [x] Local gates with 530 tests and hosted runs 52125233663 and
+      52125233681 passed at `63ebe2a4a3c16726154e9fed6d55fb21741125a1`.
+- [x] Address review 8123103208 and verify installed orphan key rejection.
+- [ ] Verify complete local and hosted gates on the orphan key repair.
 
 ## Surprises & discoveries
 
@@ -453,7 +456,7 @@ candidate.
 
 ```sh
 set -euo pipefail
-out=build/check-68-bounds
+out=build/check-68-orphans
 uv build --wheel --out-dir "$out"
 sha256sum "$out"/*.whl
 uv venv --python 3.14 "$out/.venv"
@@ -513,6 +516,16 @@ for name, revision in pins.items():
                 print(name, len(wire.encode()))
             else:
                 raise AssertionError("Invalid field accepted")
+        path.write_bytes(data + f"[checks.declarations.{canary}]".encode())
+        try:
+            discover(checkout)
+        except ContractError as error:
+            assert error.failure.field == "/checks/declarations" and not error.failure.allowed
+            wire = encode(error.failure, command="", request_id="") + "\n"
+            assert canary not in wire and len(wire.encode()) <= 512
+            print(name, "orphan", len(wire.encode()))
+        else:
+            raise AssertionError("Orphan accepted")
 PY
 ```
 
@@ -547,3 +560,25 @@ using wheel SHA-256
 `dde279ff734a5832bd9a193fcf77046b7e150c7071f9b26db5e62e255930228f`. Both key
 lengths produced 360-byte Episodic and 354-byte Ghillie errors without the
 generated canary.
+
+## Review 8123103208
+
+Merged parent `ac96599dd84c57256b1692a40040e804f63b9721`. Its forbidden field
+constants keep their exact locations in referenced declaration tables. The lead
+approved 15 files to include the corrected design. This candidate uses 751 net
+Python lines relative to that parent.
+
+A generated lowercase hexadecimal key exposed the previous orphan pointer. Only
+referenced IDs can identify a declaration in diagnostics. All other declaration
+keys now fail at the table without alternatives. This supersedes the initial
+exact pointer for ID-shaped orphan keys. All eight fixed infrastructure fields
+retained their specific locations beside generated unknown keys in a referenced
+declaration.
+
+The focused command above passed 155 tests and two snapshots. Ruff, ty and Nose
+passed. CodeScene scored the three changed Python files 10.00. The installed
+probe above now includes the orphan canary and uses `build/check-68-orphans`.
+Wheel SHA-256 was
+`903813751a35fb836e36b98edf52b629a78578690def188396dff19c8c7cb60b`. Both pinned
+consumer archives returned 217-byte orphan diagnostics without the generated
+key. Their unknown field errors remained 360 and 354 bytes.

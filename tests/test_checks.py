@@ -255,6 +255,7 @@ def test_invalid_repository(component: str, length: int) -> None:
     count=st.integers(min_value=1, max_value=128),
     size=st.integers(min_value=1, max_value=300),
 )
+@hypothesis.example(count=1, size=32)
 @hypothesis.example(count=128, size=128)
 @hypothesis.example(count=1, size=129)
 def test_unreferenced_diagnostic(count: int, size: int) -> None:
@@ -271,8 +272,7 @@ def test_unreferenced_diagnostic(count: int, size: int) -> None:
     with pytest.raises(ContractError) as error:
         decode(raw + f"[checks.declarations.{extra}]".encode())
     failure = error.value.failure
-    expected = "/checks/declarations" + (f"/{extra}" if size <= 128 else "")
-    assert failure.field == expected, "Wrong declaration"
+    assert failure.field == "/checks/declarations", "Wrong declaration"
     assert not failure.allowed, "Dynamic IDs exposed"
     wire = encode(failure, command="", request_id="") + "\n"
     assert len(wire.encode()) <= 512, "Unbounded diagnostic"

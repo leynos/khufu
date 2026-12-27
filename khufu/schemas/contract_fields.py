@@ -102,6 +102,7 @@ class Table:
 
     data: dict[str, object]
     pointer: str = ""
+    forbidden: tuple[str, ...] = ()
 
     def at(self, key: str) -> str:
         """Locate a child field.
@@ -119,11 +120,14 @@ class Table:
         Raises
         ------
         ContractError
-            At the containing table if an unknown field is present.
+            At a known forbidden field or the table enclosing an unknown key.
         """
         unknown = self.data.keys() - set(names)
         if unknown:
-            # Unknown keys are untrusted even when they resemble identifiers.
+            # Emit schema constants only, never spelling supplied by the caller.
+            for field in self.forbidden:
+                if field in unknown:
+                    raise ContractError(self.at(field), names)
             raise ContractError(self.pointer, names)
 
     def child(self, key: str, *, optional: bool = False) -> Table:
@@ -142,7 +146,7 @@ class Table:
         raw = self.data.get(key, {} if optional else None)
         if not isinstance(raw, dict):
             raise ContractError(self.at(key))
-        return Table(typ.cast("dict[str, object]", raw), self.at(key))
+        return Table(typ.cast("dict[str, object]", raw), self.at(key), self.forbidden)
 
     def text(self, key: str, pattern: str | None = None) -> str:
         """Read a string with an optional full-match constraint.

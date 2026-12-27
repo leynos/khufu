@@ -107,10 +107,8 @@ def checks(table: Table, variables: tuple[Variable, ...]) -> Checks:
     groups = {key: bounded_ids(table, key, _identifier) for key in _CATEGORIES}
     items = _resolve(declarations, groups, {v.name for v in variables})
     # Dynamic IDs are user data, not a closed vocabulary of alternatives.
-    if extra := declarations.data.keys() - items.keys():
-        key = min(extra)
-        pointer = declarations.at(key) if _identifier(key) else declarations.pointer
-        raise ContractError(pointer)
+    if declarations.data.keys() != items.keys():
+        raise ContractError(declarations.pointer)
     return Checks(
         groups["migrations"],
         groups["fixtures"],
