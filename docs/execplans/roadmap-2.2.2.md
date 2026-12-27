@@ -635,5 +635,31 @@ the unpublished local package `khufu-cli` 0.1.0.
 [Act Validation](https://github.com/leynos/khufu/actions/runs/52150213724)
 passed on merge `09ac61ecd91ce2e4afe2cc00fca8b8077a18cd3f` against that same
 predecessor, with 708 tests and 84 workflow cases across both runs. This
-completes local M4 validation. Refresh the developer documentation warning and
-verify the actual landing candidate after formal review.
+completes local M4 validation. Verify the actual landing candidate after formal
+review.
+
+### Lifecycle observation at the caller boundary
+
+The developer documentation check accepted the guide at
+`11f39d223c49a4fa734d5de91efe4755a626a594`. The observability warning in
+[PR #74](https://github.com/leynos/khufu/pull/74#issuecomment-8123041052)
+identifies a real limit. Only committed history and read-only queries are
+available here. Neither `advance` nor `recover` emits telemetry. Defer
+lifecycle reporting to the submission and supervision boundaries described in
+[the developer guide](../developers-guide.md#observing-committed-job-changes).
+
+Task 2.2.3 owns the atomic creation of the queued job and scoped association.
+Check that a lost reply and matching retry yield one job, while a conflicting
+plan leaves history unchanged. Task 2.2.4 owns reconciliation of the committed
+attempt with the verified systemd invocation after a lost start reply. Report
+only committed transitions. Recovery must never replay notifications. Classify
+refusals separately at the caller without exception text or payloads. Test
+interruption after commit with no notification by reopening the ledger and
+checking the recovered job and attempt phase. These are integration criteria.
+This task introduces no notification delivery guarantee or logging adapter.
+
+[CI](https://github.com/leynos/khufu/actions/runs/52151499638) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52151499720)
+passed on merge `7d5ce1156e2e7bc4d26445e285badfe9ddf8696e` of that head into
+`d7d31c9146ec04a9878c907ead0fecd7c44f16e4`. Both ran 708 tests and five
+snapshots. Refresh review and checks for the documentation change.
