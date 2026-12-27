@@ -575,3 +575,34 @@ All nine local Make gates passed on the candidate published as `4158b7b`. The
 regular and instrumented runs passed 540 tests. Tracked coverage was 98.26%.
 Logs use `/tmp/<target>-khufu-roadmap-1.5.1-2.out`. Hosted CI 52139271068 and
 Act Validation 52139271076 passed.
+
+### Constructor invariants after review of 6504820
+
+The lead approved 2,100 net Python lines for shared domain validation, typed
+path roles and direct construction controls. The staged change uses 1,984
+against `4f0f1c6`. This supersedes the earlier decoder-only validation
+decision. Every model enforces its requirements on construction. The schema
+shares the domain patterns, choices and predicates to preserve leaf
+diagnostics. Static path roles preserve the installed string interface. Section
+6.2 requires the application binding names, which select no Helm operation.
+
+The public discovery wrapper retains its documented schema exception so
+workspace callers can handle decode and source failures together. The inner
+operation raises a domain error for unavailable inputs. A rejecting source
+double and a missing overlay exercise both refusal points without selecting
+wire failures. Neither the domain nor the inner operation constructs a JSON
+Pointer or assigns an exit code.
+
+The focused command above first failed all 25 direct construction controls on
+the prior implementation (exit 1, `/tmp/khufu-151-guard-domain-red.out`). After
+the repair and additional role, persistence and source checks, 233 tests and
+one snapshot passed (exit 0, `/tmp/khufu-151-guard-domain-final.out`). Focused
+Ruff, ty, Pylint, Interrogate, DF12 lint, Vulture and Nose passed. CodeScene
+scored all four changed Python files 10.00.
+
+The installed probe above used fresh copies of the pinned snapshots and
+`build/contract-domain` with package tree
+`a44754ec1723b094e5d6dcd014a30eef920e9319`. Wheel SHA-256
+`2756c43f109e45509141e404c009970c78db73de6cfc039c6fbde2270e2fd6f8` passed both
+consumer discoveries and all three refusal cases (exit 0,
+`/tmp/khufu-151-domain-wheel.out`). Integrated gates remain pending.
