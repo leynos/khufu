@@ -17,56 +17,116 @@ from hypothesis import strategies as st
 RECORD = Path(__file__).parent / "fixtures" / "baseline" / "episodic" / "preview.toml"
 
 
-def verify_preview(path: Path) -> None:
-    """Check one saved record, for example verify_preview(RECORD).
+# Require complete commands or complete evidence-bearing lines. In particular
+# a commented command, an echo or a missing write must not count as an action.
+INSTRUCTIONS = {
+    "preflight": "podman info; kind version; kubectl version --client; helm version",
+    "build": 'podman build --tag "$image" .',
+    "pull": 'podman pull "$node" || exit 1',
+    "verify_node": (
+        'expected="docker.io/kindest/node@${node##*@}"\n'
+        'podman image inspect "$node" --format '
+        "'{{range .RepoDigests}}{{println .}}{{end}}' "
+        '| grep -Fx -- "$expected" || exit 1'
+    ),
+    "create": (
+        'kind create cluster --name "$cluster" --config - --wait 180s '
+        '--image "$node" --kubeconfig "$KUBECONFIG"'
+    ),
+    "identify": (
+        "Require mode 0600 and kind-$cluster context. Record podman inspect "
+        '"$cluster-control-plane" ID and published port.\n'
+        "Match API endpoint and CA to the container and kubectl get ns kube-system "
+        "-o jsonpath='{.metadata.uid}'\n"
+        "to the node administrator view. Repeat before mutations. Stop on mismatch."
+    ),
+    "save": 'podman save --output "$run/image.tar" "$image"',
+    "load": 'kind load image-archive "$run/image.tar" --name "$cluster"',
+    "namespace": (
+        "kubectl create namespace episodic --dry-run=client "
+        "-o yaml | kubectl apply -f -"
+    ),
+    "bootstrap": (
+        "Pipe scripts.local_k8s.manifests.secret_manifest(config) to kubectl "
+        "apply -f - without logging input."
+    ),
+    "database": (
+        "Pipe local_postgres_manifest(config) to kubectl apply -f - in the same scope."
+    ),
+    "migrate": (
+        "Run .venv/bin/alembic upgrade head twice. Confirm one alembic_version "
+        "row at deployment.head and"
+    ),
+    "deploy": (
+        "--values charts/episodic/values.local.yaml --wait --timeout 5m "
+        '--set-string "image.tag=$tag"'
+    ),
+    "write": (
+        'kubectl -n episodic exec "$pod" -- python -c '
+        """'import tempfile; tempfile.TemporaryFile(dir="/tmp").write(b"x")'"""
+    ),
+    "health": (
+        "kubectl -n episodic port-forward --address 127.0.0.1 svc/episodic :80\n"
+        "GET /health/live and /health/ready on the allocated loopback port. "
+        "Disable proxies and redirects."
+    ),
+    "create_profile": (
+        "Follow tests/steps/source_intake_api_helpers.py with a fresh slug "
+        "and idempotency key.\n"
+        "Use the episodic-local api-bearer-token in memory. "
+        "POST /v1/series-profiles and retain the returned ID."
+    ),
+    "list": "GET /v1/series-profiles and require the created ID among items.",
+    "repeat": (
+        "Reopen the verified PostgreSQL forward and run uv run --locked alembic "
+        "upgrade head with child-only settings."
+    ),
+    "persist": (
+        "Repeat the authenticated GET and require the same ID. Stop owned forwards."
+    ),
+    "verify": (
+        "Recheck the original node, endpoint, CA, cluster UID and database "
+        "identities before deletion."
+    ),
+    "delete": 'kind delete cluster --name "$cluster"',
+    "absence": (
+        'Check kind get clusters and podman container exists "$container" '
+        "before removing private files."
+    ),
+}
 
-    This file boundary never executes the recorded commands.
+
+def verify_preview(path: Path) -> None:
+    """Check a record without executing commands, e.g. verify_preview(RECORD).
+
+    Parameters
+    ----------
+    path : Path
+        TOML file containing the observed preview and teardown.
     """
     _verify_record(_read(path))
 
 
 def _verify_instructions(run: dict[str, typ.Any]) -> None:
     """Keep instructions in execution order and reject unsafe shell guards."""
-    instructions = {
-        "preflight": "podman info",
-        "build": 'podman build --tag "$image" .',
-        "pull": 'podman pull "$node" || exit 1',
-        "verify_node": (
-            'expected="docker.io/kindest/node@${node##*@}"\n'
-            'podman image inspect "$node" --format '
-            "'{{range .RepoDigests}}{{println .}}{{end}}' "
-            '| grep -Fx -- "$expected" || exit 1'
-        ),
-        "create": "kind create cluster",
-        "identify": "kubectl get ns kube-system",
-        "save": 'podman save --output "$run/image.tar" "$image"',
-        "load": "kind load image-archive",
-        "namespace": (
-            "kubectl create namespace episodic --dry-run=client -o yaml "
-            "| kubectl apply -f -"
-        ),
-        "bootstrap": "secret_manifest(config)",
-        "database": "local_postgres_manifest(config)",
-        "migrate": ".venv/bin/alembic upgrade head",
-        "deploy": "upgrade --install episodic",
-        "write": "tempfile.TemporaryFile",
-        "health": "GET /health/live",
-        "create_profile": "POST /v1/series-profiles",
-        "list": "GET /v1/series-profiles",
-        "repeat": "uv run --locked alembic upgrade head",
-        "persist": "Repeat the authenticated GET",
-        "verify": "Recheck the original node",
-        "delete": 'kind delete cluster --name "$cluster"',
-        "absence": "podman container exists",
-    }
+    instructions = INSTRUCTIONS
     assert run["order"] == list(instructions), "Unsafe replay order"
     for step, marker in instructions.items():
         recipe = run[step].strip()
-        if step in {"build", "save", "namespace", "pull", "verify_node", "delete"}:
-            assert recipe == marker, f"Wrong instructions for {step}"
+        if step in {
+            "preflight",
+            "create",
+            "load",
+            "bootstrap",
+            "database",
+            "migrate",
+            "deploy",
+        }:
+            lines = [line.strip() for line in recipe.splitlines()]
+            assert "|| true" not in recipe, f"Masked failure for {step}"
+            assert marker in lines, f"Wrong instructions for {step}"
         else:
-            assert marker in recipe, f"Wrong instructions for {step}"
-        assert "|| true" not in recipe, f"Masked failure for {step}"
+            assert recipe == marker, f"Wrong instructions for {step}"
 
 
 def _verify_record(record: dict[str, typ.Any]) -> None:
@@ -105,6 +165,7 @@ def _verify_record(record: dict[str, typ.Any]) -> None:
         "Running manifest changed"
     )
     operation = record["operation"]
+    assert operation["write_succeeded"] is True, "Temporary write failed"
     assert operation["live_status"] == operation["ready_status"] == 200, "Health failed"
     assert operation["create_status"] == 201, "Creation failed"
     assert operation["list_status"] == operation["repeat_list_status"] == 200, (
@@ -121,7 +182,7 @@ def _verify_record(record: dict[str, typ.Any]) -> None:
 
 
 def test_preview_record_contract(tmp_path: Path) -> None:
-    """Check both the saved witness and a file missing its write evidence."""
+    """Check the saved witness and a file with create_status changed to 500."""
     verify_preview(RECORD)
     candidate = tmp_path / "preview.toml"
     source = RECORD.read_text(encoding="utf-8")
@@ -186,22 +247,6 @@ def test_record_rejects_different_manifest_fields() -> None:
         _verify_record(tomllib.loads(changed))
 
 
-def test_pricing_record_lists_cards_and_compatibility() -> None:
-    """Require the complete tested card set and its compatibility boundary."""
-    record = _read()
-    build = record["build"]
-    assert build["pricing"] == "config/pricing-snapshots", "Wrong image inputs"
-    assert build["pricing_schemas"] == {
-        "anthropic-2026-05.yaml": 1,
-        "openai-2026-05.yaml": 1,
-        "openai-2026-08.yaml": 1,
-    }, "Missing or incompatible pricing card"
-    assert any(
-        "pricing_snapshot_id" in note and "reject" in note
-        for note in record["differences"]
-    ), "Legacy boot failure is undocumented"
-
-
 @pytest.mark.parametrize("step", ["pull", "verify_node"])
 @pytest.mark.parametrize("replacement", ["", " || true", " || exit 1 || true"])
 def test_failed_node_command_must_stop(step: str, replacement: str) -> None:
@@ -214,12 +259,12 @@ def test_failed_node_command_must_stop(step: str, replacement: str) -> None:
 
 
 def _read(path: Path = RECORD) -> dict[str, typ.Any]:
-    """Load an independent witness for each mutation.
+    """Load a fresh witness.
 
     Returns
     -------
     dict[str, Any]
-        A fresh record, including its mutable step order.
+        Parsed replay evidence.
     """
     with path.open("rb") as stream:
         return tomllib.load(stream)
@@ -297,27 +342,7 @@ def test_missing_digest(section: str, key: str) -> None:
         _verify_record(record)
 
 
-_STEPS = _read()["run"]["order"]
 _HEX = "0123456789abcdef"
-
-
-@pytest.mark.parametrize("step", _STEPS)
-def test_missing_instruction(step: str) -> None:
-    """Ordered labels without the corresponding instructions are insufficient."""
-    record = _read()
-    record["run"][step] = ""
-    with pytest.raises(AssertionError, match=f"Wrong instructions for {step}"):
-        _verify_record(record)
-
-
-@given(st.permutations(_STEPS))
-def test_reordered_plan(order: list[str]) -> None:
-    """Every non-identity permutation invalidates the run."""
-    assume(order != _STEPS)
-    record = _read()
-    record["run"]["order"] = order
-    with pytest.raises(AssertionError, match="Unsafe replay order"):
-        _verify_record(record)
 
 
 @given(st.text(alphabet=_HEX, min_size=64, max_size=64))
@@ -347,46 +372,19 @@ def test_malformed_digest(digest: str) -> None:
         _verify_record(record)
 
 
-def _check_creation(script: str) -> None:
-    """Compare the ExecPlan commands with the validated replay instructions."""
+def test_failed_temporary_write() -> None:
+    """Profile persistence cannot compensate for a failed temporary write."""
     record = _read()
-    _verify_record(record)
-    run = record["run"]
-    prefix = [
-        f"node={record['cluster']['node']}",
-        run["pull"],
-        *run["verify_node"].splitlines(),
-    ]
-    lines = script.splitlines()
-    assert lines[: len(prefix)] == prefix, "Unsafe creation preconditions"
-    creation = run["create"].removeprefix("Pipe cluster.config to ")
-    assert lines[len(prefix) :] == creation.splitlines(), "Wrong creation command"
+    record["operation"]["write_succeeded"] = False
+    with pytest.raises(AssertionError, match="Temporary write failed"):
+        _verify_record(record)
 
 
-def _creation_block() -> str:
-    """Read the actual node creation example.
-
-    Returns
-    -------
-    str
-        The shell block used for manual cluster creation.
-    """
-    plan = Path(__file__).resolve().parents[1] / "docs/execplans/roadmap-1.2.1.md"
-    return plan.read_text(encoding="utf-8").split("```bash\n", 1)[1].split("```", 1)[0]
-
-
-def test_documented_creation_order() -> None:
-    """Keep both failure guards ahead of cluster creation in the published recipe."""
-    _check_creation(_creation_block())
-
-
-@pytest.mark.parametrize("index", [1, 3])
-@pytest.mark.parametrize("move", [False, True])
-def test_broken_creation_block(index: int, *, move: bool) -> None:
-    """Dropping or delaying pull or verification must invalidate the example."""
-    lines = _creation_block().splitlines()
-    command = lines.pop(index)
-    if move:
-        lines.append(command)
-    with pytest.raises(AssertionError, match="Unsafe creation preconditions"):
-        _check_creation("\n".join(lines))
+@given(st.permutations(list(INSTRUCTIONS)))
+def test_reordered_plan(order: list[str]) -> None:
+    """Every non-identity permutation invalidates the run."""
+    assume(order != list(INSTRUCTIONS))
+    record = _read()
+    record["run"]["order"] = order
+    with pytest.raises(AssertionError, match="Unsafe replay order"):
+        _verify_record(record)

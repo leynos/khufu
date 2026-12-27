@@ -1,4 +1,10 @@
-"""Keep the five design hazards traceable without simulating consumer execution."""
+"""Verify the eight consumer integration hazard cases.
+
+Check tests/fixtures/baseline/hazards/register.toml against docs/khufu-design.md
+fingerprints HZ-P1 to HZ-P5 and docs/roadmap.md. Check coverage, pending status,
+source facts and closure requirements. Reject reversed observations. These checks
+validate source evidence and assignments only. Application behaviour remains unproved.
+"""
 
 import hashlib
 import tomllib
@@ -172,17 +178,14 @@ def test_hazard_coverage() -> None:
         "## 4."
     )[0]
     paragraphs = section.strip().split("\n\n")
-    actual = [
-        hashlib.sha256(" ".join(p.split()).encode()).hexdigest() for p in paragraphs
-    ]
+    normalized = (" ".join(p.split()).encode() for p in paragraphs)
+    actual = [hashlib.sha256(text).hexdigest() for text in normalized]
     assert actual == list(PARAGRAPHS.values()), "Reconcile changed hazard paragraphs"
     cases = _register()
-    assert sorted(row["case_id"] for row in cases) == sorted(CASES), (
-        "Wrong case inventory"
-    )
-    assert {row["paragraph_id"] for row in cases} == PARAGRAPHS.keys(), (
-        "Missing paragraph"
-    )
+    ids = sorted(row["case_id"] for row in cases)
+    assert ids == sorted(CASES), "Wrong case inventory"
+    covered = {row["paragraph_id"] for row in cases}
+    assert covered == PARAGRAPHS.keys(), "Missing paragraph"
 
 
 @pytest.mark.parametrize("case_id", CASES)

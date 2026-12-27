@@ -412,3 +412,27 @@ description now gives the verified result.
 The comparison from `d41bd84` to `87771db` on #72 changes the replay plan and
 test documentation only. The hazard sources, mappings and upstream blob
 identities are unchanged. Recheck the predecessor at landing.
+
+### Module documentation and integrated preview
+
+Review 8123870412 confirmed the indexing scope. The eight pending cases cover
+five design paragraphs. Four reversal controls now run, including the replica
+case. The assessment request counted only the three original controls. The
+module documentation identifies the register and the design and roadmap checks.
+Naming the normalized paragraphs and case inventories keeps the same assertions
+within 235 Python lines.
+
+Hosted runs 52129408782 and 52129408849 passed at
+`8beb4aaeb2d7b673769a12411904065ba67ebc4f`. The API lists the original PR base
+`d41bd84` and the review identified `87771db` in the merge logs. Neither run
+qualifies the integration of `ad5efa716f181ea377304b87f849b2b75ac6fb8a`.
+
+After integrating that predecessor and correcting the module documentation, the
+following command passed 111 tests (exit 0, `/tmp/khufu-123-ad5efa7-docs.out`).
+Ruff, ty, DF12 lint and Vulture passed. CodeScene scored the hazard module
+10.00. Full integration gates remain separate. All eight cases still require
+downstream behavioural evidence.
+
+```sh
+uv run --locked pytest -q tests/test_source_hazards.py tests/test_episodic_baseline.py tests/test_episodic_creation.py
+```
