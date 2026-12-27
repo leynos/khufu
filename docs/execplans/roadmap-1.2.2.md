@@ -1,9 +1,8 @@
 # 1.2.2. Capture Corbusier operator hosting
 
-Status: IMPLEMENTED. All nine gates passed with 290 tests for the repair
-published as `7a453736d7abd25e4ff7275f093539c97cc664cf`. Hosted Act validation
-52143905970 and lint-test 52143905813 passed on that commit. Renew gates for
-the subsequent binding controls before merging.
+Status: IMPLEMENTED. The binding repair at `dc9275b` passed all nine gates,
+including 290 tests. Hosted Act validation 52145114322 and lint-test
+52145114377 passed. Formal review remains open.
 
 ## Purpose and conformance basis
 
@@ -307,3 +306,10 @@ diagnostic. Removing the key comparison in a disposable checkout caused both
 cases to fail because the later source Secret error did not match. All ten
 focused tests passed on the intact candidate. Ruff, ty and Pylint passed. The
 test and Make code totals 350 lines, matching the allowance.
+
+The repair's tested tree `b0fc29ad92422e0422b2cb8901a58499e39445d5` matches the
+published commit. The nine gate logs at
+`/tmp/<target>-roadmap122-r0913-repair.out` record the validation after the
+Pylint argument-count repair. The comparison with `origin/main` also passed
+`git diff --check`. The two negative cases use the same validator as the
+original record.
