@@ -34,7 +34,7 @@ migration, publication, persistent storage claim or production access.
 ## Tolerances (exception triggers)
 
 Measure staged changes with `git diff --numstat 568e19d`, net lines by category
-excluding ExecPlans. Allow 395 test lines, 240 configuration lines for the TOML
+excluding ExecPlans. Allow 650 test lines, 240 configuration lines for the TOML
 record, and 80 documentation lines for provenance and roadmap. Reassess before
 exceeding any limit. Stop the live attempt on identity mismatch or if a
 prerequisite would require a substrate change.
@@ -51,11 +51,11 @@ installation. An absent migration path blocks parity.
 
 Model an observation as an ordered command sequence plus versions, digests,
 outcomes and teardown. Check that creation precedes image load, application
-resources precede Helm, and the read observes the write. Distinguish the
-inspected source from actual run evidence. Use pytest with altered order and a
-missing digest as negative controls. Trust Git object identities, the container
-runtime and API observations. These I/O facts require a real run. No abstract
-solver can establish their truth.
+resources precede Helm, and the profile list includes the new ID. Distinguish
+the inspected source from actual run evidence. Use pytest with altered order
+and a missing digest as negative controls. Trust Git object identities, the
+container runtime and API observations. These I/O facts require a real run. No
+abstract solver can establish their truth.
 
 ## Plan of work
 
@@ -123,6 +123,8 @@ UV_PYTHON set to 3.14. Require zero exits.
 
 - [x] 2026-12-27 11:53 UTC. Inspected consumer sources and host prerequisites.
 - [x] EP-M1. Verified the authenticated operation and teardown on the candidate.
+- [x] Verified the public pricing catalogue against fresh archives and ran
+  the documented creation block with isolated command stubs.
 
 ## Surprises & discoveries
 
@@ -141,7 +143,9 @@ See the later candidate witness for the successful application operation.
 
 ## Revision note
 
-Initial draft names the evidence still needed for a real baseline.
+The candidate demonstrated the live baseline. Review added independent consumer
+input checks, isolated creation guards and a read-only observation for future
+replays. The new observer still requires a fresh live run.
 
 Peer review replaced the combined preview invocation with separate steps so
 identity verification can precede mutation. Reject a readiness-only record
@@ -211,7 +215,7 @@ the two required live driver checks, which both ran and passed.
 
 The missing fixture test failed with FileNotFoundError. Six focused cases
 passed after recording the witness, including altered order, missing node
-digest, missing write visibility, lost persistence and incomplete teardown.
+digest, missing profile readback, lost persistence and incomplete teardown.
 
 ## Review 8122561442
 
@@ -311,52 +315,29 @@ Export all three paths before starting Python. Isolated mode ignores Python
 environment settings, so also pass `-B` to keep the source exports pristine.
 
 ```sh
+set -eo pipefail
+test "$(git -C "$MIGRATION" rev-parse HEAD)" = 9692aaa32c73a0974ddef17e5ec81743c1496816
+test -z "$(git -C "$MIGRATION" status --porcelain)"
+scratch=$(mktemp -d "${SCRATCH:?set leased scratch root}/pr72-check.XXXXXXXX")
+SOURCE=$scratch/source
+LEGACY=$scratch/legacy
+mkdir "$SOURCE" "$LEGACY"
+git -C "$MIGRATION" archive 93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c | tar -xf - -C "$SOURCE"
+git -C "$MIGRATION" archive baa4d21a4bb4e6e09807827d39872791b40dfe84 | tar -xf - -C "$LEGACY"
 export SOURCE LEGACY MIGRATION
 export PYTHONDONTWRITEBYTECODE=1
-"$MIGRATION/.venv/bin/python" -I -B - <<'PY'
-import hashlib
-import os
-import sys
-import tomllib
-from pathlib import Path
-
-source, legacy, migration = (Path(os.environ[name]).resolve() for name in ("SOURCE", "LEGACY", "MIGRATION"))
-sys.path.insert(0, str(source))
-from episodic.cost.pricing_catalogue import PricingCatalogueError
-from episodic.cost.pricing_catalogue._document import load_snapshot
-
-assert Path(load_snapshot.__code__.co_filename).is_relative_to(source)
-record = tomllib.loads(Path("tests/fixtures/baseline/episodic/preview.toml").read_text())
-build, deployment = record["build"], record["deployment"]
-inputs = {
-    source / "Dockerfile": build["dockerfile"],
-    source / "pyproject.toml": build["project"],
-    source / "uv.lock": build["lock"],
-    source / "charts/episodic/values.local.yaml": deployment["values"],
-    migration / deployment["migration"]: deployment["migration_sha256"],
-}
-for path, digest in inputs.items():
-    assert hashlib.sha256(path.read_bytes()).hexdigest() == digest, path.name
-cards = build["pricing_schemas"]
-assert len(cards) == 3
-for name, schema in cards.items():
-    current = load_snapshot(source / build["pricing"] / name)
-    assert current.schema_version == schema and current.service_kind.value == "llm"
-    try:
-        load_snapshot(legacy / build["pricing"] / name)
-    except PricingCatalogueError as exc:
-        assert "legacy document fields" in str(exc) and "pricing_snapshot_id" in str(exc)
-    else:
-        raise AssertionError("Legacy card accepted")
-print("Five input digests matched, three current cards accepted, three legacy cards rejected")
-PY
+"$MIGRATION/.venv/bin/python" -I -B -m pytest --disable-plugin-autoload \
+  -c /dev/null -p no:cacheprovider -q tests/manual/episodic_inputs.py --tb=short
 ```
 
-All five digests matched. The actual loader accepted three current cards as
-version 1 and service kind llm and rejected all three historical cards for
-legacy fields (exit 0, `/tmp/khufu-121-real-inputs.out`). This did not repeat
-the live preview. The manual cluster witness above remains the source of the
-recorded runtime identities.
+Remove only the new scratch directory after verification.
+
+In the earlier loader probe all five digests matched. The actual loader
+accepted three current cards as version 1 and service kind llm and rejected all
+three historical cards for legacy fields (exit 0,
+`/tmp/khufu-121-real-inputs.out`). This did not repeat the live preview. The
+manual cluster witness above remains the source of the recorded runtime
+identities.
 
 The focused suite additionally compares the first Bash block in this plan to
 the validated record. Removing or delaying the pull or digest comparison failed
@@ -376,3 +357,74 @@ three legacy cards failed for the expected reason (exit 0,
 `/tmp/khufu-121-real-inputs-reassessment.out`). Comparing the source trees
 against the archives confirmed the same entries, file contents and link
 targets. Neither export acquired a bytecode cache.
+
+## Review of the record and replay
+
+Review expanded the test allowance from 395 to 650 lines for a separate manual
+consumer check, independent recipe expectations and isolated Bash tests. Eight
+new negative controls initially accepted a failed temporary write or commented
+instructions. After correction, the following command passed 98 tests,
+including removal and movement of each line of the creation block. Only the
+matching digest reached the stub kind command.
+
+```sh
+uv run --locked pytest -q tests/test_episodic_baseline.py tests/test_episodic_creation.py
+```
+
+The manual public catalogue check above passed on fresh archives. It compared
+five digests, loaded all three current cards and rejected each legacy card with
+the expected diagnostic. These tests are separate from live execution.
+
+## Live observation
+
+This optional read-only check has not run on the historical cluster, which was
+deleted. Use it only during a fresh owned preview. Verify the private
+kubeconfig, authenticated endpoint, certificate authority and node as in
+`run.identify`. Set `cluster_uid` and `pod_uid` from independent evidence of
+the original cluster and the deployed application pod. Set `profile_id` from
+the successful POST. Opt in with `KHUFU_E2E_PREVIEW=1`. Run the following in
+Bash before and after the repeat migration, rechecking identity each time. Keep
+the two outputs distinct. Stop on any failure. The token stays inside the pod.
+This observation supplements the existing forward checks.
+
+```sh
+set -eu
+test "${KHUFU_E2E_PREVIEW:-}" = 1
+test "$(stat -c %a "${KUBECONFIG:?}")" = 600
+k=(kubectl --kubeconfig "$KUBECONFIG" --context "kind-${cluster:?}")
+test "$("${k[@]}" get ns kube-system -o jsonpath='{.metadata.uid}')" = "${cluster_uid:?}"
+test "$("${k[@]}" -n episodic get pod "${pod:?}" -o jsonpath='{.metadata.uid}')" = "${pod_uid:?}"
+"${k[@]}" -n episodic exec -i "$pod" -- python -I -B - "${profile_id:?}" <<'PY'
+import http.client
+import json
+import os
+import sys
+
+def observe():
+    results = {}
+    for key, route in (("live", "/health/live"), ("ready", "/health/ready"), ("list", "/v1/series-profiles")):
+        client = http.client.HTTPConnection("127.0.0.1", 8080, timeout=10)
+        try:
+            headers = {}
+            if key == "list":
+                headers["Authorization"] = "Bearer " + os.environ["API_AUTHORIZATION_BEARER_TOKEN"]
+            client.request("GET", route, headers=headers)
+            response = client.getresponse()
+            results[key + "_status"] = response.status
+            if response.status != 200:
+                break
+            if key == "list":
+                items = json.loads(response.read(1048576))["items"]
+                results["created_id_listed"] = any(item["id"] == sys.argv[1] for item in items)
+        finally:
+            client.close()
+    print(json.dumps(results))
+    return results.get("created_id_listed") is True
+
+try:
+    passed = observe()
+except Exception:
+    raise SystemExit("Observation failed") from None
+raise SystemExit(0 if passed else 1)
+PY
+```

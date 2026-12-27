@@ -161,6 +161,8 @@ delete = 'kind delete cluster --name "$cluster"'
 absence = 'Check kind get clusters and podman container exists "$container" before removing private files.'
 
 [operation]
+# The temporary write completed. No temporary file readback was performed.
+write_succeeded = true
 live_status = 200
 ready_status = 200
 create_status = 201
