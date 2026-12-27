@@ -15,7 +15,31 @@ OUTWARD = {
     "cli": {"adapters", "tui"},
     "tui": {"adapters", "cli"},
 }
-ASYNC_PROCESSES = {
+PROCESS_MODULES = {"asyncio", "concurrent.futures", "os", "pty", "posix"}
+PROCESS_IMPORTS = {
+    *(f"{name}.*" for name in PROCESS_MODULES),
+    "concurrent.futures.process",
+    "concurrent.futures.ProcessPoolExecutor",
+    "pty.spawn",
+    "pty.fork",
+    *(
+        f"{module}.{name}"
+        for module in ("os", "posix")
+        for name in (
+            "fork",
+            "forkpty",
+            "popen",
+            "system",
+            "posix_spawn",
+            "posix_spawnp",
+        )
+    ),
+    *(
+        f"{module}.{operation}{suffix}"
+        for module in ("os", "posix")
+        for operation in ("exec", "spawn")
+        for suffix in ("l", "le", "lp", "lpe", "v", "ve", "vp", "vpe")
+    ),
     "asyncio.subprocess",
     "asyncio.create_subprocess_shell",
     "asyncio.create_subprocess_exec",
@@ -30,6 +54,7 @@ DOMAIN_EXCLUSIONS = frozenset({
     "kubernetes",
     "kubernetes_asyncio",
     "logging",
+    "multiprocessing",
     "prompt_toolkit",
     "rich",
     "subprocess",
@@ -50,7 +75,7 @@ def _targets(node: ast.Import | ast.ImportFrom, package: str) -> tuple[str, ...]
     if isinstance(node, ast.Import):
         return tuple(alias.name for alias in node.names)
     base = resolve_name("." * node.level + (node.module or ""), package)
-    if base in {"khufu", "asyncio"}:
+    if base == "khufu" or base in PROCESS_MODULES:
         return tuple(f"{base}.{alias.name}" for alias in node.names)
     return (base,)
 
@@ -68,7 +93,7 @@ def _forbidden(layer: str, target: str) -> bool:
     if layer == "domain":
         return (
             root in DOMAIN_EXCLUSIONS
-            or target in ASYNC_PROCESSES
+            or target in PROCESS_IMPORTS
             or (root == "khufu" and internal != "domain")
         )
     if internal in OUTWARD.get(layer, set()):

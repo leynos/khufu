@@ -75,6 +75,8 @@ def test_terminal_isolation(layer: str, source: str) -> None:
     ("path", "source"),
     [
         ("domain/items.py", "import logging_helpers, espressology"),
+        ("domain/items.py", "from concurrent.futures import ThreadPoolExecutor"),
+        ("domain/items.py", "from os import PathLike"),
         ("domain/items.py", "from . import adapters"),
         ("domain/nested/__init__.py", "from .. import rules"),
         ("ports/jobs.py", "from khufu.domain import Job"),
@@ -113,6 +115,20 @@ def test_entry_point_reports_every_terminal_edge() -> None:
 @pytest.mark.parametrize(
     "source",
     [
+        "from multiprocessing import Process",
+        "from multiprocessing.context import SpawnProcess",
+        "from concurrent.futures import ProcessPoolExecutor as Pool",
+        "import concurrent.futures.process",
+        "from concurrent.futures import process",
+        "from os import popen",
+        "from os import system as run",
+        "from os import posix_spawnp",
+        "from os import fork",
+        "from os import execve",
+        "from os import spawnlpe",
+        "from pty import spawn",
+        "from asyncio import *",
+        "from concurrent.futures import *",
         "import asyncio.subprocess as child",
         "from asyncio import subprocess",
         "from asyncio.subprocess import Process",
@@ -120,7 +136,7 @@ def test_entry_point_reports_every_terminal_edge() -> None:
         "from asyncio import create_subprocess_shell",
     ],
 )
-def test_async_process_imports(source: str) -> None:
+def test_process_imports(source: str) -> None:
     """Keep process execution out of the domain without banning asyncio."""
     path = Path("domain/job.py")
     assert rules.violations(path, source), "Process dependency accepted"
