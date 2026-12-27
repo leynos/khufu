@@ -236,3 +236,10 @@ discovery. The gate results appear under Progress.
 Revision note: the developer guide records the required Bash gate. It alters
 the expected tree only in a temporary Makefile. The tracked target and chart
 remain unchanged.
+
+### Integration with the landed Episodic baseline
+
+The combined tree `f5a66a7d` from `158423f` and `bf4d5c3` passed all nine local
+Make gates, including 285 tests. The audit excluded the unpublished package.
+Logs are at `/tmp/<target>-khufu-roadmap-1.2.2-merged-bf4d5c3.out`. Both
+baseline procedures remain separate in the developer guide.
