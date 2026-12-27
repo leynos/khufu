@@ -1,0 +1,246 @@
+"""Verify continuation, query binding and complete response bounds."""
+
+import hashlib
+import io
+import json
+import typing as typ
+from unittest import mock
+
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+
+from khufu.cli.protocol import invoke
+from khufu.schemas.bounds import Page, select_page
+from khufu.schemas.envelope import Exit, Failure, Success, encode
+
+if typ.TYPE_CHECKING:
+    from syrupy.assertion import SnapshotAssertion
+
+
+def _invoke(
+    outcome: Page | Failure | Success, *args: str, expected: int = 0
+) -> dict[str, typ.Any]:
+    """Decode the complete selected stream after independently measuring it.
+
+    Returns
+    -------
+    dict
+        A single decoded envelope.
+    """
+    out = io.StringIO()
+    err = io.StringIO()
+    status = invoke(args, lambda _: outcome, stdout=out, stderr=err)
+    assert status == expected, "Unexpected exit"
+    selected, other = (err, out) if status else (out, err)
+    assert not other.getvalue(), "Mixed result and error streams"
+    wire = selected.getvalue()
+    assert len(wire.encode()) <= 65536, "Wire overflow"
+    assert wire.endswith("\n"), "Missing newline"
+    return json.loads(wire)
+
+
+@pytest.mark.parametrize("limit", [0, -1, False, True, 201, 1.5, "20"])
+def test_invalid_limit(limit: object) -> None:
+    """Reject bool and non-integer controls before reading any record."""
+    result = select_page(Page([], "r"), "app.list", {"limit": limit}, "req")
+    assert isinstance(result, Failure), "Invalid limit accepted"
+    assert result.exit == 2, "Wrong failure classification"
+
+
+@pytest.mark.parametrize("limit", [1, 19, 20, 21, 199, 200])
+def test_explicit_limit(limit: int) -> None:
+    """Apply the exact list limit even on either side of the default."""
+    page = Page(range(201), "rev")
+    body = _invoke(page, "app", "list", "--limit", str(limit))
+    assert body["result"]["items"] == list(range(limit)), "Wrong prefix"
+    assert body["truncated"], "Missing truncation marker"
+
+
+def test_binding(snapshot: SnapshotAssertion) -> None:
+    """Bind the normalized query, command and source revision independently."""
+    page = Page(range(22), "rev")
+    first = _invoke(page, "app", "list")
+    assert first["result"]["items"] == list(range(20)), "Wrong default"
+    cursor = first["next_cursor"]
+    common = ("--cursor", cursor)
+    last = _invoke(page, "app", "list", "--limit", "20", "--json", *common)
+    assert last["result"]["items"] == [20, 21], "Resume mismatch"
+    assert last["next_cursor"] is None, "Trailing cursor"
+    assert not last["truncated"], "Incorrect final page"
+    stable = {k: v for k, v in last.items() if k != "request_id"}
+    assert stable == snapshot, "Final page metadata changed"
+    _invoke(page, "jobs", "list", *common, expected=2)
+    _invoke(page, "app", "list", "--limit", "19", *common, expected=2)
+    _invoke(Page([], "new"), "app", "list", *common, expected=5)
+
+
+def test_log_query() -> None:
+    """Check resources, filter order and whole lines including an empty line."""
+    page = Page([""] * 100 + ["é"], "r", key="lines")
+    args = ("logs", "get", "--job", "job_a", "--step", "build")
+    first = _invoke(page, *args)
+    assert first["result"]["lines"] == [""] * 100, "Default log length"
+    args2 = ("logs", "get", "--step", "build", "--job", "job_a")
+    tail = ("--cursor", first["next_cursor"])
+    last = _invoke(page, *args2, *tail)
+    assert last["result"]["lines"] == ["é"], "Filter order changed query"
+    _invoke(page, *args[:-1], "deploy", *tail, expected=2)
+    _invoke(page, *args2[:-1], "job_b", *tail, expected=2)
+
+
+def _token(offset: int) -> str:
+    """Recompute a valid checksum for an arbitrary test offset.
+
+    Returns
+    -------
+    str
+        A canonical test cursor.
+    """
+
+    def digest(value: object) -> str:
+        """Hash the independent fixture.
+
+        Returns
+        -------
+        str
+            Hexadecimal checksum.
+        """
+        return hashlib.sha256(json.dumps(value).encode()).hexdigest()
+
+    source = digest("rev")
+    query = digest(["app.list", "items", {}, 20])
+    return f"v1.{offset:016x}.{source}.{digest([query, source, offset])}"
+
+
+@pytest.mark.parametrize(
+    "token",
+    [
+        "",
+        "v2",
+        7,
+        "x" * 512,
+        _token(0),
+        _token(21),
+        _token(22),
+        _token(20).replace("v1.", "v2."),
+        _token(20)[:-1] + "x",
+        _token(20).replace("00000014.", "00000013."),
+    ],
+)
+def test_bad_token(token: object) -> None:
+    """Reject invalid offsets even when their checksums are consistent."""
+    result = select_page(Page(range(21), "rev"), "app.list", {"cursor": token}, "r")
+    assert isinstance(result, Failure), "Invalid token accepted"
+    assert result.exit == 2, "Invalid cursor was not input error"
+
+
+def test_reposition() -> None:
+    """An in-range offset only selects from the caller's authorized sequence."""
+    page = Page(range(21), "rev")
+    result = select_page(page, "app.list", {"cursor": _token(3)}, "r")
+    assert isinstance(result, Success), "Valid position rejected"
+    assert result.result["items"] == list(range(3, 21)), "Wrong position"
+
+
+@given(st.lists(st.text(max_size=35), max_size=50), st.integers(1, 12))
+def test_reconstruction(items: list[str], limit: int) -> None:
+    """Replaying pages must recover duplicates, Unicode and ordering exactly."""
+    page = Page(items, "r")
+    controls: dict[str, object] = {"limit": limit}
+    recovered = []
+    for _ in range(len(items) + 1):
+        result = select_page(page, "app.list", controls, "r")
+        assert isinstance(result, Success), "Unexpected rejection"
+        replay = select_page(page, "app.list", controls, "s")
+        assert result == replay, "Replay changed"
+        values = result.result["items"]
+        assert isinstance(values, list), "Missing items"
+        recovered.extend(values)
+        if not result.truncated:
+            assert result.next_cursor is None, "Trailing cursor"
+            break
+        assert values, "No progress"
+        controls["cursor"] = result.next_cursor
+    else:
+        pytest.fail("Non-terminating continuation")
+    assert recovered == items, "Lost or repeated records"
+
+
+@pytest.mark.parametrize("size", [65535, 65536, 65537])
+def test_wire_size(size: int) -> None:
+    """Count the newline even when the JSON alone exactly fits."""
+    empty = Success({"x": ""})
+    base = encode(empty, command="doctor", request_id="req_" + "0" * 16)
+    payload = "x" * (size - len(base) - 1)
+    outcome = Success({"x": payload})
+    if size > 65536:
+        body = _invoke(outcome, "doctor", expected=70)
+        assert body["error"]["code"] == "RESPONSE_TOO_LARGE", "Wrong code"
+    else:
+        body = _invoke(outcome, "doctor")
+        assert body["result"]["x"] == payload, "Payload changed"
+
+
+def test_drop_cursor() -> None:
+    """A complete final page can fit where a shorter continuation cannot."""
+    base = encode(
+        Success({"items": ["", ""]}), command="app.list", request_id="req_" + "0" * 16
+    )
+    items = ["x" * (65536 - len(base) - 1), ""]
+    body = _invoke(Page(items, "r"), "app", "list")
+    assert body["result"]["items"] == items, "Final page incorrectly rejected"
+    assert body["next_cursor"] is None, "Spurious continuation"
+
+
+@pytest.mark.parametrize("code", ["LOST", "x" * 70000])
+def test_error_overflow(code: str) -> None:
+    """Retain bounded error codes and the original non-input category."""
+    body = _invoke(Failure(Exit.CONFLICT, code, "x" * 70000), "doctor", expected=5)
+    expected = code if code == "LOST" else "RESPONSE_TOO_LARGE"
+    assert body["error"]["code"] == expected, "Wrong error fallback"
+
+
+def test_giant_record() -> None:
+    """Never split a line, skip a giant record or drop metadata silently."""
+    text = "🙂" * 7000
+    args = ("logs", "get", "--job", "job")
+    _invoke(Page([text], "rev"), *args, expected=70)
+    _invoke(Page([], "rev", metadata=Success({}, warnings=(text,))), *args, expected=70)
+    _invoke(Page(["one\ntwo"], "rev"), *args, expected=70)
+
+
+def test_encoded_overhead() -> None:
+    """Escaped UTF-8 data and cursor overhead can bind before the line limit."""
+    line = '🙂"\t' * 2500
+    page = Page([line, line], "r")
+    args = ("logs", "get", "--job", "job")
+    first = _invoke(page, *args)
+    last = _invoke(page, *args, "--cursor", first["next_cursor"])
+    for body in (first, last):
+        assert body["result"]["items"] == [line], "Wrong complete line"
+
+
+def test_empty_line_bound() -> None:
+    """Count separators and empty JSON strings against the byte limit."""
+    records = mock.MagicMock()
+    records.configure_mock(**{
+        "__len__.return_value": 50000,
+        "__getitem__.return_value": "",
+    })
+    page = Page(records, "logs")
+    result = _invoke(page, "logs", "get", "--job", "job", "--limit", "1000000000")
+    assert records.__getitem__.call_count < 22000, "Excessive scan"
+    assert result["truncated"], "Missing continuation"
+    assert 20000 < len(result["result"]["items"]) < 22000, "Unexpected size"
+
+
+@pytest.mark.parametrize("limit", [99, 100, 101])
+def test_log_limit(limit: int) -> None:
+    """A positive explicit log limit overrides the default whole-line count."""
+    page = Page(["message"] * 102, "r")
+    args = ("logs", "get", "--job", "job", "--limit", str(limit))
+    body = _invoke(page, *args)
+    expected = ["message"] * limit
+    assert body["result"]["items"] == expected, "Wrong log length"
+    assert body["next_cursor"], "Missing log continuation"

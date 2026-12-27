@@ -18,6 +18,7 @@ from khufu.domain.profiles import (
     resolve,
 )
 from khufu.ports.profiles import IndeterminateWriteError, UnsafeStorageError
+from tests.profile_failures import refuse_directory_sync
 
 
 def test_provenance() -> None:
@@ -327,22 +328,8 @@ def test_directory_sync(
 ) -> None:
     """Reconcile the visible new value after indeterminate directory durability."""
     _create_empty(profiles)
-    sync = os.fsync
-
-    def fail_directory(fd: int) -> None:
-        """Fail only after replacing the file.
-
-        Raises
-        ------
-        OSError
-            Failed directory sync.
-        """
-        if os.path.samestat((tmp_path / "khufu").stat(), os.fstat(fd)):
-            raise OSError
-        sync(fd)
-
     with monkeypatch.context() as patch:
-        patch.setattr(os, "fsync", fail_directory)
+        refuse_directory_sync(patch, tmp_path)
         with pytest.raises(IndeterminateWriteError):
             _set_cpu(profiles, 2)
     assert profiles.get("local")["cpu"]["value"] == 2, "Replacement lost"

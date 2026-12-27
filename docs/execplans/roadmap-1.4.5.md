@@ -1,6 +1,6 @@
 # 1.4.5. Persist host profiles and explain effective settings
 
-Status: APPROVED after peer review under the owner’s marathon mandate.
+Status: EP-M2 implemented. Local and installed checks passed.
 
 ## Purpose and conformance basis
 
@@ -47,8 +47,8 @@ activity, application discovery or release claims.
 Measure staged additions minus deletions with
 `git diff --cached --numstat 57c3717`, excluding ExecPlans and adjusting the
 comparison for integrated predecessors. Allow 1600 code lines for domain and
-services (275), storage (325), CLI and composition (250), tests and installed
-probes (650) and 100 contingency. Allow 60 configuration lines for packaging,
+services (275), storage (325), CLI and composition (190), tests and installed
+probes (710) and 100 contingency. Allow 60 configuration lines for packaging,
 lock metadata and fixtures, including 15 contingency, and 130 documentation
 lines for both guides, design and roadmap, including 20 contingency. Keep each
 module within 400 lines. Reassess before expanding a category.
@@ -224,8 +224,10 @@ domain and storage work and record the precise integration dependency.
 
 - [x] 27 December 2026. Inspected parent metadata, protocol and design.
 - [x] EP-M1. Implement the resolver and storage boundary. Pass focused tests.
-- [ ] EP-M1. Run integrated gates and qualify the checkpoint.
-- [ ] EP-M2. Integrate and verify installed commands and examples.
+- [x] EP-M1. The checkpoint at `282972b` passed 361 local tests.
+- [x] EP-M2. Integrate and verify installed commands and examples.
+- [x] EP-M2. All local gates passed with 520 tests on the integration with
+      `fae73df`. Track hosted evidence on the task PR.
 
 ## Surprises & discoveries
 
@@ -244,7 +246,7 @@ At the EP-M1 checkpoint on 1c3eb50, the initial focused test exited 2 on the
 missing module. The restored suite passed 51 tests. Ruff 0.17.8 and ty 0.0.56
 passed on all six new modules. CodeScene reported 9.38 for the storage adapter
 due to overall complexity and 10 for each other module. No individual method
-was flagged. Full candidate gates remain pending.
+was flagged. Subsequent repairs and verification follow below.
 
 Two isolated Python processes compiled mutated copies of the resolver in memory
 and ran the corresponding tests with pytest. Overwriting the first winner
@@ -285,3 +287,39 @@ link-count checks beside the read. The common permission check compares the
 owner and mode together. CodeScene now reports 10 for the adapter. All 52
 focused tests passed. Reallocated five lines from services to storage within
 the revised total.
+
+## EP-M2 evidence
+
+The integrated predecessor is 1.4.4 at
+`fae73dfe6941dd7946386d9d2a3771fe09649b0d`, including 1.4.3 at
+`e8ad3f0a0565c299b8fe3fdffba77c3b1ca90921`. The initial default-only get failed
+on the unimplemented operation. The console now routes profile commands through
+the same parser, page selector and writer as agent context. Create and update
+share a typed example. Selection on parsed plan and run requests consults only
+explicit inputs and allowlisted environment variables. No application operation
+or deployment is claimed.
+
+The combined profile, context, registry and import checks passed 264 tests and
+three snapshots. After extracting a shared directory sync fault and environment
+fixture, the following command passed 63 tests and one snapshot.
+
+```sh
+uv run --locked pytest tests/test_profiles.py tests/test_profiles_bdd.py tests/test_profiles_wheel.py -s -q
+```
+
+The independent installed wheel had SHA-256
+`0c9626d512a6330ca0575b681d5ac5e86bd8d418809b2c8d0dbaa20383d5a02b`. Fresh
+processes with isolated HOME and XDG roots ran outside the checkout with
+PYTHONPATH cleared. Episodic retained CPU 5 after update. The earlier override
+reported 4 from flags over 3 from the environment and 2 from storage. Ghillie
+remained after Episodic deletion. The installed agent context returned only the
+two public names before deletion. Both illustrative smoke requests and the run
+selector were exercised through the parser. These are configuration witnesses
+only. The temporary wheel installation was removed after testing.
+
+Ruff and ty passed. CodeScene scored all eight changed Python modules 10.00.
+Nose 0.20.0 passed after extracting shared test operations. Against the
+integrated predecessor the task uses 765 production lines and 707 test lines,
+including the feature and snapshot, totalling 1472 of 1600. Reallocated 60
+lines from CLI to installed and behavioural tests to cover isolation, page
+continuation, indeterminate writes and malformed storage without new scope.

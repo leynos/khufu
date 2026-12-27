@@ -396,6 +396,12 @@ and vocabulary before returning a Cyclopts app. A submitted job has separate
 execution and observation timeouts. Neither a parsed force flag nor a
 descriptor grants authority to act.
 
+Declare the expected typed values alongside each example in the descriptor. For
+instance, `example("--limit 100 --json", limit=100, json=True)` supplies the
+option tokens and their separate expectations. Include only explicitly supplied
+values. The registry checks command ownership, key sets, values and exact
+Python types. Consumers continue to read token tuples from `Command.examples`.
+
 Add each command to the independent effect and submission expectations in
 `tests/test_command_registry.py`. Run
 `uv run --locked pytest -q tests/test_command_registry.py`. Keep the syrupy
@@ -424,3 +430,73 @@ Run `uv run --locked pytest -q tests/test_protocol*.py` after protocol changes.
 Review the stable snapshots and the independent classifications in those tests.
 The isolated wheel probe in `tests/protocol_wheel.py` checks both consumer
 bindings without running a job.
+
+## Command metadata and packaged instructions
+
+Use `khufu.cli.agent_context.agent_context` with a parsed request and an
+`Inventory` containing only public application and profile IDs. No deployment
+settings or Secret paths belong in this input. The projection deduplicates and
+sorts IDs. Its version describes the index. Descriptor schema names are logical
+references. Keep encoded response limits in the shared writer.
+
+Use the same descriptors for the compact index and expanded contracts. Record
+process and network requirements when declaring inputs. Submission implies
+execution and network access. The reported effects describe potential
+operations before dry-run handling. The workflow path resolves beside the
+installed package. Do not extract it into a temporary directory that vanishes
+when the CLI exits.
+
+Keep each command in `khufu/skills/SKILL.md` on its own line inside a shell
+fence marked `sh`. Run `uv run --locked pytest -q tests/test_agent_context.py`
+after any change. The behavioural test parses every invocation with Cyclopts
+and checks both smoke plans independently.
+
+The console script calls `khufu.console.main`, which passes the original
+arguments and streams to `khufu.cli.protocol.invoke`. Extend the dispatcher
+with an operation returning a shared success or failure object. Never render a
+response in a handler. Unavailable commands must fail without attempting work.
+The console supplies validated profile names to the context projection.
+
+## Reusing host profiles
+
+Compose `application.profiles.Profiles` with the `ProfileStore` port in the
+console. The file adapter serializes cooperating editors using an exclusive
+lock on the private directory. Each change starts from a fresh bounded snapshot
+and replaces it atomically. Readers get detached values. Keep the versioned
+storage codec private to the adapter. The list revision covers sorted names
+because no other content appears in a page.
+
+Use `cli.profiles.effective` to interpret a parsed profile inspection or a
+future plan or run request. The service accepts sparse typed workspace and
+application settings as separate layers for future readers. Always reuse
+`domain.profiles.resolve`. It validates even shadowed values before returning
+each winning value with its source. Unset budgets stay absent. The platform
+lock remains outside this map. Avoid storing secrets in names or settings.
+
+## Selecting bounded records
+
+Operations that expose a listing, log or pageable summary return
+`khufu.schemas.bounds.Page` to `khufu.cli.protocol.invoke`. Supply an
+authorized, immutable ordered sequence, a public revision, the collection key
+and any additional success metadata. For example,
+`Page(("episodic", "ghillie"), "apps-1")` uses the default `items` key. Reserve
+that key for the collection. Supply log lines without terminators. Change the
+revision whenever record order, contents or metadata change. A plain `Success`
+represents an indivisible response.
+
+The selector uses fixed-width request identifiers and cursor tokens. It
+measures the encoded empty page, then charges each complete JSON item and
+separator once. The escaped string representation costs at least the UTF-8 line
+length. Thus the 65,536-byte wire cap also enforces the aggregate log budget,
+including separators. No separate log byte limit is specified in design table
+3. Check the terminal candidate independently because dropping the token can
+make it fit. The renderer checks the whole machine document, including the
+newline, before choosing a destination.
+
+The cursor binds the offset, source revision, command, collection key, resource
+filters and effective limit. Its public checksum detects accidental changes. It
+cannot authenticate a caller. Always authorize access before returning records,
+even for an apparently valid continuation. Recomputing a token can only
+reposition within the authorized source. Keep all records, revision inputs and
+error codes safe for publication. Supply short stable error codes so that
+removing oversized detail preserves the original code.

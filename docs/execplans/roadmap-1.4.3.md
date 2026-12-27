@@ -1,0 +1,237 @@
+# 1.4.3. Bound complete responses and resume ordered results
+
+Status: IMPLEMENTED locally. Integrated gates and hosted review pending.
+
+## Purpose and conformance basis
+
+An automation client must be able to read a large listing or job log without
+losing records or receiving malformed JSON. Request a page, consume complete
+records and supply its cursor to retrieve the next page. Measure the actual
+machine document, including its terminating newline. Roadmap 1.4.3 requires
+1.4.2. Follow Khufu design sections 5.1–5.3 and 10.1–10.4, especially table 3
+principle 5, and retain ADR 0002's substrate.
+
+## Context and orientation
+
+Start on roadmap-1.4.3 at parent roadmap-1.4.2,
+`fd8dc487d5ff0884977f04ea08e9eb28a5c0643b`. Read AGENTS.md, docs/contents.md,
+docs/repository-layout.md, docs/developers-guide.md, docs/users-guide.md and
+the 1.4.2 ExecPlan. In khufu/cli/descriptors.py the shared page parameters are
+limit and cursor. The registry produces a Request. In khufu/cli/protocol.py
+invoke selects the channel and appends a newline after rendering. In
+khufu/schemas/envelope.py encode serializes public data and Success already
+carries truncated and next_cursor. No storage service is needed to exercise
+these boundaries.
+
+## Constraints and non-goals
+
+Keep the registry and encoder authoritative. Do not invent a second client,
+persist cursor state, add credentials or introduce a service-specific parser.
+No cluster, new runtime dependency, public command, job execution, file
+delivery or imaginary artefact reference. Keep consumers' domain checks
+separate. Only already authorized and sanitized records may reach paging.
+Cursors are positioning hints and must never establish access or ownership.
+
+## Model and verification plan
+
+Assume a finite, immutable, ordered sequence of complete records and a
+non-sensitive source revision supplied by the operation. Bind each cursor to
+its version, canonical query, source revision and next offset. Exclude the
+cursor itself from the query. Use a deterministic digest of the binding and
+offset to detect accidental mismatches, without storing inputs in the token.
+Bind the canonical command, resource identity, normalized filters and effective
+limit, treating omitted and explicit defaults identically. Bind metadata to the
+source revision. Require fixed-width request IDs and stable encoded metadata
+lengths within a revision. Reject terminal offsets equal to the source size as
+well as offsets beyond it. Recompute the digest for an invalid offset in a test
+to prove the range check runs independently of the digest. A recomputed
+in-range offset is only a request to reposition within the same authorized
+source. Never treat it as proof of ownership or prior page access. Validate a
+bounded canonical representation before conversion. Reject unknown versions,
+wrong queries, changed revisions, malformed or out-of-range offsets and
+non-canonical representations before slicing. No unkeyed digest can
+authenticate a caller. Recheck authorization on every request.
+
+Let n be the source size and i the starting offset. A successful page returns
+exactly the contiguous slice from i up to an exclusive end j. For non-empty
+remaining data require i < j <= n. A non-final page sets truncated and carries
+a cursor for j. A final page has no cursor and clears truncated. Empty input
+returns an empty final page. These conditions prove progress and lossless
+concatenation by induction on n minus i for individually fitting records.
+Replaying the same cursor returns the same records under the same query and
+revision. Request IDs need not be stable. A record too large to fit must fail
+explicitly without looping, skipping or silently changing the record.
+
+The byte predicate is the UTF-8 length of the actual encoded envelope plus one
+newline, at most 65,536. Measure after JSON escaping, including metadata,
+request ID and any continuation. Verify the last page independently because
+removing a cursor can make a larger final page fit. Check the terminal
+candidate separately. Use a byte-bounded scan of individual encoded lengths,
+counting separators and empty records, then size the complete candidate. Avoid
+repeatedly encoding growing prefixes. Bound the candidate count by the minimum
+encoded item cost even for enormous explicit log limits. Do not copy the full
+source to page it. Check all emitted machine successes and errors just before
+writing. A fixed small error must itself pass the bound. Combine exact boundary
+examples with Hypothesis sequences and malformed tokens. These finite checks
+and the progress argument suffice without a solver or packaging change.
+
+## EP-M1. Implement and qualify one bounded output path
+
+Write focused red tests first. Introduce a pure reusable page selection helper
+in khufu/schemas alongside the encoder and a typed page result for operations
+that supply ordered records. Keep policy independent of streams. Coordinate the
+typed operation return with khufu/cli/protocol.py. Generate the actual request
+ID once and use it for candidate sizing and final encoding. Reuse the existing
+limit and cursor values from parsed list and log requests. Reject zero,
+negative, Boolean and non-integer limits. Lists default to 20 and reject limits
+above 200. Logs default to 100 lines. Count complete logical lines, including
+empty lines. Apply the requested positive line limit plus an aggregate UTF-8
+byte budget. Use the existing 64 KiB response cap for this budget, including
+separators. This 65,536-byte log budget is an implementation choice because
+design table 3 does not assign a second numeric byte cap. Also apply the
+stricter complete wire check after escaping. Do not add a byte flag or an
+arbitrary line ceiling.
+
+For summaries, let producers designate an ordered collection for paging.
+Preserve all other envelope fields. If an indivisible summary or first record
+cannot fit, emit a small classified failure with a stable code and no source
+text. Never report successful delivery, manufacture continuation or byte-cut a
+string. Preserve the non-zero exit and stable bounded error code for oversized
+service errors while replacing bulky detail. Test an exit other than 2, require
+unchanged classification and code, and require empty stdout. Map invalid input
+to exit 2 and a stale source to conflict exit 5. Document the reusable API,
+cursor trust boundary, limits and failure behaviour in both guides. Preserve
+existing small responses and human output.
+
+Test default and explicit limits around 20, 100 and 200, empty and final pages,
+repeated values, cursor growth across decimal widths, mismatched and forged
+tokens, changed source, exact replay and a single giant record. Generate
+quotes, control characters, multibyte and non-BMP strings and mixed-size
+records. Exercise huge limits with empty lines and check the number of records
+inspected. Verify complete lines and all framing overhead. Include a case where
+the final candidate fits only because its cursor disappears. Verify full
+ordered recovery through multiple requests and one nonempty assertion per
+continuation. Check a wire size of 65,535, 65,536 and 65,537 bytes, excessive
+metadata and an oversized error. Decode each entire stream and require the
+opposite stream empty. Include pytest-bdd for a resumed listing and focused
+syrupy snapshots of stable metadata. Use the registry's real app list and logs
+get requests through invoke. Exercise the documented Episodic and Ghillie
+parser bindings in the installed wheel alongside paging. This verifies the
+interface only.
+
+Temporarily ignore the newline in the actual size guard and require the
+one-byte overflow test to fail. Separately advance a cursor by one extra record
+and require the reconstruction property to fail. Restore only those edits and
+record red and green results.
+
+## Concrete steps and acceptance
+
+Use the managed environment, clean Git environment and CPython 3.14. Run the
+focused tests before and after each change. The designated gate runner logs
+each command separately with pipefail and tee. Run sequentially from the
+worktree root.
+
+```sh
+export UV_PYTHON=3.14
+uv run --locked pytest -q tests/test_bounds*.py tests/test_protocol*.py
+make fmt
+make check-fmt
+make typecheck
+make lint
+make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+git diff --check
+uv build --wheel --out-dir build/bounds-wheel
+sha256sum build/bounds-wheel/*.whl
+uv venv --python 3.14 build/bounds-wheel/.venv
+UV_PROJECT_ENVIRONMENT=build/bounds-wheel/.venv uv sync --locked --no-dev --no-build --no-install-project
+uv pip install --no-deps --python build/bounds-wheel/.venv/bin/python build/bounds-wheel/*.whl
+timeout 15 build/bounds-wheel/.venv/bin/python -I tests/protocol_wheel.py </dev/null
+```
+
+Extend the existing isolated wheel probe to check real page continuation after
+reading docs/scripting-standards.md. Require both consumer observations, input
+rejection and reconstruction before exit zero. Record the exact base,
+candidate, digest, gates, negative controls and unresolved limitations. Tick
+the roadmap only after required checks pass. Publish the plan and
+implementation together against roadmap-1.4.2.
+
+## Tolerances, risks and recovery
+
+Measure with `git diff --numstat origin/roadmap-1.4.2` after staging. Following
+the adjacent protocol increment allow 900 net code and test lines including
+fixtures, 90 guide and roadmap lines, no configuration changes and no file over
+400 code lines. Exclude this plan. Reassess before expanding. Avoid work
+proportional to an untrusted limit when a shorter source or byte cap suffices.
+If a boundary fails, reduce to one counterexample and retain a regression. Use
+fresh owned wheel output for retries. Integrate parent changes without
+rewriting published history and repeat the gates. Revert this increment in
+dependency order if needed. No persistent state requires rollback.
+
+## Progress
+
+- [x] 27 December 2026. Reconciled the registry, encoder and Wyvern findings.
+- [x] Review and revise the plan under the marathon mandate.
+- [x] Commit the approved planning checkpoint at 0a68c4a.
+- [x] Implement EP-M1 and verify the installed candidate.
+- [x] Verify the integrated protocol with 84 focused tests, four snapshots
+      and a fresh installed wheel on parent `fd8dc48`.
+- [ ] Complete integrated repository gates and PR verification.
+
+## Surprises & discoveries
+
+The design gives an aggregate log byte requirement without a second numeric
+limit. The existing encoder escapes Unicode and the CLI adds the newline.
+
+## Decision log
+
+Reuse the 64 KiB cap for aggregate log bytes and check the final wire form
+independently. Record this choice in both guides for consumer authors.
+
+## Outcomes & retrospective
+
+The initial listing test failed on the missing bounds module. Temporarily
+omitting the newline defeated the 65,537-byte case. Advancing a cursor by one
+extra record defeated the reconstruction property. Both controls returned exit
+status 1. The restored candidate passed 67 focused tests and four snapshots.
+
+The CPython 3.14.7 working tree above 0a68c4a produced wheel SHA-256
+`57b9945bd9135b67ff5a64d9ace9d14a0a39626eb8f8437a8efef8791af6b712`. The
+installed isolated probe exited zero after both consumer smoke parser bindings,
+two-page reconstruction and invalid input rejection. This evidence covers the
+library interface only.
+
+## Revision note
+
+Initial draft incorporates Wyvern findings on cursor binding, replay,
+structural continuation, aggregate bytes and non-progress.
+
+Expert review tightened binding and replay assumptions, terminal offset
+rejection, independent range checks, bounded search for empty log lines, final
+cursor removal and preservation of oversized error classifications.
+
+Skylos reported the cursor method as unused despite its call from the selector.
+Extract cursor validation as a pure function. The pinned Skylos and duplication
+checks passed, as did 40 bounds tests and the snapshot. Rebuilding under
+`build/bounds-wheel-sky` and reinstalling with
+`uv pip install --reinstall --no-deps` preserved the isolated probe results.
+The revised wheel SHA-256 was
+`82ae64883f63523adcd2d7b1e4ed3b0ac89fc92e5bbd3c150ba40a37ce9b266c`.
+
+Combining `9ded87349695a79dd86750eee44e3239dbd72827` with `fd8dc48` preserved
+classification and bounds. Ruff and ty passed. CodeScene scored all five
+changed Python files 10.00. The wheel in `build/bounds-integration-fd8dc48` had
+SHA-256 `00575658a33e421e58b1f680d85eebbc1a5d51234a5d601265fdf4c66e0d5af1`. The
+isolated probe verified both smoke bindings, reconstructed the two pages in
+order and rejected invalid input with closed stdin.
+
+A second isolated probe measured a 185-byte empty-string response for `doctor`.
+Padding the result to 65,536 bytes including the newline succeeded. One more
+byte returned a 205-byte `RESPONSE_TOO_LARGE` error with exit 70. A
+70,000-character conflict diagnostic retained exit 5 and code `CONFLICT` in 195
+bytes. An integer truncation flag and an operation assertion each returned a
+198-byte `INTERNAL_ERROR` with exit 70. All opposite streams remained empty.
+This evidence qualifies the installed library only.

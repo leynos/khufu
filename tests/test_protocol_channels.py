@@ -107,3 +107,26 @@ def test_interrupted(operation: mock.Mock, expected: int) -> None:
     assert not out.getvalue(), "Unexpected success"
     assert expected == status, "Interrupt category changed"
     assert json.loads(err.getvalue())["status"] == "error", "Not machine mode"
+
+
+@pytest.mark.parametrize("machine", [True, False])
+def test_command_help(*, machine: bool, capfd: pytest.CaptureFixture[str]) -> None:
+    """Render the generated leaf options on the selected channel only."""
+    operation = mock.Mock()
+    out = Terminal()
+    err = io.StringIO()
+    tokens = ["plan", "create", "--help"]
+    if machine:
+        tokens.append("--json")
+    with mock.patch("builtins.input", side_effect=AssertionError("Prompt")):
+        status = invoke(tokens, operation, stdout=out, stderr=err)
+    operation.assert_not_called()
+    assert status == 0, "Help failed"
+    assert not err.getvalue(), "Help produced diagnostics"
+    captured = capfd.readouterr()
+    assert not captured.out, "Help escaped to stdout"
+    assert not captured.err, "Help escaped to stderr"
+    text = json.loads(out.getvalue())["result"]["help"] if machine else out.getvalue()
+    assert "--suite" in text, "Missing generated flag"
+    assert "smoke" in text, "Missing generated choices"
+    assert "\x1b" not in text, "Terminal decoration escaped"

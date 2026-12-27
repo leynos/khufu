@@ -1,5 +1,7 @@
 """Render one application outcome through the generated CLI parser."""
 
+import contextlib
+import io
 import secrets
 import typing as typ
 
@@ -7,12 +9,13 @@ import cyclopts
 
 from khufu.cli.descriptors import COMMANDS
 from khufu.cli.registry import Request, build_app, parse_request
+from khufu.schemas.bounds import TOO_LARGE, WIRE_LIMIT, Page, select_page, wire_size
 from khufu.schemas.envelope import Exit, Failure, Success, encode
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
-type Operation = cabc.Callable[[Request], Success | Failure]
+type Operation = cabc.Callable[[Request], Success | Failure | Page]
 
 _INVALID = Failure(
     Exit.INVALID_INPUT,
@@ -40,11 +43,20 @@ def _help(argv: tuple[str, ...]) -> Success | Failure:
     names = [" ".join(item.path) for item in COMMANDS if item.path[: len(path)] == path]
     if not names:
         return _INVALID
-    return Success({"commands": names}, summary="Commands\n" + "\n".join(names))
+    if not any(item.path == path for item in COMMANDS):
+        return Success({"commands": names}, summary="Commands\n" + "\n".join(names))
+    app = build_app()
+    stream = io.StringIO()
+    console = type(app.console)(
+        file=stream, force_terminal=False, color_system=None, width=100
+    )
+    app.help_print(path, console=console)
+    help_text = stream.getvalue().rstrip()
+    return Success({"commands": names, "help": help_text}, summary=help_text)
 
 
 def _dispatch(
-    argv: tuple[str, ...], operation: Operation
+    argv: tuple[str, ...], operation: Operation, request_id: str
 ) -> tuple[str, Success | Failure]:
     """Classify only parser failures as input errors.
 
@@ -60,11 +72,33 @@ def _dispatch(
         request = parse_request(app, argv)
     except cyclopts.CycloptsError, ValueError:
         return "", _INVALID
-    return ".".join(request.command.path), operation(request)
+    command = ".".join(request.command.path)
+    outcome = operation(request)
+    if isinstance(outcome, Page):
+        outcome = select_page(outcome, command, request.values, request_id)
+    return command, outcome
+
+
+def _overflow(outcome: Success | Failure) -> tuple[Exit, str]:
+    """Preserve the coarse classification even for excessive diagnostic data.
+
+    Returns
+    -------
+    tuple[Exit, str]
+        A bounded error with no sensitive payload.
+    """
+    error = TOO_LARGE
+    if isinstance(outcome, Failure):
+        error = Failure(outcome.exit, outcome.code, TOO_LARGE.message)
+    document = encode(error, command="", request_id="")
+    if wire_size(document) > WIRE_LIMIT:
+        error = Failure(error.exit, TOO_LARGE.code, TOO_LARGE.message)
+        document = encode(error, command="", request_id="")
+    return error.exit, document
 
 
 def _render(
-    command: str, outcome: Success | Failure, *, machine: bool
+    command: str, outcome: Success | Failure, *, machine: bool, request_id: str = ""
 ) -> tuple[Exit, str]:
     """Serialize before selecting the destination so errors cannot mix channels.
 
@@ -73,12 +107,33 @@ def _render(
     tuple[Exit, str]
         A shell exit and complete message.
     """
-    request_id = "" if isinstance(outcome, Failure) else "req_" + secrets.token_hex(8)
     document = encode(outcome, command=command, request_id=request_id)
+    if machine and wire_size(document) > WIRE_LIMIT:
+        return _overflow(outcome)
     if isinstance(outcome, Failure):
         return outcome.exit, document if machine else outcome.message
     summary = outcome.summary or f"{command} {outcome.status}"
     return Exit.SUCCESS, document if machine else summary
+
+
+def _response(
+    tokens: tuple[str, ...], operation: Operation, *, machine: bool
+) -> tuple[Exit, str]:
+    """Contain ordinary application faults without exposing exception text.
+
+    Returns
+    -------
+    tuple[Exit, str]
+        A complete response, falling back to a fixed internal error.
+    """
+    with contextlib.suppress(Exception):
+        request_id = "req_" + secrets.token_hex(8)
+        return _render(
+            *_dispatch(tokens, operation, request_id),
+            machine=machine,
+            request_id=request_id,
+        )
+    return _render("", _INTERNAL, machine=machine)
 
 
 def invoke(
@@ -104,19 +159,9 @@ def invoke(
         token.partition("=")[0] == "--json" for token in tokens
     )
     try:
-        status, message = _render(*_dispatch(tokens, operation), machine=machine)
+        status, message = _response(tokens, operation, machine=machine)
     except KeyboardInterrupt:
         status, message = _render("", _INTERRUPTED, machine=machine)
-    except (
-        TypeError,
-        ValueError,
-        RuntimeError,
-        LookupError,
-        AttributeError,
-        OSError,
-        ArithmeticError,
-    ):
-        status, message = _render("", _INTERNAL, machine=machine)
     destination = stdout if status == Exit.SUCCESS else stderr
     destination.write(message + "\n")
     return int(status)

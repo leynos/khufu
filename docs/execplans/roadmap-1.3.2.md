@@ -48,12 +48,14 @@ application services, ports, clients, subprocesses, logging, Kubernetes clients
 and terminal code. Only TUI sources can import espresso. Exercise allowed near
 names and inward imports alongside forbidden forms.
 
-Trust CPython's parser and relative name resolution. Finite pytest examples and
-generated aliases exercise the boundary directly. Dynamic imports and
-third-party transitive dependencies are outside this static check. No formal
-prover is justified for this syntax rule. Verify both production package
-discovery and the effect of a seeded violation on Make. No mocked consumer can
-demonstrate these properties.
+Trust CPython's parser and relative name resolution. Use Hypothesis to vary
+package depth, valid and excessive relative levels, aliases, dotted component
+prefixes, all layer pairs and nested package trees. Compare resolved targets,
+complete components and sorted diagnostics with independent expectations.
+Dynamic imports and third-party transitive dependencies are outside this static
+check. No formal prover is justified for this syntax rule. Verify both
+production package discovery and the effect of a seeded violation on Make. No
+mocked consumer can demonstrate these properties.
 
 ## Behaviour and concrete steps
 
@@ -170,3 +172,20 @@ focused checks now pass, including allowed thread pools and path types. Cover
 explicit process imports and ambiguous wildcard imports from the selected
 modules. Attribute calls through an imported namespace remain outside this
 static import rule.
+
+The plan assessment at da41a19 cleared the process corrections. The separate
+pre-merge check requested repeatable packaging, behavioural and property
+evidence. Increase the code allowance to 700 lines for this verification,
+including 110 lines for the isolated process and wheel checks. Keep
+configuration and production scope fixed. The two new behavioural scenarios
+failed before the filesystem steps were added. All four passed afterwards. The
+eight new property cases passed.
+
+Run `uv run --locked pytest tests/test_package_boundaries.py -q`. Both tests
+passed. The first runs the same two pytest suites as Make on a temporary
+package. It requires exit 1 and the exact seeded line, then exit 0 after
+removal. The second builds a wheel, checks its nine entries and installs it
+without dependencies into a temporary environment under build. A fresh isolated
+interpreter must import every layer with espresso unavailable. Use a test-local
+Cuprum catalogue for the installer and Python interpreters. No production
+command builder is exposed.

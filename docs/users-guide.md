@@ -10,13 +10,14 @@ The Python package can parse the command examples in design section 9. For
 example, the registry binds both Ghillie and Episodic smoke-plan arguments
 without contacting a cluster. See the
 [developer guide](developers-guide.md#command-descriptors) to exercise the
-parser. There is no installed `khufu` executable, application orchestration or
-validation report yet. The workflow below describes planned behaviour. The
-[Khufu design](khufu-design.md) is the source of truth: the application
-contract in §6.2, the command surface in §9, the agent-native protocol and exit
-codes in §10, durable jobs in §11, and reports in §13. The
-[roadmap](roadmap.md) sequences delivery; this guide will document each command
-as it ships, starting with the Episodic golden path in phase 2.
+parser. The installed `khufu` executable supports the two inspection commands
+below. Application orchestration and validation reports remain planned. The
+workflow below describes planned behaviour. The [Khufu design](khufu-design.md)
+is the source of truth: the application contract in §6.2, the command surface
+in §9, the agent-native protocol and exit codes in §10, durable jobs in §11,
+and reports in §13. The [roadmap](roadmap.md) sequences delivery; this guide
+will document each command as it ships, starting with the Episodic golden path
+in phase 2.
 
 The application examples below have not yet been exercised against a live Khufu
 deployment. They are temporary specifications of the
@@ -171,6 +172,47 @@ When values conflict, precedence from highest to lowest is: explicit flags,
 application contract, and packaged defaults. The platform lock is a hard
 compatibility constraint, not a layer in that order.
 
+### Saving and inspecting host settings
+
+Use a public name of up to 32 lower-case ASCII letters, digits and internal
+single hyphens, starting with a letter. Avoid credential prefixes. For example,
+in a clean environment with no saved profiles, run the following commands.
+
+```sh
+khufu profile create episodic --cpu 2 --json
+KHUFU_CPU=3 khufu profile get episodic --cpu 4 --json
+khufu profile update episodic --cpu 5 --json
+khufu profile get episodic --json
+khufu profile list --json
+khufu profile delete episodic --json
+khufu profile get --json
+```
+
+The first inspection reports 4 from `flags` in `result.settings.cpu`. The
+second reports 5 from `profile`. Each setting has a `value` and a `source`.
+Without a name, get uses `KHUFU_PROFILE` when present. Without either, the last
+inspection reports only the packaged default delivery of `stdout`. Inspecting a
+name does not select it for subsequent commands. The plan and run parsers accept
+`--profile` ahead of `KHUFU_PROFILE`. Execution and workspace and application
+settings readers remain pending.
+
+Use positive integers through 2147483647 for `--cpu` (CPU count),
+`--memory-mib` and `--disk-mib` (mebibytes) and `--deadline-seconds`. Use
+`--delivery stdout` or `--delivery file` to record a preference. This does not
+authorize writing a file. The corresponding environment variables are
+`KHUFU_CPU`, `KHUFU_MEMORY_MIB`, `KHUFU_DISK_MIB`, `KHUFU_DEADLINE_SECONDS` and
+`KHUFU_DELIVERY`. Create and update store only explicit settings. Update
+requires at least one setting. List returns names in `result.items` and accepts
+`--limit` and `--cursor`.
+
+Khufu uses `$XDG_CONFIG_HOME/khufu/profiles.json` or
+`$HOME/.config/khufu/profiles.json` when the configured root is absent or
+relative. Keep the Khufu directory private (0700) and its file private (0600).
+The complete file may contain at most 256 KiB. Invalid input exits with 2, a
+missing name with 4, a conflict with 5 and unsafe storage with 6. After exit
+10, inspect the named profile or list before retrying. Replacement succeeded
+but its durability is uncertain.
+
 ## Validation workflow
 
 The planned workflow is a check, a plan, and a run. `doctor` is read-only.
@@ -195,20 +237,20 @@ an approved ID. A run creates a disposable environment unless the plan selects
 an existing one. The design (§9) documents the full command surface; the
 principal commands are:
 
-| Command                                              | Contract                                                  |
-| ---------------------------------------------------- | --------------------------------------------------------- |
-| `khufu doctor`                                       | Read-only prerequisite report.                            |
-| `khufu app list` / `get`                             | Discover contracts and capabilities without running them. |
-| `khufu plan create` / `get`                          | Compute and optionally persist a typed, redacted plan.    |
-| `khufu environment create` / `get` / `delete`        | Explicit environment lifecycle; mutations submit jobs.    |
-| `khufu run create`                                   | Submit a validation job from a frozen plan.               |
-| `khufu jobs get` / `list` / `cancel` / `resume`      | Inspect, reattach, cancel, or recover jobs.               |
-| `khufu logs get`                                     | Bounded, redacted logs for a job, step, or resource.      |
-| `khufu report get`                                   | Structured check report and artefact references.          |
-| `khufu endpoint create` / `get` / `list` / `delete`  | Supervised loopback forwarding for an environment.        |
-| `khufu profile create` / `update` / `get` / `delete` | Persistent host configuration, never credentials.         |
-| `khufu agent-context`                                | Versioned, filterable machine-readable metadata.          |
-| `khufu tui`                                          | Optional espressoTUI observer and command client.         |
+| Command                                                       | Contract                                                  |
+| ------------------------------------------------------------- | --------------------------------------------------------- |
+| `khufu doctor`                                                | Read-only prerequisite report.                            |
+| `khufu app list` / `get`                                      | Discover contracts and capabilities without running them. |
+| `khufu plan create` / `get`                                   | Compute and optionally persist a typed, redacted plan.    |
+| `khufu environment create` / `get` / `delete`                 | Explicit environment lifecycle; mutations submit jobs.    |
+| `khufu run create`                                            | Submit a validation job from a frozen plan.               |
+| `khufu jobs get` / `list` / `cancel` / `resume`               | Inspect, reattach, cancel, or recover jobs.               |
+| `khufu logs get`                                              | Bounded, redacted logs for a job, step, or resource.      |
+| `khufu report get`                                            | Structured check report and artefact references.          |
+| `khufu endpoint create` / `get` / `list` / `delete`           | Supervised loopback forwarding for an environment.        |
+| `khufu profile create` / `update` / `get` / `list` / `delete` | Persistent host configuration, never credentials.         |
+| `khufu agent-context`                                         | Versioned, filterable machine-readable metadata.          |
+| `khufu tui`                                                   | Optional espressoTUI observer and command client.         |
 
 _Table 1: Principal planned commands._
 
@@ -259,6 +301,10 @@ Registration alone does not provide an executable service for every command. An
 invalid command or option returns exit 2. In machine mode the error code is
 `INVALID_ARGUMENTS` and the response omits the original argument text. A piped
 stdout selects machine mode even when stderr is a terminal.
+
+Requesting help for a command such as `plan create --help` shows the generated
+options and choices without starting an operation. In machine mode, read the
+text from `result.help` and the matching paths from `result.commands`.
 
 Non-interactive use is the default: ordinary commands do not prompt, and
 missing inputs fail before side effects. JSON is the non-TTY default and is
@@ -314,6 +360,22 @@ carries the precise category. The planned taxonomy is:
 | `130` | Client interrupted by SIGINT; the worker continues. |
 
 _Table 2: Planned exit codes._
+
+### Reading bounded results
+
+The shared response library defaults to 20 list entries and accepts limits from
+1 to 200. Logs default to 100 whole lines and accept a positive limit. The
+library uses 65,536 bytes as the aggregate log budget. The complete JSON
+response including its newline also fits within 65,536 bytes. Escaped text and
+metadata can reduce the number of records on a page.
+
+When `truncated` is true, pass `next_cursor` as `--cursor` on the same query
+with the same effective limit. A null cursor ends the sequence. An invalid
+limit or token returns `INVALID_PAGE` (exit 2). A changed source returns
+`STALE_PAGE` (exit 5). Restart from the beginning in that case. If an
+individual record cannot fit, `RESPONSE_TOO_LARGE` (exit 70) replaces the
+result. An oversized failure retains its shell category and drops excessive
+detail. No partial JSON is written.
 
 ## Durable jobs
 
@@ -613,3 +675,27 @@ suite runs unchanged.
 Run `make clean` to remove local build and cache outputs, including `.venv`,
 `.uv-cache`, `.uv-tools`, Python cache directories, coverage outputs, and Rust
 `target` output when the Rust extension is enabled.
+
+## Inspecting workflow instructions
+
+The candidate wheel includes a workflow skill. Its examples bind
+`plan create --app episodic --suite smoke --json` and
+`plan create --app ghillie --suite smoke --json`. Parsing those examples does
+not run either application. The intended smoke checks exercise a series profile
+in Episodic and deterministic report generation in Ghillie.
+
+The command index describes potential effects before any dry run. It lists
+public profile names. Application IDs await workspace discovery. Use the
+installed executable to inspect the index, then request the plan contract. The
+skill path points to a file that remains available after exit.
+
+```sh
+khufu agent-context --json
+khufu agent-context --command "plan create" --detail --json
+khufu skill-path --json
+```
+
+Use `--application` only with an advertised ID. Unknown selectors return exit
+2. A missing skill or a command without an implemented handler returns exit 4.
+In machine mode, read the successful payload from `result` on stdout and the
+error record from stderr. Piped output defaults to JSON.

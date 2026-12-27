@@ -349,6 +349,13 @@ the selected profile, the workspace, the application contract, and packaged
 defaults. The platform lock is a hard compatibility constraint, not a layer in
 that order. A credential reference is never a plaintext profile value.
 
+The host profile service uses a closed vocabulary of positive resource and
+deadline budgets and an enumerated delivery preference. Its storage port
+separates detached snapshots from serialized edits. Application discovery and
+workspace readers supply sparse inputs to the same pure resolver. Each key
+retains its first supplied value and source, even if a lower layer offers the
+same value. The agent context receives only validated public names.
+
 ### 6.2. Application contract schema
 
 The following illustrative Corbusier contract shows the proposed schema version
