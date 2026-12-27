@@ -78,7 +78,8 @@ def default_storage(
         Path(env.get("XDG_CONFIG_HOME", home / ".config")) / "containers/storage.conf"
     )
     try:
-        if present(user):
+        dropins = (root / "storage.conf.d" for root in (*roots, user.parent))
+        if any(map(present, (user, *dropins))):
             return False
         return all(
             _standard_paths(p) for root in roots if present(p := root / "storage.conf")

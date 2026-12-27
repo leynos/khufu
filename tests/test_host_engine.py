@@ -44,19 +44,26 @@ def test_device(tmp_path: Path) -> None:
 
 
 def test_settings(tmp_path: Path) -> None:
-    """Prefer explicit user settings over vendor configuration."""
-    vendor = tmp_path / "vendor"
-    vendor.mkdir()
-    (vendor / "containers.conf").write_text(
-        '[engine]\ncgroup_manager="systemd"\n[containers]\nlog_driver="journald"',
+    """Apply system, rootless and user settings in documented order."""
+    system = tmp_path / "system"
+    system.mkdir()
+    (system / "containers.conf").write_text(
+        '[engine]\ncgroup_manager="systemd"\n[containers]\nlog_driver="k8s-file"',
         encoding="utf-8",
     )
+    roots = (system, tmp_path)
+    assert engine.settings(roots) == ("k8s-file", "systemd"), "General settings lost"
+    (system / "containers.rootless.conf").write_text(
+        '[containers]\nlog_driver="journald"\n[engine]\ncgroup_manager="cgroupfs"',
+        encoding="utf-8",
+    )
+    assert engine.settings(roots) == ("journald", "cgroupfs"), (
+        "Rootless override ignored"
+    )
     (tmp_path / "containers.conf").write_text(
-        '[containers]\nlog_driver="k8s-file"', encoding="utf-8"
+        '[containers]\nlog_driver="json-file"', encoding="utf-8"
     )
-    assert engine.settings((vendor, tmp_path)) == ("k8s-file", "systemd"), (
-        "Wrong defaults"
-    )
+    assert engine.settings(roots) == ("json-file", "cgroupfs"), "User setting ignored"
 
 
 @pytest.mark.parametrize(
@@ -91,3 +98,16 @@ def test_observation(tmp_path: Path) -> None:
     assert result["STORAGE"] is True, "Missing storage"
     assert result["LOG_DRIVER"] == "k8s-file", "Log driver lost"
     assert not engine.observe(tmp_path, tmp_path, {}, ()), "Absent store accepted"
+
+
+def test_ambiguous_settings(tmp_path: Path) -> None:
+    """Never infer effective settings from incomplete or ambiguous files."""
+    user = tmp_path / "user"
+    user.mkdir()
+    roots = (tmp_path, user)
+    (user / "containers.rootless.conf").touch()
+    with pytest.raises(ValueError, match="ambiguous"):
+        engine.settings(roots)
+    (tmp_path / "containers.conf").mkdir()
+    with pytest.raises(ValueError, match="unreadable"):
+        engine.settings(roots)

@@ -388,8 +388,13 @@ def local(uid: int, home: Path, env: cabc.Mapping[str, str]) -> Readings:
         "SUBGID": subordinate(read(Path("/etc/subgid")), owners),
         "REBOOT": "interrupted",
     }
-    if names:
-        name = next(iter(names))
+    if len(names) == 1:
+        marker = _LINGER / next(iter(names))
         with contextlib.suppress(OSError):
-            result["LINGERING"] = (_LINGER / name).is_file()
+            try:
+                mode = marker.stat(follow_symlinks=False).st_mode
+            except FileNotFoundError:
+                result["LINGERING"] = False
+            else:
+                result["LINGERING"] = True if stat.S_ISREG(mode) else None
     return result | _xdg(uid, home, env) | _cgroups(uid) | _kernel()

@@ -81,6 +81,29 @@ def backing(store: Path, mounts: str) -> str | None:
     return types.pop() if len(types) == 1 else None
 
 
+def _configuration(roots: tuple[Path, ...]) -> cabc.Iterator[Path]:
+    """Visit vendor, system, system rootless and user settings in order.
+
+    Yields
+    ------
+    Path
+        Candidate files, with the system root immediately before the user root.
+
+    Raises
+    ------
+    ValueError
+        For a rootless override outside the documented system location.
+    """
+    for index, root in enumerate(roots):
+        yield root / "containers.conf"
+        override = root / "containers.rootless.conf"
+        if index == len(roots) - 2:
+            yield override
+        elif present(override):
+            message = "ambiguous rootless configuration"
+            raise ValueError(message)
+
+
 def settings(roots: tuple[Path, ...]) -> tuple[object, object]:
     """Resolve explicit containers.conf settings in system to user order.
 
@@ -88,12 +111,20 @@ def settings(roots: tuple[Path, ...]) -> tuple[object, object]:
     -------
     tuple[object,object]
         Absent logging and cgroup settings remain unknown.
+
+    Raises
+    ------
+    ValueError
+        For ambiguous or unreadable configuration.
     """
     logging = manager = None
-    for root in roots:
-        path = root / "containers.conf"
+    for path in _configuration(roots):
         if present(path):
-            data = tomllib.loads(read(path) or "")
+            content = read(path)
+            if content is None:
+                message = "unreadable configuration"
+                raise ValueError(message)
+            data = tomllib.loads(content)
             logging = data.get("containers", {}).get("log_driver", logging)
             manager = data.get("engine", {}).get("cgroup_manager", manager)
     return logging, manager

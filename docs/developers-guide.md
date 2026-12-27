@@ -724,7 +724,13 @@ command unless an existing session and logind are observable. The effective
 ancestor slices. Querying the daemon risks activation, so report
 `OOMD_UNAVAILABLE` until a non-activating effective observation is qualified.
 Treat ambiguous configuration, including rootless drop-ins, as unavailable and
-withhold Podman entirely.
+withhold Podman entirely. Check both `containers.rootless.d` and
+`containers.rootless.conf.d`, plus `storage.conf.d` at each configuration root.
+For explicit log and manager observations, pass the vendor, system and user
+roots to `host_engine.settings` in that order. Apply the system
+`containers.rootless.conf` after the system `containers.conf` and before the
+user file. A rootless override in an unknown location, an unreadable file or
+invalid syntax prevents qualification.
 
 Run `uv run --locked pytest -q tests/test_doctor*.py` for controlled probes.
 CmdMox is development-only. Separately test an installed wheel with closed

@@ -6,7 +6,8 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 current.
 
 Status: IN PROGRESS. Integrated the qualified parent `82eb4b9` locally. Local
-gates passed. Isolated host qualification remains open.
+gates passed for `cc8e05a`. Renew gates and coverage on the review repair.
+Isolated host qualification remains open.
 
 Branch: `roadmap-2.1.1`
 
@@ -113,7 +114,8 @@ logging frameworks.
 - [x] Preserve profile and context routing when adding doctor dispatch.
 - [x] Repeat installed warm and cold host observations on the integrated tree.
 - [x] Renew integrated gates and coverage on `060b956` after the host tests.
-- [ ] Repeat integrated gates and coverage after assessment 8126257352.
+- [x] Repeat ordinary integrated gates after assessment 8126257352.
+- [ ] Renew integrated gates and coverage after assessment 8127136289.
 - [ ] Establish strict host isolation separately from shared-host observations.
 
 ## Surprises & discoveries
@@ -796,3 +798,70 @@ connections to IPv4 or IPv6, or blocked programs appeared. These shared-host
 traces do not establish atomicity against concurrent directory removal or
 isolated service non-activation. Keep EP-M3 and the roadmap item open pending
 that qualification.
+
+### Assessment 8127136289
+
+At `cc8e05a1fc335fff9e4bc82b2754a49a91c325a4` the local suite reported 905
+tests. [CI](https://github.com/leynos/khufu/actions/runs/52150047074) and
+[Act](https://github.com/leynos/khufu/actions/runs/52150047090) passed. The
+97.26% measurement belongs to the earlier 882-test source. Recheck coverage
+separately after the changes below.
+
+Rocky Linux packages Podman 5.8.2 and containers-common 5.8. Its installed
+`containers.conf(5)` describes `/etc/containers/containers.rootless.conf` after
+general system settings and before user settings, and the directory
+`containers.rootless.d`. The
+[Red Hat unified configuration guide](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/deploy-configuring_unified_configuration)
+also describes `containers.rootless.conf.d`, including per-user
+subdirectories. The packaged `containers-storage.conf(5)` describes replacement
+files, without documenting storage drop-ins. Do not infer support from naming.
+Withhold Podman if either connection layout or a storage drop-in could affect
+the admitted default. Verify a warm positive control before adding each
+override. Use explicit system rootless settings for passive findings and
+withhold ambiguous observations. Distinguish missing linger markers from
+inaccessible metadata. Repeat installed probes without changing host
+configuration.
+
+### Review repair and installed evidence
+
+The initial focused run failed six cases at `cc8e05a`. System and user
+connection and storage overrides retained admission, the conflicting system
+rootless log setting was lost and a permission error became disabled lingering.
+The new checks require a warm control before every override. The consolidated
+precedence test checks general settings, the rootless journal and cgroup
+overrides, then user logging with the inherited cgroup setting. Unexpected
+rootless locations and unreadable files cannot supply a positive observation.
+The final focused command above passed 219 tests and one snapshot. This count
+includes a combined precedence test. The changes against `82eb4b9` use 24
+non-plan files, 2,520 net code and fixture lines, 25 configuration lines and
+141 documentation lines.
+
+The package tree `9ebdd8313eb4eb35d0f0147854c4c3848bc5802e` produced wheel
+SHA-256 `4041fbb36576a512886f7a185c246cdf63dcf016f8eb7ac33424f88a8194edfc`.
+Repeat the earlier wheel procedure in the private lease directory
+`211-doctor-review-cc8e05a`. From there run `.venv/bin/python -I check.py`.
+This harness extends the recorded in-memory trace with two temporary
+`XDG_CONFIG_HOME` cases. Confirm warm Podman admission with an empty root. Add
+`containers/containers.rootless.conf.d/test.conf` with engine remote enabled or
+`containers/storage.conf.d/test.conf` with a different rootless storage path.
+Confirm admission is withdrawn and the directory entries and modification times
+remain unchanged through the probe.
+
+All six cases returned 43 findings, exit 3 and empty stdout. The cold home
+produced 6,023 stderr bytes, each empty remote selector 5,912, both drop-in
+cases 5,924 and the existing warm environment 5,755. Only the warm case
+attempted Podman, exclusively with `--version`. It observed 5.8.2 and reported
+the same five forwarding and module failures. Each trace showed one failed
+write-capable open of `/dev/tty` with `ENXIO`. The only directory creation
+attempt returned `EEXIST` for the existing warm `libpod` directory. No traced
+filesystem mutation succeeded, no IPv4 or IPv6 connection appeared and no
+blocked program ran. These are shared-host observations. Strict isolated-host
+qualification remains outstanding.
+
+A separate installed Python 3.14.7 check used `host_files.local` and
+`preflight.assess`. The actual host reported `LINGERING_OK`. Redirecting only
+the marker directory in that process to a temporary fixture yielded
+`LINGERING_DISABLED` for absence, `LINGERING_OK` for a regular marker and
+`LINGERING_UNAVAILABLE` after removing directory access. Restore mode 0700 in a
+finally block and remove the fixture. The check verified cleanup. No host login
+policy, engine configuration or service was changed.

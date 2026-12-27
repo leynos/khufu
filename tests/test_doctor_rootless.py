@@ -14,19 +14,32 @@ from khufu.adapters import host_files as files
 from khufu.domain.preflight import assess
 
 
+def _warm_tools(*, locality: bool | None, active: bool) -> set[str]:
+    """Qualify the engine with an otherwise usable runtime and storage driver.
+
+    Returns
+    -------
+    set[str]
+        Commands remaining after host admission.
+    """
+    source = doctor.Evidence(
+        1000,
+        {"XDG_RUNTIME": True, "PODMAN_LOCAL": locality, "STORAGE": True},
+        set(),
+        active_store=active,
+        available={"podman", "kind"},
+    )
+    return doctor.permitted(source)
+
+
 @pytest.mark.parametrize("selector", ["CONTAINER_HOST", "CONTAINER_CONNECTION"])
 def test_empty_selector(tmp_path: Path, selector: str) -> None:
     """An empty but present remote selector blocks even a warm store."""
     locality = doctor.local_engine(tmp_path, {selector: ""}, ())
     assert locality is False, "Empty selector admitted"
-    source = doctor.Evidence(
-        1000,
-        {"XDG_RUNTIME": True, "PODMAN_LOCAL": locality, "STORAGE": True},
-        set(),
-        active_store=True,
-        available={"podman", "kind"},
+    assert _warm_tools(locality=locality, active=True) == {"kind"}, (
+        "Remote engine admitted"
     )
-    assert doctor.permitted(source) == {"kind"}, "Remote engine admitted"
 
 
 @pytest.mark.parametrize(
@@ -167,3 +180,60 @@ def test_store(tmp_path: Path) -> None:
     )
     assert state_seen is False, "Uninitialized engine probed"
     assert not list(tmp_path.iterdir()), "Created runtime state"
+
+
+@pytest.mark.parametrize("scope", ["system", "user"])
+@pytest.mark.parametrize(
+    "directory",
+    ["containers.rootless.conf.d", "containers.rootless.d", "storage.conf.d"],
+)
+def test_warm_override(tmp_path: Path, scope: str, directory: str) -> None:
+    """A competing configuration must revoke otherwise valid admission."""
+    system = tmp_path / "system"
+    user = tmp_path / ".config/containers"
+    root = system if scope == "system" else user
+
+    def allowed() -> set[str]:
+        """Run both admission checks with all remaining store facts verified.
+
+        Returns
+        -------
+        set[str]
+            Permitted executables.
+        """
+        local = doctor.local_engine(tmp_path, {}, (system,))
+        active = host_storage.default_storage(tmp_path, {}, (system,))
+        return _warm_tools(locality=local, active=active)
+
+    assert "podman" in allowed(), "Control was cold"
+    override = root / directory / "override.conf"
+    override.parent.mkdir(parents=True)
+    data = (
+        '[storage]\nrootless_storage_path="/other"'
+        if directory.startswith("storage")
+        else "[engine]\nremote=true"
+    )
+    override.write_text(data, encoding="utf-8")
+    assert allowed() == {"kind"}, "Override admitted"
+
+
+@pytest.mark.parametrize(
+    ("problem", "code"),
+    [
+        (FileNotFoundError, "LINGERING_DISABLED"),
+        (PermissionError, "LINGERING_UNAVAILABLE"),
+    ],
+)
+def test_linger_metadata(tmp_path: Path, problem: type[OSError], code: str) -> None:
+    """Only conclusive absence supports the disabled diagnosis."""
+    with (
+        mock.patch.object(files, "_accounts", return_value={"operator"}),
+        mock.patch.object(files, "read", return_value=None),
+        mock.patch.object(files, "_kernel", return_value={}),
+        mock.patch.object(files, "_xdg", return_value={}),
+        mock.patch.object(files, "_cgroups", return_value={}),
+        mock.patch.object(files.Path, "stat", side_effect=problem),
+    ):
+        result = files.local(1000, tmp_path, {})
+    findings = {item.code for item in assess(result)}
+    assert code in findings, "Incorrect lingering advice"

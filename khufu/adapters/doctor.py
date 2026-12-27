@@ -50,7 +50,12 @@ def _root_settings(root: Path) -> bool | None:
     bool | None
         None if local execution is uncertain.
     """
-    if any(present(root / d) for d in ("containers.conf.d", "containers.rootless.d")):
+    directories = (
+        "containers.conf.d",
+        "containers.rootless.d",
+        "containers.rootless.conf.d",
+    )
+    if any(present(root / d) for d in directories):
         return None
     general = _local_config(root / "containers.conf")
     if general is not True:
