@@ -146,3 +146,35 @@ identity verification can precede mutation. Reject a readiness-only record
 whose list lacks the created ID. Record the actual migration command and schema
 revision and run the existing consumer smoke checks before claiming success. A
 missing migration path requires a separate consumer fix.
+
+## Failed live witness on 27 December 2026
+
+At Khufu planning commit `e601c878779f02b8105a1d91a4d7293c8b3b1d30`, use
+Episodic `93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c`. The unique image
+`localhost/episodic:khufu-bb12e9bc-93d0a3b` built with rootless Podman. The
+image ID, saved archive configuration and loaded runtime ID agreed on
+`5f07476edf87cc59d68c461389ff03194e3bbea0f09d1205e95dfa4312deef83`. There was
+no Khufu platform lock at this checkpoint.
+
+Use kind 0.32.0 with the v1.36.1 node manifest
+`sha256:3489c7674813ba5d8b1a9977baea8a6e553784dab7b84759d1014dbd78f7ebd5`. The
+private config had mode 0600. The loopback port, CA, control-plane container
+and authenticated kube-system UID matched before applying the namespace,
+Secret, PostgreSQL and Helm release, and again before deletion.
+
+The Helm command with the local overlay and unique tag exited zero. Both pods
+became ready and a temporary file opened for writing under `/tmp`. The two
+health requests returned 200. The authenticated profile creation and listing
+both returned 500. PostgreSQL reported a missing `series_profiles` relation.
+The following query returned zero and false.
+
+```sql
+select count(*) from pg_tables where schemaname = 'public';
+select to_regclass('public.alembic_version') is not null;
+```
+
+The installed distribution included the temporary migration check but no
+revision tree. Stop the port forward, verify identity and delete only the owned
+cluster. Deletion returned zero, kind listed no clusters and Podman reported
+the original node absent. This failed witness requires a separate Episodic
+correction before the operation can qualify.
