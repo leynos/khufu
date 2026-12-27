@@ -21,14 +21,14 @@ def test_rendered_hosting_contract() -> None:
         resources = list(yaml.safe_load_all(sys.stdin))
     except yaml.YAMLError:
         pytest.fail("Helm produced invalid YAML")
+    deployments = [item for item in resources if item["kind"] == "Deployment"]
+    if len(deployments) != 1:
+        pytest.fail("Expected one Corbusier Deployment")
     identities = Counter(
         f"{item['kind']}/{item['metadata']['name']}" for item in resources
     )
     if identities != Counter(app["rendered"]):
         pytest.fail("Corbusier rendered resource inventory changed")
-    deployments = [item for item in resources if item["kind"] == "Deployment"]
-    if len(deployments) != 1:
-        pytest.fail("Expected one Corbusier Deployment")
     containers = deployments[0]["spec"]["template"]["spec"]["containers"]
     applications = [item for item in containers if item["name"] == "app"]
     if len(applications) != 1:

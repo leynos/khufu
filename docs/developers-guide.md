@@ -345,10 +345,17 @@ references with the
 cluster. Ordinary pytest also runs the Make preflight against a temporary Git
 repository. The test substitutes a Helm recorder and a pipe reader, checks each
 rejection and the full Helm argument list, and verifies that the accepted
-archive contains the pinned values despite a working copy edit. It needs Git,
-Make, Bash and tar. The manual gate still verifies the actual consumer
-revision. Before accepting a baseline change, run this required gate in the
-same Bash session. Each failure must precede Helm and match its diagnostic.
+archive contains the pinned values despite a working copy edit and a Git
+replacement reference. A failed Helm process must fail Make even if the reader
+consumes its partial output successfully. These checks need Git, Make, Bash and
+tar.
+
+The default suite also passes minimal YAML through the manual comparison. It
+checks both Secret references and distinguishes workload and container counts
+from other inventory changes. The manual gate still verifies the actual
+consumer revision. Before accepting a baseline change, run this required gate
+in the same Bash session. Each preflight failure must precede Helm and match
+its diagnostic.
 
 ```bash
 (

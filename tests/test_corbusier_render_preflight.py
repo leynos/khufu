@@ -45,7 +45,7 @@ async def _run(root: Path, *argv: str) -> tuple[int, str, str]:
 
 
 def _git(root: Path, *args: str) -> str:
-    """Prepare a chart tree without a remote, author identity or commit.
+    """Prepare a chart tree without a remote or user configuration.
 
     Returns
     -------
@@ -57,6 +57,29 @@ def _git(root: Path, *args: str) -> str:
     return out.strip()
 
 
+def _commit(root: Path) -> str:
+    """Commit a chart snapshot with a local synthetic identity.
+
+    Returns
+    -------
+    str
+        Revision to pin or use as a replacement.
+    """
+    _git(root, "add", "charts")
+    tree = _git(root, "write-tree")
+    return _git(
+        root,
+        "-c",
+        "user.name=Fixture",
+        "-c",
+        "user.email=test@example.invalid",
+        "commit-tree",
+        tree,
+        "-m",
+        "chart",
+    )
+
+
 def _prepare(root: Path, *, wrong_tree: bool) -> None:
     """Pin only the temporary Makefile to the fixture and install recorders."""
     chart = root / "charts" / "corbusier"
@@ -64,10 +87,13 @@ def _prepare(root: Path, *, wrong_tree: bool) -> None:
     values = chart / "values.local.yaml"
     values.write_text("pinned\n", encoding="utf-8")
     _git(root, "init", "--quiet")
-    _git(root, "add", "charts")
-    revision = _git(root, "write-tree")
+    revision = _commit(root)
     tree = _git(root, "rev-parse", f"{revision}:charts/corbusier")
     values.write_text("uncommitted\n", encoding="utf-8")
+    _git(root, "replace", revision, _commit(root))
+    assert _git(root, "rev-parse", f"{revision}:charts/corbusier") != tree, (
+        "Replacement must redirect the chart before Make disables it"
+    )
     recipe = _MAKEFILE.read_text(encoding="utf-8")
     recipe = recipe.replace(_SOURCE["render_revision"], revision)
     recipe = recipe.replace(_SOURCE["chart_tree"], revision if wrong_tree else tree)
@@ -156,3 +182,18 @@ def test_reach_helm_with_pinned_tree(
     ], "Wrong Helm arguments"
     received = (tmp_path / "received").read_text(encoding="utf-8")
     assert received == "pinned\n", "Chart archive bypassed"
+
+
+def test_propagate_helm_failure(tmp_path: Path) -> None:
+    """A successful pipe reader cannot hide a failing render."""
+    _prepare(tmp_path, wrong_tree=False)
+    helm = tmp_path / "helm"
+    helm.write_text(
+        "#!/bin/sh\necho partial\necho failed-render >&2\nexit 17\n", encoding="utf-8"
+    )
+    status, _, err = _make(tmp_path, str(tmp_path))
+    assert "failed-render" in err, "Helm was not reached"
+    assert (tmp_path / "received").read_text(encoding="utf-8") == "partial\n", (
+        "Reader did not consume the partial render"
+    )
+    assert status != 0, "Helm failure hidden by the reader"

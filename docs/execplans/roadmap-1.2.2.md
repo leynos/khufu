@@ -2,7 +2,9 @@
 
 Status: IMPLEMENTED. The binding repair at `dc9275b` passed all nine gates,
 including 290 tests. Hosted Act validation 52145114322 and lint-test
-52145114377 passed. Formal review remains open.
+52145114377 passed. Act validation 52148213710 and lint-test 52148213723 also
+passed on `510c2ac9a614b676b1f554e8489b016a52bf47da`. Renew gates and formal
+review after the render controls.
 
 ## Purpose and conformance basis
 
@@ -34,9 +36,9 @@ Do not infer ownership of existing resources from names.
 ## Tolerances (exception triggers)
 
 Measure net additions with `git diff --numstat 568e19d` after staging. Exclude
-ExecPlans. Allow 350 lines of test and Make code for decoding and exercising
+ExecPlans. Allow 510 lines of test and Make code for decoding and exercising
 the record, 160 lines of configuration for one TOML fixture covering both
-services and the chart, and 50 lines of documentation for roadmap and
+services and the chart, and 65 lines of documentation for roadmap and
 provenance. Reassess before exceeding any category or altering contracts.
 
 ## Risks
@@ -313,3 +315,31 @@ published commit. The nine gate logs at
 Pylint argument-count repair. The comparison with `origin/main` also passed
 `git diff --check`. The two negative cases use the same validator as the
 original record.
+
+### Render comparison and preflight controls
+
+The comparison belongs to PR #59. PR #73 inherits the module from this branch.
+The 350 lines of test and Make code consume the existing allowance. Allow 510
+lines against `bf4d5c3` for one default-collected render test module, specific
+diagnostic controls, Git replacement and pipeline failure cases. Allow 65
+documentation lines for the distinction between those controls and the required
+real Helm gate. Keep the fixture local to the test and limited to the fields
+the comparison reads. Require independent failures for both variable bindings,
+wrong Secret identity, key or optional flag, inventory drift and missing or
+duplicate Deployments and application containers.
+
+Both Deployment controls initially failed because inventory comparison masked
+the workload count diagnostic. Checking the count first made both pass. All 26
+focused Corbusier tests passed, including a replacement commit that
+demonstrably redirects the pinned revision outside Make. A failed Helm process
+producing partial output also failed Make despite a successful pipe reader. The
+real `make test-corbusier-render` passed separately against chart tree
+`7694372837d2513dce395113ba8314e2239450ab`.
+
+In a disposable copy, disabling the Deployment, container, inventory or binding
+count comparison individually failed two cases each. Disabling reference
+comparison failed six cases. Removing pipeline failure propagation or Git
+replacement protection independently failed its corresponding test. Logs are
+`/tmp/59-render-red.out`, `/tmp/59-render-check.out`, `/tmp/59-render-real.out`
+and `/tmp/59-render-mut.out`. Ruff, ty, Pylint and Nose passed. The test and
+Make code totals 502 lines.
