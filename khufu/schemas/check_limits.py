@@ -1,4 +1,8 @@
-"""Validate check collection and executor limits before retaining references."""
+"""Validate check collection bounds before constructing domain declarations.
+
+The check decoder uses these limits to reject oversized IDs, collections, and
+executor values with stable field locations before application planning.
+"""
 
 import re
 import typing as typ
@@ -58,16 +62,27 @@ def pinned_image(table: Table) -> str:
         On invalid registry, port, path, tag or digest.
     """
     image = table.text("image")
-    if len(image) > _MAX_IMAGE:
+    if not valid_pinned_image(image):
         raise ContractError(table.at("image"))
+    return image
+
+
+def valid_pinned_image(image: object) -> bool:
+    """Check a typed image value without reflecting it in diagnostics.
+
+    Returns
+    -------
+    bool
+        Whether it is a bounded, digest-pinned image reference.
+    """
+    if not isinstance(image, str) or len(image) > _MAX_IMAGE:
+        return False
     reference = image
     if registry := re.match(r"(localhost|[^/]*[.:][^/]*)/", image):
         if not _valid_registry(registry[1]):
-            raise ContractError(table.at("image"))
+            return False
         reference = image[registry.end() :]
-    if not re.fullmatch(_PIN, reference):
-        raise ContractError(table.at("image"))
-    return image
+    return re.fullmatch(_PIN, reference) is not None
 
 
 def _valid_registry(value: str) -> bool:

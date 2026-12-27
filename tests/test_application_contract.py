@@ -1,11 +1,15 @@
-"""Test the closed v1 schema against real consumer distinctions and injected drift."""
+"""Verify application contract decoding against consumer-specific fixtures.
+
+The schema decoder is exercised for closed tables, stable field errors, and
+read-only path containment without importing consumer code.
+"""
 
 import dataclasses as dc
 import secrets
 import typing as typ
-from pathlib import Path
 
 import pytest
+from contract_test_data import ALLOWED_FIELDS, EXAMPLE, FORBIDDEN
 from hypothesis import example, given
 from hypothesis import strategies as st
 
@@ -14,19 +18,6 @@ from khufu.schemas.envelope import Exit, encode
 
 if typ.TYPE_CHECKING:
     import syrupy
-
-FIXTURES = Path(__file__).parent / "fixtures/contracts"
-EXAMPLE = (FIXTURES / "corbusier.toml").read_bytes()
-FORBIDDEN = (
-    "cluster_engine",
-    "kind",
-    "operator",
-    "chart_version",
-    "raw_manifest",
-    "controller_image",
-    "readiness_algorithm",
-    "lifecycle_hook",
-)
 
 
 def test_design_example() -> None:
@@ -41,25 +32,6 @@ def test_design_example() -> None:
     assert not model.storage.writable_paths, "Invented writable path"
 
 
-_ALLOWED = {
-    "": (
-        "schema_version application image chart services "
-        "environment health checks storage"
-    ),
-    "image": "context dockerfile",
-    "chart": "path values bindings",
-    "chart.bindings": (
-        "image_repository image_tag image_pull_policy "
-        "application_secret ingress_enabled ingress_host"
-    ),
-    "services": "postgres cache",
-    "services.postgres": "database owner instances storage",
-    "services.cache": "client_protocol topology",
-    "environment.DATABASE_URL": "source codec",
-    "health": "live ready",
-    "storage": "writable_paths persistence_required",
-    "checks": "migrations fixtures functional declarations",
-}
 _OPTIONAL = {
     "health": 'ready = "/ready"',
     "storage": 'writable_paths = ["/tmp"]',
@@ -78,7 +50,7 @@ artefacts = ["report"]
 
 
 @given(
-    st.tuples(st.sampled_from(FORBIDDEN), st.sampled_from(tuple(_ALLOWED))),
+    st.tuples(st.sampled_from(FORBIDDEN), st.sampled_from(tuple(ALLOWED_FIELDS))),
     st.from_regex(r"app[a-z0-9]{1,10}", fullmatch=True),
     st.integers(min_value=1, max_value=5),
     st.sets(st.sampled_from(tuple(_OPTIONAL))),
@@ -104,7 +76,7 @@ def test_forbidden_fields(
     problem = caught.value.failure
     prefix = "/" + table.replace(".", "/") if table else ""
     assert problem.field == f"{prefix}/{field}", "Missing forbidden field"
-    expected = tuple(sorted(_ALLOWED[table].split()))
+    expected = tuple(sorted(ALLOWED_FIELDS[table].split()))
     assert problem.allowed == expected, "Wrong local alternatives"
     assert field not in problem.allowed, "Forbidden option advertised"
     assert problem.exit == Exit.INVALID_INPUT, "Wrong error class"
@@ -247,74 +219,3 @@ def test_storage_is_not_http() -> None:
     """A container directory may contain spaces and percent characters."""
     data = EXAMPLE + b'\n[storage]\nwritable_paths = ["/data/test %"]'
     assert decode(data).storage.writable_paths == ("/data/test %",), "Wrong mount"
-
-
-@pytest.mark.parametrize(
-    "section", ["", "image", "services.postgres", "environment.DATABASE_URL"]
-)
-@pytest.mark.parametrize("prefix", ["canary", "operator_", "a~/b"])
-def test_unknown_key_redaction(section: str, prefix: str) -> None:
-    """Even a syntactically valid identifier can contain rejected input."""
-    key = prefix + secrets.token_hex(8)
-    marker = f"[{section}]\n".encode() if section else b""
-    injection = f'"{key}" = true\n'.encode()
-    source = EXAMPLE.replace(marker, marker + injection, 1)
-    with pytest.raises(ContractError) as caught:
-        decode(source)
-    failure = caught.value.failure
-    wire = encode(failure, command="app.get", request_id="probe")
-    if key in wire or key.replace("~", "~0").replace("/", "~1") in wire:
-        pytest.fail("Serialized diagnostic exposed a rejected key")
-    expected = "/" + section.replace(".", "/") if section else ""
-    assert failure.field == expected, "Lost known parent location"
-    assert failure.allowed == tuple(sorted(_ALLOWED[section].split())), (
-        "Wrong alternatives"
-    )
-
-
-@pytest.mark.parametrize("section", ["", "services.postgres"])
-def test_infrastructure_key_priority(section: str) -> None:
-    """A fixed forbidden field identifies the defect even next to an unknown key."""
-    marker = f"[{section}]\n".encode() if section else b""
-    additions = b"aaa_private = true\noperator = true\n"
-    with pytest.raises(ContractError) as caught:
-        decode(EXAMPLE.replace(marker, marker + additions, 1))
-    failure = caught.value.failure
-    expected = "/services/postgres/operator" if section else "/operator"
-    assert failure.field == expected, "Lost known infrastructure pointer"
-    wire = encode(failure, command="app.get", request_id="probe")
-    assert "aaa_private" not in wire, "Reflected an untrusted key"
-
-
-@pytest.mark.parametrize("field", FORBIDDEN)
-def test_declaration_key_priority(field: str) -> None:
-    """A fixed forbidden field takes precedence over an opaque sibling."""
-    key = secrets.token_hex(16)
-    raw = (FIXTURES / "ghillie.toml").read_bytes()
-    assert decode(raw).checks.ordered[0].identifier == "deterministic-report", (
-        "Invalid fixture"
-    )
-    with pytest.raises(ContractError) as caught:
-        decode(raw + f"{key} = true\n{field} = true\n".encode())
-    failure = caught.value.failure
-    assert failure.field == f"/checks/declarations/deterministic-report/{field}", (
-        "Lost fixed field"
-    )
-    assert field not in failure.allowed, "Offered a forbidden option"
-    wire = encode(failure, command="", request_id="") + "\n"
-    if key in wire:
-        pytest.fail("Leaked untrusted sibling")
-    assert len(wire.encode()) <= 512, "Oversized error"
-
-
-def test_orphan_id_redaction() -> None:
-    """An ID-shaped extra key has no validated application reference."""
-    key = secrets.token_hex(16)
-    raw = (FIXTURES / "ghillie.toml").read_bytes()
-    with pytest.raises(ContractError) as caught:
-        decode(raw + f"[checks.declarations.{key}]".encode())
-    failure = caught.value.failure
-    if key in encode(failure, command="", request_id=""):
-        pytest.fail("Leaked unreferenced check ID")
-    assert failure.field == "/checks/declarations", "Wrong table"
-    assert not failure.allowed, "Exposed user-defined alternatives"

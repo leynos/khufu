@@ -151,6 +151,12 @@ those boundaries. No comparable 1.5.3 budget revision history exists yet.
 - Authorization is exact reviewed-plan approval over the application revision,
   check ID, and declaration/entrypoint. It cannot be reused after any of these
   change.
+- `HostApproval` is a typed assertion supplied by the trusted application
+  caller, not reviewer authentication. The caller must issue it from review of
+  the downstream plan and bind that plan to the exact application revision and
+  complete declaration. `plan_checks` revalidates directly constructed domain
+  declarations and dependency order before consuming approvals; it adds no
+  execution port.
 - This task models and validates trust only. It does not execute authorized
   requests or call Cuprum.
 
@@ -167,6 +173,13 @@ The test fixtures are typed representations for Episodic
 `bbdfa6177783d620ec905c1f3171669bdb07c6a1`. These characterize the documented
 host migration, series profile assertion and deterministic report at the
 contract boundary. They do not prove execution or adoption.
+
+At the public planning boundary, schema decoding is not assumed: direct domain
+construction must still satisfy the declaration fields, one-to-one category
+references, pinned Job image rule, known Secret references, and topological
+dependency order. A matching typed host assertion cannot make malformed values
+planable. The assertion remains caller-trusted input; downstream plan review
+and exact revision binding are the caller's responsibility.
 
 On the working tree based on `bb339c2`, the following commands passed.
 
@@ -604,3 +617,6 @@ The hosted
 [CI](https://github.com/leynos/khufu/actions/runs/52127449533) runs passed on
 that revision. Assessment 8123613004 reported no remaining implementation
 defect in the inspected scope. Formal review remains separate.
+
+The staged repair on `27aa28f+e1f246c` passed all nine local gates, including
+587 tests. Hosted checks and review remain separate.

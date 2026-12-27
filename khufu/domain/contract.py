@@ -1,4 +1,8 @@
-"""Immutable application requirements, independent of TOML and the filesystem."""
+"""Represent validated application contracts as immutable domain values.
+
+Schema decoders construct these types, and application services consume them
+without depending on filesystems, consumer imports, or command adapters.
+"""
 
 import dataclasses as dc
 
@@ -104,7 +108,7 @@ class Storage:
 
 @dc.dataclass(frozen=True, slots=True)
 class Contract:
-    """Validated v1 input, with no inferred service or execution authority."""
+    """V1 requirements. The schema decoder validates inputs before construction."""
 
     application: str
     image: Image

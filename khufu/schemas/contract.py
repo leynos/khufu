@@ -1,4 +1,9 @@
-"""Decode application contracts without consulting consumer code or paths."""
+"""Decode versioned application contracts into validated domain values.
+
+Application services call this boundary before planning. It accepts document
+bytes and reports structured field errors without importing consumer modules
+or reading paths from the consumer repository.
+"""
 
 import dataclasses as dc
 import re

@@ -1,4 +1,9 @@
-"""Verify inert declarations and exact host review."""
+"""Verify check contracts and reviewed host requests at the application edge.
+
+The contract schema feeds these tests through public planning functions. They
+pin dependency ordering, declared Secret references, bounded diagnostics, and
+the requirement that host requests carry exact review evidence.
+"""
 
 import dataclasses as dc
 import typing as typ
@@ -12,14 +17,14 @@ from pytest_bdd import given, scenario, then, when
 
 from khufu.application.checks import HostApproval, PlannedChecks, plan_checks
 from khufu.schemas.contract import ContractError, decode
-from khufu.schemas.envelope import Exit, Failure, encode
+from khufu.schemas.envelope import Exit, Failure
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
     import syrupy
 
-from khufu.domain.contract import Contract
+from khufu.domain.contract import Check, Contract
 
 REV = "a" * 40
 REPORT = "/checks/declarations/deterministic-report/"
@@ -120,6 +125,73 @@ def test_exact_review() -> None:
         assert result.exit == Exit.POLICY_REFUSAL, "Incorrect exit"
 
 
+def _with_ordered_checks(model: Contract, ordered: tuple[Check, ...]) -> Contract:
+    """Return a contract with directly supplied declaration order.
+
+    Returns
+    -------
+    Contract
+        The consumer contract with the requested typed checks.
+    """
+    return dc.replace(model, checks=dc.replace(model.checks, ordered=ordered))
+
+
+def _assert_invalid_checks(result: PlannedChecks | Failure, reason: str) -> None:
+    """Require a malformed direct-domain request to fail before planning."""
+    assert isinstance(result, Failure), reason
+    assert result.code == "INVALID_CHECKS", "Wrong malformed-contract result"
+
+
+def _episodic_review() -> tuple[Contract, Check, Check, HostApproval]:
+    """Return the golden fixture and exact review for its host check.
+
+    Returns
+    -------
+    tuple[Contract, Check, Check, HostApproval]
+        The fixture, host declaration, Job declaration, and matching approval.
+    """
+    model = decode(EP)
+    host, job = model.checks.ordered
+    approval = HostApproval(model.application, REV, host)
+    return model, host, job, approval
+
+
+def test_malformed_host_declaration_cannot_be_approved() -> None:
+    """Reject an unsafe entrypoint even when approval matches its value."""
+    model, host, _, approval = _episodic_review()
+    malformed = dc.replace(host, entrypoint="run; shell")
+    invalid_contract = _with_ordered_checks(model, (malformed, model.checks.ordered[1]))
+    invalid_result = plan_checks(
+        invalid_contract, REV, (dc.replace(approval, declaration=malformed),)
+    )
+    _assert_invalid_checks(invalid_result, "Malformed host declaration approved")
+
+
+def test_mutable_job_image_cannot_hide_behind_host_approval() -> None:
+    """Validate every declaration before returning the host request."""
+    model, host, job, approval = _episodic_review()
+    invalid_job = dc.replace(job, image="registry.example/app:mutable")
+    contract = _with_ordered_checks(model, (host, invalid_job))
+    invalid_job_result = plan_checks(contract, REV, (approval,))
+    _assert_invalid_checks(invalid_job_result, "Mutable Job image accepted")
+    pinned_job = dc.replace(
+        job,
+        image=("registry.example:5000/app@sha256:" + "a" * 64),
+    )
+    pinned_job_contract = _with_ordered_checks(model, (host, pinned_job))
+    assert isinstance(
+        plan_checks(pinned_job_contract, REV, (approval,)), PlannedChecks
+    ), "Valid registry image rejected"
+
+
+def test_direct_domain_order_cannot_bypass_review() -> None:
+    """Reject a dependency inversion constructed without the schema decoder."""
+    model, host, job, approval = _episodic_review()
+    reordered_contract = _with_ordered_checks(model, (job, host))
+    reordered_result = plan_checks(reordered_contract, REV, (approval,))
+    _assert_invalid_checks(reordered_result, "Broken prerequisite order approved")
+
+
 def test_report() -> None:
     """Keep the report operation and Secret reference inert."""
     model = decode(GH)
@@ -132,258 +204,65 @@ def test_report() -> None:
     assert isinstance(plan_checks(model, "main"), Failure), "Floating revision"
 
 
-@pytest.mark.parametrize(
-    ("old", "new", "field"),
-    [
-        (
-            b"dependencies = []",
-            b'dependencies = ["series-profile-create-read"]',
-            "dependencies/0",
-        ),
-        (b"dependencies = []", b'dependencies = ["unknown"]', "dependencies/0"),
-        (b"dependencies = []", b'dependencies = ["a","a"]', "dependencies/1"),
-        (b"180", b"inf", "deadline_seconds"),
-        (b"180", b"true", "deadline_seconds"),
-        (b"true", b"1", "required"),
-        (b'"host"', b'"shell"', "executor"),
-        (b'"exit-v1"', b'"python"', "result_schema"),
-        (b'entrypoint = "alembic-upgrade"', b'entrypoint = "run; me"', "entrypoint"),
-        (b'category = "migrations"', b'category = "functional"', "category"),
-    ],
-)
-def test_bad_declaration(old: bytes, new: bytes, field: str) -> None:
-    """Trace malformed fields and invalid dependency edges."""
+def test_job_secret_reference_must_be_declared() -> None:
+    """Reject a job Secret name with no matching environment declaration."""
+    declaration = b'secret_refs = ["GHILLIE_DATABASE_URL"]'
+    undeclared = b'secret_refs = ["UNDECLARED_SECRET"]'
     with pytest.raises(ContractError) as error:
-        decode(EP.replace(old, new, 1))
-    expected = (
-        "/checks/declarations/series-profile-create-read/"
-        if b"series-profile" in new
-        else PREFIX
-    )
-    assert error.value.failure.field == expected + field, "Incorrect field"
+        decode(GH.replace(declaration, undeclared, 1))
+    assert error.value.failure.field == (
+        "/checks/declarations/deterministic-report/secret_refs/0"
+    ), "Undeclared Secret reference accepted"
 
 
-@hypothesis.given(
-    st.sampled_from([
-        "category",
-        "dependencies",
-        "deadline_seconds",
-        "executor",
-        "required",
-        "entrypoint",
-        "result_schema",
-        "artefacts",
-    ])
-)
-def test_required(key: str) -> None:
-    """Each declaration field must be provided explicitly."""
-    line = next(
-        line for line in EP.splitlines() if line.startswith(key.encode() + b" =")
-    )
-    with pytest.raises(ContractError) as error:
-        decode(EP.replace(line, b"", 1))
-    assert error.value.failure.field == PREFIX + key, "Missing field defaulted"
+@hypothesis.strategies.composite
+def _acyclic_graphs(draw: hypothesis.strategies.DrawFn) -> list[list[int]]:
+    """Generate small DAGs where every edge points to an earlier node.
+
+    Returns
+    -------
+    list[list[int]]
+        A predecessor-index list for each generated node.
+    """
+    count = draw(st.integers(min_value=1, max_value=8))
+    return [
+        draw(st.lists(st.integers(min_value=0, max_value=index - 1), unique=True))
+        if index
+        else []
+        for index in range(count)
+    ]
 
 
-@pytest.mark.parametrize(
-    "key",
-    ["create_cluster", "delete_namespace", "provision", "trust", "shell", "image"],
-)
-def test_closed(key: str) -> None:
-    """No lifecycle or self-approval data may enter a host request."""
-    with pytest.raises(ContractError) as error:
-        decode(
-            EP.replace(
-                b"deadline_seconds", f'{key} = "canary"\ndeadline_seconds'.encode(), 1
-            )
-        )
-    assert error.value.failure.field == PREFIX.rstrip("/"), "Unexpected capability"
-    assert "canary" not in repr(error.value.failure), "Rejected value leaked"
-
-
-@pytest.mark.parametrize(
-    "repository", ["repo/image", "registry.example:5000/my__app/test--job:v1"]
-)
-def test_pinned_job(repository: str) -> None:
-    """Allow an immutable test image and reject floating tags."""
-    image = repository + "@sha256:" + "a" * 64
-    model = decode(GH + f'image = "{image}"'.encode())
-    assert model.checks.ordered[0].image == image, "Image not retained"
-    with pytest.raises(ContractError) as error:
-        decode(GH + b'image = "repo/image:latest"')
-    assert error.value.failure.field == IMAGE_FIELD, "Missing pin"
-
-
-@hypothesis.given(deadline=st.integers(max_value=0), reverse=st.booleans())
-def test_dependency_order(*, deadline: int, reverse: bool) -> None:
-    """Table order is inert, and non-positive deadlines are refused."""
-    root, host, job = EP.split(b"[checks.declarations.")
-    parts = (job, host) if reverse else (host, job)
-    raw = root + b"".join(b"[checks.declarations." + part for part in parts)
-    assert decode(raw) == decode(EP), "Input order affected checks"
-    with pytest.raises(ContractError) as error:
-        decode(raw.replace(b"180", str(deadline).encode()))
-    assert error.value.failure.field == PREFIX + "deadline_seconds", "Invalid deadline"
-
-
-@hypothesis.given(name=st.from_regex(r"[a-z][a-z0-9_-]{0,40}", fullmatch=True))
-def test_duplicate_reference(name: str) -> None:
-    """A category cannot reference a check twice."""
-    raw = GH.replace(b"deterministic-report", name.encode())
-    raw = raw.replace(b"functional = [", f'functional = ["{name}", '.encode())
-    with pytest.raises(ContractError) as error:
-        decode(raw)
-    assert error.value.failure.field == "/checks/functional/1", "Lost duplicate"
-
-
-@hypothesis.given(
-    component=st.sampled_from(["", ".", "..", "-job", "job_", "a..b", "a___b", "a:b"]),
-    length=st.integers(min_value=1, max_value=30),
-)
-@hypothesis.example(component="", length=1)
-@hypothesis.example(component="/", length=5)
-def test_invalid_repository(component: str, length: int) -> None:
-    """A digest cannot make an invalid repository component safe to execute."""
-    image = f"repo/{component}/{'a' * length}@sha256:" + "a" * 64
-    with pytest.raises(ContractError) as error:
-        decode(GH + f'image = "{image}"'.encode())
-    assert error.value.failure.field == IMAGE_FIELD, "Wrong field"
-
-
-@hypothesis.settings(max_examples=15, deadline=None)
-@hypothesis.given(
-    count=st.integers(min_value=1, max_value=128),
-    size=st.integers(min_value=1, max_value=300),
-)
-@hypothesis.example(count=1, size=32)
-@hypothesis.example(count=128, size=128)
-@hypothesis.example(count=1, size=129)
-def test_unreferenced_diagnostic(count: int, size: int) -> None:
-    """Neither user-supplied alternatives nor huge keys can inflate an error."""
-    root, declaration = GH.split(b"[checks.declarations.")
-    names = [f"probe{i:0123}" for i in range(count)]
-    ids = ", ".join(f'"{name}"' for name in names)
-    raw = root.replace(b'"deterministic-report"', ids.encode()) + b"".join(
-        b"[checks.declarations."
-        + declaration.replace(b"deterministic-report", name.encode())
-        for name in names
-    )
-    extra = "z" * size
-    with pytest.raises(ContractError) as error:
-        decode(raw + f"[checks.declarations.{extra}]".encode())
-    failure = error.value.failure
-    assert failure.field == "/checks/declarations", "Wrong declaration"
-    assert not failure.allowed, "Dynamic IDs exposed"
-    wire = encode(failure, command="", request_id="") + "\n"
-    assert len(wire.encode()) <= 512, "Unbounded diagnostic"
-
-
-@hypothesis.given(
-    unit=st.sampled_from(["a", "~/", "界", "🚀", '"', "\\"]),
-    size=st.integers(min_value=1, max_value=1000),
-    identifier_size=st.sampled_from([1, 128]),
-)
-@hypothesis.example(unit="a", size=1000, identifier_size=1)
-@hypothesis.example(unit="a", size=176, identifier_size=1)
-@hypothesis.example(unit="a", size=177, identifier_size=1)
-@hypothesis.example(unit="~/", size=2, identifier_size=1)
-@hypothesis.example(unit="🚀", size=30, identifier_size=128)
-def test_unknown_check_field(unit: str, size: int, identifier_size: int) -> None:
-    """Bound the envelope and never reflect rejected key text."""
-    name = "a" * identifier_size
-    key = unit * size
-    raw = GH.replace(b"deterministic-report", name.encode())
-    with pytest.raises(ContractError) as error:
-        decode(raw + f"'{key}' = 'canary'".encode())
-    failure = error.value.failure
-    parent = f"/checks/declarations/{name}"
-    assert failure.field == parent, "Reflected untrusted key"
-    wire = encode(failure, command="", request_id="") + "\n"
-    assert len(wire.encode()) <= 512, "Unbounded unknown field"
-    assert "canary" not in wire, "Reflected rejected value"
-
-
-@pytest.mark.parametrize("prefix", ["", "localhost:5000/", "registry.example:5000/"])
-@pytest.mark.parametrize("suffix", ["", ":v1"])
-@pytest.mark.parametrize("namespace", ["", "org/"])
-def test_repository_limit(prefix: str, suffix: str, namespace: str) -> None:
-    """Count the complete path without the registry, optional tag or digest."""
-    digest = "@sha256:" + "a" * 64
-    repo = namespace + "a" * (255 - len(namespace))
-    image = f"{prefix}{repo}{suffix}{digest}"
-    model = decode(GH + f'image = "{image}"'.encode())
-    assert model.checks.ordered[0].image == image, "Valid 255-byte path refused"
-    invalid = f"{prefix}{repo}a{suffix}{digest}"
-    with pytest.raises(ContractError) as error:
-        decode(GH + f'image = "{invalid}"'.encode())
-    assert error.value.failure.field == IMAGE_FIELD, "Missing path limit"
-
-
-def test_complete_image_limit() -> None:
-    """Reach the maximum DNS, port, path, tag and digest together."""
-    host = ".".join(["a" * 63] * 3 + ["b" * 61])
-    suffix = "/" + "p" * 255 + ":" + "t" * 128 + "@sha256:" + "a" * 64
-    image = host + ":65535" + suffix
-    assert len(image.encode()) == 716, "Incomplete maximum"
-    assert (
-        decode(GH + f'image = "{image}"'.encode()).checks.ordered[0].image == image
-    ), "Valid maximum rejected"
-
-
-@pytest.mark.parametrize(
-    "registry",
-    [
-        "a" * 10000 + ".test",
-        "a" * 64 + ".test",
-        ".".join(["a" * 63] * 3 + ["b" * 62]),
-        "registry:65536",
-        "registry:0",
-        "registry:000001",
-    ],
-)
-def test_bad_registry(registry: str) -> None:
-    """Reject oversized names and invalid registry ports."""
-    image = registry + "/job@sha256:" + "a" * 64
-    with pytest.raises(ContractError) as error:
-        decode(GH + f'image = "{image}"'.encode())
-    assert error.value.failure.field == IMAGE_FIELD, "Wrong image field"
-
-
-def test_artefact_limit() -> None:
-    """Distinguish a full list from the first excess artefact."""
-    names = [f"id{i}" for i in range(129)]
-    data = GH.replace(b'["report"]', str(names[:-1]).encode())
-    assert decode(data).checks.ordered[0].artefacts == tuple(names[:-1]), (
-        "Full list rejected"
-    )
-    with pytest.raises(ContractError) as error:
-        decode(GH.replace(b'["report"]', str(names).encode()))
-    assert error.value.failure.field == REPORT + "artefacts", "Lost list"
-
-
-@pytest.mark.parametrize(
-    "key", ["functional", "fixtures", "migrations", "dependencies", "secret_refs"]
-)
-def test_collection_limit(key: str) -> None:
-    """Report the oversized collection before attempting reference resolution."""
-    prefix = "/checks/" if key in {"functional", "fixtures", "migrations"} else REPORT
-    entries = str([f"id{i}" for i in range(129)])
-    body = GH.decode()
-    if key in {"fixtures", "migrations"}:
-        body = body.replace("[checks]", f"[checks]\n{key} = []")
-    original = next(line for line in body.splitlines() if line.startswith(key + " ="))
-    with pytest.raises(ContractError) as error:
-        decode(body.replace(original, f"{key} = {entries}").encode())
-    assert error.value.failure.field == prefix + key, "Lost collection"
-
-
-def test_secret_reference_limit() -> None:
-    """Bound even resolved Secret references."""
-    reference = b"S" * 128
-    data = GH.replace(b"GHILLIE_DATABASE_URL", reference)
-    assert decode(data).checks.ordered[0].secret_refs == (reference.decode(),), (
-        "Lost name"
-    )
-    with pytest.raises(ContractError) as error:
-        decode(data.replace(reference, reference + b"S"))
-    assert error.value.failure.field == REPORT + "secret_refs/0", "Lost reference"
+@hypothesis.given(graph=_acyclic_graphs())
+def test_dependency_graph_orders_every_prerequisite_first(
+    graph: list[list[int]],
+) -> None:
+    """Every generated DAG orders each prerequisite before its dependent."""
+    identifiers = [f"check-{index}" for index in range(len(graph))]
+    rows = [
+        "[checks]",
+        "functional = [" + ", ".join(f'"{name}"' for name in identifiers) + "]",
+    ]
+    for index, dependencies in reversed(list(enumerate(graph))):
+        name = identifiers[index]
+        refs = ", ".join(f'"{identifiers[dep]}"' for dep in dependencies)
+        rows.extend([
+            f"[checks.declarations.{name}]",
+            'category = "functional"',
+            f"dependencies = [{refs}]",
+            'executor = "job"',
+            "deadline_seconds = 30",
+            "required = true",
+            'result_schema = "json-v1"',
+            "artefacts = []",
+            "secret_refs = []",
+        ])
+    contract = decode(EP.split(b"[checks]", 1)[0] + "\n".join(rows).encode())
+    positions = {
+        item.identifier: index for index, item in enumerate(contract.checks.ordered)
+    }
+    for dependent, prerequisites in enumerate(graph):
+        for prerequisite in prerequisites:
+            assert (
+                positions[identifiers[prerequisite]] < positions[identifiers[dependent]]
+            ), "Dependency order violated"

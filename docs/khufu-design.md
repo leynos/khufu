@@ -465,7 +465,12 @@ as Kubernetes Jobs using the application image or a separately pinned test
 image, with credentials supplied through Secret references.
 
 An application-owned host test entrypoint requires explicit trust authorization
-in the reviewed plan and runs through cuprum without a shell. Host entrypoints
+in the reviewed plan and runs through cuprum without a shell. The inert
+application planning boundary accepts that authorization as a typed assertion
+from its trusted caller. The caller must issue it from review of the downstream
+plan and bind that plan to the exact application revision and complete check
+declaration. Khufu matches the assertion and revalidates the declaration and
+dependency order; it does not authenticate the reviewer. Host entrypoints
 perform migrations, fixtures, or assertions only; they never provision or tear
 down infrastructure. Host execution is trusted code, not a sandbox, so
 repository checks and review enforce that boundary. No template expression

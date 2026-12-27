@@ -1,4 +1,9 @@
-"""Resolve inert application checks in deterministic dependency order."""
+"""Decode check declarations and resolve their dependency order.
+
+The contract decoder calls this schema boundary to produce immutable check
+values for application planning. It validates closed fields, Secret
+references, pinned images, and dependency edges without executing checks.
+"""
 
 import graphlib
 import re

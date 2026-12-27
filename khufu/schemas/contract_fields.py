@@ -1,4 +1,8 @@
-"""Read closed TOML tables and retain the original JSON Pointer for errors."""
+"""Read closed contract tables while preserving precise field locations.
+
+The contract and check decoders use these helpers for typed values and stable
+JSON Pointer diagnostics. Rejected values are not copied into error messages.
+"""
 
 import dataclasses as dc
 import re
