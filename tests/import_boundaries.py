@@ -5,12 +5,8 @@ layers. All non-TUI code stays independent of espresso and the inspector.
 """
 
 import ast
-import typing as typ
 from importlib.util import resolve_name
-
-if typ.TYPE_CHECKING:
-    import collections.abc as cabc
-    from pathlib import Path
+from pathlib import Path
 
 OUTWARD = {
     "application": {"adapters", "cli", "tui"},
@@ -43,22 +39,20 @@ DOMAIN_EXCLUSIONS = frozenset({
 })
 
 
-def _targets(node: ast.Import | ast.ImportFrom, package: str) -> cabc.Iterator[str]:
+def _targets(node: ast.Import | ast.ImportFrom, package: str) -> tuple[str, ...]:
     """Resolve relative imports and preserve original names before aliasing.
 
-    Yields
-    ------
-    str
+    Returns
+    -------
+    tuple[str, ...]
         Each dependency, including submodules imported from the package root.
     """
     if isinstance(node, ast.Import):
-        yield from (alias.name for alias in node.names)
-        return
+        return tuple(alias.name for alias in node.names)
     base = resolve_name("." * node.level + (node.module or ""), package)
     if base in {"khufu", "asyncio"}:
-        yield from (f"{base}.{alias.name}" for alias in node.names)
-    else:
-        yield base
+        return tuple(f"{base}.{alias.name}" for alias in node.names)
+    return (base,)
 
 
 def _forbidden(layer: str, target: str) -> bool:
@@ -98,15 +92,47 @@ def violations(path: Path, source: str) -> tuple[str, ...]:
     """
     layer = path.parts[0] if len(path.parts) > 1 else "root"
     package = ".".join(("khufu", *path.parent.parts))
-    tree = ast.parse(source, filename=f"khufu/{path}")
+    filename = Path("khufu") / path
+    tree = ast.parse(source, filename=str(filename))
     imports = [
         node
         for node in ast.walk(tree)
         if isinstance(node, (ast.Import, ast.ImportFrom))
     ]
     return tuple(
-        f"khufu/{path}:{node.lineno}: {layer} imports {target}"
+        f"{filename}:{node.lineno}: {layer} imports {target}"
         for node in sorted(imports, key=lambda item: item.lineno)
         for target in _targets(node, package)
         if _forbidden(layer, target)
+    )
+
+
+def scan(package: Path) -> tuple[str, ...]:
+    """Collect all static boundary failures under a package root.
+
+    Returns
+    -------
+    tuple[str, ...]
+        Diagnostics ordered by source path and import location.
+
+    Raises
+    ------
+    ValueError
+        No Python sources were discovered.
+
+    Examples
+    --------
+    >>> scan(Path("khufu"))
+    ()
+    """
+    sources = sorted(package.rglob("*.py"))
+    if not sources:
+        msg = "No Python modules found under the package root"
+        raise ValueError(msg)
+    return tuple(
+        problem
+        for path in sources
+        for problem in violations(
+            path.relative_to(package), path.read_text(encoding="utf-8")
+        )
     )

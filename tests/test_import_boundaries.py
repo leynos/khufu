@@ -7,6 +7,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from tests import import_boundaries as rules
+from tests.substrate_fitness import source_violations
 
 PACKAGE = Path(__file__).resolve().parents[1] / "khufu"
 LAYERS = (
@@ -32,13 +33,7 @@ def test_package_layout() -> None:
 
 def test_production_dependencies() -> None:
     """Include nested modules, initializers and top-level entry points."""
-    violations = [
-        problem
-        for path in sorted(PACKAGE.rglob("*.py"))
-        for problem in rules.violations(
-            path.relative_to(PACKAGE), path.read_text(encoding="utf-8")
-        )
-    ]
+    violations = rules.scan(PACKAGE)
     assert not violations, "\n".join(violations)
 
 
@@ -65,9 +60,8 @@ def test_production_dependencies() -> None:
 def test_domain_dependencies(source: str, expected: str) -> None:
     """Aliases and local scopes do not excuse an outward dependency."""
     result = rules.violations(Path("domain/__init__.py"), f"if True:\n    {source}")
-    assert result == (f"khufu/domain/__init__.py:2: domain imports {expected}",), (
-        "Expected the original module and source line"
-    )
+    expected_edge = (f"khufu/domain/__init__.py:2: domain imports {expected}",)
+    assert result == expected_edge, "Expected the original module and source line"
 
 
 @pytest.mark.parametrize("layer", [layer for layer in LAYERS if layer != "tui"])
@@ -100,9 +94,8 @@ def test_nested_relative_alias(alias: str) -> None:
     """Changing an alias never hides a dependency."""
     source = f"def run():\n    from ... import adapters as {alias}"
     result = rules.violations(Path("domain/nested/job.py"), source)
-    assert result == ("khufu/domain/nested/job.py:2: domain imports khufu.adapters",), (
-        "Resolve from the containing package"
-    )
+    expected_edge = ("khufu/domain/nested/job.py:2: domain imports khufu.adapters",)
+    assert result == expected_edge, "Resolve from the containing package"
 
 
 def test_entry_point_reports_every_terminal_edge() -> None:
@@ -110,10 +103,11 @@ def test_entry_point_reports_every_terminal_edge() -> None:
     result = rules.violations(
         Path("__main__.py"), "import os, espresso.views\nfrom . import tui"
     )
-    assert result == (
+    expected_edges = (
         "khufu/__main__.py:1: root imports espresso.views",
         "khufu/__main__.py:2: root imports khufu.tui",
-    ), "Report every terminal dependency in source order"
+    )
+    assert result == expected_edges, "Report all terminal edges in order"
 
 
 @pytest.mark.parametrize(
@@ -128,12 +122,10 @@ def test_entry_point_reports_every_terminal_edge() -> None:
 )
 def test_async_process_imports(source: str) -> None:
     """Keep process execution out of the domain without banning asyncio."""
-    assert rules.violations(Path("domain/job.py"), source), (
-        "Process dependency accepted"
-    )
-    assert not rules.violations(Path("domain/job.py"), "from asyncio import Event"), (
-        "Unrelated asyncio primitives must remain available"
-    )
+    path = Path("domain/job.py")
+    assert rules.violations(path, source), "Process dependency accepted"
+    allowed = rules.violations(path, "from asyncio import Event")
+    assert not allowed, "Unrelated asyncio primitives must remain available"
 
 
 @pytest.mark.parametrize(
@@ -150,7 +142,41 @@ def test_outward_dependencies(layer: str, forbidden: tuple[str, ...]) -> None:
     """No client may bypass application services by importing an adapter."""
     source = "\n".join(f"from .. import {name}" for name in forbidden)
     path = Path(layer, "job.py")
-    assert rules.violations(path, source) == tuple(
+    expected = tuple(
         f"khufu/{path}:{line}: {layer} imports khufu.{name}"
         for line, name in enumerate(forbidden, 1)
-    ), "Unexpected outward edge"
+    )
+    assert rules.violations(path, source) == expected, "Unexpected outward edge"
+
+
+def test_scan_rejects_empty_root(tmp_path: Path) -> None:
+    """A misdirected lint check cannot succeed without scanning sources."""
+    with pytest.raises(ValueError, match="No Python modules"):
+        rules.scan(tmp_path)
+
+
+def test_scan_collects_nested_violations(tmp_path: Path) -> None:
+    """A safe module cannot mask violations in other files."""
+    nested = tmp_path / "domain" / "plans"
+    nested.mkdir(parents=True)
+    (nested / "safe.py").write_text("import json", encoding="utf-8")
+    (nested / "job.py").write_text("import logging", encoding="utf-8")
+    (nested / "__init__.py").write_text("from ... import cli", encoding="utf-8")
+    expected = (
+        "khufu/domain/plans/__init__.py:1: domain imports khufu.cli",
+        "khufu/domain/plans/job.py:1: domain imports logging",
+    )
+    assert rules.scan(tmp_path) == expected, "Missing or unordered diagnostics"
+
+
+def test_shadowing_does_not_hide_an_outward_import() -> None:
+    """Distinguish a real static dependency from unrelated local attributes."""
+    source = """import khufu.adapters as metadata
+match payload:
+    case {"item": item, **metadata}:
+        item.details.entry_points()
+"""
+    expected = ("khufu/domain/job.py:1: domain imports khufu.adapters",)
+    result = rules.violations(Path("domain/job.py"), source)
+    assert result == expected, "Rebinding hid an adapter import"
+    assert not source_violations(source), "Unrelated attribute flagged as provider API"
