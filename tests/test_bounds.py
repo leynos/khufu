@@ -6,8 +6,8 @@ import json
 import typing as typ
 from unittest import mock
 
+import hypothesis
 import pytest
-from hypothesis import given
 from hypothesis import strategies as st
 
 from khufu.cli.protocol import invoke
@@ -143,15 +143,37 @@ def test_reposition() -> None:
     assert result.result["items"] == list(range(3, 21)), "Wrong position"
 
 
-@given(st.lists(st.text(max_size=35), max_size=50), st.integers(1, 12))
+@hypothesis.given(st.lists(st.text(max_size=35), max_size=50), st.integers(1, 12))
 def test_reconstruction(items: list[str], limit: int) -> None:
     """Replaying pages must recover duplicates, Unicode and ordering exactly."""
+    _recover(items, limit)
+
+
+@hypothesis.settings(max_examples=20, deadline=None)
+@hypothesis.given(st.lists(st.integers(3000, 4800), min_size=3, max_size=8))
+def test_byte_reconstruction(lengths: list[int]) -> None:
+    """Force byte-limited continuation even when the row limit cannot bind."""
+    items = [value for n in lengths for value in ("🙂" * n, str(n))]
+    count = _recover(items, 20)
+    assert count >= len(lengths), "Large records must force separate pages"
+
+
+def _recover(items: list[str], limit: int) -> int:
+    """Assert replay and recovery of every record within the wire budget.
+
+    Returns
+    -------
+    int
+        Number of responses required to reconstruct the input.
+    """
     page = Page(items, "r")
     controls: dict[str, object] = {"limit": limit}
     recovered = []
-    for _ in range(len(items) + 1):
+    for count in range(1, len(items) + 2):
         result = select_page(page, "app.list", controls, "r")
         assert isinstance(result, Success), "Unexpected rejection"
+        wire = encode(result, command="app.list", request_id="r") + "\n"
+        assert len(wire.encode()) <= 65536, "Oversized page"
         replay = select_page(page, "app.list", controls, "s")
         assert result == replay, "Replay changed"
         values = result.result["items"]
@@ -159,12 +181,11 @@ def test_reconstruction(items: list[str], limit: int) -> None:
         recovered.extend(values)
         if not result.truncated:
             assert result.next_cursor is None, "Trailing cursor"
-            break
+            assert recovered == items, "Lost or repeated records"
+            return count
         assert values, "No progress"
         controls["cursor"] = result.next_cursor
-    else:
-        pytest.fail("Non-terminating continuation")
-    assert recovered == items, "Lost or repeated records"
+    return pytest.fail("Continuation did not terminate")
 
 
 @pytest.mark.parametrize("size", [65535, 65536, 65537])
@@ -244,3 +265,35 @@ def test_log_limit(limit: int) -> None:
     expected = ["message"] * limit
     assert body["result"]["items"] == expected, "Wrong log length"
     assert body["next_cursor"], "Missing log continuation"
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-16"])
+@pytest.mark.parametrize("size", [65535, 65536, 65537])
+def test_wrapper_bytes(encoding: str, size: int) -> None:
+    """Inspect actual framed bytes below a newline-translating text wrapper."""
+    empty = encode(Success({"x": ""}), command="doctor", request_id="req_" + "0" * 16)
+    payload = "x" * (size - len(empty) - 1)
+    out = io.BytesIO()
+    err = io.BytesIO()
+    with (
+        io.TextIOWrapper(out, encoding=encoding, newline="\r\n") as stdout,
+        io.TextIOWrapper(err, encoding=encoding, newline="\r\n") as stderr,
+    ):
+        status = invoke(
+            ["doctor"], lambda _: Success({"x": payload}), stdout=stdout, stderr=stderr
+        )
+        stdout.flush()
+        stderr.flush()
+        selected, other = (out, err) if size <= 65536 else (err, out)
+        assert not other.getvalue(), "Wrong stream"
+        wire = selected.getvalue()
+    assert len(wire) <= 65536, "Physical overflow"
+    assert wire.endswith(b"}\n"), "Expected one LF"
+    body = json.loads(wire.decode("utf-8"))
+    if size <= 65536:
+        assert status == 0, "Fitting payload rejected"
+        assert len(wire) == size, "Translation changed byte length"
+        assert body["result"]["x"] == payload, "Payload changed"
+    else:
+        assert status == 70, "Oversized payload accepted"
+        assert body["error"]["code"] == "RESPONSE_TOO_LARGE", "Wrong fallback"

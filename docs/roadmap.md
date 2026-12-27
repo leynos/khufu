@@ -172,7 +172,7 @@ is the headless contract every later command inherits. See khufu-design.md
   - See khufu-design.md §§10.2-10.4.
   - Success: Hypothesis-generated malformed argv always yields a
     schema-valid error envelope with an exit code from the taxonomy.
-- [ ] 1.4.3. Implement bounded responses: list pagination, log line and byte
+- [x] 1.4.3. Implement bounded responses: list pagination, log line and byte
   limits, and the 64 KiB structural summary cap with cursors.
   - Requires 1.4.2.
   - Success: no response exceeds its bound, and no truncation produces

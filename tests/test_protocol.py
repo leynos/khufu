@@ -12,6 +12,7 @@ from hypothesis import strategies as st
 
 from khufu.cli import protocol
 from khufu.cli.protocol import invoke
+from khufu.schemas import envelope
 from khufu.schemas.envelope import Exit, Failure, Success, encode
 
 if typ.TYPE_CHECKING:
@@ -59,6 +60,7 @@ def _reject(argv: list[str]) -> None:
         ["plan", "create", "--app"],
         ["plan", "create", "--app", "ghillie", "--suite", "wrong"],
         ["unknown", "--help"],
+        ["app", "get", "--help", "--", "bad"],
     ],
 )
 def test_bad_option(argv: list[str], capfd: pytest.CaptureFixture[str]) -> None:
@@ -68,7 +70,14 @@ def test_bad_option(argv: list[str], capfd: pytest.CaptureFixture[str]) -> None:
 
 
 @settings(max_examples=30, deadline=None)
-@given(st.sampled_from([["doctor"], ["plan", "create"]]), st.text())
+@given(
+    st.sampled_from([
+        ["doctor"],
+        ["plan", "create", "--app", "episodic", "--suite", "smoke"],
+        ["app", "get", "ghillie"],
+    ]),
+    st.text(),
+)
 def test_bad_tokens(prefix: list[str], suffix: str) -> None:
     """An unknown option cannot become an operation by varying its value."""
     _reject([*prefix, "--unknown=" + suffix, "--json"])
@@ -77,7 +86,25 @@ def test_bad_tokens(prefix: list[str], suffix: str) -> None:
 @settings(max_examples=35, deadline=None)
 @given(
     st.lists(
-        st.one_of(st.text(), st.sampled_from(["doctor", "--json", "--help"])),
+        st.one_of(
+            st.text(),
+            st.sampled_from([
+                "doctor",
+                "app",
+                "get",
+                "plan",
+                "create",
+                "--app",
+                "--suite",
+                "smoke",
+                "--",
+                "-h",
+                "--json",
+                "--help",
+                "--version",
+                "--no-input",
+            ]),
+        ),
         max_size=8,
     )
 )
@@ -106,8 +133,8 @@ def test_arbitrary_tokens(tokens: list[str]) -> None:
 
 def test_canary(monkeypatch: pytest.MonkeyPatch) -> None:
     """Check the record before encoding and both streams without leaking inputs."""
-    probe = mock.Mock(wraps=encode)
-    monkeypatch.setattr(protocol, "encode", probe)
+    probe = mock.Mock(wraps=json.dumps)
+    monkeypatch.setattr(envelope, "json", mock.Mock(dumps=probe))
     secret = secrets.token_hex(18)
     err = io.StringIO()
     out = io.StringIO()

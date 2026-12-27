@@ -659,3 +659,11 @@ Use `--application` only with an advertised ID. Unknown selectors return exit
 2. A missing skill or a command without an implemented handler returns exit 4.
 In machine mode, read the successful payload from `result` on stdout and the
 error record from stderr. Piped output defaults to JSON.
+
+For a selected command, read `request_schema.properties` for the argument
+names, JSON types, enum choices and `x-cli-flag` spellings. A null flag marks a
+positional argument. The `required` array lists mandatory names. Expanded
+metadata includes a shared `response_schema` for the success and error
+envelopes. Its result object leaves operation-specific data open. Effects
+describe what a command can do, including file delivery and cancellation of
+owned Jobs. Availability still depends on the installed handlers.

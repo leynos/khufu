@@ -1,8 +1,4 @@
-"""Immutable CLI vocabulary shared by the parser and command introspection.
-
-Examples are argv tokens without the executable name. Schema references
-identify logical contracts for later schema generation.
-"""
+"""Immutable CLI vocabulary shared by the parser and command introspection."""
 
 import dataclasses as dc
 import enum
@@ -45,6 +41,8 @@ class Command:
     aliases: tuple[str, ...] = ()
     execution: bool = False
     network: bool = False
+    local_write: bool = False
+    cluster_write: bool = False
 
     @property
     def schemas(self) -> tuple[str, str]:
@@ -99,6 +97,7 @@ class _Inputs:
     examples: tuple[Example, ...] = (Example(),)
     execution: bool = False
     network: bool = False
+    cluster_write: bool = False
 
     def parameters(self, *, submits: bool) -> tuple[Parameter, ...]:
         """Resolve leaf options and shared controls in signature order.
@@ -108,9 +107,20 @@ class _Inputs:
         tuple[Parameter, ...]
             Required arguments followed by options and applicable controls.
         """
-        controls = SUBMISSION if submits else ()
+        controls = _controls(submits=submits)
         names = (*self.required, *self.options, *controls, *COMMON)
         return tuple(VOCABULARY[name] for name in names)
+
+
+def _controls(*, submits: bool) -> tuple[str, ...]:
+    """Collect controls separately from vocabulary checks.
+
+    Returns
+    -------
+    tuple[str, ...]
+        Submission controls for submitting commands.
+    """
+    return SUBMISSION if submits else ()
 
 
 _EMPTY = _Inputs()
@@ -141,6 +151,8 @@ def _command(
         expected=tuple(sample.expected for sample in inputs.examples),
         execution=inputs.execution or submits,
         network=inputs.network or submits,
+        local_write=submits or effect != Effect.READ,
+        cluster_write=inputs.cluster_write or effect == Effect.CLUSTER,
     )
 
 
@@ -201,6 +213,7 @@ COMMANDS = (
         inputs=_Inputs(
             required=("identifier",),
             options=("force", "allow_data_loss"),
+            cluster_write=True,
             examples=(
                 example(
                     "env_5c9a --dry-run --json",
@@ -255,7 +268,16 @@ COMMANDS = (
         ),
     ),
     _command("jobs list", inputs=_Inputs(options=_PAGE)),
-    _identified("jobs cancel", "job_93bd", Effect.LOCAL),
+    _command(
+        "jobs cancel",
+        Effect.CLUSTER,
+        _Inputs(
+            required=("identifier",),
+            execution=True,
+            network=True,
+            examples=(example("job_93bd", identifier="job_93bd"),),
+        ),
+    ),
     _identified("jobs resume", "job_93bd", Effect.CLUSTER, submits=True),
     _command("jobs prune", Effect.DESTRUCTIVE),
     _command(
@@ -276,6 +298,7 @@ COMMANDS = (
     ),
     _command(
         "report get",
+        Effect.LOCAL,
         inputs=_Inputs(
             required=("identifier",),
             options=("deliver",),
@@ -289,7 +312,7 @@ COMMANDS = (
             ),
         ),
     ),
-    _command("endpoint create", Effect.CLUSTER, submits=True),
+    _command("endpoint create", Effect.LOCAL, submits=True),
     _identified("endpoint get", "endpoint_1"),
     _command("endpoint list", inputs=_Inputs(options=_PAGE)),
     _identified("endpoint delete", "endpoint_1", Effect.DESTRUCTIVE, submits=True),
@@ -344,23 +367,9 @@ def _validate_parameters(item: Command) -> None:
     if not set(item.parameters).issubset(VOCABULARY.values()):
         msg = f"Inconsistent parameter vocabulary: {item.path}"
         raise ValueError(msg)
-    if not _required_names(item) <= names:
+    if not {*COMMON, *item.required, *_controls(submits=item.submits)} <= names:
         msg = f"Missing parameters: {item.path}"
         raise ValueError(msg)
-
-
-def _required_names(item: Command) -> set[str]:
-    """Collect controls separately from vocabulary checks.
-
-    Returns
-    -------
-    set[str]
-        Names that this command must expose.
-    """
-    required = {*COMMON, *item.required}
-    if item.submits:
-        required.update(SUBMISSION)
-    return required
 
 
 def validate(item: Command) -> None:
