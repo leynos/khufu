@@ -1,7 +1,7 @@
 # 1.4.3. Bound complete responses and resume ordered results
 
-Status: Candidate `58d8854` passed local, hosted and installed checks. Review
-and verification against the updated predecessor remain open.
+Status: Local and hosted gates passed for the 097867c increment. Formal review
+and integration after PR #64 lands remain open.
 
 ## Purpose and conformance basis
 
@@ -203,6 +203,8 @@ dependency order if needed. No persistent state requires rollback.
 - [x] Verify `58d8854` against `4f0f1c6` and record the fresh wheel receipt.
 - [x] Integrate #64 at `6a604f4` and renew review on `b6677b9`. The roadmap
       stays open pending verification after the predecessor lands.
+- [x] Recheck assessments through 8125644274 and separate private observation
+      from rendering. Repeat focused and installed checks.
 - [ ] Renew integrated gates and complete PR verification after the
       predecessor lands.
 
@@ -531,3 +533,77 @@ actual child processes. PR #64 has since advanced to
 `6a604f4062bf5f247351287ee67557d83f4c2508`. Recheck the integrated head and its
 review before landing, then verify the actual base and head again after the
 predecessor lands. This receipt covers only the assessed pair.
+
+## Separate rendering from observation
+
+[CI](https://github.com/leynos/khufu/actions/runs/52140602776) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52140602784)
+passed at `2314a3651bba4e7adbeba7359c6af06baf3df202` against `6a604f4`.
+Assessment 8125644274 found no remaining pagination defect. The separate unit
+architecture review identified a dependency on the caller's observer inside the
+serializer.
+
+The renderer now returns the final exit, message and failure code. Only the
+invocation boundary reports private faults. An in-memory mutation reporting
+every render failed all three checks for a successful final page and the two
+oversized conflict variants. The shared response check requires zero calls for
+ordinary outcomes. Existing observer tests still require a single notification
+for internal overflow or unavailable continuation, even when the observer
+raises. Public error and channel assertions remain intact.
+
+The focused command above passed 182 tests and four snapshots. Ruff, ty,
+Pylint, DF12, Nose and CodeScene passed. The comparison with `6a604f4` totals
+1258 of 1260 code and fixture lines. From an archive of staged tree
+`d3bd8e82a260aac76ea7befedcb8f4eff24cea01`, the locked runtime installation
+produced wheel SHA-256
+`5d3453557ed162e83ea2c66ad128c8850cc3c4fb325d3aeb011a814cb8f7f994`. The
+isolated probe exited zero outside the checkout with closed stdin. It verified
+both smoke bindings, continuation and wire limits, invalid input and generated
+help. No consumer workloads ran. Keep the roadmap open until verification after
+PR #64 lands.
+
+### Local verification on the updated stack
+
+The nine local gates ran against staged tree
+`6aa19e11b3de4c381355ba26a0839c8411f43a9b` with the rendering repair. Commit
+`2314a36` was the checkout parent. Its tree was `fb58d92` and did not contain
+the repaired protocol or tests. The repaired tree passed 497 tests. The audit
+excluded the unpublished local package.
+
+The following comparison reports only this ExecPlan. It establishes that the
+published source and tests match the full gate run.
+
+```sh
+git diff --stat 6aa19e11b3de4c381355ba26a0839c8411f43a9b 097867c
+```
+
+Each local gate exited zero. The test target used one pytest worker. The logs
+follow in execution order.
+
+- `make fmt` — `/tmp/fmt-khufu-pr76-roadmap-1.4.3-6aa19e1.out`
+- `make check-fmt` — `/tmp/check-fmt-khufu-pr76-roadmap-1.4.3-6aa19e1.out`
+- `make typecheck` — `/tmp/typecheck-khufu-pr76-roadmap-1.4.3-6aa19e1.out`
+- `make lint` — `/tmp/lint-khufu-pr76-roadmap-1.4.3-6aa19e1.out`
+- `make test` — `/tmp/test-khufu-pr76-roadmap-1.4.3-6aa19e1.out`
+- `make test-workflow-contracts` —
+  `/tmp/test-workflow-contracts-khufu-pr76-roadmap-1.4.3-6aa19e1.out`
+- `make audit` — `/tmp/audit-khufu-pr76-roadmap-1.4.3-6aa19e1.out`
+- `make markdownlint` — `/tmp/markdownlint-khufu-pr76-roadmap-1.4.3-6aa19e1.out`
+- `make nixie` — `/tmp/nixie-khufu-pr76-roadmap-1.4.3-6aa19e1.out`
+
+The later documentation checks used
+`/tmp/<target>-khufu-roadmap-1.4.3-evidence.out`.
+
+### Hosted verification at `097867c`
+
+The assessed head was `097867c832981bb1881d7b39e820d3faff96e773` against
+`6a604f4062bf5f247351287ee67557d83f4c2508`. The local suite passed 497 tests.
+Hosted
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52143733464) and
+[CI](https://github.com/leynos/khufu/actions/runs/52143733383) passed on that
+head. PR #64 has since advanced. Require its merge first, then verify the
+landed base, integrated head, local gates, required hosted checks and formal
+review before merging this increment.
+
+Keep the roadmap item unchecked until that verification passes. Refresh the
+saved Unit Architecture pre-merge result before deciding readiness.

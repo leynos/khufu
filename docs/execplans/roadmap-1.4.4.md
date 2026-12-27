@@ -708,3 +708,35 @@ checks remain separate. The 97.09% result belongs to `94dc4c9`.
 PR #65 has advanced since this integration. Recheck the landed base, head,
 required checks and observability warning before merge. The implementation
 assessment does not complete formal review.
+
+### Observability review on PR #67
+
+At `40fb478` with `6ad1a2f` staged, the warning correctly identifies a
+limitation. The installed inspector has no private handler, so it retains no
+diagnostic after an unexpected failure. Contest the proposed standard logger.
+The design (§5.3, lines 301–305) requires the femtologging adapter. The separate
+[adapter PR](https://github.com/leynos/khufu/pull/63) at `d58b9dd` uses
+`FemtoStreamHandler.stderr()`. That worker would write onto the same channel as
+the machine error envelope. An isolated CPython 3.14 probe with
+`logging.getLogger("khufu.console").error(...)` likewise wrote a second line to
+stderr. Neither destination provides private retention. Keep the optional
+observer unset until the adapter supports a configured private destination with
+pre-handler redaction and bounded shutdown. Do not invent a storage path.
+
+Only a missing skill warrants `SKILL_UNAVAILABLE`. Other filesystem exceptions
+such as permission errors cannot establish absence. Preserve exit 70 and the
+fixed public message. The new console control forces a permission failure and
+compares that envelope byte for byte with an explicitly observed dispatch. The
+observer receives exactly `INTERNAL_ERROR`, `skill-path` and `operation`.
+Injecting the proposed standard logger into the console invocation in memory
+failed the control at the unexpected logging record assertion.
+
+The lead approved up to 945 test and fixture lines and eight additional guide
+lines. Against `6ad1a2f`, the totals are 936 test and fixture lines and 123
+skill and guide lines. The focused run below passed 189 tests and one snapshot.
+Ruff, ty, Pylint, DF12 and duplication checks passed. Full gates and provider
+confirmation remain pending.
+
+```sh
+uv run --locked pytest -q tests/test_console_context.py tests/test_protocol_channels.py tests/test_bounds.py
+```
