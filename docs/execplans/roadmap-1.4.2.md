@@ -14,7 +14,7 @@ Follow Khufu design sections 5.1–5.3 and 10.1–10.4, especially table 4, ADR
 ## Context and orientation
 
 Start on roadmap-1.4.2 from roadmap-1.4.1 at
-`762528385e475d83a153e350cf35bc13eefd766f`. Recheck the parent before
+`6a3627537cd52e9b62976ddd008860ecda950494`. Recheck the parent before
 publication. Read AGENTS.md, docs/contents.md, docs/repository-layout.md,
 docs/developers-guide.md, docs/users-guide.md and the 1.4.1 ExecPlan. In
 khufu/cli/registry.py, build_app constructs Cyclopts commands from
@@ -165,7 +165,11 @@ or cluster state needs reversal.
 - [x] Commit the approved checkpoint at ee0314a.
 - [x] Implement EP-M1 and verify the installed parser boundary.
 - [x] Complete repository gates with 310 tests on the initial registry.
-- [ ] Verify the integrated registry and PR review.
+- [x] Verified the integrated registry with 332 tests and full local gates at
+      `30e89bac5b69ddc8d7eb67e4c278c537b13bccea` against `6a36275`.
+      Hosted Actions 52114893789 and 52114893782 passed.
+- [x] Repaired four review findings and verified the isolated wheel.
+- [ ] Repeat local and hosted checks for the repaired protocol.
 
 ## Surprises & discoveries
 
@@ -223,3 +227,24 @@ The integrated wheel in `build/protocol-integrated` has SHA-256
 `77347d8aca49911fd2eef1a34e5092f87343c5d19416a298ffc26b56e96d9cf4`. After a
 locked runtime sync and reinstall, the isolated harness with closed stdin
 reported both smoke bindings and invalid input rejection (exit 0).
+
+Review 8121426579 requires ordinary exception containment, generated leaf help,
+strict outer record validation and independent schema controls for successful
+and accepted responses. The revised total of 882 code and test lines fits the
+original 900. Extend the spelling exceptions with five exact lines for the wire
+fields and the console keyword. Keep the guide budget unchanged. Validate
+before serialization, including the human path. Preserve the operation API and
+the separate interrupt classification.
+
+Before repair 15 new cases failed. All 44 focused cases and three snapshots
+then passed. The two success witnesses compare each field including JSON types.
+Deleting any field, changing the status, adding an extra field or substituting
+zero for false was detected. Ruff, ty and pinned duplication passed. CodeScene
+scored all four changed Python files 10.00.
+
+The isolated wheel under `build/protocol-match` has SHA-256
+`e7ab091758aec78b1a078042755609361a59b6c1301714ce4009367f4d84561b`. With closed
+stdin the installed harness confirmed both consumer bindings and invalid input
+rejection. A second isolated child requested `plan create --help` and returned
+one JSON document with the suite option and smoke choice, no escape sequence
+and empty stderr.
