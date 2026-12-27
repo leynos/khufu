@@ -1,4 +1,7 @@
-"""One independently initialized participant in an SQLite submission race."""
+"""One independently initialized participant in an SQLite submission race.
+
+Call khufu.application.submission after the parent releases the barrier.
+"""
 
 import dataclasses as dc
 import sys
@@ -7,6 +10,7 @@ from pathlib import Path
 
 from khufu.adapters.ledger import ledger
 from khufu.application.submission import submit
+from khufu.cli.submission import failure
 from khufu.domain.ledger import Digest
 from khufu.domain.submission import Receipt
 from tests.submission_fixture import MANAGER, REQUEST
@@ -38,7 +42,8 @@ def contend(path: Path, side: str, variant: str) -> None:
                 outcome.job.job.value.hex(),
             )
         else:
-            print(outcome.code, int(outcome.exit))
+            error = failure(outcome)
+            print(error.code, int(error.exit))
 
 
 if __name__ == "__main__":

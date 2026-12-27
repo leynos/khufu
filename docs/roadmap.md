@@ -138,7 +138,7 @@ from the first live slice. See khufu-design.md §§5.3-5.4.
   - See khufu-design.md §5.3 and §13.3.
   - Success: a failing handler leaves command outcomes unchanged, and
     shutdown flushes without hanging under pytest's timeout.
-- [ ] 1.3.4. Implement the cuprum command catalogue and typed builders for
+- [x] 1.3.4. Implement the cuprum command catalogue and typed builders for
   `podman`, `kind`, `kubectl`, and `helm`.
   - Requires 1.3.2.
   - Expose no arbitrary `exec` entry point; restrict permitted subcommands
@@ -289,18 +289,18 @@ run as a job. See khufu-design.md §11.
   - Refuse network filesystems and repository paths.
   - See khufu-design.md §11.1.
   - Success: a schema check proves no column can hold secret values.
-- [ ] 2.2.2. Implement the job and step state machines in the pure domain.
+- [x] 2.2.2. Implement the job and step state machines in the pure domain.
   - Requires 2.2.1.
   - Record intent before effect and observed outcome afterwards for every
     step, with a retry and recovery classification.
   - See khufu-design.md §11.4.
   - Success: a Hypothesis `RuleBasedStateMachine` shows no sequence of
     events reaches an illegal transition or loses a recorded intent.
-- [ ] 2.2.3. Implement submission with scope-qualified idempotency keys.
+- [x] 2.2.3. Implement submission with scope-qualified idempotency keys.
   - Requires 2.2.2.
   - Success: resubmitting a key with the same plan hash returns the same
     job, and a different plan hash returns a conflict with exit code `5`.
-- [ ] 2.2.4. Implement transient systemd user-service supervision of workers.
+- [x] 2.2.4. Implement transient systemd user-service supervision of workers.
   - Requires 2.2.3 and 1.1.3.
   - Commit the job before starting the unit; record and verify the unit
     identity; reconcile the commit-to-start crash window by unit name.

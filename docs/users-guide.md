@@ -286,7 +286,10 @@ stdout selects machine mode even when stderr is a terminal.
 
 Requesting help for a command such as `plan create --help` shows the generated
 options and choices without starting an operation. In machine mode, read the
-text from `result.help` and the matching paths from `result.commands`.
+text from `result.help` and the matching paths from `result.commands`. On a
+terminal, `doctor --help --json=true` selects JSON and `--json=false` keeps the
+plain help text. Piped output always uses JSON. Invalid assignments and
+repeated switches fail before dispatch.
 
 Non-interactive use is the default: ordinary commands do not prompt, and
 missing inputs fail before side effects. JSON is the non-TTY default and is
@@ -641,3 +644,14 @@ suite runs unchanged.
 Run `make clean` to remove local build and cache outputs, including `.venv`,
 `.uv-cache`, `.uv-tools`, Python cache directories, coverage outputs, and Rust
 `target` output when the Rust extension is enabled.
+
+### Detached worker guarantees
+
+Khufu's internal supervisor requires a reachable systemd user manager before it
+reserves a new job. A degraded manager can still run a service. Closing an
+observer does not cancel that service. Without lingering, the last logout can
+stop the user manager after its configured delay. A reboot stops the service. A
+missing unit alone cannot tell you whether the work finished.
+
+These guarantees describe the internal worker. This increment adds no public
+job command or application deployment operation.

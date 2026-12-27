@@ -1,4 +1,7 @@
-"""Model scoped idempotency independently of the persistence service."""
+"""Model scoped idempotency independently of the persistence service.
+
+Drive khufu.application.submission across generated histories and job states.
+"""
 
 import contextlib
 import sqlite3
@@ -16,8 +19,7 @@ from khufu.application.ledger import append
 from khufu.application.submission import submit
 from khufu.domain import ledger as m
 from khufu.domain.jobs import State
-from khufu.domain.submission import Manager, Receipt, Request
-from khufu.schemas.envelope import Exit, Failure
+from khufu.domain.submission import Manager, Receipt, Refusal, Request
 from tests.submission_fixture import snapshot
 
 _ROUTES = {
@@ -45,8 +47,8 @@ class Submissions(hs.RuleBasedStateMachine):
         self.model: dict[tuple[bytes, bytes, bytes], tuple[bytes, bytes]] = {}
         self.states: dict[m.Digest, State] = {}
 
-    @hs.initialize(seed=st.binary(max_size=10))
-    def prepare(self, seed: bytes) -> None:
+    @hs.initialize(seed=st.binary(max_size=10), order=st.permutations(tuple(State)))
+    def prepare(self, seed: bytes, order: list[State]) -> None:
         """Generate two independent environments with shared plan digests."""
         self.envs = [m.Digest.of(seed + b"env" + bytes([i])) for i in range(2)]
         self.plans = [m.Digest.of(seed + b"plan" + bytes([i])) for i in range(2)]
@@ -56,6 +58,12 @@ class Submissions(hs.RuleBasedStateMachine):
                 m.Environment(env),
                 *(m.Plan(plan, env) for plan in self.plans),
             )
+
+        # Every generated history must replay each state before random interleaving.
+        for state in order:
+            self.progress(state)
+        observed = {recover(self.store, job).state for job in self.states}
+        assert observed == set(State), "Generated history missed a job state"
 
     @hs.rule(
         env=st.integers(0, 1),
@@ -93,8 +101,9 @@ class Submissions(hs.RuleBasedStateMachine):
                 assert result.job.job.value == expected[0], "Different job returned"
                 assert not result.created, "Unexpected duplicate"
             else:
-                assert isinstance(result, Failure), "Conflict acknowledged"
-                assert result.exit is Exit.CONFLICT, "Wrong conflict classification"
+                assert result is Refusal.IDEMPOTENCY_CONFLICT, (
+                    "Wrong conflict classification"
+                )
         self.check_map()
 
     @hs.rule(state=st.sampled_from(list(State)))
@@ -150,13 +159,14 @@ def test_sequences() -> None:
     )
 
 
-@pytest.mark.parametrize("state", list(State))
-def test_state_coverage(state: State) -> None:
-    """Require every state category to execute the generated replay rule."""
+def test_incomplete_history() -> None:
+    """A missing terminal state must fail the generated coverage assertion."""
     machine = Submissions()
+    incomplete = [state for state in State if state is not State.TIMED_OUT]
     try:
-        machine.prepare(b"coverage")
-        machine.progress(state)
-        assert set(machine.states.values()) == {state}, "Unreached job category"
+        with pytest.raises(
+            AssertionError, match="Generated history missed a job state"
+        ):
+            machine.prepare(b"missing", incomplete)
     finally:
         machine.teardown()

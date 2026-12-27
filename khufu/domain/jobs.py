@@ -3,7 +3,7 @@
 import dataclasses as dc
 import enum
 
-from khufu.domain.ledger import Digest
+from khufu.domain.ledger import Digest, Event, EventKind
 
 
 class State(enum.StrEnum):
@@ -167,3 +167,17 @@ class Run:
             The current attempt, if the step has ever started.
         """
         return next((a for a in reversed(self.attempts) if a.intent.step == step), None)
+
+
+def effect_event(job: Digest, change: Intent | Observation) -> Event:
+    """Bind the effect to its attempt, for example effect_event(job, intent).
+
+    Returns
+    -------
+    Event
+        The existing ledger fingerprint over three fixed-width identities
+        followed by one byte identifying intent or observed outcome.
+    """
+    kind = EventKind.INTENT if isinstance(change, Intent) else EventKind.OUTCOME
+    identity = job.value + change.step.value + change.attempt.value + bytes([kind])
+    return Event(Digest.of(identity), change.step, kind)

@@ -2,6 +2,7 @@
 
 import contextlib
 import itertools
+import secrets
 import sqlite3
 import typing as typ
 
@@ -9,19 +10,23 @@ from khufu.adapters import job_history
 from khufu.adapters.ledger_location import prepare
 from khufu.adapters.ledger_schema import (
     CURRENT_VERSION,
+    HISTORY_VERSION,
     TABLES,
+    WORKERS,
     bind_digest,
     decode_event,
     verify,
 )
 from khufu.domain import ledger as model
 from khufu.domain.ledger import Digest
+from khufu.domain.supervision import Attempt, Stop, Worker
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
     from pathlib import Path
 
     from khufu.domain.jobs import Change
+    from khufu.domain.submission import Request
 
 
 class _Store:
@@ -32,7 +37,7 @@ class _Store:
         self._db = db
 
     @contextlib.contextmanager
-    def transaction(self) -> cabc.Generator[None]:
+    def transaction(self, *, migration: bool = False) -> cabc.Generator[None]:
         """Reserve the writer before reading, for example with store.transaction().
 
         Yields
@@ -58,13 +63,72 @@ class _Store:
             if code in {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}:
                 message = "ledger busy"
                 raise model.LedgerBusyError(message) from None
-            message = "ledger transaction failed"
+            message = (
+                f"ledger migration v{CURRENT_VERSION} transaction failed"
+                if migration
+                else "ledger transaction failed"
+            )
             if code in {
                 sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY,
                 sqlite3.SQLITE_CONSTRAINT_UNIQUE,
             }:
                 raise model.LedgerUniqueError(message) from None
             raise model.LedgerError(message) from None
+
+    def find_submission(self, request: Request) -> tuple[model.Job, model.Plan] | None:
+        """Resolve the scoped mapping through its own job and frozen plan.
+
+        Returns
+        -------
+        tuple[model.Job,model.Plan] | None
+            The referenced records or no mapping.
+
+        Raises
+        ------
+        LedgerError
+            If storage cannot substantiate the mapping.
+        """
+        env = request.plan.environment
+        key = self.lookup(model.Idempotency, env, request.scope, request.key)
+        if key is None:
+            return None
+        job = self.lookup(model.Job, key.job)
+        message = "broken submission reference"
+        if job is None or job.environment != env:
+            raise model.LedgerError(message)
+        plan = self.lookup(model.Plan, job.plan, env)
+        if plan is None:
+            raise model.LedgerError(message)
+        return job, plan
+
+    @staticmethod
+    def new_job_id() -> Digest:
+        """Allocate a fresh identity, for example store.new_job_id().
+
+        Returns
+        -------
+        Digest
+            Independent job identity without caller-controlled components.
+        """
+        return Digest.of(secrets.token_bytes(32))
+
+    def reserve_submission(
+        self, request: Request, identity: Digest
+    ) -> model.Job | None:
+        """Store both halves of a reservation under the caller's writer lock.
+
+        Returns
+        -------
+        Job | None
+            Registered job, or None when the frozen plan is missing.
+        """
+        env = request.plan.environment
+        if self.lookup(model.Plan, request.plan.plan, env) != request.plan:
+            return None
+        job = model.Job(identity, request.plan.plan, env)
+        self.insert(job)
+        self.insert(model.Idempotency(env, request.scope, request.key, identity))
+        return job
 
     def insert(self, record: model.Record) -> None:
         """Insert a typed record, for example store.insert(environment).
@@ -191,6 +255,58 @@ class _Store:
         )
         return tuple(decode_event(row) for row in rows)
 
+    def worker(self, job: Digest) -> Worker | None:
+        """Read the newest attempt, for example store.worker(job).
+
+        Returns
+        -------
+        Worker | None
+            Typed status or no committed dispatch.
+        """
+        row = self._db.execute(
+            "SELECT attempt,invocation,denied,finalized,result,status FROM workers "
+            "WHERE job=? ORDER BY attempt DESC LIMIT 1",
+            (bind_digest(job),),
+        ).fetchone()
+        if row is None:
+            return None
+        number, identity, denied, finalized, result, status = row
+        stop = Stop(result, status) if finalized else None
+        return Worker(Attempt(job, number), identity, stop, denied=bool(denied))
+
+    def save_worker(self, worker: Worker) -> None:
+        """Store only monotonic changes, for example store.save_worker(intent).
+
+        Raises
+        ------
+        LedgerError
+            For an absent writer lock or a conflicting update.
+        """
+        if not self._db.in_transaction:
+            message = "worker transaction required"
+            raise model.LedgerError(message)
+        stop = worker.stop
+        cursor = self._db.execute(
+            "INSERT INTO workers VALUES (?,?,?,?,?,?,?) "
+            "ON CONFLICT(job,attempt) DO UPDATE SET invocation=excluded.invocation,"
+            " denied=excluded.denied,finalized=excluded.finalized,"
+            " result=excluded.result,status=excluded.status "
+            "WHERE NOT denied AND NOT finalized AND "
+            "(invocation IS NULL OR invocation=excluded.invocation)",
+            (
+                bind_digest(worker.attempt.job),
+                worker.attempt.number,
+                worker.invocation,
+                worker.denied,
+                stop is not None,
+                stop.result if stop else None,
+                stop.status if stop else None,
+            ),
+        )
+        if cursor.rowcount != 1:
+            message = "conflicting worker record"
+            raise model.LedgerError(message)
+
     def record(self, job: Digest, change: Change, event: Digest | None) -> None:
         """Append a typed change to an open writer transaction."""
         job_history.record(self._db, job, change, event)
@@ -225,7 +341,7 @@ def _configure(db: sqlite3.Connection, store: _Store) -> None:
     db.execute("PRAGMA synchronous=FULL")
     if version == CURRENT_VERSION:
         return
-    with store.transaction():
+    with store.transaction(migration=True):
         _migrate(db, extension)
 
 
@@ -235,9 +351,11 @@ def _migrate(db: sqlite3.Connection, extension: tuple[str, ...]) -> None:
     if current == CURRENT_VERSION:
         return
     initial = () if current else (table.ddl() for table in TABLES.values())
-    for statement in itertools.chain(initial, extension):
+    for statement in itertools.chain(
+        initial, extension if current < HISTORY_VERSION else (), (WORKERS,)
+    ):
         db.execute(statement)
-    db.execute("PRAGMA user_version=2")
+    db.execute("PRAGMA user_version=3")
 
 
 @contextlib.contextmanager

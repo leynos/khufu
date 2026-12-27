@@ -1,0 +1,167 @@
+"""Controlled manager probes and exact detached service construction."""
+
+import asyncio
+import os
+import secrets
+import sys
+import typing as typ
+from pathlib import Path
+from unittest import mock
+
+import cuprum
+import pytest
+from cmd_mox import CmdMox
+
+from khufu.adapters.commands import supervision as adapter
+from khufu.domain.ledger import Digest
+from khufu.domain.submission import Manager
+from khufu.domain.supervision import Attempt, Observation, Start
+
+if typ.TYPE_CHECKING:
+    from cmd_mox import Invocation
+
+_TASK = Attempt(Digest(b"ghillie"), 2)
+_HOST = adapter.UserServices(Path("/private"))
+_UNIT = f"khufu-job-{_TASK.job.value.hex()}-a2.service"
+_RUNTIME = f"/run/user/{os.getuid()}"
+_BUS = f"unix:path={_RUNTIME}/bus"
+
+
+def test_reachable_degraded_manager(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A degraded local manager is reachable, unlike a missing session."""
+    monkeypatch.setenv("XDG_RUNTIME_DIR", _RUNTIME)
+    monkeypatch.delenv("SYSTEMD_BUS_ADDRESS", raising=False)
+    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", _BUS)
+    with CmdMox() as mox:
+        mox.mock("systemctl").with_args("--user", "is-system-running").returns(
+            stdout="degraded\n", exit_code=1
+        )
+        mox.replay()
+        assert _HOST.probe(_TASK.job) == Manager(_TASK.job, os.getuid()), (
+            "Wrong degraded state"
+        )
+        monkeypatch.delenv("XDG_RUNTIME_DIR")
+        assert _HOST.probe(_TASK.job) is None, "Missing session accepted"
+
+
+def test_start(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Exercise exact argv including both env resets, isolation and finalization."""
+    canary = secrets.token_hex(16)
+    monkeypatch.setenv("KHUFU_CANARY", canary)
+    log: list[tuple[str, ...]] = []
+
+    def record(call: Invocation) -> tuple[str, str, int]:
+        """Retain the complete invocation.
+
+        Returns
+        -------
+        tuple[str,str,int]
+            A successful noisy client.
+        """
+        log.append(tuple(call.args))
+        return canary, canary, 0
+
+    with CmdMox() as mox:
+        mox.mock("systemd-run").runs(record)
+        mox.replay()
+        assert _HOST.start(_TASK) is Start.ACCEPTED, "Unexpected rejection"
+    state = capsys.readouterr()
+    assert canary not in state.out + state.err, "Leaked output"
+    clean = ("/usr/bin/env", "-i", "INVOCATION_ID=${INVOCATION_ID}")
+    python = (sys.executable, "-I", "-m", "khufu.worker")
+    args = ("/private", _TASK.job.value.hex(), "2")
+    post = (
+        *clean,
+        "SERVICE_RESULT=${SERVICE_RESULT}",
+        "EXIT_STATUS=${EXIT_STATUS}",
+        *python,
+        "finalize",
+        *args,
+    )
+    expected = [
+        (
+            "--user",
+            "--service-type=exec",
+            "--collect",
+            f"--unit={_UNIT}",
+            "--property=TimeoutStopSec=10s",
+            "--property=ExecStopPost=" + " ".join(post),
+            f"--setenv=XDG_RUNTIME_DIR={_RUNTIME}",
+            f"--setenv=DBUS_SESSION_BUS_ADDRESS={_BUS}",
+            "--expand-environment=yes",
+            "--",
+            *clean,
+            "PATH=/usr/bin:/bin",
+            "XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR}",
+            "DBUS_SESSION_BUS_ADDRESS=${DBUS_SESSION_BUS_ADDRESS}",
+            *python,
+            "run",
+            *args,
+        )
+    ]
+    assert log == expected, "Wrong service argv"
+    assert set(log[0]).isdisjoint({"--scope", "--pty", "--pipe", "--wait"}), (
+        "Forbidden attachment"
+    )
+    assert (adapter.PROBE_SECONDS, adapter.START_SECONDS, adapter.INSPECT_SECONDS) == (
+        5,
+        15,
+        5,
+    ), "Deadline drift"
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [("Access denied", Start.DENIED), ("Disconnected", Start.UNCERTAIN)],
+)
+def test_start_failure(error: str, expected: Start) -> None:
+    """Do not conflate lost replies with explicit rejection."""
+    with CmdMox() as mox:
+        mox.mock("systemd-run").returns(stderr=error, exit_code=1)
+        mox.replay()
+        assert _HOST.start(_TASK) is expected, "Wrong failure class"
+
+
+def test_inspection() -> None:
+    """Collect all four properties in one typed read."""
+    with CmdMox() as mox:
+        mox.mock("systemctl").with_args(
+            "--user",
+            "show",
+            _UNIT,
+            "--property=LoadState,ActiveState,Result,InvocationID",
+        ).returns(
+            stdout="ActiveState=inactive\nLoadState=not-found\nResult=success\nInvocationID=\n"
+        )
+        mox.replay()
+        assert _HOST.inspect(_TASK) == Observation(
+            "not-found", "inactive", "success", ""
+        ), "Incorrect manager read"
+
+
+@pytest.mark.parametrize("output", ["", "LoadState=loaded\n" * 4, "x" * 1025])
+def test_bad_properties(output: str) -> None:
+    """Truncation or duplication cannot supply a missing identity."""
+    with CmdMox() as mox:
+        mox.mock("systemctl").returns(stdout=output)
+        mox.replay()
+        assert _HOST.inspect(_TASK) is None, "Incomplete properties accepted"
+
+
+def test_invalid_path() -> None:
+    """Reject systemd property expansion before any subprocess."""
+    host = adapter.UserServices(Path("/private/%n"))
+    assert host.start(_TASK) is Start.DENIED, "Accepted a unit specifier"
+
+
+def test_deadline_and_cancellation(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A timeout is uncertain, cancellation propagates, and neither retries."""
+    invoke = mock.AsyncMock(side_effect=[TimeoutError, asyncio.CancelledError])
+    monkeypatch.setattr(cuprum.SafeCmd, "run", invoke)
+    assert _HOST.start(_TASK) is Start.UNCERTAIN, "Client timeout inferred denial"
+    invoke.assert_awaited_once_with(capture=True, echo=False)
+    with pytest.raises(asyncio.CancelledError):
+        _HOST.start(_TASK)
+    assert invoke.await_count == 2, "Retried cancelled start"

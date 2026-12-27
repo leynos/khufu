@@ -377,6 +377,33 @@ concrete adapters outside them. The domain check includes explicit imports of
 asynchronous subprocess APIs. Importing an unrelated asyncio primitive is
 allowed. The check does not analyse attribute access at runtime.
 
+## Constructing infrastructure probes
+
+Use the named operations in `khufu.adapters.commands` inside the command
+adapter. The private cuprum catalogue permits four programs. The constructors
+limit each program to an approved operation. `podman_info()` requests JSON
+engine information and `kind_version()` requests the version. Neither command
+chooses a provider. Cluster queries take an explicit target.
+
+```python
+from khufu.adapters.commands import ClusterTarget, namespace_query, release_status
+
+target = ClusterTarget("/private/preview", "kind-example")
+namespace = namespace_query(target, "episodic")
+status = release_status(target, "reports", "ghillie")
+assert namespace.argv[-2:] == ("--context", "kind-example")
+assert status.argv[-2:] == ("--kube-context", "kind-example")
+```
+
+Construction performs no process or filesystem I/O. The config path remains a
+single argument even with spaces. Never concatenate a shell string or expose a
+general command builder. Keep cuprum objects inside the adapter. Add one typed
+constructor per new operation and assert the complete argument vector in
+`tests/test_command_builders.py`. Check malformed inputs, option injection and
+conflicts with the ambient kubeconfig. A validated name and absolute path alone
+cannot authorize a mutation. Verify file privacy and authenticate the cluster
+separately before any future mutation.
+
 ## Command descriptors
 
 The 33 commands in [design section 9](khufu-design.md#9-command-surface) are
@@ -499,8 +526,8 @@ environment and plan. Steps belong to jobs. Events belong to steps and link to
 content-addressed artefacts. A key is unique per environment and operation
 scope, and must point to a job in that environment. Relationships restrict
 parent deletion. Use a forward migration to add new state fields, never an
-unbounded text or JSON payload. Transition logic belongs to roadmap 2.2.2 and
-submission to 2.2.3.
+unbounded text or JSON payload. Sections below describe the job history and
+submission APIs.
 
 Start recovery with `store.lookup(Job, job_id)`. Enumerate every step with
 `store.steps(job_id)`, including steps with no events. Read intents and
@@ -519,10 +546,30 @@ and ownership before acting on a reference.
 
 Stage immutable, redacted plan and resource objects before appending their
 references. Name each private file with its lowercase SHA-256 hex digest in a
-dedicated local object directory. The storage adapter's
-`ledger_location.resolve` checks the permissions and digest before returning
-bytes. Refuse missing or mismatched objects. Resolving a record does not
-authorize cluster mutation.
+dedicated local object directory. Both state and object directories require
+absolute paths without parent traversal. The filesystem adapter checks every
+ancestor for symlinks and repository markers before it reads private bytes.
+
+At composition time bind the object directory to the filesystem reader. Use the
+same `ObjectReader` port for plans, inventory and evidence. A test may
+substitute a reader. The application always verifies the digest before it
+returns bytes. For example, with the job above and a configured directory,
+resolve the reviewed plan as follows.
+
+```python
+from functools import partial
+
+from khufu.adapters.ledger_location import read_object
+from khufu.application.ledger import resolve
+
+reader = partial(read_object, directory)
+reviewed = resolve(reader, job.plan)
+```
+
+Refuse missing or mismatched objects. Resolving a record does not authorize
+cluster mutation. If schema creation fails with
+`ledger migration v2 transaction failed`, preserve the database and sidecars.
+The diagnostic identifies the failed migration without exposing row contents.
 
 Both `Digest(identity)` and `Digest.of(identity)` hash their inputs, including
 32-byte inputs. Only the internal decoder restores stored bytes directly. This
@@ -552,12 +599,14 @@ Use `khufu.application.jobs.advance` for one transition and `recover` to read
 the state by job identity. A job starts queued. The service reserves the writer
 before replaying prior transitions. For an intent or an observation, it writes
 the existing ledger event and classified history row in the same transaction.
-The storage port verifies that the job owns the step and that the event belongs
-to that step with the corresponding intent or outcome kind. It rejects a
-mismatched reference before writing the classification. The history is the sole
-source of current state. Only after a successful commit may an executor start
-its effect. For example, with a registered step in a running job, the following
-records an observation.
+The service and storage adapter share `khufu.domain.jobs.effect_event`. The
+fingerprint hashes the job, step and attempt digests in that order, followed by
+one byte for the event kind. The adapter verifies step ownership, recomputes
+the fingerprint and requires the stored event to have the expected step and
+kind. It rejects a mismatch before classifying the event. The history is the
+sole source of current state. Only after a successful commit may an executor
+start its effect. For example, with a registered step in a running job, the
+following records an observation.
 
 ```python
 from khufu.application.jobs import advance
@@ -594,9 +643,47 @@ caller. Absent evidence or a mismatch in user or environment returns
 `USER_MANAGER_UNAVAILABLE` before storage access.
 
 A new receipt represents a committed queued job. An identical request returns
-the same job with `created=False`. Use `acknowledgement` to encode either as
-`accepted`. Observe the job separately to determine its outcome. A changed plan
-yields `IDEMPOTENCY_CONFLICT` (exit 5). A busy writer returns retryable
-`LEDGER_BUSY`. A uniqueness collision without a resolvable winner returns
-`LEDGER_INTEGRITY`. Both storage failures use exit 7. The service performs no
-manager probe or dispatch and has no public command in this increment.
+the same job with `created=False`. The injected ledger provides
+`find_submission`, `new_job_id` and `reserve_submission` under the same writer
+transaction. The adapter verifies the referenced environment and plan before
+replay. Reuse these methods for submissions so a new operation cannot insert a
+job without its key.
+
+The service returns a domain `Receipt` or `Refusal`. At the transport boundary,
+use `khufu.cli.submission.acknowledgement` to encode a receipt as `accepted` and
+`khufu.cli.submission.failure` to classify a refusal. Observe the job
+separately to determine its outcome. A changed plan yields
+`IDEMPOTENCY_CONFLICT` (exit 5). A busy writer returns retryable `LEDGER_BUSY`.
+A uniqueness collision without a resolvable winner returns `LEDGER_INTEGRITY`.
+Both storage failures use exit 7. The service performs no manager probe or
+dispatch and has no public command in this increment.
+
+### Supervising a committed job
+
+The internal `khufu.application.supervision.supervise` service calls
+`Supervisor.probe` before the existing submission boundary. A fresh receipt
+permits one start after the worker intent commits. A replay only inspects the
+deterministic unit. A crash before dispatch leaves an uncertain reservation.
+Never infer permission to launch from a missing service.
+
+Version 3 adds the `workers` table to the existing ledger, preserving versions
+1 and 2 through additive migration. Back up the database before upgrading. Keep
+a compatible reader when rolling back. The `WorkerStore` port extends the
+ledger for this purpose. Its writer transaction binds one attempt to a verified
+invocation and records a single terminal event. Pending, partial, denied and
+complete service outcomes are distinct. A service outcome alone does not
+establish the application's result.
+
+Use the same private directory for `ledger(directory)` and
+`UserServices(directory)`. The adapter uses the installed interpreter and the
+local user bus. Use absolute paths containing only letters, digits, slashes,
+dots, underscores, plus signs and hyphens to avoid systemd expansion. The
+service name uses the full 64 hexadecimal digits of the job digest. The display
+prefix `job_` would exceed the accepted component limit.
+
+The worker confirms its own cgroup and compares systemd's invocation ID with
+the manager before recording the running transition. A waiting client can
+disconnect without sending the service a signal. Only the installed test
+fixture performs bounded local work here. The production entry refuses to
+report success until application operations are connected. Future operations
+must use this same claim and the existing step intent and outcome boundary.

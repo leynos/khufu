@@ -19,6 +19,8 @@ from tests.job_fixture import FIRST, JOB, STEP, enqueue, observed
 if typ.TYPE_CHECKING:
     from pathlib import Path
 
+    from khufu.ports.ledger import Ledger
+
 
 _PYTHON = Program(sys.executable)
 _WORKER_CATALOGUE = ProgramCatalogue(
@@ -63,7 +65,12 @@ def test_process_exit(tmp_path: Path, case: tuple[str, int, j.Result, j.Phase]) 
             "Partial transition leaked"
         )
         assert [e.kind for e in reader.events(JOB)] == [EventKind.INTENT], "Lost intent"
-        interrupted = advance(reader, JOB, j.State.INTERRUPTED)
+        live = recover(reader, JOB)
+        assert live.state is j.State.RUNNING, "Reader inferred worker death"
+        assert live.attempts[0].phase is j.Phase.INTENT_RECORDED, "Intent changed"
+        advance(reader, JOB, j.State.INTERRUPTED)
+    with ledger(tmp_path) as reader:
+        interrupted = recover(reader, JOB)
         assert interrupted.attempts[0].phase is j.Phase.NEEDS_RECONCILIATION, (
             "Skipped observation"
         )
@@ -182,14 +189,19 @@ def confirm_no_retry(unresolved: j.Run) -> None:
         transition(unresolved, j.RetryRequest(STEP, FIRST.attempt))
 
 
+def _failed_attempt(store: Ledger, intent: j.Intent) -> None:
+    """Commit a failed attempt with the requested policy before testing retry."""
+    enqueue(store)
+    advance(store, JOB, j.State.RUNNING)
+    advance(store, JOB, intent)
+    advance(store, JOB, observed(j.Result.FAILURE))
+
+
 def test_forbidden_retry(tmp_path: Path) -> None:
     """A failed outcome cannot authorize a non-replayable migration."""
     intent = dc.replace(FIRST, retry=j.Retry.NEVER)
     with ledger(tmp_path) as store:
-        enqueue(store)
-        advance(store, JOB, j.State.RUNNING)
-        advance(store, JOB, intent)
-        advance(store, JOB, observed(j.Result.FAILURE))
+        _failed_attempt(store, intent)
         before = store.history(JOB)
         with pytest.raises(j.TransitionError):
             advance(store, JOB, j.RetryRequest(STEP, intent.attempt))
@@ -249,6 +261,12 @@ def test_observation_boundaries(tmp_path: Path) -> None:
         )
         success = observed(j.Result.SUCCESS)
         advance(store, JOB, success)
+        prefix = JOB.value + STEP.value + FIRST.attempt.value
+        fingerprints = [row.event for row in store.events(JOB)]
+        assert fingerprints == [
+            Digest.of(prefix + b"\x01"),
+            Digest.of(prefix + b"\x02"),
+        ], "Event identity changed"
         with pytest.raises(j.TransitionError, match="illegal_transition"):
             advance(store, JOB, observed(j.Result.FAILURE))
         assert store.history(JOB)[-1] == success, "Original outcome overwritten"
@@ -270,7 +288,9 @@ def test_ambiguous_sibling() -> None:
     assert sibling.outcome is None, "Unobserved outcome fabricated"
 
 
-@pytest.mark.parametrize("source", ["another job", "another step", "wrong kind"])
+@pytest.mark.parametrize(
+    "source", ["another job", "another step", "wrong kind", "wrong attempt"]
+)
 @pytest.mark.parametrize("change", [FIRST, observed(j.Result.SUCCESS)])
 def test_unrelated_event(
     tmp_path: Path, source: str, change: j.Intent | j.Observation
@@ -280,12 +300,20 @@ def test_unrelated_event(
     from khufu.domain import ledger as m
 
     other = Digest.of(b"other")
-    event = Digest.of(b"event")
     sibling = Digest.of(b"sibling")
-    sources = {"another job": other, "another step": sibling, "wrong kind": STEP}
+    sources = {
+        "another job": other,
+        "another step": sibling,
+        "wrong kind": STEP,
+        "wrong attempt": STEP,
+    }
     kinds = (EventKind.INTENT, EventKind.OUTCOME)
     if isinstance(change, j.Observation):
         kinds = (EventKind.OUTCOME, EventKind.INTENT)
+    # Keep the fingerprint valid for step and kind mutations so that the SQL
+    # association check must independently detect the substituted row.
+    attempt = other if source == "wrong attempt" else change.attempt
+    event = Digest.of(JOB.value + STEP.value + attempt.value + bytes([kinds[0]]))
     kind = kinds[1] if source == "wrong kind" else kinds[0]
     row = m.Event(event, sources[source], kind)
     with ledger(tmp_path) as store:
@@ -310,3 +338,36 @@ def test_unrelated_event(
         with pytest.raises(m.LedgerError, match="unavailable job history"):
             reader.history(owner)
         assert not reader.history(JOB if owner == other else other), "History leaked"
+
+
+@pytest.mark.parametrize(
+    ("field", "replacement"),
+    [
+        ("effect", j.Effect.DEPLOY),
+        ("observer", Digest.of(b"different")),
+        ("retry", j.Retry.NEVER),
+        ("recovery", j.Recovery.NO_REPLAY),
+    ],
+)
+def test_retry_substitution(tmp_path: Path, field: str, replacement: object) -> None:
+    """A fresh attempt may replace the identity alone after an approved retry."""
+    from tests.job_oracle import predict
+
+    with ledger(tmp_path) as store:
+        _failed_attempt(store, FIRST)
+        pending = advance(store, JOB, j.RetryRequest(STEP, FIRST.attempt))
+        assert pending.attempts[-1].phase == j.Phase.PENDING, "Retry not ready"
+        before = (store.history(JOB), store.events(JOB))
+        fresh = dc.replace(FIRST, attempt=Digest.of(b"fresh"))
+        changed = dc.replace(fresh, **{field: replacement})
+        assert predict(pending, changed) is None, "Oracle allowed substitution"
+        with pytest.raises(j.TransitionError, match="illegal_transition"):
+            transition(pending, changed)
+        with pytest.raises(j.TransitionError, match="illegal_transition"):
+            advance(store, JOB, changed)
+        assert (store.history(JOB), store.events(JOB)) == before, (
+            "Retry mutated history"
+        )
+        assert recover(store, JOB) == pending, "Pending projection changed"
+        accepted = advance(store, JOB, fresh)
+        assert accepted.attempts[-1].intent == fresh, "Valid replacement refused"

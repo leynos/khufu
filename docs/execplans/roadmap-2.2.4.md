@@ -1,9 +1,10 @@
 # 2.2.4. Supervise durable workers with systemd user services
 
-Status: APPROVED. This task lets a committed job continue when its invoking
-process exits. Success is observable when an isolated installed Khufu worker
-runs in a transient systemd user service, a separate observer can disconnect,
-and restart reconciliation never invents or adopts an unowned worker.
+Status: IMPLEMENTED. Hosted review remains open. This task lets a committed job
+continue when its invoking process exits. Success is observable when an
+isolated installed Khufu worker runs in a transient systemd user service, a
+separate observer can disconnect, and restart reconciliation never invents or
+adopts an unowned worker.
 
 ## Scope and design traceability
 
@@ -268,3 +269,146 @@ SHAs, worker unit and invocation IDs where safe, isolated wheel digest, systemd
 version, observer and crash-boundary results, orphan-control results, gate
 evidence, and known host limitations. Do not include credentials, unbounded
 logs, or sensitive per-user paths.
+
+### Implementation evidence
+
+The planning checkpoint was `875420a2b78d05f559cd91c9dcc2970d58ac98da` above
+submission `2dc4a7e`. The branch lacked the command catalogue. An isolated
+staged overlay of `khufu/adapters/commands/__init__.py` from
+`23f94bdd25834f4be181a4752a64059596d6b3bd` supplies this prerequisite. Its
+binary patch in the leased `khufu-224-probes` experiment has SHA-256
+`2bb32c9c733139aea981d8ae769f262f1ae4842bd5d6235528ec51fcc0d0a3a6`. The actual
+catalogue edits are separate from that patch. Requalify after integrating the
+prerequisite. CmdMox 0.2.0 adds one development declaration and 24 lockfile
+lines. It is absent from the runtime install.
+
+| Boundary | Port or service                               | Durable evidence                                     |
+| -------- | --------------------------------------------- | ---------------------------------------------------- |
+| Manager  | `Supervisor.probe`                            | None before the local owner matches                  |
+| Commit   | `submit` and `WorkerStore.save_worker`        | Scoped receipt then attempt intent                   |
+| Start    | `Supervisor.start`                            | One start per newly created receipt                  |
+| Worker   | `claim` and `Supervisor.inspect`              | Invocation and running transition in one transaction |
+| Stop     | `finalize`                                    | First stop event under the same writer reservation   |
+| Replay   | `WorkerStore.worker` and `Supervisor.inspect` | No dispatch, including the gap between commits       |
+
+Version 3 adds a strict workers table. A version 2 migration and reopen test
+retains a registered plan and the new attempt. The service component is the
+64-digit digest since the display prefix would exceed ADR 0003's limit. A
+current worker record with no confirmed invocation remains uncertain on a fresh
+accepted dispatch. Reads of unverified units report an orphan. A missing
+finalizer or absent status remains uncertain. The worker's service result
+cannot substitute for application evidence.
+
+The initial focused test failed during import of the absent supervision module.
+The schema check subsequently caught the version change. Its new independent
+column list verifies the complete worker declaration. The fixed manager probe,
+start and inspect deadlines are 5, 15 and 5 seconds. The finalizer has a
+10-second stop budget. The barrier expires after 30 seconds. CmdMox covers the
+complete service argv, discarded client output, degraded manager, denial,
+incomplete properties and lost reply. Cancellation and timeouts use a
+controlled Cuprum call. The state machine and independent identity matrix
+exercise live, foreign, absent and inactive observations.
+
+### Installed user-service witness
+
+Use a fresh private directory inside the scratch lease for the test. The test
+installs its finite task solely in the isolated verification environment and
+replaces the worker module name only in the launching test process. Both the
+worker claim and finalizer come from the wheel.
+
+```sh
+set -eo pipefail
+b=build/supervision
+scratch="$(git rev-parse --git-common-dir).scratch/experiments/khufu-224-probes"
+uv build --wheel --out-dir "$b"
+uv venv --clear --python 3.14 "$b/.venv"
+UV_PROJECT_ENVIRONMENT="$b/.venv" uv sync --locked --no-dev --no-build --no-install-project
+uv pip install --no-deps --python "$b/.venv/bin/python" "$b"/*.whl
+sha256sum "$b"/*.whl
+cp tests/test_supervision_barrier.py "$b"/.venv/lib/python3.14/site-packages/
+"$b/.venv/bin/python" -I tests/test_supervision_wheel.py "$scratch"
+```
+
+CPython 3.14.7 at `build/supervision/.venv/bin/python` loaded wheel SHA-256
+`b0c56f25ae36d4ed16560da1990eb373485945bb1333f4a2c3c2d9de9c159a1b`. Systemd 257
+was reachable and degraded. The installed probe verified memory and process
+controller delegation, type `exec`, collection mode `inactive-or-failed`, the
+worker cgroup and the clean environment. Service
+`khufu-job-2cb341dd4ae44625bc54da1bddd8e664ef7efd1937c4c8e6bab73fdb6aee5d18-a1.service`
+retained invocation `26d6c8e1e6d54384a411bfd306b9509e` after observer exit
+`-15`. The reopened ledger contained `success` and `0` after release. The unit
+was collected and the fixture directory removed. No cluster, image, published
+package, application operation or consumer adoption is claimed. Lingering
+diagnostics remain in the separate doctor implementation.
+
+### Initial focused checks
+
+The focused run below passed 239 tests. In a separate process, replacing
+`Observation.matches` with a load-state-only check made
+`test_lost_reply_and_collection` fail at the orphan assertion. The controlled
+defect reported a live worker based on the unit name alone. Focused Ruff, ty,
+Pylint, DF12, interrogate, duplication and Skylos checks passed. CodeScene
+reported 10.00 on every changed Python file.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_worker_supervision.py tests/test_systemd_commands.py \
+  tests/test_supervision*.py tests/test_ledger*.py tests/test_submission*.py tests/test_job*.py \
+  tests/test_step_intents.py tests/test_import_boundaries*.py --tb=short
+```
+
+### Verification on the prerequisite merge
+
+The implementation now uses base `c41ecb5ab57e00fcc2180dbaefe19c865e47b441`,
+merging catalogue PR 61 (`23f94bdd25834f4be181a4752a64059596d6b3bd`) and
+submission PR 75 (`712f43deb430ca3765a9ec97572babb2bdea8bb2`). This replaces
+the earlier catalogue overlay. Before the evidence update, the staged tree was
+`57701cc8327b12f7ed020eae1db58809303767ba`.
+
+The missing-manager test initially failed with an attribute error when the
+supervisor tried to obtain a job from a refusal. Supervision now returns the
+domain `Refusal` directly and leaves formatting to the CLI. A separate
+unregistered-plan control also proves that the supervisor never dispatches on
+refusal. Both failed-migration controls still check the exact diagnostic for
+version 3 and verify rollback. The generated lifecycle test runs through
+Hypothesis explicitly. A deterministic interruption sequence verifies that a
+stale identity cannot replace the original service.
+
+The initial focused command with `tests/test_command_builders*.py` added passed
+284 tests. Repeating the installed user-service witness with
+`b=build/supervision-c41ecb5` produced wheel SHA-256
+`120ce36fcdc19d037ec522cdbb4cde94f8804ca635a99c0da9683ea93876a702`. The
+isolated CPython 3.14.7 process started
+`khufu-job-a611322b43a012a599502deb50581e0a455adb2b4dec52498a4be93e43a78e83-a1.service`
+with invocation `9fff79d02a744edfa6c01e956a9c168c` under systemd 257. The
+initial uncertain observation resolved to a verified active worker. The worker
+survived observer exit `-15`. The reopened ledger reported `success` and `0`,
+the service was collected and fixture teardown passed. The commands below then
+passed 109 installed tests against that wheel, including both consumer
+submission fixtures.
+
+```sh
+b=build/supervision-c41ecb5
+git archive "$(git write-tree)" tests | tar -x -C "$b"
+UV_PROJECT_ENVIRONMENT="$b/.venv" uv sync --locked --no-build --no-install-project --inexact
+cd "$b"
+unset PYTHONPATH
+touch tests/__init__.py
+printf '[pytest]\n' > pytest.ini
+.venv/bin/python -c 'import khufu,sys; assert khufu.__file__.startswith(sys.prefix)'
+.venv/bin/python -m pytest -c pytest.ini -q tests/test_worker_supervision.py tests/test_systemd_commands.py \
+  tests/test_supervision*.py tests/test_job_migration.py tests/test_ledger_schema.py tests/test_submission*.py \
+  tests/test_command_builders*.py --tb=short
+```
+
+For the staged integration of `875420a` with `c41ecb5`, all nine local gates
+passed. The first lint run identified duplicate command setup. The corrected
+test uses a generated canary. Format checking, type checking, lint and tests
+passed again with 704 tests and five snapshots. The logs are
+`/tmp/<target>-khufu-pr60-22-4-integrated-actual.out` and
+`/tmp/<target>-khufu-pr60-22-4-dup-repair.out`. A separate earlier run against
+the prerequisite tree alone is excluded from this result.
+
+The service witness uses the test barrier to exercise claim and finalization.
+No application executor is wired into the production entry point yet. A worker
+without an operation fails closed with exit 7. The next integration must
+preserve the ownership checks before invoking any application effect.

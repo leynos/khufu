@@ -11,10 +11,26 @@ if typ.TYPE_CHECKING:
         Digest,
         Event,
         Inventory,
+        Job,
         Plan,
         Record,
         Step,
     )
+    from khufu.domain.submission import Request
+
+
+class ObjectReader(typ.Protocol):
+    """Supply private bytes to the application for content verification."""
+
+    def __call__(self, reference: Digest, /) -> bytes:
+        """Read a single object by its declared identity.
+
+        Returns
+        -------
+        bytes
+            Unverified object contents.
+        """
+        ...
 
 
 class Ledger(typ.Protocol):
@@ -27,6 +43,36 @@ class Ledger(typ.Protocol):
         -------
         contextlib.AbstractContextManager[None]
             Commit on success and roll back on failure.
+        """
+        ...
+
+    def find_submission(self, request: Request) -> tuple[Job, Plan] | None:
+        """Resolve the scoped key, rejecting broken or cross-environment links.
+
+        Returns
+        -------
+        tuple[Job, Plan] | None
+            The existing submission and its plan, or no mapping.
+        """
+        ...
+
+    def new_job_id(self) -> Digest:
+        """Allocate an independent identity for a new job.
+
+        Returns
+        -------
+        Digest
+            The identity to pass to reserve_submission.
+        """
+        ...
+
+    def reserve_submission(self, request: Request, identity: Digest) -> Job | None:
+        """Insert a job and its key under the caller's writer lock.
+
+        Returns
+        -------
+        Job | None
+            New job, or None without writes if the plan is absent.
         """
         ...
 
@@ -97,5 +143,10 @@ class Ledger(typ.Protocol):
         -------
         tuple[Change,...]
             The immutable replay sequence.
+
+        Raises
+        ------
+        LedgerError
+            If the job is unknown or has unclassified legacy evidence.
         """
         ...

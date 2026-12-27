@@ -1,4 +1,8 @@
-"""Scoped submission identities and decisions, independent of persistence."""
+"""Scoped submission identities and decisions, independent of persistence.
+
+khufu.application.submission applies these decisions within a writer
+transaction. Refusals describe the outcome without choosing a transport.
+"""
 
 import dataclasses as dc
 import enum
@@ -62,6 +66,17 @@ class Request:
 
 
 _PATH_LENGTH = 2
+
+
+class Refusal(enum.Enum):
+    """Reasons a submission did not return a committed job."""
+
+    USER_MANAGER_UNAVAILABLE = enum.auto()
+    PLAN_NOT_FOUND = enum.auto()
+    IDEMPOTENCY_CONFLICT = enum.auto()
+    LEDGER_BUSY = enum.auto()
+    LEDGER_INTEGRITY = enum.auto()
+    LEDGER_FAILURE = enum.auto()
 
 
 class Decision(enum.Enum):
