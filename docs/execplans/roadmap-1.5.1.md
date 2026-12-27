@@ -1,8 +1,8 @@
 # 1.5.1. Discover versioned application contracts without executing code
 
-Status: PR #66. Integrated and hosted checks passed at `ec82f7a`. The primitive
-type repair passed focused and installed checks. Renew integrated verification
-and formal review.
+Status: PR #66. All nine local gates passed at
+`51bd036df8ae960def75a2450b64f9941491a7a7`. Both hosted checks passed on the
+GitHub test merge for that head. Formal review remains open.
 
 ## Purpose / big picture
 
@@ -314,6 +314,17 @@ No consumer or cluster state needs reversal.
 - [x] Verify `ec82f7a` with 580 local tests and both hosted runs.
 - [x] Reproduce the primitive type exceptions from 8126435518 and verify
       the fixed diagnostic on source and installed models.
+- [x] Verify the integrated primitive type repair at `51bd036`. The local
+      suite passed 600 tests and five snapshots with one pytest worker. Logs
+      are at `/tmp/<target>-khufu-roadmap-1.5.1-primitive.out`. The audit
+      excluded the unpublished local package.
+      [Act Validation](https://github.com/leynos/khufu/actions/runs/52147616159)
+      and [CI](https://github.com/leynos/khufu/actions/runs/52147616367)
+      passed on test merge `bd4d0553ed162283a41954220884edc98b13b987`
+      into `88bcf41f537e37c0af15d8669cc3303bec65a536`. Hosted CI recorded
+      742 passes and 98.20% coverage. The assessment comparison base was
+      `4f0f1c61f16b3247a51009c5a0765bf5c2116097`. Recheck the integrated
+      base and pre-merge testing result before merge.
 - [ ] Complete formal review of the integrated candidate.
 
 ## Surprises & discoveries
