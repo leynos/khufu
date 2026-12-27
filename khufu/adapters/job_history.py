@@ -2,7 +2,7 @@
 
 import sqlite3
 
-from khufu.adapters.ledger_schema import bind_digest
+from khufu.adapters.ledger_schema import bind_digest, restore_digest
 from khufu.domain import jobs as j
 from khufu.domain.ledger import Digest, Event, LedgerError
 
@@ -175,20 +175,20 @@ def _decode(row: sqlite3.Row) -> j.Change:
     action = row["action"]
     if row["step"] is None:
         return j.State(action)
-    step = Digest._restore(row["step"])
-    attempt = Digest._restore(row["attempt"])
+    step = restore_digest(row["step"])
+    attempt = restore_digest(row["attempt"])
     if action == "retry":
         return j.RetryRequest(step, attempt)
     if action == "outcome":
         return j.Observation(
-            step, attempt, j.Result(row["result"]), Digest._restore(row["evidence"])
+            step, attempt, j.Result(row["result"]), restore_digest(row["evidence"])
         )
     return j.Intent(
         step,
         attempt,
         j.Effect(row["effect"]),
-        Digest._restore(row["inputs"]),
-        Digest._restore(row["observer"]),
+        restore_digest(row["inputs"]),
+        restore_digest(row["observer"]),
         j.Retry(row["retry"]),
         j.Recovery(row["recovery"]),
     )

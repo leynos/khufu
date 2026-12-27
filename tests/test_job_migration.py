@@ -26,6 +26,7 @@ def test_v1_upgrade(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path.touch(mode=0o600)
     env, plan = m.Digest.of(b"env"), m.Digest.of(b"plan")
     with contextlib.closing(sqlite3.connect(path)) as db, db:
+        db.execute("PRAGMA journal_mode=WAL")
         for table in TABLES.values():
             db.execute(table.ddl())
         db.execute("INSERT INTO environments VALUES (?)", (env.value,))
@@ -34,6 +35,7 @@ def test_v1_upgrade(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
             "INSERT INTO jobs VALUES (?,?,?)", (JOB.value, plan.value, env.value)
         )
         db.execute("PRAGMA user_version=1")
+    _unchanged_on_refusal(path, "unsupported ledger settings")
     with monkeypatch.context() as patch:
         patch.setattr(job_history, "INDEX", "invalid DDL")
         require_refusal(path.parent, "^ledger migration v2 transaction failed$")
@@ -54,3 +56,18 @@ def test_v1_upgrade(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         )
         with pytest.raises(m.LedgerError, match="unavailable job history"):
             recover(store, JOB)
+
+
+def test_reader_rejects_missing_index(tmp_path: Path) -> None:
+    """Readers require the exact history extension without repairing it."""
+    path = tmp_path / "ledger.db"
+    with ledger(tmp_path), contextlib.closing(sqlite3.connect(path)) as db:
+        db.execute("DROP INDEX job_sequence")
+    _unchanged_on_refusal(path, "unsupported ledger schema")
+
+
+def _unchanged_on_refusal(path: Path, reason: str) -> None:
+    """Compare the complete database before and after a refused read."""
+    before = path.read_bytes()
+    require_refusal(path.parent, reason, read_only=True)
+    assert path.read_bytes() == before, "Reader altered the schema"

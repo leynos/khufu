@@ -1,4 +1,8 @@
-"""Immutable identities for the ledger, without storage dependencies."""
+"""Define immutable ledger records independent of storage.
+
+Typed digest references connect plans, jobs and observations. The storage
+port and its SQLite adapter share these types and bounded failure messages.
+"""
 
 import dataclasses as dc
 import enum
@@ -26,19 +30,6 @@ class Digest:
     def __init__(self, identity: bytes) -> None:
         """Hash caller inputs even when they happen to have digest length."""
         object.__setattr__(self, "value", hashlib.sha256(identity).digest())
-
-    @classmethod
-    def _restore(cls, stored: bytes) -> Digest:
-        """Decode trusted storage, never caller input.
-
-        Returns
-        -------
-        Digest
-            Original stored reference.
-        """
-        digest = object.__new__(cls)
-        object.__setattr__(digest, "value", stored)
-        return digest
 
     @classmethod
     def of(cls, identity: bytes) -> Digest:

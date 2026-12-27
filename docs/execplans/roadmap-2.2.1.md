@@ -465,3 +465,93 @@ uv run --locked pytest tests/test_ledger*.py tests/test_import_boundaries*.py -q
 
 All six changed Python files scored 10.00 in CodeScene. Repeat integrated and
 hosted gates before accepting this repair.
+
+### Assessment 8123870263 and reader boundary
+
+For `a56a877d332cb5a30b1766c2915c1ce1dba2cbf8`, the integration lead reported
+exit 0 for each of `make fmt`, `make check-fmt`, `make typecheck`, `make lint`,
+`make test` (541 tests), `make test-workflow-contracts`, `make audit`
+(excluding the unpublished project), `make markdownlint` and `make nixie`.
+Hosted
+[Act validation](https://github.com/leynos/khufu/actions/runs/52129099411) and
+[CI](https://github.com/leynos/khufu/actions/runs/52129099400) succeeded. These
+results cover the previous repair only.
+
+The next repair preserves the busy classification and identifies migration v1.
+Check all foreign keys independently, exercise SQLite constraints, reject
+schema drift, and verify that read access never creates a missing database or
+changes its contents. Split read and write capabilities at the port. Read-only
+SQLite must still observe committed WAL frames. Never use immutable mode
+against a live database. Reuse the existing write transaction and connection
+boundary for application services that require both capabilities.
+
+The migration contention and caller exception tests failed before the repair
+(pytest exit 1). A competing connection now holds a real writer reservation.
+The opener reports `ledger migration v1 busy`, preserving version 0 with no
+partial tables. Setup failure translation ends before yielding the connection.
+The caller's own operating system exception keeps its type. The following
+focused check passed 137 tests (exit 0).
+
+```sh
+uv run --locked pytest tests/test_ledger*.py tests/test_import_boundaries*.py -q --tb=short
+```
+
+A process-local control removed each of the seven foreign keys independently.
+For plans, jobs, steps, inventories, idempotency, events and artefacts, both
+the corresponding orphan insert and the independent SQLite declaration check
+caught the mutation. Removing the environment digest width or event kind
+constraint separately caused the corresponding invalid insert to succeed and
+the test to fail. The controls did not change tracked schema declarations.
+
+The read-only connection rejected direct deletion and preserved database and
+existing WAL bytes across all five queries. A missing database or parent
+directory remained absent. A cold read may require SQLite's own coordination
+files. The tests deliberately allow that effect while forbidding database
+initialization, migration and writes. The path checks reject tmpfs, and the
+alias assertions require the exact original directory entries even for a
+symlink at the main database name.
+
+The review also suggested an optional logging observer. This increment keeps
+bounded failure messages and does not add a separate telemetry interface. The
+nine local gates above passed with 557 tests and five snapshots on the review
+repair based on `a56a877`. At `40de32ff6f52642063349fc7dae58ea21d760fea` both
+[Act validation](https://github.com/leynos/khufu/actions/runs/52132146258) and
+[CI](https://github.com/leynos/khufu/actions/runs/52132146262) passed.
+
+### Assessment 8124226662 and independent refusal controls
+
+Distinguish a busy WAL switch from a busy migration, verify foreign keys on
+each connection and restrict SQLite exception translation to adapter work.
+Exercise object privacy and reader WAL refusal under mutations. Keep reference
+decoding inside the adapter and generate scoped key, width, event kind and
+ordering cases without adding a separate runtime extension point.
+
+Before repair, a rollback-journal reservation, an observer foreign-key check
+and a caller-raised SQLite exception each failed their new assertions (pytest
+exit 1). The WAL reservation control still passed. Setup now reports
+`ledger busy` while the migration transaction retains
+`ledger migration v1 busy`. Both refusals preserve the original journal mode,
+empty schema and version 0. A real SQLite authorizer that ignores the
+foreign-key assignment also causes the read-only open to refuse access.
+
+The transaction translates SQLite errors only around its own statements, commit
+and rollback. A caller-raised SQLite exception retains object identity, rolls
+back a pending insert and leaves the writer reusable. The storage codec
+validates restored reference width before constructing an opaque digest.
+Bounded Hypothesis examples exercise key scope, malformed widths, the event
+kind constraint, and insertion versus digest ordering.
+
+Removing directory validation allowed a public object directory. Removing file
+validation allowed a public file and a hard-linked file. Removing the reader's
+WAL check accepted an initialized rollback journal. All four process-local
+mutations failed their intended refusal assertions. The following command
+passed 148 tests (exit 0).
+
+```sh
+uv run --locked pytest tests/test_ledger*.py tests/test_import_boundaries*.py -q --tb=short
+```
+
+Ruff, ty, Pylint, DF12, interrogate, Skylos, Vulture and Nose checks passed.
+All fourteen ledger Python files scored 10.00 in CodeScene. All nine local
+gates passed with 568 tests and five snapshots on the repair to `40de32f`. Logs
+are at `/tmp/<target>-khufu221-pr71-wal-reader.out`. Hosted checks are separate.

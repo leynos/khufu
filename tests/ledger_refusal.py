@@ -1,17 +1,22 @@
-"""Shared assertions for ledger initialization failures."""
+"""Check that unsafe storage never reaches the ledger context body.
+
+Location and schema tests share this assertion to require the expected
+domain failure before a caller could access the SQLite connection.
+"""
 
 import typing as typ
 
 import pytest
 
-from khufu.adapters.ledger import ledger
+from khufu.adapters.ledger import ledger, read_ledger
 from khufu.domain.ledger import LedgerError
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
 
 
-def require_refusal(path: Path, reason: str) -> None:
+def require_refusal(path: Path, reason: str, *, read_only: bool = False) -> None:
     """Fail if SQLite reaches the body of a refused storage context."""
-    with pytest.raises(LedgerError, match=reason), ledger(path):
+    access = read_ledger if read_only else ledger
+    with pytest.raises(LedgerError, match=reason), access(path):
         pytest.fail(f"Ledger opened despite {reason} refusal")

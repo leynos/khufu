@@ -1,4 +1,8 @@
-"""Canonical schema and exact version verification for local storage."""
+"""Describe the ledger's closed SQLite schema.
+
+The ledger adapter uses these declarations both to initialize storage and to
+refuse schema drift on reopen. Value codecs preserve the domain vocabulary.
+"""
 
 import dataclasses as dc
 import typing as typ
@@ -115,6 +119,27 @@ def verify(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
 _WIDTH = 32
 
 
+def restore_digest(stored: bytes) -> model.Digest:
+    """Decode an opaque SQLite reference, for example restore_digest(row[0]).
+
+    Returns
+    -------
+    model.Digest
+        A previously hashed identity without a second round of hashing.
+
+    Raises
+    ------
+    LedgerError
+        If storage returned a malformed reference.
+    """
+    if type(stored) is not bytes or len(stored) != _WIDTH:
+        message = "invalid ledger identity"
+        raise model.LedgerError(message)
+    digest = object.__new__(model.Digest)
+    object.__setattr__(digest, "value", stored)
+    return digest
+
+
 def bind_digest(value: model.Digest) -> bytes:
     """Validate a reference before binding it.
 
@@ -145,5 +170,5 @@ def decode_event(row: tuple[bytes, bytes, int]) -> model.Event:
     """
     event, step, kind = row
     return model.Event(
-        model.Digest._restore(event), model.Digest._restore(step), model.EventKind(kind)
+        restore_digest(event), restore_digest(step), model.EventKind(kind)
     )

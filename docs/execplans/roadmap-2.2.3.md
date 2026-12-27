@@ -325,14 +325,14 @@ from pathlib import Path
 from khufu.cli.descriptors import COMMANDS
 from khufu.adapters.contract import Checkout
 from khufu.application.contract import discover
-from khufu.adapters.ledger import ledger
+from khufu.adapters.ledger import ledger, read_ledger
 from khufu.application.jobs import recover
 from khufu.application.ledger import append
 from khufu.application.submission import submit
 from khufu.cli.submission import acknowledgement, failure
 from khufu.domain.jobs import State
 from khufu.domain.ledger import Digest, Environment, Plan
-from khufu.domain.submission import Manager, Receipt, Request
+from khufu.domain.submission import Manager, Receipt, Refusal, Request
 from khufu.schemas.envelope import Exit, Failure, encode
 
 assert Path(sys.prefix) in Path(submit.__code__.co_filename).parents
@@ -370,7 +370,9 @@ with tempfile.TemporaryDirectory() as td:
                 assert replay == Receipt(receipt.job,created=False)
                 assert recover(reader,replay.job.job).state is State.QUEUED
                 changed = dataclasses.replace(req,plan=Plan(Digest.of(b"changed"),env))
-                refusal = failure(submit(reader,changed,owner,owner))
+                reason = submit(reader,changed,owner,owner)
+                assert reason is Refusal.IDEMPOTENCY_CONFLICT
+                refusal = failure(reason)
                 assert isinstance(refusal,Failure) and refusal.exit is Exit.CONFLICT
                 assert refusal.code == "IDEMPOTENCY_CONFLICT"
                 for value in (acknowledgement(receipt),acknowledgement(replay),refusal):
@@ -378,6 +380,8 @@ with tempfile.TemporaryDirectory() as td:
                     assert len(doc) <= 65536
                     print(app,command,len(doc),json.loads(doc)["status"])
     assert len(jobs)==4
+    with read_ledger(state) as observer:
+        assert all(recover(observer,job).state is State.QUEUED for job in jobs)
 assert not Path(td).exists()
 PY
 ```
@@ -549,6 +553,89 @@ and ledger. After the M4 development sync, all 30 installed submission tests
 passed from the separate directory. This evidence covers reservation and
 transport only. Full repository gates remain separate.
 
-On `169b801` with parent `7bdadc4`, all nine local gates passed with 637 tests
-and five snapshots. The installed replay and conflict probes satisfy 2.2.3.
-Hosted checks and review remain separate.
+The staged integration of `169b801` and `7bdadc4`, committed as `712f43d`,
+passed all nine local gates with 637 tests and five snapshots. The installed
+replay and conflict probes satisfy 2.2.3. Hosted checks and review remain
+separate.
+
+### Qualification after integrating `a9e5b4a`
+
+The staged integration of `dec4989b236bb0a472dc0e05d85d54fad26073cf` and
+`a9e5b4af1886d112d432e98bdfb0d93064eb1518` had runtime tree
+`78dd8e65ed1fe1695f5904480dde8e57fed36a14` and four-file checksum
+`44f465efca579c16a6ddd0c250bb65c39a80dab4c33bad3e5bd7e3bb1ef2bbcc`. The merged
+adapter exceeded 400 lines. Its shared query implementation now lives in
+`ledger_reader`. Readers verify the version 2 history extension. Writers retain
+typed busy and unique failures and the migration identifier. Job ID allocation
+initially used an instance method, superseded below.
+
+M4 ran in a new private scratch directory outside the checkout with the same
+two consumer archives and `PYTHONPATH` unset. The installed wheel had SHA-256
+`7eca716677f5179017c9279f41feb7cb07051109b65d64e7d9b056633d3567c4`. The probe
+confirmed the four distinct job identities and the same envelope sizes as
+above. Each changed plan produced the domain conflict refusal before CLI
+translation to exit 5. A separate read-only observer recovered all four jobs as
+queued. The probe removed its disposable ledger and private archive copies. All
+30 installed submission tests passed. The following focused run passed 234
+tests (exit 0).
+
+```sh
+uv run --locked pytest -q tests/*submission*.py tests/test_job*.py tests/test_step_intents.py \
+  tests/test_ledger*.py tests/test_import_boundaries*.py --tb=short
+```
+
+This qualification covers only the named predecessor. Repeat after any further
+storage changes. Full gates and hosted checks remain pending.
+
+### Job identity allocator signature
+
+The allocator uses no instance state. Changing the adapter alone to a static
+method failed ty with `invalid-method-override`. Declaring the same
+zero-argument static method on the ledger protocol restored type compatibility.
+The service still calls the supplied port. The fixed-identity test verifies one
+allocation across a submission and its replay.
+
+Ruff, ty, Pylint and DF12 checks passed. All 30 submission tests passed both
+from the checkout and from the installed wheel. Repeating M4 on runtime tree
+`d65c01fb24468c09cc305c8fcd412cf137bd14e2` gave four-file checksum
+`7478192841223be76acfca2f49b144dc2ceae4768b83d680fc922f2b0db9be92` and wheel
+SHA-256 `00a2d867e2b420d37b5baea338f2e91b3035bd5889d1ab759725c0235f1f92aa`.
+Both pinned consumer archives reproduced all four creation, replay, conflict
+and observer results. Temporary copies, database and installation were removed.
+
+### Reconciliation with the reviewed ledger parent
+
+The integration of `dec4989b236bb0a472dc0e05d85d54fad26073cf` and
+`e4a9dff0eaddb7e98bdea670bdbf786c9a136b99` retained the parent's shared reader,
+validated digest restoration, foreign keys on both connections, read-only WAL
+checks and rollback of caller exceptions. The adapter classifies busy and
+unique errors inside the parent's write boundary. Extended busy codes still use
+the SQLite primary code. The allocator and protocol retain the zero-argument
+static method verified above.
+
+Runtime tree `adbf55603cfd841b1bdb95005c5f915df87e3454` produced four-file
+checksum `f633509f3189afd649e94b5718ab9dbb14b6777ccd3c0bd14980c3421d924020` and
+wheel SHA-256
+`d45d6fd30c870dc8280eb98fddd0c624ed51ee10631c2e6478606022ac585aff`. The focused
+command above using `.venv/bin/python -m pytest` passed 246 tests. Ruff, ty,
+interrogate, Pylint, DF12 and duplication checks passed. CodeScene scored all
+three changed ledger modules 10.00.
+
+M4 used `build/submission-wheel-e4a9dff` with `PYTHONPATH` unset. The ledger
+refused inherited setgid permissions on two attempts, including one after
+`chmod 0700` preserved that bit. The successful probe used the following
+private child of the lease as the temporary directory for the installed
+interpreter only. No permissions on the lease or archives changed.
+
+```sh
+private=$(mktemp -d "$root/submission-e4a9dff-XXXXXXXX")
+chmod 00700 "$private"
+trap 'rmdir "$private"' EXIT
+```
+
+With `TMPDIR="$private"` the two pinned archives yielded four distinct jobs.
+Each environment creation and replay returned 356 and 357 bytes respectively.
+Run creation and replay returned 348 and 349 bytes. Each conflict yielded 214
+bytes and exit 5. The read-only observer recovered all four queued jobs. The
+private copies and ledger were removed. All 30 installed submission tests
+passed. Full gates and review remain separate.
