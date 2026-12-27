@@ -28,6 +28,7 @@ _helm = cuprum.sh.make(_HELM, catalogue=_CATALOGUE)
 _NAMESPACE_LIMIT = 63
 _RELEASE_LIMIT = 53
 _LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?")
+_ABSOLUTE_PATH = re.compile(r"/[^\x00]*")
 _CONTEXT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 
 
@@ -53,29 +54,33 @@ class ClusterTarget:
             The config path or context is invalid.
         """
         path = self.kubeconfig
-        if not isinstance(path, str) or not path.startswith("/"):
+        if _invalid_text(path, _ABSOLUTE_PATH):
             msg = "Expected an absolute kubeconfig file path"
             raise ValueError(msg)
         parts = path.split("/")[1:]
-        if "\0" in path or any(part in {"", ".", ".."} for part in parts):
+        if not {"", ".", ".."}.isdisjoint(parts):
             msg = "Invalid kubeconfig file path"
             raise ValueError(msg)
-        if not isinstance(self.context, str) or not _CONTEXT.fullmatch(self.context):
+        if _invalid_text(self.context, _CONTEXT):
             msg = "Invalid cluster context"
             raise ValueError(msg)
 
 
-def _invalid_label(name: str, limit: int) -> bool:
-    """Check a bounded DNS label.
+def _invalid_text(
+    name: str, pattern: re.Pattern[str], limit: int | None = None
+) -> bool:
+    """Check a lexical argument with an optional length limit.
 
     Returns
     -------
     bool
         True for non-string, oversized or malformed names.
     """
-    if not isinstance(name, str) or len(name) > limit:
+    if not isinstance(name, str):
         return True
-    return not _LABEL.fullmatch(name)
+    if limit is not None and len(name) > limit:
+        return True
+    return not pattern.fullmatch(name)
 
 
 def _check_query(target: ClusterTarget, namespace: str) -> None:
@@ -91,7 +96,7 @@ def _check_query(target: ClusterTarget, namespace: str) -> None:
     if not isinstance(target, ClusterTarget):
         msg = "Expected an explicit cluster target"
         raise TypeError(msg)
-    if _invalid_label(namespace, _NAMESPACE_LIMIT):
+    if _invalid_text(namespace, _LABEL, _NAMESPACE_LIMIT):
         msg = "Invalid namespace"
         raise ValueError(msg)
 
@@ -175,7 +180,7 @@ def release_status(
     ('status', 'ghillie')
     """
     _check_query(target, namespace)
-    if _invalid_label(release, _RELEASE_LIMIT):
+    if _invalid_text(release, _LABEL, _RELEASE_LIMIT):
         msg = "Invalid Helm release"
         raise ValueError(msg)
     return _helm(

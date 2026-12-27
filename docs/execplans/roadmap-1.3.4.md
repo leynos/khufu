@@ -208,3 +208,12 @@ unpublished local project. All three Python files scored 10.00. CodeScene
 flagged the combined path and context checks for complexity. Keep the guards
 together after the dead-code finding above. Integrate #60 at 5152a4b and
 measure the scoped delta against that parent (414 code and test lines).
+
+The integrated candidate at `c682380` exceeded the complexity threshold in
+`ClusterTarget.__post_init__`. Share the string type, optional length and
+full-match checks across config paths, context names and DNS labels. Keep the
+path component guard in the initializer. A non-string context now exercises
+type rejection explicitly. All 33 focused tests and Skylos passed. CodeScene
+reported the complexity issue fixed and scored the two changed Python files
+10.00. The 419 code and test lines fit the existing 420-line limit. Renew
+repository gates and check the published delta before merge.

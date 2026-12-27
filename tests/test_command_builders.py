@@ -63,7 +63,7 @@ def test_bad_names(value: str) -> None:
         cmd.release_status(TARGET, "reports", value)
 
 
-@pytest.mark.parametrize("context", ["", "--help", "a:b", "a b", "a\n", "$(id)"])
+@pytest.mark.parametrize("context", [None, "", "--help", "a:b", "a b", "a\n", "$(id)"])
 def test_bad_context(context: str) -> None:
     """Context selection must never admit a second flag."""
     with pytest.raises(ValueError, match="context"):
