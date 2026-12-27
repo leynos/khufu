@@ -1,6 +1,6 @@
 # 1.4.1. Generate Cyclopts registration from command descriptors
 
-Status: APPROVED after peer review under the owner's implementation mandate.
+Status: IMPLEMENTED locally. Full repository and hosted gates pending.
 
 ## Purpose
 
@@ -181,7 +181,8 @@ for name in ("ghillie", "episodic"):
     print(values["app"], values["suite"], values["json"])
 PYTHON
 ```
- Verify hosted CI and the exact stack base and head before merging.
+
+Verify hosted CI and the exact stack base and head before merging.
 
 ## Recovery and rollback
 
@@ -193,7 +194,9 @@ registry. Recheck dependent work before restacking.
 ## Progress
 
 - [x] 27 December 2026 12:35 UTC. Confirmed the predecessor and parser API.
-- [ ] EP-M1. Implement, verify and publish the registry and registration.
+- [x] 27 December 2026 12:43 UTC. EP-M1 implementation, mutation checks
+      and isolated wheel verification passed.
+- [ ] Run full gates, verify the stack and publish EP-M1.
 
 ## Surprises & discoveries
 
@@ -206,11 +209,34 @@ without calling it. This probe does not establish generated registration.
 Keep registry parsing separate from effect execution so the descriptor contract
 can be validated before the job engine is available.
 
+Treat job cancellation as a local request, resumption as a submission and
+endpoint lifecycle changes as supervised submissions. Classify deletion as
+destructive independently of submission. The effect describes a command before
+argument-specific delivery or dry-run policy. Later application services must
+perform their own authorization.
+
 ## Outcomes & retrospective
 
-Only the API experiment is complete. Implementation evidence is pending.
+The first focused run failed to import the missing descriptors module. The
+restored candidate passed 40 registry tests, including five behavioural cases
+and one snapshot. Running the registry with the import and substrate checks
+passed 125 cases. In temporary edits to the real definitions a command alias,
+inconsistent flag, removed submission control and redirected example each
+failed collection with the intended validation error. Changing the doctor
+effect failed the independent inventory assertion.
+
+The local wheel SHA-256 was
+`98299525a582d8b0a372d89f1801406338b926f2b66942d9f7fbb46200656bd2`. The
+isolated example printed `ghillie smoke True` and `episodic smoke True`.
+Espresso remained absent from loaded modules. This verifies parser bindings and
+packaging only. Live consumer qualification remains separate.
 
 ## Revision note
+
+After the first gate run, the BDD fixture uses the recognized given decorator,
+the example check compares type mappings and malformed names and both
+command-group collision orders have regression tests. All 44 focused tests
+passed. CodeScene scored the registry test file 10.00.
 
 Peer review added independent effect and control checks, named scenarios,
 isolated CLI binding evidence and a development-only snapshot dependency. The

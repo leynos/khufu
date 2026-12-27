@@ -1,0 +1,259 @@
+"""Immutable CLI vocabulary shared by the parser and command introspection.
+
+Examples are argv tokens without the executable name. Schema references
+identify logical contracts for later schema generation.
+"""
+
+import dataclasses as dc
+import enum
+import shlex
+
+
+class Effect(enum.StrEnum):
+    """Classify a command by its potential effect before any dry run."""
+
+    READ = "read"
+    LOCAL = "local-write"
+    CLUSTER = "cluster-write"
+    DESTRUCTIVE = "destructive"
+
+
+@dc.dataclass(frozen=True, slots=True)
+class Parameter:
+    """Describe a named option or a positional identifier."""
+
+    name: str
+    flag: str | None
+    kind: type[str] | type[bool] | type[int] = str
+    choices: tuple[str, ...] = ()
+
+
+@dc.dataclass(frozen=True, slots=True)
+class Command:
+    """Describe one leaf without importing the parser or any service."""
+
+    path: tuple[str, ...]
+    effect: Effect
+    parameters: tuple[Parameter, ...]
+    required: frozenset[str]
+    submits: bool
+    examples: tuple[tuple[str, ...], ...]
+    aliases: tuple[str, ...] = ()
+
+    @property
+    def schemas(self) -> tuple[str, str]:
+        """The input and result references for this command.
+
+        Returns
+        -------
+        tuple[str, str]
+            Stable logical names, for example doctor.request and doctor.result.
+        """
+        stem = ".".join(self.path)
+        return f"{stem}.request", f"{stem}.result"
+
+
+_SWITCHES = (
+    "json",
+    "no-input",
+    "wait",
+    "dry-run",
+    "force",
+    "allow-data-loss",
+    "detail",
+)
+_STRINGS = (
+    "app",
+    "plan",
+    "job",
+    "step",
+    "deliver",
+    "timeout",
+    "wait-timeout",
+    "idempotency-key",
+    "command",
+    "application",
+    "cursor",
+)
+
+
+def _option(name: str, kind: type[str] | type[bool] | type[int]) -> Parameter:
+    """Translate a public spelling into a Python keyword.
+
+    Returns
+    -------
+    Parameter
+        For example, --dry-run binds dry_run.
+    """
+    return Parameter(name.replace("-", "_"), f"--{name}", kind)
+
+
+_ID = Parameter("identifier", None)
+_PARAMETERS = (
+    _ID,
+    *(_option(name, bool) for name in _SWITCHES),
+    *(_option(name, str) for name in _STRINGS),
+    _option("limit", int),
+    Parameter("suite", "--suite", choices=("contract", "smoke", "integration")),
+)
+VOCABULARY = {item.name: item for item in _PARAMETERS}
+COMMON = ("json", "no_input")
+_OBSERVE = ("wait", "wait_timeout")
+SUBMISSION = (*_OBSERVE, "timeout", "idempotency_key", "dry_run")
+_PAGE = ("limit", "cursor")
+
+
+@dc.dataclass(frozen=True, slots=True)
+class _Inputs:
+    """Group each leaf's argument contract with its examples."""
+
+    required: tuple[str, ...] = ()
+    options: tuple[str, ...] = ()
+    examples: tuple[str, ...] = ("",)
+
+
+_EMPTY = _Inputs()
+
+
+def _command(
+    path: str,
+    effect: Effect = Effect.READ,
+    inputs: _Inputs = _EMPTY,
+    *,
+    submits: bool = False,
+) -> Command:
+    """Attach the common vocabulary and complete each example's path.
+
+    Returns
+    -------
+    Command
+        One descriptor including any shared submission controls.
+    """
+    tokens = tuple(shlex.split(path))
+    controls = SUBMISSION if submits else ()
+    names = (*inputs.required, *inputs.options, *controls, *COMMON)
+    return Command(
+        tokens,
+        effect,
+        tuple(VOCABULARY[name] for name in names),
+        frozenset(inputs.required),
+        submits,
+        tuple((*tokens, *shlex.split(example)) for example in inputs.examples),
+    )
+
+
+def _identified(
+    path: str,
+    identifier: str,
+    effect: Effect = Effect.READ,
+    *,
+    submits: bool = False,
+) -> Command:
+    """Describe a command with a single required positional identifier.
+
+    Returns
+    -------
+    Command
+        A leaf with an illustrative identifier.
+    """
+    return _command(
+        path,
+        effect,
+        _Inputs(required=("identifier",), examples=(identifier,)),
+        submits=submits,
+    )
+
+
+COMMANDS = (
+    _command("doctor"),
+    _command("app list", inputs=_Inputs(options=_PAGE)),
+    _identified("app get", "episodic"),
+    _command(
+        "plan create",
+        Effect.LOCAL,
+        inputs=_Inputs(
+            required=("app", "suite"),
+            options=("dry_run",),
+            examples=(
+                "--app ghillie --suite smoke --json",
+                "--app episodic --suite smoke --json",
+            ),
+        ),
+    ),
+    _identified("plan get", "plan_7e4c"),
+    _command("environment create", Effect.CLUSTER, submits=True),
+    _identified("environment update", "env_5c9a", Effect.CLUSTER, submits=True),
+    _identified("environment get", "env_5c9a"),
+    _command("environment list", inputs=_Inputs(options=_PAGE)),
+    _command(
+        "environment delete",
+        Effect.DESTRUCTIVE,
+        inputs=_Inputs(
+            required=("identifier",),
+            options=("force", "allow_data_loss"),
+            examples=(
+                "env_5c9a --dry-run --json",
+                "env_5c9a --force --allow-data-loss --wait --json",
+            ),
+        ),
+        submits=True,
+    ),
+    _command(
+        "run create",
+        Effect.CLUSTER,
+        inputs=_Inputs(
+            required=("plan",),
+            examples=(
+                "--plan plan_7e4c --idempotency-key ghillie-pr-42-smoke --wait --json",
+            ),
+        ),
+        submits=True,
+    ),
+    _command(
+        "jobs get",
+        inputs=_Inputs(
+            required=("identifier",),
+            options=_OBSERVE,
+            examples=("job_93bd --wait --wait-timeout 60s --json",),
+        ),
+    ),
+    _command("jobs list", inputs=_Inputs(options=_PAGE)),
+    _identified("jobs cancel", "job_93bd", Effect.LOCAL),
+    _identified("jobs resume", "job_93bd", Effect.CLUSTER, submits=True),
+    _command("jobs prune", Effect.DESTRUCTIVE),
+    _command(
+        "logs get",
+        inputs=_Inputs(
+            required=("job",),
+            options=("step", *_PAGE),
+            examples=("--job job_93bd --step application-check --limit 100 --json",),
+        ),
+    ),
+    _command(
+        "report get",
+        inputs=_Inputs(
+            required=("identifier",),
+            options=("deliver",),
+            examples=("report_93bd --deliver file:./validation-report.json --json",),
+        ),
+    ),
+    _command("endpoint create", Effect.CLUSTER, submits=True),
+    _identified("endpoint get", "endpoint_1"),
+    _command("endpoint list", inputs=_Inputs(options=_PAGE)),
+    _identified("endpoint delete", "endpoint_1", Effect.DESTRUCTIVE, submits=True),
+    _identified("profile create", "local", Effect.LOCAL),
+    _identified("profile update", "local", Effect.LOCAL),
+    _command("profile get", inputs=_Inputs(options=("identifier",))),
+    _command("profile list", inputs=_Inputs(options=_PAGE)),
+    _identified("profile delete", "local", Effect.DESTRUCTIVE),
+    _command(
+        "feedback create", Effect.LOCAL, inputs=_Inputs(options=("job", "command"))
+    ),
+    _identified("feedback get", "feedback_1"),
+    _command("feedback list", inputs=_Inputs(options=_PAGE)),
+    _command(
+        "agent-context", inputs=_Inputs(options=("command", "application", "detail"))
+    ),
+    _command("skill-path"),
+    _command("tui"),
+)

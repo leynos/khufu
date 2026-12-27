@@ -363,3 +363,35 @@ khufu/domain/plan.py:1: domain imports khufu.adapters
 Extend the rule and its examples together when adding effect libraries. Dynamic
 imports and dependencies loaded transitively by third-party libraries need
 separate review. The helper is for repository checks only.
+
+## Command descriptors
+
+The 33 commands in [design section 9](khufu-design.md#9-command-surface) are
+registered from `khufu.cli.descriptors.COMMANDS`. Use the same records for
+introspection and workflow examples. The parser constructs a request without
+dispatching application code. To inspect a smoke-plan request in a prepared
+development environment, run the following command.
+
+```sh
+uv run --locked python - <<'PY'
+from khufu.cli.registry import build_app, parse_request
+request = parse_request(build_app(), ["plan", "create", "--app", "ghillie", "--suite", "smoke", "--json"])
+assert request.command.path == ("plan", "create")
+assert request.values == {"app": "ghillie", "suite": "smoke", "json": True}
+PY
+```
+
+Define a shared parameter once in `khufu/cli/descriptors.py`. A command
+declares its effect, required and optional arguments, submission mode and
+examples. Its path determines the logical request and result schema names.
+These names do not guarantee schema availability. The registry checks examples
+and vocabulary before returning a Cyclopts app. A submitted job has separate
+execution and observation timeouts. Neither a parsed force flag nor a
+descriptor grants authority to act.
+
+Add each command to the independent effect and submission expectations in
+`tests/test_command_registry.py`. Run
+`uv run --locked pytest -q tests/test_command_registry.py`. Keep the syrupy
+snapshot focused on stable metadata. Review snapshot changes alongside the
+semantic assertions. The machine envelope and execution services are separate
+roadmap tasks.

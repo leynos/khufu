@@ -154,7 +154,7 @@ and agent context while keeping machine output and errors stable. Its outcome
 is the headless contract every later command inherits. See khufu-design.md
 §§9-10.
 
-- [ ] 1.4.1. Implement the command descriptor registry and Cyclopts
+- [x] 1.4.1. Implement the command descriptor registry and Cyclopts
   registration generated from it.
   - Requires 1.3.2.
   - Record effect class, parameters, enums, schemas, asynchronous behaviour,
