@@ -1,12 +1,17 @@
 """Verify the installed protocol in isolated children with closed input."""
 
 import asyncio
+import io
 import os
 import shutil
 import tempfile
 from pathlib import Path
+from unittest import mock
 
-from tests.protocol_wheel import capture
+import pytest
+
+from khufu.cli import protocol
+from tests import protocol_wheel as probe
 
 
 async def _run(*argv: str | Path, target: Path) -> str:
@@ -18,7 +23,7 @@ async def _run(*argv: str | Path, target: Path) -> str:
         Captured standard output, including the probe completion markers.
     """
     async with asyncio.timeout(20):
-        status, out, err = await capture(
+        status, out, err = await probe.capture(
             *argv, env=os.environ | {"UV_PROJECT_ENVIRONMENT": str(target)}
         )
     assert status == 0, f"{argv[1]} exited with {status}"
@@ -56,3 +61,105 @@ def test_installed_protocol() -> None:
     Path("build").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir="build") as directory:
         asyncio.run(_install_and_probe(Path(directory).resolve()))
+
+
+def test_binding_oracle(capsys: pytest.CaptureFixture[str]) -> None:
+    """Require independent consumer markers and detect changed parser bindings."""
+    for name in ("episodic", "ghillie"):
+        probe._verify(name)
+    assert capsys.readouterr().out == "episodic smoke\nghillie smoke\n", "Lost consumer"
+    with (
+        mock.patch.object(probe, "_binding", return_value=probe.Success({})),
+        pytest.raises(RuntimeError, match="Wrong consumer binding"),
+    ):
+        probe._verify("ghillie")
+    with pytest.raises(RuntimeError, match="Consumer invocation failed"):
+        probe._response(["doctor", "--unknown"], probe._binding)
+
+
+def _local_response(*argv: str) -> tuple[int, str, str]:
+    """Exercise the real parser and encoder with a controllable pipe boundary.
+
+    Returns
+    -------
+    tuple[int, str, str]
+        Exit status and both output channels before fault injection.
+    """
+    if argv[0] == "--fixture":
+        operation = mock.Mock(return_value=probe._fixture(argv[1]))
+        argv = argv[2:]
+    else:
+        operation = mock.Mock(side_effect=pytest.fail)
+    out, err = io.StringIO(), io.StringIO()
+    status = protocol.invoke(argv, operation, stdout=out, stderr=err)
+    return status, out.getvalue(), err.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("target", "fault"),
+    [
+        ("apps", "first"),
+        ("apps", "lost"),
+        ("report", "last"),
+        ("65536", "extra"),
+        ("65537", "channel"),
+        ("conflict", "code"),
+    ],
+)
+def test_paging_oracle(target: str, fault: str) -> None:
+    """Reject damaged records, oversized streams and misclassified failures."""
+
+    def damaged(*args: str) -> tuple[int, str, str]:
+        """Corrupt one selected page or framing response.
+
+        Returns
+        -------
+        tuple[int, str, str]
+            Status and both streams after fault injection.
+        """
+        status, out, err = _local_response(*args)
+        if args[1] != target:
+            return status, out, err
+        if fault == "lost":
+            out = out.replace("ghillie", "episodic")
+        if fault == "extra":
+            return status, out + " ", err
+        if fault == "code":
+            return status, out, err.replace("LOST", "OTHER")
+        if fault == "channel":
+            return status, err, ""
+        if fault in {"first", "last"} and ("--cursor" in args) == (fault == "last"):
+            return status, out, "unexpected stderr"
+        return status, out, err
+
+    with mock.patch.object(probe, "_child", side_effect=_local_response):
+        assert asyncio.run(probe._paging()), "Intact replay failed"
+    with mock.patch.object(probe, "_child", side_effect=damaged):
+        assert not asyncio.run(probe._paging()), "Corruption escaped the probe"
+
+
+@pytest.mark.parametrize("fault", ["leak", "redirect", "decoration"])
+def test_help_oracle(fault: str) -> None:
+    """Reject echoed values and help that leaks diagnostics or terminal codes."""
+
+    def damaged(*args: str) -> tuple[int, str, str]:
+        """Inject one leak, channel error or escape sequence.
+
+        Returns
+        -------
+        tuple[int, str, str]
+            Status and both streams after fault injection.
+        """
+        status, out, err = _local_response(*args)
+        if status and fault == "leak":
+            return status, out, err.replace("Invalid command", "wheel-canary")
+        if out and fault == "redirect":
+            return status, "", out
+        if out and fault == "decoration":
+            return status, out.replace("Usage:", "Usage:\\u001b"), err
+        return status, out, err
+
+    with mock.patch.object(probe, "_child", side_effect=_local_response):
+        assert asyncio.run(probe._pipes()), "Intact help failed"
+    with mock.patch.object(probe, "_child", side_effect=damaged):
+        assert not asyncio.run(probe._pipes()), "Invalid output escaped the probe"

@@ -459,3 +459,42 @@ including fixtures is 1147 of 1180 lines.
 
 On the integration of `4f0f1c6` into `3721f17`, all nine local gates passed
 with 487 tests and five snapshots, including the cursor reservation controls.
+
+## Installed probe coverage on 0269781
+
+Hosted run 52132163621 passed the installed protocol scenario but measured
+95.93% against 97.99% with a one-point tolerance. Run SlipCover 1.1.0 with
+branch XML and two pytest workers on the wheel test. The parent imports
+`tests/protocol_wheel.py` for capture, but the isolated installed interpreter
+executes the probe. The report shows only 35 of 138 lines reached there and all
+38 reached in the calling test.
+
+Reassess before implementation. At 1147 lines the 1180 ceiling leaves 33. Allow
+1260 net code and fixture lines against `4f0f1c6` for direct binding and pipe
+validation tests and deliberate fault injection. Retain the actual wheel build,
+isolated installation and child checks. Leave measurement, thresholds and
+production code unchanged.
+
+Test the probe itself using the real protocol with controlled in-process
+streams. Require both consumer markers and correct complete replay before
+introducing faults. Reject changed bindings, failed invocation, lost records,
+first and final page diagnostics, one extra byte, swapped channels, changed
+classification, echoed input, redirected help and terminal decoration.
+
+```sh
+uv run --locked --with slipcover==1.1.0 python -m slipcover --branch --xml \
+  --out build/sc43.xml -m pytest -n 2 -q tests/test_protocol_wheel.py --tb=short
+```
+
+All eleven cases passed, including the independent installed-wheel test.
+SlipCover reported 109 of 138 probe lines reached, up by 74, and 98 of 98 in
+the calling test. This focused measurement does not establish the hosted
+repository percentage. Ruff, ty, Pylint, DF12 lint and Nose passed. CodeScene
+scored the test 10.00. The change totals 1241 of 1260 lines with fixtures.
+
+Project-only SlipCover measured 3737 of 3816 lines, 97.93% against the 97.99%
+baseline, within the one-point tolerance. The separate documentation gate
+reported 99.5%. Focused interrogate identified the two nested fault injectors.
+After documenting both, all ten definitions in the module passed. The final
+code and fixture total is 1254 of 1260 lines after configuring mocks at
+construction.
