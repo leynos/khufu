@@ -217,3 +217,6 @@ type rejection explicitly. All 33 focused tests and Skylos passed. CodeScene
 reported the complexity issue fixed and scored the two changed Python files
 10.00. The 419 code and test lines fit the existing 420-line limit. Renew
 repository gates and check the published delta before merge.
+
+Integrate the explicit process checks from #60 at da41a19 and verify the
+complete candidate against that parent before publication.
