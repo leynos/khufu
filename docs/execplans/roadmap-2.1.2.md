@@ -489,6 +489,23 @@ search path also refused before dispatch. No creation was attempted. This is
 installed refusal evidence only. The actual supervised worker, successful
 creation, authentication and teardown remain unqualified.
 
+### Hosted executable selection repair, 27 December 2026
+
+Run `52147633375` on `1b30b62f206bdbbc0df8643a8fbca3b204c92c31` failed
+`test_selection` after 978 passes. The old fixture selected the runner's
+`/usr/bin/printf` for all five tools. Its trust check refused that path. The
+log does not establish which path component failed.
+
+The replacement checks five distinct fixture inodes, including precedence over
+a shadow `printf`. Only ancestors above the fixture root are isolated.
+Production selection and trust checks are unchanged. Reversing the search order
+and omitting ancestor checks in separate scratch runs each failed the test.
+Restoring both passed. The two creation suites passed 62 cases. The worker
+suite passed 19 cases under SlipCover 1.1.0 with two xdist workers and one
+pytest assertion-rewrite warning. The test change adds 32 net Python lines
+within the approved allowance. Integrated gates and hosted confirmation remain
+pending for this repair.
+
 Revision 1, 2026-12-27 — Initial draft for independent review.
 
 Revision 2, 2026-12-27 — Bind identity to two authenticated observations,
