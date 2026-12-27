@@ -114,3 +114,43 @@ def test_entry_point_reports_every_terminal_edge() -> None:
         "khufu/__main__.py:1: root imports espresso.views",
         "khufu/__main__.py:2: root imports khufu.tui",
     ), "Report every terminal dependency in source order"
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "import asyncio.subprocess as child",
+        "from asyncio import subprocess",
+        "from asyncio.subprocess import Process",
+        "from asyncio import create_subprocess_exec as launch",
+        "from asyncio import create_subprocess_shell",
+    ],
+)
+def test_async_process_imports(source: str) -> None:
+    """Keep process execution out of the domain without banning asyncio."""
+    assert rules.violations(Path("domain/job.py"), source), (
+        "Process dependency accepted"
+    )
+    assert not rules.violations(Path("domain/job.py"), "from asyncio import Event"), (
+        "Unrelated asyncio primitives must remain available"
+    )
+
+
+@pytest.mark.parametrize(
+    ("layer", "forbidden"),
+    [
+        ("application", ("adapters", "cli", "tui")),
+        ("ports", ("application", "adapters", "cli", "tui")),
+        ("adapters", ("application", "cli", "tui")),
+        ("cli", ("adapters", "tui")),
+        ("tui", ("adapters", "cli")),
+    ],
+)
+def test_outward_dependencies(layer: str, forbidden: tuple[str, ...]) -> None:
+    """No client may bypass application services by importing an adapter."""
+    source = "\n".join(f"from .. import {name}" for name in forbidden)
+    path = Path(layer, "job.py")
+    assert rules.violations(path, source) == tuple(
+        f"khufu/{path}:{line}: {layer} imports khufu.{name}"
+        for line, name in enumerate(forbidden, 1)
+    ), "Unexpected outward edge"

@@ -145,3 +145,13 @@ TUI. A future explicit TUI launch can load it lazily. Include cuprum and
 femtologging in the domain exclusions. Give the temporary probe a module
 docstring and require its path and logging dependency in the failure so an
 unrelated lint diagnostic cannot satisfy the control.
+
+## EP-M1 review correction
+
+On 27 December 2026 assessment 8120492941 identified missing asynchronous
+process imports and outward edges. Five process examples and five layer cases
+failed before the correction. Resolve explicit asyncio imports and check the
+direction between application services, ports, clients and adapters. Keep
+composition outside the clients. The check examines static imports, not
+attribute calls. Repeat the focused and full gates on this revision. The
+earlier hosted runs passed on e6cdd6f only.

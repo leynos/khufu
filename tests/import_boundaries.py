@@ -12,6 +12,19 @@ if typ.TYPE_CHECKING:
     import collections.abc as cabc
     from pathlib import Path
 
+OUTWARD = {
+    "application": {"adapters", "cli", "tui"},
+    "ports": {"application", "adapters", "cli", "tui"},
+    "adapters": {"application", "cli", "tui"},
+    "cli": {"adapters", "tui"},
+    "tui": {"adapters", "cli"},
+}
+ASYNC_PROCESSES = {
+    "asyncio.subprocess",
+    "asyncio.create_subprocess_shell",
+    "asyncio.create_subprocess_exec",
+}
+
 DOMAIN_EXCLUSIONS = frozenset({
     "cuprum",
     "curses",
@@ -42,7 +55,7 @@ def _targets(node: ast.Import | ast.ImportFrom, package: str) -> cabc.Iterator[s
         yield from (alias.name for alias in node.names)
         return
     base = resolve_name("." * node.level + (node.module or ""), package)
-    if base == "khufu":
+    if base in {"khufu", "asyncio"}:
         yield from (f"{base}.{alias.name}" for alias in node.names)
     else:
         yield base
@@ -59,7 +72,13 @@ def _forbidden(layer: str, target: str) -> bool:
     root, _, suffix = target.partition(".")
     internal = suffix.partition(".")[0] if root == "khufu" else ""
     if layer == "domain":
-        return root in DOMAIN_EXCLUSIONS or (root == "khufu" and internal != "domain")
+        return (
+            root in DOMAIN_EXCLUSIONS
+            or target in ASYNC_PROCESSES
+            or (root == "khufu" and internal != "domain")
+        )
+    if internal in OUTWARD.get(layer, set()):
+        return True
     return layer != "tui" and (root == "espresso" or internal == "tui")
 
 
