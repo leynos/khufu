@@ -49,7 +49,9 @@ explicitly.
 
 ### Reading a doctor report
 
-Run `khufu doctor --json` without a cluster. A successful check returns
+If you used a development build where `doctor` returned `COMMAND_UNAVAILABLE`,
+update scripts to handle a prerequisite refusal instead. Run
+`khufu doctor --json` without a cluster. A successful check returns
 `result.findings`. A failed prerequisite returns exit 3 and one error on
 stderr. Read `error.message` for the stable code, severity, observed value,
 supported value and action for every check. The `error.received` string
@@ -70,8 +72,10 @@ summarizes the observations. Doctor does not apply the suggested fixes.
   the host did not expose the effective value. Never infer logout survival from
   an unavailable value. Reboot interrupts jobs regardless of lingering.
 - PID, inotify, controller and network findings describe local kernel state.
-  Ask the host administrator to review failed prerequisites. No test contacts a
-  Kubernetes API or sends network traffic to a remote host.
+  The default IPv4 route must be enabled on an interface reporting `up`. Doctor
+  checks overlay backing storage and reports disabled logging. Ask the host
+  administrator to review failed prerequisites. No test contacts a Kubernetes
+  API or sends network traffic to a remote host.
 
 The Python baseline for working on Khufu itself is `3.14` (minimum: `3.12`).
 

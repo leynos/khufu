@@ -1,4 +1,9 @@
-"""Reconcile public creation evidence with independent node-admin reads."""
+"""Check public creation evidence against independent node-admin reads.
+
+Exercise bootstrap.authenticate with competing local identities and namespace
+observations. The checks protect the future readiness transaction against
+stable decoys and replacements between observations.
+"""
 
 import dataclasses as dc
 

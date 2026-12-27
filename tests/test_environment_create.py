@@ -1,4 +1,9 @@
-"""Frozen creation inputs and the private kind command boundary."""
+"""Check the frozen platform inputs used by admission and cluster creation.
+
+Compare the environment domain's canonical representation with an independent
+baseline. Exercise creation.create through intercepted kind commands to expose
+argument, stdin, cancellation and diagnostic regressions without a cluster.
+"""
 
 import asyncio
 import dataclasses as dc
@@ -10,7 +15,7 @@ from unittest import mock
 
 import pytest
 from cmd_mox import CmdMox
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 
 from khufu.adapters.commands import creation
@@ -28,6 +33,11 @@ CONFIG: dict[str, object] = {
     "apiVersion": "kind.x-k8s.io/v1alpha4",
     "nodes": [{"role": "control-plane"}],
 }
+NETWORK = json.loads(
+    '{"apiServerAddress":"127.0.0.1","apiServerPort":0,"disableDefaultCNI":false,'
+    '"dnsSearch":[],"ipFamily":"ipv4","kubeProxyMode":"iptables",'
+    '"podSubnet":"10.244.0.0/16","serviceSubnet":"10.96.0.0/16"}'
+)
 TOOLS = {
     "KIND_VERSION": "0.32.0",
     "PODMAN_VERSION": "5.8.2",
@@ -52,11 +62,14 @@ def _request() -> environment.Creation:
 def test_equivalent(keys: list[str]) -> None:
     """Explicit defaults and reordered mappings give identical evidence."""
     config = {key: CONFIG[key] for key in keys}
-    config["networking"] = {"apiServerAddress": "127.0.0.1"}
+    config["networking"] = NETWORK
     other = environment.freeze("second", TOOLS, "linux/amd64", config)
     request = _request()
     assert request.fingerprint == other.fingerprint, "Identity polluted the platform"
     assert request.configuration == other.configuration, "Unstable effective JSON"
+    assert request.configuration == json.dumps(
+        config, sort_keys=True, separators=(",", ":")
+    ), "Canonical bytes drifted"
     encoded = json.loads(request.encoding)
     assert encoded["node"] == NODE, "Missing node digest"
     assert encoded["configuration"] == config, "Missing normalized configuration"
@@ -124,7 +137,7 @@ def test_worker_environment(key: str) -> None:
 @pytest.mark.parametrize("status", [0, 7])
 def test_run(status: int, capfd: pytest.CaptureFixture[str]) -> None:
     """Intercept the exact command, literal path, provider and input."""
-    config = CONFIG | {"networking": {"apiServerAddress": "127.0.0.1"}}
+    config = CONFIG | {"networking": NETWORK}
     payload = json.dumps(config, separators=(",", ":"), sort_keys=True)
     argv = (
         "create",
@@ -157,9 +170,10 @@ def test_run(status: int, capfd: pytest.CaptureFixture[str]) -> None:
         controlled = {key: os.environ[key] for key in keys}
         with (
             mock.patch.dict(os.environ, controlled, clear=True),
-            mock.patch.object(creation, "_ALLOWED", keys),
+            mock.patch.object(creation, "revalidate") as verify,
         ):
             result = asyncio.run(creation.create(_request(), PRIVATE))
+    verify.assert_awaited_once_with(_request())
     assert len(kind.invocations) == 1, "No observed command"
     call = kind.invocations[0]
     assert call.env.get("KIND_EXPERIMENTAL_PROVIDER") == "podman", "Provider drift"
@@ -238,6 +252,7 @@ def test_interrupt(tmp_path: Path, *, cancel: bool) -> None:
             clear=True,
         ),
         mock.patch.object(creation, "_DEADLINE", 1),
+        mock.patch.object(creation, "revalidate"),
     ):
         asyncio.run(interrupt())
     with pytest.raises(ProcessLookupError):
@@ -257,3 +272,73 @@ def test_configuration_drift() -> None:
     assert len({first.encoding, second.encoding, third.encoding}) == 3, (
         "Ignored node order"
     )
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("dnsSearch", ["foreign.test"]),
+        ("dnsSearch", None),
+        ("ipFamily", "dual"),
+        ("kubeProxyMode", "ipvs"),
+        ("podSubnet", "10.99.0.0/16"),
+        ("serviceSubnet", "10.98.0.0/16"),
+        ("apiServerPort", False),
+        ("disableDefaultCNI", 0),
+        ("unknown", True),
+    ],
+)
+def test_network_overrides(key: str, value: object) -> None:
+    """Reject an unsupported default or an ambiguous scalar type."""
+    config = CONFIG | {"networking": {key: value}}
+    with pytest.raises(ValueError, match="configuration"):
+        environment.freeze("preview", TOOLS, "linux/amd64", config)
+
+
+def test_partial_defaults() -> None:
+    """Partial explicit settings expand to the full effective configuration."""
+    config = CONFIG | {"networking": {"ipFamily": "ipv4", "dnsSearch": []}}
+    assert environment.freeze("preview", TOOLS, "linux/amd64", config) == _request(), (
+        "Default changed"
+    )
+
+
+@given(
+    st.text(alphabet="abcdefghijklmnopqrstuvwxyz0123456789-", min_size=1, max_size=55)
+    | st.text(max_size=70)
+)
+@example("a")
+@example("a" * 49)
+@example("a" * 50)
+@example("UPPER")
+@example("leading\x00")
+@example("-x")
+@example("x-")
+def test_identifier_limits(name: str) -> None:
+    """Check that the label leaves room for the control-plane suffix."""
+    max_label = 63
+    accepted = all((
+        len(name + "-control-plane") <= max_label,
+        not name.startswith("-"),
+        not name.endswith("-"),
+        name.isascii(),
+        name.replace("-", "").isalnum(),
+        name.lower() == name,
+    ))
+    if not accepted:
+        with pytest.raises(environment.InvalidEnvironmentError, match="identifier"):
+            environment.freeze(name, TOOLS, "linux/amd64", CONFIG)
+    else:
+        request = environment.freeze(name, TOOLS, "linux/amd64", CONFIG)
+        assert request.environment_id == name, "Rewrote a valid identifier"
+
+
+def test_untyped_request() -> None:
+    """Prevent structurally similar caller data from entering the adapter."""
+    payload: typ.Any = dc.asdict(_request())
+    with (
+        mock.patch.object(creation, "revalidate") as verify,
+        pytest.raises(ValueError, match="request"),
+    ):
+        asyncio.run(creation.create(payload, PRIVATE))
+    verify.assert_not_awaited()

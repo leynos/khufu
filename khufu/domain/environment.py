@@ -1,4 +1,10 @@
-"""Resolve only the build-bound, pre-lock 1.2.1 kind baseline."""
+"""Freeze the kind candidate shipped inside this build before the platform lock.
+
+Admission and worker revalidation call freeze with observed versions and a
+platform. Creation validates the fixed topology and records canonical public
+inputs so plan comparison detects changes across processes. The caller must
+establish where readings came from. See the 2.1.2 ExecPlan for provenance.
+"""
 
 import dataclasses as dc
 import hashlib
@@ -18,7 +24,17 @@ _CANDIDATE = (
 )
 _DIGEST = "c277f5c9e1b5f23fc27284a1e347538f9e8f9d026fb4800ce4c81647802367c7"
 _TOOLS = ("kind", "podman", "kubectl", "helm")
-_NETWORK = {"apiServerAddress": "127.0.0.1"}
+# kind v0.32.0 defaults, with host DNS search inheritance explicitly disabled.
+_NETWORK = {
+    "apiServerAddress": "127.0.0.1",
+    "apiServerPort": 0,
+    "ipFamily": "ipv4",
+    "podSubnet": "10.244.0.0/16",
+    "serviceSubnet": "10.96.0.0/16",
+    "disableDefaultCNI": False,
+    "kubeProxyMode": "iptables",
+    "dnsSearch": [],
+}
 _BASELINE = {
     "kind": "Cluster",
     "apiVersion": "kind.x-k8s.io/v1alpha4",
@@ -155,8 +171,23 @@ def freeze(
     ):
         msg = "Unsupported candidate platform"
         raise ValueError(msg)
-    effective = {"networking": _NETWORK, **config}
-    if effective != _BASELINE:
+    if not _supported(config):
         msg = "Invalid kind configuration"
         raise ValueError(msg)
     return Creation(environment_id, _DIGEST, pins["node"], _canonical(_BASELINE))
+
+
+def _supported(config: cabc.Mapping[str, object]) -> bool:
+    """Resolve omitted settings before comparing ordered nodes and public inputs.
+
+    Returns
+    -------
+    bool
+        True only for a semantically identical cluster with exact scalar types.
+    """
+    network = config.get("networking", {})
+    if not isinstance(network, dict):
+        return False
+    effective = {**config, "networking": {**_NETWORK, **network}}
+    # Python equates False with 0. Check the scalar representation as well.
+    return effective == _BASELINE and _canonical(effective) == _canonical(_BASELINE)

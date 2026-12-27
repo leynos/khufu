@@ -21,15 +21,17 @@ _PROJECT = cuprum.ProjectSettings(
 )
 _SYSTEMCTL = cuprum.Program("systemctl")
 _LOGINCTL = cuprum.Program("loginctl")
+_BUSCTL = cuprum.Program("busctl")
 _SESSION = cuprum.ProjectSettings(
     name="khufu-session",
-    programs=(_SYSTEMCTL, _LOGINCTL),
+    programs=(_SYSTEMCTL, _LOGINCTL, _BUSCTL),
     documentation_locations=(),
     noise_rules=(),
 )
 _CATALOGUE = cuprum.ProgramCatalogue(projects=(_PROJECT, _SESSION))
 _systemctl = cuprum.sh.make(_SYSTEMCTL, catalogue=_CATALOGUE)
 _loginctl = cuprum.sh.make(_LOGINCTL, catalogue=_CATALOGUE)
+_busctl = cuprum.sh.make(_BUSCTL, catalogue=_CATALOGUE)
 _podman = cuprum.sh.make(_PODMAN, catalogue=_CATALOGUE)
 _kind = cuprum.sh.make(_KIND, catalogue=_CATALOGUE)
 _kubectl = cuprum.sh.make(_KUBECTL, catalogue=_CATALOGUE)
@@ -228,5 +230,14 @@ def probes(uid: int) -> tuple[cuprum.SafeCmd, ...]:
         _kubectl("version", "--client"),
         _helm("version", "--short"),
         _systemctl("--user", "show", "--property=SystemState"),
-        _loginctl("show-user", str(uid), "-p", "Linger", "-p", "UserStopDelayUSec"),
+        _loginctl("show-user", str(uid), "-p", "Linger"),
+        _busctl(
+            "--system",
+            "--auto-start=no",
+            "get-property",
+            "org.freedesktop.login1",
+            "/org/freedesktop/login1",
+            "org.freedesktop.login1.Manager",
+            "UserStopDelayUSec",
+        ),
     )

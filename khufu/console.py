@@ -6,12 +6,13 @@ import sys
 import typing as typ
 from pathlib import Path
 
-from khufu.adapters.doctor import inspect_host
+from khufu.adapters.doctor import collect, inspect_host
 from khufu.adapters.profiles import FileProfiles
 from khufu.application.doctor import diagnose
 from khufu.application.profiles import Profiles
 from khufu.cli import profiles as commands
 from khufu.cli.agent_context import Inventory, agent_context
+from khufu.cli.doctor import response
 from khufu.cli.protocol import invoke
 from khufu.cli.registry import setting_pointer
 from khufu.domain import profiles as model
@@ -203,7 +204,7 @@ def dispatch(request: Request) -> Success | Failure | Page:
     env = os.environ
     match request.command.path:
         case ("doctor",):
-            return diagnose(inspect_host())
+            return response(diagnose(inspect_host(collect(os.geteuid(), env))))
         case ("agent-context",):
             return _inspect(request, env)
         case ("profile", _):

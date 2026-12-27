@@ -1,4 +1,8 @@
-"""Preflight decision shared by the submission and worker boundaries."""
+"""Exercise the admission policy at the boundary between doctor and submission.
+
+The environment_create feature distinguishes advisory findings from failures.
+Each scenario checks whether admit can produce a frozen creation request.
+"""
 
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
@@ -7,7 +11,7 @@ from khufu.application.doctor import diagnose
 from khufu.application.environment import admit
 from khufu.domain.environment import Creation
 from khufu.domain.preflight import Readings, assess
-from khufu.schemas.envelope import Exit, Failure, Success
+from khufu.schemas.envelope import Exit, Failure
 from tests.test_environment_create import TOOLS
 
 scenarios("features/environment_create.feature")
@@ -54,8 +58,11 @@ def refusal(decision: Creation | Failure, failure: str) -> None:
 def warning(decision: Creation | Failure, readings: Readings) -> None:
     """Preserve logout guidance without blocking admission."""
     report = diagnose(readings)
-    assert isinstance(report, Success), "Doctor refused a warning"
-    assert "LINGERING_DISABLED" in report.summary, "Missing logout warning"
+    assert not report.failed, "Doctor refused a warning"
+    assert any(
+        f.code == "LINGERING_DISABLED" and f.status == "warning"
+        for f in report.findings
+    ), "Missing logout warning"
     assert isinstance(decision, Creation), "Warning blocked admission"
 
 
