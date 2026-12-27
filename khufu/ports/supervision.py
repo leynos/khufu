@@ -7,7 +7,7 @@ from khufu.ports.ledger import Ledger
 if typ.TYPE_CHECKING:
     from khufu.domain.ledger import Digest
     from khufu.domain.submission import Manager
-    from khufu.domain.supervision import Attempt, Observation, Start, Worker
+    from khufu.domain.supervision import Accepted, Attempt, Observation, Start, Worker
 
 
 class Supervisor(typ.Protocol):
@@ -17,7 +17,7 @@ class Supervisor(typ.Protocol):
         """Return evidence for the reachable local user manager."""
         ...
 
-    def start(self, attempt: Attempt) -> Start:
+    def start(self, attempt: Attempt) -> Start | Accepted:
         """Request exactly one detached start."""
         ...
 

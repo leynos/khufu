@@ -1,6 +1,6 @@
 # 2.2.2. Implement pure job and step state machines
 
-Status: IMPLEMENTED. Review repair awaiting integrated checks.
+Status: IMPLEMENTED. Integrated locally. Formal review remains open.
 
 This task defines which job and step transitions are legal and how each
 external step is recorded across interruption. Success is observable when
@@ -454,3 +454,91 @@ uv run --locked pytest -q tests/test_job*.py tests/test_step_intents.py \
 All nine local gates passed on the review repair, including 607 tests and five
 snapshots. The state machine and durable history checks satisfy 2.2.2. The
 predecessor and this change still require review before landing.
+
+### Integration with the independent ledger reader
+
+Merged the changes from `40de32ff6f52642063349fc7dae58ea21d760fea` into
+`7bdadc442ff30f84236fe939441001c30784c002`. The reader verifies both version 2
+history declarations and a WAL database without attempting migration. The read
+port exposes history and the combined port alone can record a change. Recovery
+accepts a read port. Advancing a job still validates and records its change
+within the reserved writer transaction. Both migration failure and contention
+identify version 2.
+
+The first focused authorizer test exposed a raw SQLite exception (exit 1). The
+history query now translates that failure before leaving the reader. The test
+requires the bounded diagnosis inside the read-only context. A version 1
+database and a version 2 database missing the history index both remained
+byte-for-byte unchanged on refused reads. The migration test then used a writer
+to upgrade the version 1 graph and recover the original job.
+
+The following focused run passed 204 tests (exit 0). Ruff, ty, DF12, Pylint,
+Skylos, Vulture and Nose checks passed during integration. Hosted runs
+52131781138 and 52131781226 passed for `7bdadc4`. Integrating `40de32f` then
+passed all nine local gates with 624 tests and five snapshots. Logs are in
+`/tmp/<target>-khufu-pr60-22-2-sqlite-repair.out`. Hosted checks for that
+integration are separate.
+
+```sh
+uv run --locked pytest -q tests/test_job*.py tests/test_step_intents.py \
+  tests/test_ledger*.py tests/test_import_boundaries*.py --tb=short
+```
+
+### Integration with the WAL setup and exception repair
+
+The staged integration of `a9e5b4af1886d112d432e98bdfb0d93064eb1518` and
+`e0a6e8ed450536c724e874d1e1f9e3dde4e43679` verifies foreign keys on both
+connection types. A blocked WAL switch reports `ledger busy`. A blocked
+migration reports `ledger migration v2 busy`. Both preserve journal mode and
+version. The version 2 migration and the job history writer now translate only
+their own SQLite failures. A caller's SQLite exception retains its identity and
+rolls back pending work.
+
+The combined adapter exceeded the file limit. Moving typed queries into
+`ledger_reader.SQLiteReader` keeps the writer and connection module at 244
+lines and the reader at 176 lines. Both history and record queries use the
+adapter's checked reference decoder. No schema or port changes were needed.
+
+A new test writes history for a valid job followed by an absent job. It
+requires rollback of the first write, a bounded failure and a successful retry
+observed from a fresh reader. Removing the history writer's exception
+translation in memory exposed a raw foreign-key failure and failed this test
+(pytest exit 1). The focused command above passed 216 tests (exit 0). Ruff, ty,
+Pylint, DF12, interrogate, Skylos, Vulture and Nose passed. CodeScene scored
+all six checked Python modules 10.00.
+
+The staged repair on `a9e5b4a+e0a6e8e` passed all nine local gates, including
+636 tests. Hosted checks and review remain separate.
+
+### Pre-merge documentation and observability review
+
+Assessment `8125019674` identified two warnings on `e4a9dff`. The developer
+guide and design §11.4 now name the pure transition relation and version 2
+history adapter. The guide includes an independent read-only diagnostic query.
+
+The ledger is the durable observation boundary for this service. A committed
+change is observable after the writer transaction. The attempt phase
+`needs_reconciliation` is derived during replay. Replaying a historical change
+does not establish that it just happened. Emitting a new transition on every
+`recover` would duplicate events, including when `advance` replays history
+before a write that later rolls back. A refused operation returns a bounded
+error to its caller and leaves no transition in the ledger.
+
+This branch lacks the pre-handler redaction and shutdown adapter from 1.3.3.
+Keep supplementary diagnostics behind that adapter when integrated. Only a
+successful commit can justify a new transition notification. Classify failures
+at the calling boundary without raw exceptions, effect inputs or evidence. No
+live alert, handler delivery or metrics are claimed here. The ledger query
+remains usable without an active worker or a logging handler.
+
+Executed the exact guide example against a private version 2 database after
+each of five commits. A running job and a new intent produced no attention
+entries. Interruption and reconciliation identified the original step and
+attempt with phase `needs_reconciliation`. An ambiguous observation produced
+the terminal job and step classification `indeterminate`. Each result matched
+the expected state and the exact list of identity and phase tuples. The
+following command passed 34 tests.
+
+```sh
+uv run --locked pytest -q tests/test_job_queries.py tests/test_step_intents.py
+```

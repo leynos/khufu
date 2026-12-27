@@ -17,7 +17,7 @@ from khufu.application.supervision import claim, finalize
 from khufu.domain import ledger as m
 from khufu.domain.jobs import State
 from khufu.domain.submission import Manager
-from khufu.domain.supervision import Attempt, Observation, Start, Stop, Worker
+from khufu.domain.supervision import Accepted, Attempt, Observation, Stop, Worker
 from tests import test_supervision_barrier as hold
 from tests import test_supervision_wheel as witness
 
@@ -34,10 +34,13 @@ _GONE = Observation("not-found", "inactive", "success", "")
 def _service(path: Path, attempt: Attempt) -> None:
     """Use a separate connection for the entire controlled service lifetime."""
     with ledger(path) as store:
+        witness._wait(lambda: getattr(store.worker(attempt.job), "invocation", None))
         assert claim(store, attempt, _ID, _LIVE), "Uncommitted service start"
         (path / "ready").touch(exist_ok=False)
         witness._wait((path / "release").exists)
-        assert finalize(store, attempt, _ID, Stop("success", "0")), "Missing stop"
+        assert finalize(store, attempt, _ID, Stop("success", "0", "c" * 32)), (
+            "Missing stop"
+        )
 
 
 def test_observer_disconnect(tmp_path: Path) -> None:
@@ -46,16 +49,16 @@ def test_observer_disconnect(tmp_path: Path) -> None:
     owner = Manager(m.Digest(b"episodic"), 1001)
     running: list[futures.Future[None]] = []
 
-    def launch(attempt: Attempt) -> Start:
+    def launch(attempt: Attempt) -> Accepted:
         """Submit one task to a bounded executor.
 
         Returns
         -------
-        Start
-            Confirmation of dispatch before the invocation is known.
+        Accepted
+            Independent dispatch receipt.
         """
         running.append(pool.submit(_service, tmp_path, attempt))
-        return Start.ACCEPTED
+        return Accepted(_ID)
 
     def inspect(attempt: Attempt) -> Observation:
         """Supply the identity before collection.
@@ -114,7 +117,7 @@ def reserved(tmp_path: Path) -> Attempt:
     with ledger(tmp_path) as store:
         append(store, m.Environment(env), m.Plan(plan, env), m.Job(job, plan, env))
         with store.transaction():
-            store.save_worker(Worker(attempt))
+            store.save_worker(Worker(attempt, _ID))
     return attempt
 
 
@@ -152,7 +155,11 @@ def test_cgroup_and_finalizer(tmp_path: Path, reserved: Attempt) -> None:
                 os.environ.update(SERVICE_RESULT="exit-code", EXIT_STATUS="7")
                 assert worker.enter(), "Finalizer rejected"
     with ledger(tmp_path) as reader:
-        expected = Worker(reserved, _ID, Stop("exit-code", "7"))
+        row = reader.worker(reserved.job)
+        assert row, "Lost worker"
+        assert row.stop, "Missing stop"
+        assert row.stop.event, "Missing finalizer event"
+        expected = Worker(reserved, _ID, Stop("exit-code", "7", row.stop.event))
         assert reader.worker(reserved.job) == expected, "Stop lost"
 
 
@@ -205,7 +212,7 @@ def test_observer_requires_committed_running_state(
 
 def test_finalized_invocation_is_immutable(tmp_path: Path, reserved: Attempt) -> None:
     """Bypassing the application guard cannot overwrite the durable stop."""
-    event = Stop("exit-code", "4")
+    event = Stop("exit-code", "4", "d" * 32)
     with ledger(tmp_path) as store:
         assert claim(store, reserved, _ID, _LIVE), "Service refused"
         assert finalize(store, reserved, _ID, event), "Stop refused"
@@ -213,7 +220,7 @@ def test_finalized_invocation_is_immutable(tmp_path: Path, reserved: Attempt) ->
             pytest.raises(m.LedgerError, match="conflicting worker record"),
             store.transaction(),
         ):
-            store.save_worker(Worker(reserved, _ID, Stop("success", "0")))
+            store.save_worker(Worker(reserved, _ID, Stop("success", "0", "c" * 32)))
         expected = Worker(reserved, _ID, event)
         assert store.worker(reserved.job) == expected, "Conflicting stop leaked"
 
@@ -269,3 +276,27 @@ def test_witness_directory_lifetime(tmp_path: Path) -> None:
     (directory,) = exercise.call_args.args
     assert directory.parent == tmp_path, "Wrong parent"
     assert not directory.exists(), "Leaked temporary state"
+
+
+def test_receipt_deadline(tmp_path: Path, reserved: Attempt) -> None:
+    """An exec-first worker exits safely if its launcher never commits."""
+    import time
+
+    group = tmp_path / "cgroup"
+    group.write_text(f"0::/app/{reserved.unit}\n", encoding="utf-8")
+    with (
+        mock.patch.object(sys, "argv", _invoke(tmp_path, reserved, "run")),
+        mock.patch.object(worker, "Path", side_effect=[tmp_path, group]),
+        mock.patch.object(worker, "time", wraps=time) as clock,
+        mock.patch.object(clock, "monotonic", side_effect=[0, 1, 16]),
+        mock.patch.object(
+            adapter.UserServices,
+            "inspect",
+            side_effect=AssertionError("Queried manager without receipt"),
+        ),
+        mock.patch("khufu.worker.ledger") as access,
+    ):
+        store = access.return_value.__enter__.return_value
+        store.worker.return_value = Worker(reserved)
+        assert worker.enter() is False, "Ran without a receipt"
+        assert clock.sleep.call_args_list == [mock.call(0.05)], "Wrong retry budget"

@@ -15,7 +15,7 @@ from cmd_mox import CmdMox
 from khufu.adapters.commands import supervision as adapter
 from khufu.domain.ledger import Digest
 from khufu.domain.submission import Manager
-from khufu.domain.supervision import Attempt, Observation, Start
+from khufu.domain.supervision import Accepted, Attempt, Observation, Start
 
 if typ.TYPE_CHECKING:
     from cmd_mox import Invocation
@@ -61,12 +61,14 @@ def test_start(
             A successful noisy client.
         """
         log.append(tuple(call.args))
-        return canary, canary, 0
+        import json
+
+        return json.dumps({"unit": _UNIT, "invocation_id": "a" * 32}), canary, 0
 
     with CmdMox() as mox:
         mox.mock("systemd-run").runs(record)
         mox.replay()
-        assert _HOST.start(_TASK) is Start.ACCEPTED, "Unexpected rejection"
+        assert _HOST.start(_TASK) == Accepted("a" * 32), "Unexpected rejection"
     state = capsys.readouterr()
     assert canary not in state.out + state.err, "Leaked output"
     clean = ("/usr/bin/env", "-i", "INVOCATION_ID=${INVOCATION_ID}")
@@ -85,6 +87,7 @@ def test_start(
             "--user",
             "--service-type=exec",
             "--collect",
+            "--json=short",
             f"--unit={_UNIT}",
             "--property=TimeoutStopSec=10s",
             "--property=ExecStopPost=" + " ".join(post),
@@ -165,3 +168,29 @@ def test_deadline_and_cancellation(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(asyncio.CancelledError):
         _HOST.start(_TASK)
     assert invoke.await_count == 2, "Retried cancelled start"
+
+
+@pytest.mark.parametrize(
+    "output",
+    [
+        "{",
+        "[]",
+        "{}",
+        "x" * 8192,
+        '{"unit":"other","invocation_id":"' + "a" * 32 + '"}',
+        '{"unit":"' + _UNIT + '","invocation_id":"bad"}',
+        '{"unit":"'
+        + _UNIT
+        + '","unit":"'
+        + _UNIT
+        + '","invocation_id":"'
+        + "a" * 32
+        + '"}',
+    ],
+)
+def test_untrusted_receipt(output: str) -> None:
+    """Neither process success nor malformed receipts identify a service."""
+    with CmdMox() as mox:
+        mox.mock("systemd-run").returns(stdout=output, exit_code=0)
+        mox.replay()
+        assert _HOST.start(_TASK) is Start.UNCERTAIN, "Invented a receipt"

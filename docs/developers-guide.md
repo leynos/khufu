@@ -661,11 +661,32 @@ application qualification.
 
 ## Local ledger storage
 
-Resolve the directory with `khufu.application.ledger.ledger_directory()`. Open
-`khufu.adapters.ledger.ledger(directory)` as a context manager at the
-composition boundary. Pass the resulting `Ledger` port to application code. Use
-`append(store, *records)` for a related batch, in parent-first order. For
-example, the following transaction creates an environment and plan.
+At the composition boundary, call
+`khufu.application.ledger.ledger_directory(os.environ, Path.home())`. Open
+`khufu.adapters.ledger.read_ledger(directory)` for observers. It supplies
+`LedgerReader` queries over a SQLite `mode=ro` connection, rejects missing
+storage and never runs a migration. Both access modes enable and verify foreign
+keys on every connection. A reader requires the complete version 2 schema,
+including the job history table and index. Use a writer to upgrade version 1
+before observing jobs. A reader refuses an initialized database using a
+rollback journal. SQLite may initialize auxiliary WAL and shared-memory files
+on a cold open. Never use immutable mode here because concurrent writers can
+publish new frames. Reads leave the database and existing WAL contents
+unchanged. The internal `ledger_reader.SQLiteReader` shares typed queries
+between both access modes. Use the context managers for connection setup and
+schema verification.
+
+For writes, open `khufu.adapters.ledger.ledger(directory)` as a context
+manager. It supplies both capabilities through `Ledger`. Pass only
+`LedgerWriter` to `append(store, *records)` for a parent-first batch. Busy
+writers report `ledger busy`, including contention while switching to WAL. A
+busy migration transaction reports `ledger migration v2 busy`. A failed schema
+statement reports `ledger migration v2 transaction failed`. Setup and query
+errors expose no SQL, paths, record contents or credentials. Only adapter
+operations translate SQLite failures. A caller exception inside a transaction
+rolls back its writes and propagates unchanged.
+
+For example, the following transaction creates an environment and plan.
 
 ```python
 from khufu.application.ledger import append
@@ -735,9 +756,11 @@ cluster mutation. If schema creation fails with
 The diagnostic identifies the failed migration without exposing row contents.
 
 Both `Digest(identity)` and `Digest.of(identity)` hash their inputs, including
-32-byte inputs. Only the internal decoder restores stored bytes directly. This
-boundary cannot defend against a process modifying its own Python objects or
-making unsupported direct writes to the database.
+32-byte inputs. The adapter's `ledger_schema.restore_digest` validates the type
+and width of stored references before reconstructing them. Never use this
+storage codec to construct identities from input. This boundary cannot defend
+against a process modifying its own Python objects or making unsupported direct
+writes to the database.
 
 State requires a private 0700 directory and 0600 files. The Linux adapter uses
 mount IDs from procfs and accepts ext4, XFS, Btrfs, F2FS and ZFS. It checks the
@@ -791,9 +814,49 @@ recorded against the original attempt. Ambiguity or unsafe replay ends the job
 as indeterminate. An observer reading an intent alone cannot distinguish a live
 worker from a lost worker or tell whether an external effect ran.
 
-An invalid transition raises `TransitionError` with reason `illegal_transition`
-and appends nothing. The storage port and replay reducer are shared by future
-workers and observers. Neither launches commands.
+### Transition and history boundaries
+
+`khufu.domain.job_transitions.transition(run, change)` is the pure transition
+relation. It has no adapter dependencies. An illegal change raises
+`TransitionError` with reason `illegal_transition` and appends nothing.
+`khufu.application.jobs.advance` calls it inside the reserved writer
+transaction. The internal `khufu.adapters.job_history` module reads and writes
+version 2 history through the ledger adapter. Workers and observers reuse
+`recover`, which applies the same relation to the committed changes.
+
+### Diagnosing an interrupted job
+
+For a known job digest `job` and private ledger directory `directory`, inspect
+the latest committed state through an independent read-only connection. The
+following example selects only step and attempt identities and phases requiring
+attention. The attempt identity is a digest.
+
+```python
+from khufu.adapters.ledger import read_ledger
+from khufu.application.jobs import recover
+from khufu.domain.jobs import Phase
+
+with read_ledger(directory) as reader:
+    run = recover(reader, job)
+state = run.state.value
+attention = [
+    (item.intent.step.value.hex(), item.intent.attempt.value.hex(), item.phase.value)
+    for item in run.attempts
+    if item.phase in {Phase.NEEDS_RECONCILIATION, Phase.INDETERMINATE}
+]
+```
+
+A step in `needs_reconciliation` requires observation before deciding whether
+to retry. An `indeterminate` job is terminal. Preserve its evidence for manual
+review. A running job with an open intent alone proves neither worker loss nor
+effect completion. On `LedgerError`, treat the state as unavailable. Never
+infer success from an empty list or a failed read.
+
+The example is an internal query. It emits no logs or alerts. Avoid dumping the
+run, inputs, observer references, evidence or exception text. A rejected write
+has no committed transition to observe. Handle the refusal at the calling
+boundary. Replaying a history must never emit a fresh transition for each
+previously committed change.
 
 ### Internal job submission
 
@@ -850,3 +913,16 @@ disconnect without sending the service a signal. Only the installed test
 fixture performs bounded local work here. The production entry refuses to
 report success until application operations are connected. Future operations
 must use this same claim and the existing step intent and outcome boundary.
+
+### Worker start receipts and finalizer replay
+
+The supervision adapter requires `systemd-run --json=short` to return the
+requested unit and a non-zero invocation ID. The worker may start before that
+receipt arrives. It waits up to 16 seconds and checks the recorded invocation
+against both its environment and the live manager before claiming the job. A
+missing receipt cannot be reconstructed from a unit name.
+
+Schema version 4 adds `worker_events` alongside the version 3 service rows.
+Preserve the finalizer event ID when retrying the same write. An independently
+invoked finalizer generates a new ID and cannot replace a committed event.
+Existing version 3 stop records remain readable without invented event IDs.

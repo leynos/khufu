@@ -840,18 +840,23 @@ and reports live in protected files.
 
 The [local ledger adapter](developers-guide.md#local-ledger-storage) checks the
 schema before enabling WAL. Each write reserves the writer at transaction start
-with a 500 ms busy timeout. A reader can open an initialized ledger without
-reserving the writer. Schema version 2 accepts only typed digests for
-identities and relationships. A sequence number orders immutable intent and
-outcome events. A reader can enumerate per-environment plan and inventory
-references. A separate `ObjectReader` port supplies private object bytes. The
-application verifies the content digest before returning those bytes. The
-inventory key pairs the resource digest with its environment because identical
-content can occur in multiple environments. Ownership must still be verified
-against the live target. Recovery starts with a job ID and enumerates all
-steps, including those without events, and each event's evidence digests. This
-excludes general payload columns. The schema alone cannot certify the
-provenance of arbitrary digest bytes.
+with a 500 ms busy timeout. A `LedgerReader` opens existing storage read-only
+and verifies the schema without migration or writer reservation. SQLite may
+manage auxiliary files to coordinate live readers. Both connection modes verify
+foreign-key enforcement. The adapter owns the codec for restoring stored
+digests. Domain constructors always hash new identities. The `LedgerWriter`
+port exposes transaction and insert operations. Services that must query and
+write atomically retain the combined `Ledger` port. Schema version 2 accepts
+only typed digests for identities and relationships. A sequence number orders
+immutable intent and outcome events. A reader can enumerate per-environment
+plan and inventory references. A separate `ObjectReader` port supplies private
+object bytes. The application verifies the content digest before returning
+those bytes. The inventory key pairs the resource digest with its environment
+because identical content can occur in multiple environments. Ownership must
+still be verified against the live target. Recovery starts with a job ID and
+enumerates all steps, including those without events, and each event's evidence
+digests. This excludes general payload columns. The schema alone cannot certify
+the provenance of arbitrary digest bytes.
 
 ### 11.2. Submission and idempotency
 
@@ -948,6 +953,15 @@ can neither contain an outcome without an intent nor remove a prior attempt
 during retry. The proof assumes a valid ledger and the application service as
 the writer. It says nothing about whether an external system accepted a request
 whose outcome is missing.
+
+The pure relation `khufu.domain.job_transitions.transition` applies both during
+replay and inside the writer transaction in `khufu.application.jobs.advance`.
+The internal `khufu.adapters.job_history` adapter persists and reads the
+ordered changes. A reader derives the job state and each attempt phase from
+these records. In particular, `needs_reconciliation` is a step phase. A refused
+change never becomes part of the committed history. The
+[diagnostic query](developers-guide.md#diagnosing-an-interrupted-job)
+identifies unresolved attempts without emitting their inputs or evidence.
 
 Reopening the ledger is a read. A running job with an unresolved intent stays
 running until worker loss is established and interruption is recorded. A new
@@ -1322,3 +1336,17 @@ _Table 8: Principal risks._
 [^27]: Trevin Chow, "10 Principles for Agent-Native CLIs", 1 May 2026
     (user-supplied text). Tier 1 covers principles 1–5; tier 2 covers
     principles 6–10.
+
+### Supervision evidence after worker loss
+
+The launcher records the manager's start receipt before the worker can claim
+the attempt. The worker independently verifies its invocation against that
+receipt and a live property read. This separates service creation from the
+running transition, including when a foreign service occupies the unit name.
+
+A finalizer event is unique within its job, attempt and invocation. The ledger
+writes the event identity and bounded service outcome in the same transaction
+as any interruption transition. Confirmed loss of a running service also
+interrupts the job when the finalizer is missing. A successful service exit
+does not establish application success. The existing job state machine keeps
+unresolved effects available for reconciliation.
