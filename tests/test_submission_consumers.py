@@ -5,6 +5,8 @@ Exercise khufu.application.submission and the CLI translation on both consumers.
 
 import dataclasses as dc
 import json
+import re
+import typing as typ
 from pathlib import Path
 
 from khufu.adapters.ledger import ledger
@@ -14,10 +16,13 @@ from khufu.application.submission import submit
 from khufu.cli.descriptors import COMMANDS
 from khufu.cli.submission import acknowledgement, failure
 from khufu.domain.jobs import State
-from khufu.domain.ledger import Digest, Environment, Plan
+from khufu.domain.ledger import Digest, Environment, Job, Plan
 from khufu.domain.submission import Manager, Receipt, Refusal, Request
 from khufu.schemas.contract import decode
 from khufu.schemas.envelope import Exit, encode
+
+if typ.TYPE_CHECKING:
+    from syrupy.assertion import SnapshotAssertion
 
 
 def _requests(app: str) -> tuple[Request, ...]:
@@ -97,17 +102,39 @@ def test_contract_scopes(tmp_path: Path) -> None:
     assert len(jobs) == 4, "Environment or operation identities collided"
 
 
-def test_refusal_channels() -> None:
+def test_refusal_channels(snapshot: SnapshotAssertion) -> None:
     """Preserve each machine code, classification and busy-only retry policy."""
     expected = {
         Refusal.USER_MANAGER_UNAVAILABLE: (3, "USER_MANAGER_UNAVAILABLE"),
         Refusal.PLAN_NOT_FOUND: (4, "PLAN_NOT_FOUND"),
         Refusal.IDEMPOTENCY_CONFLICT: (5, "IDEMPOTENCY_CONFLICT"),
         Refusal.LEDGER_FAILURE: (7, "LEDGER_FAILURE"),
+        Refusal.LEDGER_BROKEN_REFERENCE: (7, "LEDGER_BROKEN_REFERENCE"),
         Refusal.LEDGER_BUSY: (7, "LEDGER_BUSY"),
         Refusal.LEDGER_INTEGRITY: (7, "LEDGER_INTEGRITY"),
     }
+    records = {}
     for reason in Refusal:
         error = failure(reason)
         assert (error.exit, error.code) == expected[reason], "Incorrect refusal"
         assert error.retryable is (reason is Refusal.LEDGER_BUSY), "Wrong retry policy"
+        assert error.message.strip(), "Missing refusal message"
+        assert not re.search(
+            r"[/\\]|[a-f0-9]{64}|secret", error.message, re.IGNORECASE
+        ), "Unsafe refusal message"
+        document = encode(error, command="run.create", request_id="probe")
+        records[reason.name] = (int(error.exit), json.loads(document))
+    assert records == snapshot, "Submission refusal envelope changed"
+
+
+def test_acknowledgement(snapshot: SnapshotAssertion) -> None:
+    """Check both identities before replacing them in stable transport evidence."""
+    job = Job(Digest.of(b"job"), Digest.of(b"plan"), Digest.of(b"environment"))
+    outcome = acknowledgement(Receipt(job, created=True))
+    record = json.loads(encode(outcome, command="run.create", request_id="probe"))
+    assert record["job_id"] == "job_" + job.job.value.hex(), "Wrong accepted job"
+    assert record["environment_id"] == "env_" + job.environment.value.hex(), (
+        "Wrong accepted environment"
+    )
+    record.update(job_id="<job>", environment_id="<environment>")
+    assert record == snapshot, "Submission acknowledgement changed"

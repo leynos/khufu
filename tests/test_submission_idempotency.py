@@ -164,28 +164,34 @@ def test_scopes(tmp_path: Path) -> None:
         assert len(jobs) == len(operations), "Distinct identities merged"
 
 
-@pytest.mark.parametrize("role", ["job", "plan"])
+@pytest.mark.parametrize("role", ["job", "plan", "foreign"])
 def test_broken_reference(tmp_path: Path, role: str) -> None:
-    """Never replay a key missing its own job or frozen plan."""
+    """Reject missing jobs, absent plans and inconsistent environment references."""
     with ledger(tmp_path) as store:
         seed(store)
-        submit(store, REQUEST, MANAGER, MANAGER)
+        first = submit(store, REQUEST, MANAGER, MANAGER)
+        assert isinstance(first, Receipt), "Missing initial reservation"
+        before = snapshot(tmp_path)
         lookup = store.lookup
-        broken = m.Job if role == "job" else m.Plan
 
-        def missing[T: m.Record](kind: type[T], *ids: Digest) -> T | None:
-            """Omit the selected record from an otherwise genuine read.
+        def substitute(kind: type[m.Record], *ids: Digest) -> m.Record | None:
+            """Alter one lookup while retaining all unrelated reference evidence.
 
             Returns
             -------
-            T | None
-                The visible record or a broken reference.
+            Record | None
+                A missing record, a foreign job or an unchanged mapping or plan.
             """
-            return None if kind is broken else lookup(kind, *ids)
+            if role == "foreign" and kind is m.Job:
+                return dc.replace(first.job, environment=Digest.of(b"other"))
+            if kind is {"job": m.Job, "plan": m.Plan}.get(role):
+                return None
+            return lookup(kind, *ids)
 
-        with mock.patch.object(store, "lookup", side_effect=missing):
+        with mock.patch.object(store, "lookup", side_effect=substitute):
             result = submit(store, REQUEST, MANAGER, MANAGER)
-        assert result is Refusal.LEDGER_FAILURE, "Wrong integrity classification"
+        assert result is Refusal.LEDGER_BROKEN_REFERENCE, "Wrong mapping diagnostic"
+    assert snapshot(tmp_path) == before, "Broken reference changed history"
 
 
 @pytest.mark.parametrize("uid", [0, -1, True, "1000"])
@@ -266,32 +272,6 @@ def test_wrong_plan_environment(tmp_path: Path) -> None:
             failure = submit(store, REQUEST, other, other)
         assert failure is Refusal.USER_MANAGER_UNAVAILABLE, "Wrong prerequisite error"
     assert snapshot(tmp_path) == before, "Refusal changed the ledger"
-
-
-def test_foreign_job(tmp_path: Path) -> None:
-    """Reject an inconsistent job while keeping the original plan resolvable."""
-    with ledger(tmp_path) as store:
-        seed(store)
-        first = submit(store, REQUEST, MANAGER, MANAGER)
-        assert isinstance(first, Receipt), "Missing initial reservation"
-        before = snapshot(tmp_path)
-        foreign = dc.replace(first.job, environment=Digest.of(b"other"))
-        lookup = store.lookup
-
-        def substitute(kind: type[m.Record], *ids: Digest) -> m.Record | None:
-            """Return only the referenced job from a different environment.
-
-            Returns
-            -------
-            Record | None
-                A foreign job or an unchanged mapping or plan.
-            """
-            return foreign if kind is m.Job else lookup(kind, *ids)
-
-        with mock.patch.object(store, "lookup", side_effect=substitute):
-            result = submit(store, REQUEST, MANAGER, MANAGER)
-        assert result is Refusal.LEDGER_FAILURE, "Wrong foreign job classification"
-    assert snapshot(tmp_path) == before, "Broken reference changed history"
 
 
 def test_job_identity_source(tmp_path: Path) -> None:

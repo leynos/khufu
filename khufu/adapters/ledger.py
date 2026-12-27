@@ -118,7 +118,7 @@ class _Store(SQLiteReader, Ledger):
 
         Raises
         ------
-        LedgerError
+        LedgerReferenceError
             If storage cannot substantiate the mapping.
         """
         env = request.plan.environment
@@ -128,10 +128,10 @@ class _Store(SQLiteReader, Ledger):
         job = self.lookup(model.Job, key.job)
         message = "broken submission reference"
         if job is None or job.environment != env:
-            raise model.LedgerError(message)
+            raise model.LedgerReferenceError(message)
         plan = self.lookup(model.Plan, job.plan, env)
         if plan is None:
-            raise model.LedgerError(message)
+            raise model.LedgerReferenceError(message)
         return job, plan
 
     @staticmethod

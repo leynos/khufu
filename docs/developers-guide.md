@@ -707,13 +707,29 @@ previously committed change.
 
 ### Internal job submission
 
-Use `khufu.application.submission.submit` for reservation and replay. The
-caller supplies the registered plan, the submitting descriptor's canonical path
-and a digest of the caller key. For example, both Episodic and Ghillie use
-`("run", "create")`, hashed as `run.create`. Their environment digests keep the
-key spaces independent. The manager evidence is a trusted input from the
-caller. Absent evidence or a mismatch in user or environment returns
-`USER_MANAGER_UNAVAILABLE` before storage access.
+The pure domain module `khufu.domain.submission` owns `Request`, `Manager`,
+`Decision`, `Receipt`, `Refusal` and `decide`. Given a request and the
+previously mapped plan or `None`, `decide` selects creation, replay or conflict
+without reading or writing storage. For a registered plan and a verified
+caller, use the application service as follows.
+
+```python
+from khufu.application.submission import submit
+from khufu.domain.submission import Manager, Request
+
+request = Request(plan, ("run", "create"), key_digest)
+expected = Manager(plan.environment, owner_uid)
+outcome = submit(store, request, expected, observed)
+```
+
+Pass `None` as `observed` when no manager probe result exists. Otherwise pass
+the independently observed `Manager`. The caller supplies the registered plan,
+the submitting descriptor's canonical path and a digest of the caller key. For
+example, both Episodic and Ghillie use `("run", "create")`, hashed as
+`run.create`. Their environment digests keep the key spaces independent. The
+manager evidence is a trusted input from the caller. Absent evidence or a
+mismatch in user or environment returns `USER_MANAGER_UNAVAILABLE` before
+storage access.
 
 A new receipt represents a committed queued job. An identical request returns
 the same job with `created=False`. The injected ledger provides
@@ -728,5 +744,15 @@ use `khufu.cli.submission.acknowledgement` to encode a receipt as `accepted` and
 separately to determine its outcome. A changed plan yields
 `IDEMPOTENCY_CONFLICT` (exit 5). A busy writer returns retryable `LEDGER_BUSY`.
 A uniqueness collision without a resolvable winner returns `LEDGER_INTEGRITY`.
-Both storage failures use exit 7. The service performs no manager probe or
+A missing job or plan, or a job from another environment, returns
+`LEDGER_BROKEN_REFERENCE`. Other transaction failures return `LEDGER_FAILURE`.
+All four storage refusals use exit 7. The service performs no manager probe or
 dispatch and has no public command in this increment.
+
+For `LEDGER_BROKEN_REFERENCE`, stop retries and preserve the ledger. Open
+`read_ledger(directory)` privately. Use `lookup` to follow the `Idempotency`
+record by environment, scope and key digest, then the `Job` by its ID. Verify
+the environment before looking up the `Plan` by plan digest and environment.
+Report only the failure category. Keep paths, keys and record contents private.
+Use the task 1.3.3 logging adapter for supplementary diagnostics when
+available. The ledger remains the evidence for the reservation.

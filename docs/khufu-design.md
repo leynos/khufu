@@ -864,11 +864,12 @@ so even a repeat after completion preserves the original state. A uniqueness
 collision rolls back both inserts before one fresh lookup. Without a matching
 mapping the caller receives an integrity failure.
 
-The ledger port resolves scoped submissions, supplies new job identities and
-stores reservations. The adapter checks the integrity of each link. The
-application coordinates the transaction and returns a domain receipt or
-refusal. The CLI alone translates these outcomes into public acknowledgements
-and error envelopes.
+The pure function `khufu.domain.submission.decide` selects creation, replay or
+conflict from the request and previously mapped plan. The ledger port resolves
+scoped submissions, supplies new job identities and stores reservations. The
+adapter checks the integrity of each link. The application coordinates the
+transaction and returns a domain receipt or refusal. The CLI alone translates
+these outcomes into public acknowledgements and error envelopes.
 
 ### 11.3. Supervision
 

@@ -407,6 +407,8 @@ UV_PROJECT_ENVIRONMENT="$b/.venv" uv sync --locked --no-build --no-install-proje
 mkdir -p "$b/tests/fixtures"
 touch "$b/tests/__init__.py"
 cp tests/*submission*.py tests/submission.feature "$b/tests/"
+mkdir -p "$b/tests/__snapshots__"
+cp tests/__snapshots__/test_submission_consumers.ambr "$b/tests/__snapshots__/"
 cp -r tests/fixtures/contracts "$b/tests/fixtures/"
 cd "$b"
 unset PYTHONPATH
@@ -721,3 +723,44 @@ using the following command.
 This qualifies internal persistence and transport. Manager discovery and worker
 dispatch belong to 2.2.4. No live deployment, platform lock, image, publication
 or pinned adoption was exercised. Review remains pending.
+
+### Review controls on 687aa49
+
+The developer guide now shows the pure decision types, the application call and
+absent manager evidence. A broken submission reference now has a typed ledger
+error and a dedicated non-retryable `LEDGER_BROKEN_REFERENCE` refusal (exit 7).
+The operator diagnostic is a private read-only ledger query following the
+scoped mapping to its job and frozen plan. Keep the records private. The 1.3.3
+adapter can supply supplementary diagnostics when integrated. This change adds
+no logging dependency, public command or dispatch.
+
+Before the change, missing job, missing plan and foreign environment controls
+all returned `LEDGER_FAILURE` (three failures, exit 1). The independent write
+fault retained its generic failure as expected. The revised tests check the
+three broken references and unchanged ledger history. Two Syrupy snapshots
+cover every refusal and one accepted receipt, checking the actual job and
+environment identities before replacing them with placeholders.
+
+```sh
+uv run --locked pytest -q tests/test_submission*.py tests/test_ledger*.py tests/test_import_boundaries*.py --tb=short
+```
+
+All 182 tests and two snapshots passed. Ruff, ty, Pylint, Interrogate, DF12,
+Vulture and Nose passed. CodeScene scored all eight changed Python files 10.00.
+The M4 commands above now copy the snapshots alongside the tests. The first
+installed attempt inherited mode 2700 on the private directory, which correctly
+triggered the ledger permission refusal. Repeating the setup with the documented
+`chmod 00700` removed the inherited set-group-ID bit.
+
+The staged archive before this evidence update was
+`8b4073070128d70105164eaac42e47ac4189ebc8`, with package subtree
+`dcafa6b3d37a99442665c708dd69fc75287cfc76` and unchanged source lock. Wheel
+SHA-256 `797141e346e6b06fa7b5fea996df1b844361579b5b452ba92e9f89bfc7a82a01`
+passed all four M4 reservations against the two pinned consumers, replay,
+changed-plan conflict and read-only recovery with the previous byte counts. All
+33 installed tests and two snapshots passed. In separate installed interpreter
+processes, appending text to the new diagnostic and changing a creation receipt
+to replay each failed its intended snapshot (exit 1). The invalid status
+control failed before serialization. Logs use
+`/tmp/khufu-223-broken-<case>.out` for `red`, `focused`, `unsafe`, `wheel`,
+`message`, `created` and `status`. Full integrated gates remain pending.
