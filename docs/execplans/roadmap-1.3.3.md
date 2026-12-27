@@ -30,8 +30,8 @@ output. The serializer cannot infer arbitrary secrets from untrusted prose.
 
 ## Tolerances
 
-Measure staged net lines against e6cdd6f with
-`git diff --cached --numstat e6cdd6f`. Allow 540 code lines including tests and
+Measure staged net lines against 529931e with
+`git diff --cached --numstat 529931e`. Allow 540 code lines including tests and
 features, 70 documentation lines excluding this plan, no configuration changes.
 Reassess before expanding scope or budget. Keep each file below 400 lines.
 
@@ -156,3 +156,10 @@ at the handler and both output streams. Never log the canary.
 After repair, `uv run --locked pytest tests/test_diagnostics.py -q --tb=no`
 passed all 29 cases. Focused Ruff and ty checks passed. CodeScene scored each
 changed Python file 10.00. The review delta adds 104 net Python lines.
+
+At 6de1164 against 529931e, 280 tests and hosted runs 52114431634 and
+52114431639 passed. Review 8121335434 identified two more forms. The handler
+test failed on a kubeconfig environment binding, then failed again after that
+fix on a partially escaped credential. Mask the complete residual text when a
+decoded view contains a registered credential. All 30 focused tests passed.
+Measure against 529931e. The 770 net lines fit the revised 790-line allowance.

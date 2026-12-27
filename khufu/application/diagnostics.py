@@ -117,6 +117,13 @@ def _text(value: str, forms: list[str]) -> str:
             canonical = _normalize_escapes(form)
             if canonical in normalized:
                 result = normalized.replace(canonical, _MASK)
+    # Mixed quoting can encode even unreserved characters. Mask the complete
+    # value when decoding exposes a residual credential, without publishing
+    # the decoded string or guessing which source bytes formed the match.
+    if "%" in result:
+        decoded = (urls.unquote(result), urls.unquote_plus(result))
+        if any(form in text for text in decoded for form in forms):
+            return _MASK
     return result
 
 
@@ -161,6 +168,8 @@ def _clean(value: object, forms: list[str]) -> object:
     match value:
         case str():
             return _text(value, forms)
+        case {"name": str() as name} if _sensitive(name):
+            return {}
         case dict():
             return _fields(value.items(), forms)
         case list():

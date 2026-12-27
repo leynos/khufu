@@ -364,3 +364,20 @@ def test_interruption_reaches_caller() -> None:
     sink.configure_mock(**{"emit.side_effect": KeyboardInterrupt})
     with pytest.raises(KeyboardInterrupt):
         observe(7, Event("interrupt", {}), sink)
+
+
+def test_encoded_bindings_at_handler() -> None:
+    """Neither kubeconfig bindings nor partial escapes may reach a sink."""
+    binding = secrets.token_hex(18)
+    secret = "a/b" + secrets.token_hex(18)
+    escaped = "%61%2Fb" + secret[3:]
+    env = [{"name": "AWS_SECRET_ACCESS_KEY", "value": binding}]
+    event = Event(escaped, {escaped: "key", "exec": {"env": env}, "stage": "safe"})
+    sink = mock.Mock()
+    observe(0, event, sink, credentials=(secret,))
+    sink.emit.assert_called_once()
+    message = sink.emit.call_args.args[0]
+    _check_safe(message, binding)
+    _check_safe(message, escaped)
+    _check_safe(message, secret)
+    assert "stage" in message, "Observation was discarded"
