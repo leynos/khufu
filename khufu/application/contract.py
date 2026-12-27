@@ -1,4 +1,10 @@
-"""Discover one application's declarative requirements without execution."""
+"""Discover one application's declarative requirements without execution.
+
+Return a domain Contract using khufu.ports.contract.ContractSource for
+reads and input checks. Delegate validation to khufu.schemas.contract.decode
+and use khufu.schemas.contract_fields.ContractError for checkout failures.
+The caller supplies the source so discovery never imports a filesystem adapter.
+"""
 
 import typing as typ
 

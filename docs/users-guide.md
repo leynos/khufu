@@ -10,13 +10,14 @@ The Python package can parse the command examples in design section 9. For
 example, the registry binds both Ghillie and Episodic smoke-plan arguments
 without contacting a cluster. See the
 [developer guide](developers-guide.md#command-descriptors) to exercise the
-parser. There is no installed `khufu` executable, application orchestration or
-validation report yet. The workflow below describes planned behaviour. The
-[Khufu design](khufu-design.md) is the source of truth: the application
-contract in §6.2, the command surface in §9, the agent-native protocol and exit
-codes in §10, durable jobs in §11, and reports in §13. The
-[roadmap](roadmap.md) sequences delivery; this guide will document each command
-as it ships, starting with the Episodic golden path in phase 2.
+parser. The installed `khufu` executable supports the two inspection commands
+below. Application orchestration and validation reports remain planned. The
+workflow below describes planned behaviour. The [Khufu design](khufu-design.md)
+is the source of truth: the application contract in §6.2, the command surface
+in §9, the agent-native protocol and exit codes in §10, durable jobs in §11,
+and reports in §13. The [roadmap](roadmap.md) sequences delivery; this guide
+will document each command as it ships, starting with the Episodic golden path
+in phase 2.
 
 The application examples below have not yet been exercised against a live Khufu
 deployment. They are temporary specifications of the
@@ -148,8 +149,11 @@ print(contract.application)
 
 With the Corbusier example, this prints `corbusier`. Invalid contracts raise
 `ContractError` from `khufu.schemas.contract_fields`. Its `failure.field`
-contains a JSON Pointer such as `/chart/values/0` for the first overlay.
-Unknown keys report valid alternatives in `failure.allowed`. See the
+contains a JSON Pointer such as `/chart/values/0` for the first overlay. For a
+fixed forbidden field, `failure.field` identifies that field, for example
+`/services/postgres/operator`. For other unknown keys, `failure.field`
+identifies the containing table. The empty pointer identifies the document root.
+`failure.allowed` contains only the valid alternatives. See the
 [version 1 decoding rules](khufu-design.md#version-1-decoding-rules) for
 optional check IDs, health endpoints, storage and ingress fields.
 
@@ -191,6 +195,40 @@ When values conflict, precedence from highest to lowest is: explicit flags,
 `KHUFU_*` environment variables, the selected profile, the workspace, the
 application contract, and packaged defaults. The platform lock is a hard
 compatibility constraint, not a layer in that order.
+
+### Workspace version 1
+
+For this example, put `khufu.workspace.toml` inside an `estate` directory
+beside the `episodic` and `ghillie` directories. The hashes illustrate the
+format only. Replace both with independently verified SHA-256 values for the
+exact release and version. The examples identify no published release.
+
+<!-- tested-example: workspace-v1 -->
+```toml
+schema_version = 1
+
+[applications]
+episodic = "../episodic"
+ghillie = "../ghillie"
+
+[toolchain]
+distribution = "khufu-cli"
+version = "0.1.0"
+wheel_sha256 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+release_lock_sha256 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+```
+
+The paths are relative to the workspace file. Unrecognized workspace keys point
+to the containing table, even when they resemble valid identifiers. The empty
+pointer denotes the document root. Errors for malformed application names point
+to `/applications` without repeating the rejected key. Known fields and valid
+application IDs retain their specific pointers. Each checkout must have a
+`.khufu.toml` declaring the mapped ID. An application cannot use its own
+contract to read a neighbouring checkout. The library rejects floating pins with
+`INVALID_TOOLCHAIN_PIN` and different selections with
+`TOOLCHAIN_PIN_MISMATCH`. Check the distribution, exact version, wheel and
+release requirements file before retrying. Never copy a mismatched pin into the
+expected identity to bypass verification.
 
 ## Validation workflow
 
@@ -283,7 +321,10 @@ stdout selects machine mode even when stderr is a terminal.
 
 Requesting help for a command such as `plan create --help` shows the generated
 options and choices without starting an operation. In machine mode, read the
-text from `result.help` and the matching paths from `result.commands`.
+text from `result.help` and the matching paths from `result.commands`. On a
+terminal, `doctor --help --json=true` selects JSON and `--json=false` keeps the
+plain help text. Piped output always uses JSON. Invalid assignments and
+repeated switches fail before dispatch.
 
 Non-interactive use is the default: ordinary commands do not prompt, and
 missing inputs fail before side effects. JSON is the non-TTY default and is
@@ -339,6 +380,30 @@ carries the precise category. The planned taxonomy is:
 | `130` | Client interrupted by SIGINT; the worker continues. |
 
 _Table 2: Planned exit codes._
+
+### Reading bounded results
+
+The shared response library defaults to 20 list entries and accepts limits from
+1 to 200. Logs default to 100 whole lines and accept a positive limit. The
+library uses 65,536 bytes as the aggregate log budget. The complete JSON
+response including its newline also fits within 65,536 bytes. Escaped text and
+metadata can reduce the number of records on a page.
+
+The `report get` parser accepts the same `--limit` and `--cursor` options for a
+pageable summary. Keep the report identifier and delivery options unchanged
+between pages. This parser support does not provide a report producer.
+
+When `truncated` is true, pass `next_cursor` as `--cursor` on the same query
+with the same effective limit. A null cursor ends the sequence. An invalid
+limit or token returns `INVALID_PAGE` (exit 2). A revision mismatch returns
+`STALE_PAGE` (exit 5). Restart from the beginning in that case. The producer
+must update its revision whenever the source changes. The cursor cannot detect
+changes under an unchanged revision. If an individual record cannot fit,
+`RESPONSE_TOO_LARGE` (exit 70) replaces the result. An oversized failure
+retains its shell category and drops excessive detail. A producer that attempts
+to return an unusable cursor fails with `CONTINUATION_UNAVAILABLE` (exit 70).
+Both exit 70 codes also reach the private diagnostic observer when configured.
+No partial JSON is written.
 
 ## Durable jobs
 
@@ -638,3 +703,61 @@ suite runs unchanged.
 Run `make clean` to remove local build and cache outputs, including `.venv`,
 `.uv-cache`, `.uv-tools`, Python cache directories, coverage outputs, and Rust
 `target` output when the Rust extension is enabled.
+
+## Inspecting workflow instructions
+
+The candidate wheel includes a workflow skill. Its examples bind
+`plan create --app episodic --suite smoke --json` and
+`plan create --app ghillie --suite smoke --json`. Parsing those examples does
+not run either application. The intended smoke checks exercise a series profile
+in Episodic and deterministic report generation in Ghillie.
+
+The command index describes potential effects before any dry run. A page may
+have empty profile and application arrays even when later pages contain IDs.
+Follow `next_cursor` until `truncated` is false. Repeat the same filters and
+limit with `--cursor` and the returned token. The default limit is 20 total
+records. Commands come first, followed by application IDs and profile names.
+Concatenate each array separately. Restart if the source changes. Use the
+installed executable to inspect the index, then request the plan contract. The
+skill path points to a file that remains available after exit.
+
+```sh
+khufu agent-context --json
+khufu agent-context --command "plan create" --detail --json
+khufu skill-path --json
+```
+
+Use `--application` only with an advertised ID. Unknown selectors return exit
+2. A missing skill or a command without an implemented handler returns exit 4.
+In machine mode, read the successful payload from `result` on stdout and the
+error record from stderr. Piped output defaults to JSON.
+
+For a selected command, read `request_schema.properties` for the argument
+names, JSON types, enum choices and `x-cli-flag` spellings. A null flag marks a
+positional argument. The `required` array lists mandatory names. Expanded
+metadata includes a shared `response_schema` for the success and error
+envelopes. Its result object leaves operation-specific data open. Effects
+describe what a command can do, including file delivery and cancellation of
+owned Jobs. Availability still depends on the installed handlers.
+
+## Inspect a local application candidate
+
+Select an independently obtained candidate wheel and its lock file. Install
+that wheel in a separate environment. Set `KHUFU_CANDIDATE_WHEEL` and
+`KHUFU_CANDIDATE_RELEASE_LOCK` to those files. For a development build the
+matching source lock can supply local evidence. This does not establish a
+published release. Set `KHUFU_WORKSPACE` to the workspace file or use
+`khufu.workspace.toml` in the current directory.
+
+```sh
+khufu app list --limit 10 --json
+khufu app get episodic --json
+khufu agent-context --application episodic --limit 60 --json
+```
+
+A missing workspace gives an empty inventory. A present workspace requires a
+matching selection before any checkout opens. An invalid sibling blocks the
+list and the inventory in agent context. Getting a single application reads
+only its checkout. The result includes the public chart binding, environment
+variable names and check identifiers. It omits credentials and checkout paths.
+Use the returned cursor with the same limit to continue a listing.

@@ -1,6 +1,6 @@
 # 1.4.2. Deliver a single machine response per request
 
-Status: IMPLEMENTED locally. Integration and hosted review pending.
+Status: IMPLEMENTED. Local integration passed. See PR #64 for hosted review.
 
 ## Purpose and conformance basis
 
@@ -147,9 +147,9 @@ the plan and evidence in a PR targeting roadmap-1.4.1.
 ## Tolerances, risks and recovery
 
 Measure with `git diff --numstat origin/roadmap-1.4.1` after staging. The
-registry precedent uses two implementation modules and a test module. Allow 900
-net code and test lines including the wheel harness and fixtures, 90 guide and
-roadmap lines excluding this plan, no configuration changes and at most 400
+registry precedent uses two implementation modules and a test module. Allow
+1520 net code and test lines including the wheel harness and fixtures, 90 guide
+and roadmap lines excluding this plan, no configuration changes and at most 400
 lines per code file. Reassess before expanding. A schema validator dependency
 requires checking the lock and recording a separate rationale. If a parser
 exception escapes, minimize the input without preserving sensitive values and
@@ -173,7 +173,20 @@ or cluster state needs reversal.
       `80ac8ccfd089f8d2665e3c3df1ebea14feb86964`.
 - [x] Verified the installed wheel after integrating the registry signature
       repair from `eb9bade`.
-- [ ] Repeat local and hosted checks against the integrated parent.
+- [x] Local gates with 350 tests and hosted runs 52117874987 and 52117874964
+      passed at `fd8dc487d5ff0884977f04ea08e9eb28a5c0643b` against `eb9bade`.
+- [x] Reproduced review 8121944982 and verified the corrected installed wheel.
+- [x] Local gates with 358 tests and hosted runs 52120427536 and 52120427542
+      passed at `53ff379448f69494047a4cf6f2db5cba75598e47`.
+
+- [x] Integrated candidate `8e02c9378c5056256c3977bcc4efb94be4abce2d` with
+      parent `1803e94ea5d6a91a48cadad21db3b39250fbcc61` passed the local
+      gate sequence above with 394 tests. Hosted runs 52124316693 and
+      52124316799 passed for this revision.
+- [x] Help-path JSON switches at `68cfecc731beb00a10df0f8c0b91c11ac6ac066b`
+      passed the local gates with 413 tests and hosted runs 52125818774 and
+      52125818764. The installed probe and switch controls are recorded below.
+- [ ] Renew integrated gates and hosted review after the pre-merge repairs.
 
 ## Surprises & discoveries
 
@@ -259,3 +272,140 @@ signature repair from `eb9bade`, the locked runtime installation passed the
 closed-input probe for Episodic and Ghillie smoke bindings and invalid input
 rejection. The separate help child returned JSON with the suite option and
 smoke choice, no terminal decoration and empty stderr.
+
+Review 8121944982 requires repeatable real pipe checks, malformed vectors
+starting with complete commands, and direct inspection of the record reaching
+JSON serialization. Increase the code and test allowance from 900 to 1050 lines
+to include the isolated child, input controls and parser regressions. The delta
+against `eb9bade` is 965 net Python lines and 61 fixture lines. The registry
+now signals missing operations with a specific subtype so that unexpected
+binding faults remain internal errors. Only the prefix before the first `--`
+selects flags. The parser receives the complete vector.
+
+Six regressions failed before the repair. All 52 focused tests and three
+snapshots then passed. Ruff and ty passed and CodeScene scored all five changed
+Python files 10.00. The wheel built using the commands above under
+`build/protocol-delimiter` has SHA-256
+`155c3f2f5c1ea2f79f168ceb79335b67c66e79f0c66e2c1a9aa9806c349987dc`. The
+isolated harness verified both smoke bindings and launched two children with
+closed stdin and ten-second deadlines. The invalid option returned 2 with one
+safe diagnostic on stderr. Leaf help returned 0 with generated suite choices on
+stdout. Neither child invoked an operation.
+
+The integrated repair passed the full local gates with 358 tests and four
+snapshots. The first run exceeded a Hypothesis deadline while creating a
+temporary import tree. A private runtime temporary directory and
+`make test PYTEST_XDIST_WORKERS=1` passed with unchanged assertions and
+deadlines.
+
+Review 8122322398 identified a gap in the independent error witness. A mutation
+from JSON `false` to `0` escaped the Python equality comparison. The new
+negative control failed before repair. Compare canonical JSON to retain type
+distinctions and check a second emitted error with every optional field
+populated against an independent literal. The additional test increases the
+allowance from 1050 to 1080 lines. The delta against `eb9bade` is 1011 net
+Python lines and 61 fixture lines. All 54 focused tests and three snapshots
+passed. Ruff and ty passed and CodeScene scored the test file 10.00. The
+runtime and installed wheel code are unchanged.
+
+## Pre-merge review at `d109357`
+
+The original terminal tests did not distinguish a plain failure from JSON. Add
+exact invalid-input and operation-failure messages, explicit JSON assignment
+and every exit category. Generate outer wire types in a separate test module to
+keep each file under 400 lines. This exposed an unhashable status reaching the
+set membership test. Require string status before that lookup. Budget 1300 net
+code and fixture lines for the observer, generated properties and negative
+controls. The measured total is 1219 net Python lines plus 61 fixture lines
+against `eb9bade`.
+
+Keep the invocation signature and allow callers to bind the operation,
+request-ID factory and an optional diagnostic observer together. The generated
+app is constructed once per binding, with no constructor argument for an
+alternative parser. Help and parsing receive the same app. The observer gets a
+fixed error code, canonical command and failure stage. Forwarding raw
+exceptions or using exception logging could expose messages or traceback data
+before redaction. Observer failures leave the public response intact. The
+independent canary control still observes the JSON serialization boundary.
+
+Both request-ID cases failed before introducing the binding. All 83 focused
+tests and three snapshots passed after repair. In isolated memory, substituting
+JSON for the terminal message, ignoring flag assignments, disabling fault
+reporting and bypassing individual failure-field checks each failed its
+corresponding witness. All 14 mutations were detected. Ruff, ty, the pinned
+DF12 rules and Vulture passed. CodeScene scored the five changed files 10.00.
+The wheel probe above using `build/protocol-premerge` confirmed both consumer
+bindings, invalid input and generated help on closed stdin. The SHA-256 was
+`c478d9575aa961b14b3443638313df137a3686cd22b56736fcea1c8d29e55798`.
+
+## Assigned help switches after review 8122954622
+
+Integrate parent `4ecb884b101a13bb13236b3e0ddcaeab3a11e239` and use the
+Cyclopts boolean converter for help controls and terminal JSON selection.
+Reject repeated and malformed controls before dispatch. Preserve the literal
+option boundary. A valid false assignment keeps human terminal output while
+pipes always receive JSON. Invalid JSON switches select machine diagnostics.
+Increase the code and fixture allowance to 1400 lines for these controls and
+regressions. The delta is 1319 net Python lines and 61 fixture lines.
+
+Ten cases failed before repair. The focused command above passed all 98 tests
+with three snapshots. Ruff, ty, DF12 lint, Vulture and CodeScene passed. Both
+changed modules scored 10.00. The installed probe under
+`build/protocol-help-flags` passed with wheel SHA-256
+`2a93ddd3a56fb0ccd12fd00bdc435294f27b1f28b5a6427e60ba1c9535c2efca`. Run the
+following command separately for each switch vector on a pipe with closed stdin.
+
+```sh
+build/protocol-help-flags/.venv/bin/python -I tests/protocol_wheel.py --child doctor --help --json=true </dev/null
+```
+
+With a ten-second child deadline both `--json=true` and `--json=false` gave
+exit 0, generated help on stdout and empty stderr. Both `--json=maybe` and
+`--json --json` returned exit 2 with only an input error on stderr.
+
+## Pre-merge controls on parent ad787c3
+
+Exercise two ordinary `doctor` calls without an injected identifier factory. In
+separate Python processes, substitute an empty string and a constant
+`req_0123456789abcdef` in the loaded protocol module before running
+`tests/test_protocol.py::test_default_request_id`. The first mutant failed the
+format assertion and the second failed the freshness assertion. These controls
+check individual calls without promising global uniqueness.
+
+The schema controls now check the real missing-command response before
+corrupting copies. An explicit accepted example prevents the arbitrary-token
+property from passing on universal rejection. The focused protocol run passed
+99 tests and three snapshots. Ruff, ty, DF12 Pylint, Nose and Skylos passed.
+CodeScene scored the test module 10.00.
+
+The manual probe in the developers' guide passed in
+`build/protocol-wheel.o9Fqep` with wheel SHA-256
+`d3318fb0544629f635e6851f5e1fdaf807cf61d48d2a3d422dc11b5ea369802e`. It checked
+both consumer bindings, help and invalid input through isolated imports. Against
+`ad787c39ebb2a7177c1e2e96fe0c36998b838d37`, the task uses 1398 net code and
+fixture lines and 67 guide and roadmap lines.
+
+## Module documentation and generated routing checks
+
+At `d0d87c9`, 414 tests and hosted runs 52127379902 and 52127379922 passed. The
+pre-merge review identified terse module descriptions and three remaining input
+families covered only by fixed examples. Before implementation, allow 1520 net
+code and fixture lines against `ad787c3`, up from 1400. The current 1398 lines
+leave two spare. Reserve 122 for seven expanded module descriptions and
+generated delimiter, repeated control and Boolean conversion checks. Move the
+default request identifier check beside the other wire properties to keep each
+module below 400 lines. Preserve the existing fixed examples.
+
+Each module now states its role at the parser, wire or verification boundary.
+The literal property checks exact identifiers and terminal routing after the
+delimiter. The control sequence oracle compares unique names with argument
+count and uses Cyclopts Boolean conversion for assignments. On terminals, the
+assignment property checks the resulting help format. Retain the fixed tables,
+including flags on both sides of help.
+
+Three separate in-memory mutations ignored the delimiter, accepted duplicates
+and forced JSON respectively. Each new property failed its corresponding
+control with exit 1. After restoration, all 102 focused tests and three
+snapshots passed. Ruff, ty, DF12 Pylint and Nose passed. CodeScene scored all
+seven changed modules 10.00. The measured total against `ad787c3` is 1458 net
+Python lines and 61 fixture lines, or 1519 of 1520.

@@ -1,4 +1,9 @@
-"""Generate a Cyclopts parser without invoking application operations."""
+"""Generate a Cyclopts parser without invoking application operations.
+
+Build leaf signatures from descriptors.COMMANDS so help and argument
+binding share one inventory. The CLI protocol consumes the resulting
+Request and owns output routing and shell status.
+"""
 
 import dataclasses as dc
 import inspect
@@ -128,10 +133,16 @@ def _register(items: tuple[Command, ...]) -> cyclopts.App:
     return app
 
 
+class NoOperationError(ValueError):
+    """The parser selected help in place of a command."""
+
+
 def parse_request(app: cyclopts.App, tokens: cabc.Sequence[str]) -> Request:
     """Parse ordinary command tokens without printing diagnostics or exiting.
 
     For example, parsing ["doctor", "--json"] records a JSON request.
+    Unknown options, missing values and repeated flags propagate
+    cyclopts.CycloptsError from the parser, including RepeatArgumentError.
 
     Returns
     -------
@@ -140,13 +151,13 @@ def parse_request(app: cyclopts.App, tokens: cabc.Sequence[str]) -> Request:
 
     Raises
     ------
-    ValueError
+    NoOperationError
         If help was requested instead of a command.
     """
     function, bound, _ = app.parse_args(tokens, print_error=False, exit_on_error=False)
     if function == app.help_print:
         msg = "Expected an operation, not help"
-        raise ValueError(msg)
+        raise NoOperationError(msg)
     return function(*bound.args, **bound.kwargs)
 
 

@@ -172,12 +172,12 @@ is the headless contract every later command inherits. See khufu-design.md
   - See khufu-design.md §§10.2-10.4.
   - Success: Hypothesis-generated malformed argv always yields a
     schema-valid error envelope with an exit code from the taxonomy.
-- [ ] 1.4.3. Implement bounded responses: list pagination, log line and byte
+- [x] 1.4.3. Implement bounded responses: list pagination, log line and byte
   limits, and the 64 KiB structural summary cap with cursors.
   - Requires 1.4.2.
   - Success: no response exceeds its bound, and no truncation produces
     invalid JSON.
-- [ ] 1.4.4. Implement `khufu agent-context` and `khufu skill-path`.
+- [x] 1.4.4. Implement `khufu agent-context` and `khufu skill-path`.
   - Requires 1.4.1.
   - Default to a bounded index; expand with `--command`, `--application`,
     and `--detail`.
@@ -209,7 +209,7 @@ that discovery and planning consume. See khufu-design.md §6 and §13.1.
   - See khufu-design.md §§6.1-6.2 and §4.2.
   - Success: Hypothesis-generated contracts with injected forbidden fields
     are always rejected with the offending pointer.
-- [ ] 1.5.2. Implement the `khufu.workspace.toml` schema and exact toolchain
+- [x] 1.5.2. Implement the `khufu.workspace.toml` schema and exact toolchain
   pin validation.
   - Requires 1.5.1.
   - Success: a floating or non-matching toolchain pin fails with a stable

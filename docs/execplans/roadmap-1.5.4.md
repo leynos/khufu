@@ -5,7 +5,8 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current.
 
-Status: APPROVED (review corrections incorporated; implementation not started)
+Status: IMPLEMENTED locally. Local integration passed. Hosted checks and review
+remain.
 
 Branch: `roadmap-1.5.4`
 
@@ -34,16 +35,16 @@ inventory validation path.
 - `docs/khufu-design.md` §§4.2, 5, 6.1–6.2, 9, and 10.1–10.5 define the
   application contract, workspace mapping, read-only discovery, command
   effects, bounded responses, and machine diagnostics.
-- The 1.5.2 planning checkpoint is `6479aa5`. Require its implementation
-  candidate and record the selected exact head before integration.
+- The 1.5.2 implementation at `be2ae5a` supplies the model comparison and
+  the diagnostic mapping used by the console.
 - Accepted ADR 0002 fixes the substrate. ADR 0003 requires one shared engine
   for supervision. Design §5 defines dependency direction.
 - The 1.4.3 plan establishes complete-response bounds, pagination, and
   continuation rules. Reuse these rules for list output. The 1.4.4 plan
   establishes the installed console composition and shared dispatch path.
 - Roadmap 1.5.1 establishes `.khufu.toml` parsing and path containment. The
-  1.5.2 workspace contract may still be under development. Confirm the
-  integration base and keep 1.5.4 compatible with its accepted contract.
+  1.5.2 workspace service verifies the independent identity before discovery.
+  Keep identifier filtering after that check and before checkout access.
 
 ## Constraints
 
@@ -91,7 +92,7 @@ workspace pin and mapping semantics. This task is narrower and should reuse its
 composition work and the 1.4.3 wire bounds.
 
 - Files: stop above 12 changed non-ExecPlan files.
-- Code: stop above 350 net lines.
+- Code: allow 350 production and 300 test lines per the selection decision.
 - Configuration: stop above 80 net lines.
 - Documentation: stop above 120 net lines, excluding ExecPlans.
 - Interface: stop if a second dispatcher or public execution API is needed.
@@ -120,18 +121,31 @@ composition work and the 1.4.3 wire bounds.
 - [x] Read roadmap 1.5.4 and design sections relevant to application discovery,
   contracts, bounds, and CLI surfaces.
 - [x] Read 1.4.3 bounds plan and 1.4.4 console plan.
-- [ ] Review this plan for exact integration order and consumer impact.
-- [ ] Integrate actual 1.5.1, 1.4.3, and 1.4.4 revisions into the candidate
+- [x] Review this plan for exact integration order and consumer impact.
+- [x] Integrate actual 1.5.1, 1.4.3, and 1.4.4 revisions into the candidate
   stack and record their exact identities.
-- [ ] Implement bounded list and get operations with red/green tests.
-- [ ] Qualify the integrated installed wheel and trapped-module fixture.
+- [x] Implement bounded list and get operations with red/green tests.
+- [x] Qualify the integrated installed wheel and trapped-module fixture.
+- [ ] Repeat integrated gates and review after any prerequisite advances.
 
 ## Surprises & discoveries
 
+The planning checkpoint `cd70ff6` rests on 1.5.1 at `b910a10`. The initial
+temporary integration used the console at `fae73df` and workspace modules from
+`94b4e13`. The integrated base below supersedes those inputs.
+
+The workspace service requires a caller-selected `Toolchain` with independent
+wheel and release lock digests. The generated list and get descriptors provide
+no selection source and the shared console has no cached selection adapter.
+Design §4.3 requires explicit local selection. ADR 0001 requires verification
+against the estate for releases. Copying the workspace's claimed hashes into
+the selected identity would accept any mismatch. The selection decision below
+resolves the transport. Filtering before checkout access keeps unrelated
+siblings outside a single application request.
+
 - CodeGraph search did not surface a usable application-list/get service in
-  its initial results. The 1.4.4 plan says it adds projection and console
-  wiring, while 1.5.1 adds contract discovery. Confirm exact symbols and
-  composition points on the integrated branch before implementation.
+  its initial results. The console now routes list and get requests through
+  `inspect_workspace` and projects results through `khufu.cli.discovery`.
 - 1.4.4's plan describes initial inventory as empty until profile and
   discovery providers exist. This task supplies the application discovery
   provider. Do not hard-code consumer examples as available applications.
@@ -145,8 +159,8 @@ composition work and the 1.4.3 wire bounds.
 
 ## Outcomes & retrospective
 
-Not started. Record the final API, integration revisions, wheel digest,
-consumer evidence, and any unimplemented limitations here.
+See the candidate evidence below. Temporary integration does not establish that
+the prerequisites have landed.
 
 ## Verification plan
 
@@ -325,3 +339,168 @@ logs.
   requires inventory sharing with `agent-context`, connection and DNS
   sentinels, atime-insensitive filesystem checks, and installed tests against
   pinned Episodic and Ghillie inputs from outside their checkouts. Approved.
+
+## Selection decision
+
+The lead resolved the transport question under design §6.1. Use
+`KHUFU_WORKSPACE` or the current directory's `khufu.workspace.toml`. Explicit
+local candidates supply `KHUFU_CANDIDATE_WHEEL` and
+`KHUFU_CANDIDATE_RELEASE_LOCK`. Verify the installed package against the
+candidate wheel before reading checkouts. Release receipts remain separate. The
+independent measurement and installed refusal cases require an allowance of 350
+production lines and 300 test lines within the existing file limit.
+
+## Candidate evidence
+
+The initial empty inventory test returned `COMMAND_UNAVAILABLE`. The repaired
+candidate passed 65 focused tests and two snapshots with the following command.
+
+```sh
+uv run --locked pytest -q tests/test_app_discovery.py tests/test_console_context.py tests/test_contract_discovery.py
+```
+
+Ruff and ty passed. All five Python files scored 10.00 in CodeScene.
+
+In separate processes, replacing the workspace inspector with a wrapper
+importing the trapped Episodic module or performing a DNS lookup made the
+discovery scenario fail. Bypassing `Checkout.require` made the escaping
+Dockerfile case fail. Each mutated pytest run exited one.
+
+```sh
+run=$(mktemp -d "$HOME/.cache/khufu-apps.XXXXXXXX")
+uv build --wheel --out-dir build/apps
+uv venv --python 3.14 "$run/apps-env"
+uv pip install --python "$run/apps-env/bin/python" build/apps/*.whl
+```
+
+The installed wheel had SHA-256
+`b10340f4be91467459854e3064f44f6f794ff089e50cc7c68ab8d5ec29914840`. The local
+candidate lock was `uv.lock` with SHA-256
+`b02b1f76eb9ba933200156b77814f4e80a8339ef92a281811a671da253581f88`. Copy both
+pinned sources in the verification plan into separate temporary checkouts.
+Overlay each matching `tests/fixtures/contracts/<id>.toml` as `.khufu.toml`.
+Map both checkouts in the workspace with the measured hashes and candidate
+version 0.1.0. Export the three selection paths above.
+
+```sh
+exe="$run/apps-env/bin/khufu"
+unset PYTHONPATH
+cd /
+"$exe" app list </dev/null
+"$exe" app get episodic </dev/null
+"$exe" app get ghillie </dev/null
+```
+
+All three exited zero. The list returned Episodic before Ghillie. Episodic
+exposed `existingSecretName`, `DATABASE_URL` and `series-profile-create-read`.
+Ghillie exposed `secrets.existingSecretName`, `GHILLIE_DATABASE_URL` and
+`deterministic-report`. Adding a line to the installed workflow file caused
+exit two with `INVALID_CANDIDATE`. The original bytes were restored. These
+probes did not execute either consumer.
+
+## Provisional integration against the corrected parents
+
+The integration uses workspace revision
+`526ed580dce93c4202514ee4c1820aedf05c4d37` with console verification inputs from
+`d5ce1804d02dbb8aaf267851a91b78f54346197d`. The latter include the package,
+tests and console entry point. This is a temporary overlay. Verify the final
+parent identities and repeat qualification after restacking.
+
+The first focused run exposed two stale test assumptions. Inventory now appears
+across pages and the selector requires a fixed-width request ID. The scenario
+follows the emitted cursors with a finite record bound. The property now uses
+the protocol's request ID width. The updated command below passed 211 tests and
+four snapshots. Ruff, ty, focused DF12 Pylint and the Nose duplication check
+passed.
+
+```sh
+uv run --locked pytest -q tests/test_app_discovery.py tests/test_console_context.py \
+  tests/test_contract_discovery.py tests/test_agent_context.py tests/test_context_pages.py tests/test_workspace*.py
+```
+
+The staged package tree was `f26d468ebe1e8673ca5b5af86076c39589cc3480`. The
+project metadata blob was `a6c717f144017ece0bea8a185755665e090d673a`. The local
+wheel SHA-256 was
+`88c226684eaeb6097a0490970eadf1da58d7099c6d371c7a642383926372f8a3`. The
+candidate lock digest stayed unchanged. Repeat the two pinned source overlays
+above in leased scratch and use the locked installation below.
+
+```sh
+uv build --wheel --out-dir "$run/wheel"
+uv venv --python 3.14 "$run/apps-env"
+UV_PROJECT_ENVIRONMENT="$run/apps-env" uv sync --locked --no-dev --no-build --no-install-project
+uv pip install --no-deps --python "$run/apps-env/bin/python" "$run"/wheel/*.whl
+```
+
+From the filesystem root with closed stdin and no PYTHONPATH, list and both get
+calls returned the same IDs, chart bindings and check names as before. The
+default first page of agent context contained commands, so the installed probe
+used `agent-context --application ghillie --limit 60` to include the selected
+application. Modifying the installed workflow file again returned
+`INVALID_CANDIDATE` and exit two. The original bytes were restored.
+
+## Qualification on the combined base
+
+The integrated base for this task is
+`09fed6c5950b51083e0a4dd07fb271e3eac481db`. Its console parent is
+`94dc4c9dfad1b6d9f348f16171b2b1bd02f8cc98` with pagination at
+`58d885470cb1a1112582325ebe9d3d7a70253355`. The workspace parent is
+`be2ae5ada48220fb974e0c093ac1c04bd54a6ee5` with contract discovery at
+`7d974539fd423b98d3b5478ea466c4e762e37334`. Use the combined base directly
+without copying package or spelling configuration. The task adds 250 net
+production lines, 274 test lines, 37 fixture and snapshot lines and 36 guide
+lines across 11 files excluding the plan.
+
+The earlier dispatch returned exit 70 for a pin mismatch on this base. The
+console now translates all four discovery failures with `inspection_failure`.
+The mismatch returns exit 5 at `/toolchain/version`. Missing identity and
+application mismatch controls also passed. The focused command above passed 226
+tests and four snapshots. Ruff, ty, Pylint and Nose passed. CodeScene found no
+issues in the changed service, console or discovery test.
+
+The installed probe used a Git archive of staged tree
+`605f714cbcf220fb6baea6769034bf1c9aca6eac` with package subtree
+`a8bfe41b31f39407454c5e7092b6e4c7b5a046dd` before the test helper extraction
+and this evidence update. The wheel SHA-256 was
+`1dd5fe3ce5f5b36f5bc504b450c767e7e1d7d09ef040b295994af3214a2c1dbc`. The source
+lock and project metadata were unchanged. The locked install and commands above
+verified both pinned consumer projections, ordered listing and Ghillie context
+from the filesystem root. Modifying the installed workflow file gave exit 2 with
+`INVALID_CANDIDATE` and empty stdout. Restoring it recovered the original
+listing. No live application was started.
+
+The 1.4.3 and 1.4.4 branches subsequently advanced to `b6677b9` and `f3d287a`.
+Reconcile their landed revisions before final acceptance.
+
+## Candidate verification coverage
+
+On the combined base, the 803-test coverage run measured 96.67% across the
+tracked project. The installed child runs outside the measuring interpreter.
+Reuse its isolated installation after the child exits. The source adapter must
+reject a different package origin, then accept the independently hashed wheel
+and lock when the test supplies the matching installed module path. Replacing a
+private package member must restore `INVALID_CANDIDATE`. The test unlinks the
+installed member before writing to avoid modifying a shared cache through a
+hard link. This controlled adapter test complements the existing independent
+installed command witness. It uses the project lock as fixture bytes and
+provides no publication receipt.
+
+```sh
+uv run --locked --with slipcover python -m slipcover --branch --json --out /tmp/154-coverage-final.json \
+  -m pytest -q tests/test_app_discovery.py tests/test_installed_context.py
+```
+
+All nine focused tests and two snapshots passed. SlipCover reported the pytest
+import rewrite warning. The candidate adapter reached 60 of 62 lines and 13 of
+14 branches. Ruff, ty and DF12 passed. The revised task adds 295 net test lines
+and changes 12 files excluding this plan. Repeat full coverage on the
+integrated candidate.
+
+### Verification on the prerequisite merge
+
+The combined candidate on `09fed6c` passed 803 tests and ten snapshots.
+Instrumentation before extracting the shared refusal assertion covered 5,917 of
+6,089 project lines. Nose reported the repeated refusal check. After extraction
+all nine Make gates passed on tree `68f35571`. The two invalid inputs still
+exercise separate calls and the shared assertion checks the exact diagnostic.
+Neither consumer has adopted a published package.

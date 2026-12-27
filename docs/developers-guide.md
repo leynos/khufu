@@ -138,10 +138,16 @@ provider-surface checks.
 ### Test tooling
 
 The development group pins `pytest-bdd==9.0.1` and `hypothesis==6.170.42` in
-`pyproject.toml`. `pythonpath = ["."]` under `[tool.pytest.ini_options]` lets
-the test modules import namespace packages such as `tests.decision_records`.
-Hypothesis drives the properties in `tests/test_decision_record_rules.py`;
-pytest-bdd binds `tests/features/decision_records.feature` in
+`pyproject.toml`. Use the locked development requirement `syrupy>=7.0.4` for
+snapshot assertions in `tests/test_command_registry.py` against
+`tests/__snapshots__/test_command_registry.ambr`. The same test module binds
+`tests/features/command_registry.feature` with pytest-bdd. Run
+`tests/test_registry_validation.py` for generated registry invariants.
+
+`pythonpath = ["."]` under `[tool.pytest.ini_options]` lets the test modules
+import namespace packages such as `tests.decision_records`. Hypothesis drives
+the properties in `tests/test_decision_record_rules.py`; pytest-bdd binds
+`tests/features/decision_records.feature` in
 `tests/test_decision_records_bdd.py`. The other decision-record modules are
 listed under "Decision records".
 
@@ -376,8 +382,10 @@ allowed. The check does not analyse attribute access at runtime.
 The 33 commands in [design section 9](khufu-design.md#9-command-surface) are
 registered from `khufu.cli.descriptors.COMMANDS`. Use the same records for
 introspection and workflow examples. The parser constructs a request without
-dispatching application code. To inspect a smoke-plan request in a prepared
-development environment, run the following command.
+dispatching application code. If the parser selects help instead of a command,
+`parse_request` raises `khufu.cli.registry.NoOperationError`, a subclass of
+`ValueError`. To inspect a smoke-plan request in a prepared development
+environment, run the following command.
 
 ```sh
 uv run --locked python - <<'PY'
@@ -426,12 +434,160 @@ delivery. Do not retry by appending another document. The outer schema version
 is independent of the operation's result schema. Leave absent resource
 identifiers unset. Use the accepted status only for an acknowledged submission.
 
-Run `uv run --locked pytest -q tests/test_protocol*.py` after protocol changes.
+For deterministic request identifiers or private diagnostics, pass
+`Invocation(check, request_id_factory=make_id, report_error=observe_fault)` as
+the operation. Import `Invocation` from `khufu.cli.protocol`. This object owns
+a single parser generated from the same command descriptors for help and
+dispatch. Reuse it for sequential calls. The factory supplies the complete
+public request ID. The optional error observer receives only
+`(code, command, stage)`, where the command is the canonical name or empty
+before selection. Unexpected faults use `INTERNAL_ERROR` at stage `parse`,
+`operation` or `render`. At render time it also receives
+`CONTINUATION_UNAVAILABLE` and `RESPONSE_TOO_LARGE` for exit 70. The version
+1.0 error envelope omits the command and request ID. Route these fields to the
+private diagnostic sink at composition time. Without an observer no diagnostic
+is retained. An observer failure cannot replace the public outcome. Never send
+tracebacks, exception names or argument contents to the observer or write
+diagnostics to the result streams.
+
+After protocol changes run the focused suite.
+
+```sh
+uv run --locked pytest -q tests/test_bounds*.py tests/test_page_identity.py tests/test_protocol*.py
+```
+
 Review the stable snapshots and the independent classifications in those tests.
 The isolated wheel probe in `tests/protocol_wheel.py` checks both consumer
-bindings without running a job.
+bindings, two-page listing and report reconstruction, terminal cursors,
+generated help and rejection of invalid input without running a job.
 
-### Application contract discovery
+The pytest case in `tests/test_protocol_wheel.py` runs this probe as part of
+`make test`. It builds a wheel in a temporary directory under `build`, installs
+the locked runtime dependencies and checks installed dispatch in fresh child
+processes. It uses the protocol with test operations for paging and the
+installed console for `agent-context` and `skill-path`. The additional
+`tests/test_installed_context.py` check runs outside the checkout with an
+isolated configuration directory. To reproduce the probe from the repository
+root, use a fresh directory, install the locked runtime dependencies and run
+the installed package with isolated imports and closed standard input.
+
+```sh
+mkdir -p build
+out=$(mktemp -d "$PWD/build/protocol-wheel.XXXXXX")
+uv build --wheel --out-dir "$out"
+uv venv --python 3.14 "$out/.venv"
+UV_PROJECT_ENVIRONMENT="$out/.venv" uv sync --locked --no-dev --no-build --no-install-project
+uv pip install --no-deps --python "$out/.venv/bin/python" "$out"/*.whl
+timeout 15 "$out/.venv/bin/python" -I tests/protocol_wheel.py </dev/null
+```
+
+The probe must exit zero after checking both smoke bindings, continuations, the
+exact wire ceiling, one extra byte, conflict exit 5, invalid input and
+generated help. Keep `Request`, `Exit` and suggested arguments in the CLI
+adapter. Translate domain outcomes into envelope records there.
+
+## Command metadata and packaged instructions
+
+Use `khufu.cli.agent_context.agent_context` with a parsed request and an
+`Inventory` containing only public application and profile IDs. No deployment
+settings or Secret paths belong in this input. The projection deduplicates and
+sorts IDs. Its version describes the index. Descriptor schema names identify
+logical contracts. Expand the parsed request as JSON Schema from each parameter
+and its required set. Include the shared response schema once per expanded
+projection to avoid repeating the same envelope for every command. Keep encoded
+response limits in the shared writer.
+
+Use the same descriptors for the compact index and expanded contracts. Record
+process and network requirements when declaring inputs. Submission implies
+execution and network access. Keep cluster writes separate from submission.
+Cancellation can stop owned Jobs without submitting another job. Endpoint
+forwarding changes local state only. File delivery makes report retrieval a
+potential local write. The reported effects describe potential operations
+before dry-run handling. The workflow path resolves beside the installed
+package. Do not extract it into a temporary directory that vanishes when the
+CLI exits.
+
+Keep each command in `khufu/skills/SKILL.md` on its own line inside a shell
+fence marked `sh`. Run `uv run --locked pytest -q tests/test_agent_context.py`
+after any change. The behavioural test parses every invocation with Cyclopts
+and checks both smoke plans independently.
+
+The console script calls `khufu.console.main`, which passes the original
+arguments and streams to `khufu.cli.protocol.invoke`. Extend the dispatcher
+with an operation returning a shared success or failure object. Never render a
+response in a handler. Unavailable commands must fail without attempting work.
+When profile discovery lands, supply only validated profile names to the
+context projection.
+
+## Selecting bounded records
+
+Operations that expose a listing, log or pageable summary return
+`khufu.schemas.bounds.Page` to `khufu.cli.protocol.invoke`. Supply an
+authorized, immutable ordered sequence, a public revision, the collection key
+and any additional success metadata. For example,
+`Page(("episodic", "ghillie"), "apps-1")` uses the default `items` key. Reserve
+that key for the collection. Supply log lines without CR or LF. Change the
+revision whenever record order, contents or metadata change. A plain `Success`
+represents an indivisible response.
+
+Declare the shared limit and cursor options on every command offering a
+pageable summary, as in `report get`. The command adapter
+`khufu.cli.paging.resolve_response` selects from the operation's result without
+running the operation again. It rejects a continuation when the command cannot
+parse a cursor. The pure selector can raise TypeError or ValueError for invalid
+producer data, including non-JSON values and multi-line log records. The
+protocol handles these faults before writing either stream.
+
+The selector uses fixed-width request identifiers and cursor tokens. The
+default request identifier occupies 22 JSON bytes including quotes. Injected
+factories must preserve that encoded width for pageable responses so that a
+fresh identifier cannot change the page boundary on replay. A mismatch fails at
+rendering with exit 70 and no partial standard output. Other responses retain
+the ordinary identifier contract.
+
+The selector belongs beside the envelope encoder because it must account for
+the exact serialized metadata, identifiers and framing when choosing a page.
+The selector measures the encoded empty page, then charges each complete JSON
+item and separator once. The escaped string representation costs at least the
+UTF-8 line length. Thus the 65,536-byte wire cap also enforces the aggregate
+log budget, including separators. No separate log byte limit is specified in
+design table 3. Check the terminal candidate independently because dropping the
+token can make it fit. The renderer checks the whole machine document,
+including the newline, before choosing a destination.
+
+Machine output uses the destination's binary buffer when available. It writes
+UTF-8 and one LF, bypassing text encodings and newline translation on stdout
+and stderr. A text-only sink such as `StringIO` receives the framed string. If
+forwarding that string to a transport, preserve UTF-8 and LF unchanged. Human
+summaries use the text stream directly.
+
+The cursor binds the offset, source revision, command, collection key, resource
+filters and effective limit. The producer owns revision accuracy. A revision
+mismatch yields `STALE_PAGE`. Reusing a revision for changed records can
+silently mix pages. The public checksum detects accidental token changes. It
+cannot authenticate a caller. Always authorize access before returning records,
+even for an apparently valid continuation. Recomputing a token can only
+reposition within the authorized source. Keep all records, revision inputs and
+error codes safe for publication. Supply short stable error codes so that
+removing oversized detail preserves the original code.
+
+The context handler supplies a single ordered collection to the shared page
+selector. It groups selected records back into command, application and profile
+arrays. A tuple marks each profile internally so an application and profile
+with identical names stay distinct. Measure each emitted string without the
+marker. Charge a comma only after an earlier record in the same contiguous
+group. The revision covers all public data. Supply both ID sets in one
+Inventory so neither requires a second cursor. Declare local writes explicitly
+on non-submitting command inputs, even when the highest effect is a cluster
+write. Submitting a job writes local state.
+
+When a Page implementation changes the representation of an item, its
+`record_cost` method must measure the exact bytes added to the rendered page.
+Use the same empty envelope and shared selector. The installed context test
+runs the protocol probe with closed input. Other wheel witnesses can reuse the
+`installed_python` context manager in `tests/test_installed_context.py`.
+
+## Application contract discovery
 
 Use `khufu.application.contract.discover` with a `ContractSource` from
 `khufu.ports.contract`. The filesystem adapter `Checkout` binds a single
@@ -441,6 +597,15 @@ The immutable values in `khufu.domain.contract` preserve overlay order and sort
 environment bindings by name. Do not treat successful discovery as a durable
 authorization to use a path.
 
+The v1 schema owns the version, service references, codec pairings, instance
+counts and paired ingress fields. Direct construction of the immutable data
+classes does not validate these rules. Chart bindings describe application
+requirements and carry no Helm execution behaviour. Discovery uses the same
+pure decoder as in-memory validation. It maps checkout refusals to the
+corresponding contract field so both paths expose the same diagnostics. Only
+the schema constructs the protocol failure. The filesystem adapter performs the
+reads and containment checks.
+
 Reuse `khufu.schemas.contract.decode` for in-memory application contracts. The
 local table reader in `khufu.schemas.contract_fields` tracks escaped pointers
 through closed tables and array indexes. It is specific to these contract
@@ -449,3 +614,38 @@ input-error taxonomy. Pass that failure to the existing renderer without
 including raw parser exceptions or rejected values. Exercise the installed
 witness in the [ExecPlan](execplans/roadmap-1.5.1.md) separately from live
 application qualification.
+
+### Workspace inspection
+
+Use `inspect_workspace` in `khufu.application.workspace` with the
+`WorkspaceFile` adapter and a `Toolchain` from `khufu.domain.workspace`. Supply
+the expected distribution, version, wheel SHA-256 and release lock SHA-256
+independently of the workspace. Discovery raises `MissingIdentityError`,
+`PinMismatchError`, `ApplicationMismatchError` or `UnavailableWorkspaceError`
+for inspection failures. At the response boundary, pass these errors to
+`khufu.schemas.workspace.inspection_failure`. An absent selection maps to
+`MISSING_TOOLCHAIN_IDENTITY`. A different digest maps to a conflict at the
+affected toolchain field. The reader performs no installation or network
+discovery.
+
+The `WorkspaceSource` port separates the workspace read from checkout
+construction. Keep paths opaque until the comparison passes. Reuse
+`version_one_document`, the shared identifier grammar and the closed-table
+reader for application and workspace declarations. The workspace decoder
+translates table errors to its own safe `WorkspaceError.failure`. Application
+contract errors retain their own field pointers. Do not duplicate checkout
+containment or provenance checks in individual consumers.
+
+## Selecting local discovery inputs
+
+The console composes `WorkspaceFile` with the explicit candidate adapter. That
+adapter checks the installed distribution inventory, package bytes and metadata
+against the wheel, then measures both the wheel and lock bytes. Only the
+resulting independent identity reaches `inspect_workspace`. This is a local
+consistency check. A release must obtain independently verified estate metadata
+before supplying the same typed identity.
+
+Keep filtering inside the workspace service after pin comparison and before
+checkout construction. Route public records through the shared page selector.
+The listing revision covers the projected fields only. Agent context consumes
+the same validated application identifiers.

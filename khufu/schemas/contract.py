@@ -1,4 +1,8 @@
-"""Decode application contracts without consulting consumer code or paths."""
+"""Decode application contracts without consulting consumer code or paths.
+
+Validate closed tables through khufu.schemas.contract_fields and construct
+khufu.domain.contract values for discovery and in-memory callers.
+"""
 
 import dataclasses as dc
 import re
@@ -10,9 +14,10 @@ from khufu.schemas.contract_fields import (
     Table,
     checkout_path,
     container_path,
+    health_path,
 )
 
-_ID = r"[a-z0-9][a-z0-9_-]*"
+IDENTIFIER = r"[a-z0-9][a-z0-9_-]*"
 _BINDING = r"[A-Za-z_][A-Za-z0-9_-]*(?:\.[A-Za-z_][A-Za-z0-9_-]*)*"
 _CODECS = {
     "postgres.application-uri": ("postgresql-uri", "postgresql-asyncpg-uri"),
@@ -84,8 +89,8 @@ def _postgres(services: Table) -> model.Postgres | None:
     if type(count) is not int or count < 1:
         raise ContractError(table.at("instances"))
     return model.Postgres(
-        table.text("database", _ID),
-        table.text("owner", _ID),
+        table.text("database", IDENTIFIER),
+        table.text("owner", IDENTIFIER),
         count,
         table.text("storage", r"[1-9][0-9]*(?:Ki|Mi|Gi|Ti)"),
     )
@@ -126,7 +131,7 @@ def _variables(table: Table, services: Table) -> tuple[model.Variable, ...]:
     result = []
     for name in sorted(table.data):
         if not re.fullmatch(r"[A-Z_][A-Z0-9_]*", name):
-            raise ContractError(table.at(name))
+            raise ContractError(table.pointer)
         child = table.child(name)
         child.closed("source", "codec")
         source = child.choice("source", sources)
@@ -153,7 +158,7 @@ def _health(table: Table) -> model.Health:
     paths = {}
     for key in sorted(table.data):
         value = table.text(key)
-        if not container_path(value):
+        if not health_path(value):
             raise ContractError(table.at(key))
         paths[key] = value
     return model.Health(paths.get("live"), paths.get("ready"))
@@ -191,13 +196,13 @@ def _checks(table: Table) -> model.Checks:
     table.closed(*categories)
     return model.Checks(
         *(
-            table.strings(key, lambda text: bool(re.fullmatch(_ID, text)))
+            table.strings(key, lambda text: bool(re.fullmatch(IDENTIFIER, text)))
             for key in categories
         )
     )
 
 
-def _document(data: bytes) -> Table:
+def version_one_document(data: bytes) -> Table:
     """Separate malformed TOML from unknown schema versions.
 
     Returns
@@ -220,6 +225,19 @@ def _document(data: bytes) -> Table:
     return table
 
 
+# Fixed v1 vocabulary for the anti-drift rules in design section 4.2.
+_INFRASTRUCTURE_FIELDS = (
+    "chart_version",
+    "cluster_engine",
+    "controller_image",
+    "kind",
+    "lifecycle_hook",
+    "operator",
+    "raw_manifest",
+    "readiness_algorithm",
+)
+
+
 def decode(data: bytes) -> model.Contract:
     """Decode v1 TOML into immutable data.
 
@@ -232,7 +250,7 @@ def decode(data: bytes) -> model.Contract:
     --------
     Calling decode with the section 6.2 example returns application corbusier.
     """
-    root = _document(data)
+    root = dc.replace(version_one_document(data), forbidden=_INFRASTRUCTURE_FIELDS)
     root.closed(
         "schema_version",
         "application",
@@ -249,7 +267,7 @@ def decode(data: bytes) -> model.Contract:
     services = root.child("services", optional=True)
     services.closed("postgres", "cache")
     return model.Contract(
-        root.text("application", _ID),
+        root.text("application", IDENTIFIER),
         model.Image(image.path("context"), image.path("dockerfile")),
         _chart(root.child("chart")),
         _postgres(services),

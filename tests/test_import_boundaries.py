@@ -265,3 +265,17 @@ def test_generated_package_trees(routes: dict[str, str]) -> None:
         result = rules.scan(root)
         assert result == tuple(sorted(expected)), "Unexpected package diagnostics"
         assert rules.scan(root) == result, "Repeated scan changed ordering"
+
+
+def test_workspace_policy_independent_of_envelope() -> None:
+    """Workspace discovery may decode declarations but cannot select CLI exits."""
+    source = (PACKAGE / "application/workspace.py").read_text(encoding="utf-8")
+    forbidden = {"khufu.schemas.envelope", "khufu.schemas.workspace.WorkspaceError"}
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, ast.Import | ast.ImportFrom):
+            continue
+        targets = set(rules._targets(node, "khufu.application"))
+        if isinstance(node, ast.ImportFrom):
+            (base,) = rules._targets(node, "khufu.application")
+            targets.update(f"{base}.{name.name}" for name in node.names)
+        assert not targets & forbidden, "Workspace policy imported a CLI diagnostic"

@@ -1,6 +1,7 @@
 # 1.5.1. Discover versioned application contracts without executing code
 
-Status: IMPLEMENTED locally. Full repository and hosted gates pending.
+Status: PR #66. Local and hosted gates passed at `ba1259c`. Renew verification
+for the additional decoder mapping controls.
 
 ## Purpose / big picture
 
@@ -78,9 +79,10 @@ Model a valid input as a finite typed tree and a root directory. A JSON Pointer
 consists of slash-separated key or array-index components, escaping a tilde as
 `~0` and slash as `~1`. Every closed table checks its local allowed set before
 constructing values. A forbidden key added to a valid table must therefore fail
-exactly at the parent pointer extended by its escaped name. Only explicitly
-dynamic mappings such as environment names may accept new names, and their
-children remain closed. Reject booleans as integers. Unknown versions report
+at the exact field pointer for the fixed infrastructure vocabulary. All other
+unknown names fail at the containing table without echoing the key. Dynamic
+mappings such as environment names may accept new names, and their children
+remain closed. Reject booleans as integers. Unknown versions report
 `/schema_version` and the supported set. Invalid UTF-8, duplicate keys and
 malformed TOML fail at the document boundary.
 
@@ -164,7 +166,7 @@ make fmt
 make check-fmt
 make typecheck
 make lint
-make test
+make test PYTEST_XDIST_WORKERS=1
 make test-workflow-contracts
 make audit
 make markdownlint
@@ -176,26 +178,67 @@ uv venv --python 3.14 build/contract-wheel/.venv
 UV_PROJECT_ENVIRONMENT=build/contract-wheel/.venv uv sync --locked --no-dev --no-build --no-install-project
 uv pip install --no-deps --python build/contract-wheel/.venv/bin/python build/contract-wheel/*.whl
 build/contract-wheel/.venv/bin/python -I - "$EPISODIC_ROOT" "$GHILLIE_ROOT" <<'PY'
-import sys
+import json, secrets, shutil, sys, tempfile
 from pathlib import Path
 from khufu.adapters.contract import Checkout
 from khufu.application.contract import discover
+from khufu.schemas.contract import ContractError
+from khufu.schemas.envelope import encode
+
 assert Path(sys.prefix) in Path(discover.__code__.co_filename).parents
-episode, report = (discover(Checkout(Path(p))) for p in sys.argv[1:])
+e, g = map(Path, sys.argv[1:])
+episode, report = (discover(Checkout(p)) for p in (e, g))
+for item in (episode, report):
+    assert (item.image.context, item.image.dockerfile) == (".", "Dockerfile")
+    assert item.chart.path == "charts/" + item.application
+    assert len(item.environment) == 1
+    assert item.environment[0].codec == "postgresql-asyncpg-uri"
+    assert item.environment[0].source == "postgres.application-uri"
+    assert not item.checks.fixtures and not item.storage.persistence_required
 assert episode.application == "episodic"
+assert episode.chart.values == ("charts/episodic/values.local.yaml",)
 assert episode.storage.writable_paths == ("/tmp",)
 assert episode.checks.migrations == ("alembic-upgrade",)
 assert episode.checks.functional == ("series-profile-create-read",)
 assert episode.chart.bindings.application_secret == "existingSecretName"
 assert episode.environment[0].name == "DATABASE_URL"
-assert episode.health.ready == "/health/ready"
+assert (episode.health.live, episode.health.ready) == ("/health/live", "/health/ready")
 assert report.application == "ghillie"
+assert report.chart.values == ("tests/helm/fixtures/values_local.yaml",)
 assert report.chart.bindings.application_secret == "secrets.existingSecretName"
 assert report.environment[0].name == "GHILLIE_DATABASE_URL"
-assert report.environment[0].codec == "postgresql-asyncpg-uri"
 assert report.checks.functional == ("deterministic-report",)
-assert report.health.ready == "/ready"
-print(episode.application, report.application, "installed discovery passed")
+assert not report.checks.migrations and not report.storage.writable_paths
+assert (report.health.live, report.health.ready) == ("/health", "/ready")
+
+def rejection(root, pointer, allowed, canary):
+    try:
+        discover(Checkout(root))
+    except ContractError as error:
+        rendered = encode(error.failure, command="app get", request_id="probe")
+        assert canary not in rendered and canary not in str(error)
+        problem = json.loads(rendered)["error"]
+        assert problem["code"] == "INVALID_CONTRACT" and problem["field"] == pointer
+        assert problem["allowed"] == allowed and problem["received"] is None
+    else:
+        raise AssertionError("Expected installed discovery to reject input")
+
+with tempfile.TemporaryDirectory(dir=e.parent) as temp:
+    bad = shutil.copytree(g, Path(temp) / "nested", symlinks=True)
+    escape = shutil.copytree(e, Path(temp) / "escape", symlinks=True)
+    canary = secrets.token_hex(18)
+    contract = bad / ".khufu.toml"
+    marker = "[services.postgres]"
+    text = contract.read_text()
+    contract.write_text(text.replace(marker, marker + f'\nkey{canary} = true'))
+    rejection(bad, "/services/postgres", ["database", "instances", "owner", "storage"], canary)
+    contract.write_text(text.replace(marker, marker + f'\noperator = "{canary}"'))
+    rejection(bad, "/services/postgres/operator", ["database", "instances", "owner", "storage"], canary)
+    overlay = escape / episode.chart.values[0]
+    overlay.unlink()
+    overlay.symlink_to(g / report.chart.values[0])
+    rejection(escape, "/chart/values/0", [], canary)
+print("episodic ghillie installed discovery and all rejection cases passed")
 PY
 ```
 
@@ -236,7 +279,34 @@ No consumer or cluster state needs reversal.
 - [x] 27 December 2026. Revised optional shapes and consumer controls after
       review.
 - [x] 27 December 2026. EP-M1 implementation and installed discovery.
-- [ ] Verify full gates and publish EP-M1.
+- [x] 27 December 2026. Passed repository and hosted gates and published
+      EP-M1 in PR #66 at b910a10.
+- [x] Addressed assessment 8122062983 and requalified installed discovery.
+- [x] Integrated with `53ff379`. All local gates passed with 435 tests and
+      five snapshots. Hosted runs 52120947058 and 52120947134 succeeded on
+      `bc8382d`.
+- [x] Requalified the integrated wheel and strengthened the import control
+      for assessment 8122413207.
+- [x] Revised tests and evidence at `f9a3b2d` passed 437 tests and the local
+      gates. Hosted runs 52122336511 and 52122336588 passed on that revision.
+- [x] Reproduced the unknown-key disclosure and verified the corrected
+      installed candidate against both consumers.
+- [x] Candidate `bfc5511` passed 475 tests and hosted runs 52124616248 and
+      52124616240. The earlier redaction evidence predates the fixed
+      infrastructure vocabulary below.
+- [x] The fixed vocabulary and assigned flags passed all nine gates at
+      `d3ea0e3d6641997b0da1a746b9a8d006ef013a88`, including 504 tests.
+      Hosted runs 52126830860 and 52126830793 passed. Local logs use
+      `/tmp/*-khufu151-flags.out`. The installed witness below predates only
+      the protocol change, which did not alter discovery or encoding.
+- [x] 27 December 2026. Parent `ce9b896` added generated routing tests.
+      Parent `4f0f1c6` corrected their assertion formatting.
+- [x] 27 December 2026. Head `e1f246c` integrated `4f0f1c6`, checked both
+      directory roles and passed the nine local gates with 518 tests.
+- [x] 27 December 2026. Head `ba1259c` verified ingress field combinations.
+      All 521 tests and five snapshots passed. Hosted CI 52133933418 and Act
+      Validation 52133933476 passed.
+- [ ] Renew integrated gates and hosted review for the mapping tests.
 
 ## Surprises & discoveries
 
@@ -276,6 +346,61 @@ above with `build/contract-integrated` as the output directory gave SHA-256
 `episodic ghillie installed discovery passed` (exit 0) using fresh private
 copies of both pinned revisions. This proves installed discovery only.
 
+### Published candidate and review repair
+
+PR #66 at `b910a109bf9bcaac402a57558307da61af469b64` passed 397 tests with one
+worker. Hosted runs 52118722919 and 52118722897 passed. The audit ran pip-audit
+against the locked development environment. The unpublished local khufu-cli
+0.1.0 was excluded. The other 62 installed package pins are reproducible from
+this revision's `uv.lock` with SHA-256
+`b02b1f76eb9ba933200156b77814f4e80a8339ef92a281811a671da253581f88`. The sorted
+inventory below has SHA-256
+`725652590ca5a11bf6cbe246d28a3c9d850bf0de4ff0601daa800656db29469e`.
+
+```sh
+uv pip list --python .venv/bin/python --format freeze | grep -v '^khufu-cli==' | LC_ALL=C sort | sha256sum
+```
+
+Assessment 8122062983 showed that a directory predicate admitted invalid HTTP
+paths. Twenty new cases failed before separating HTTP syntax and decoded parent
+checks from container paths. The generated examples now vary valid application
+names, counts and optional tables. Each baseline must decode before injecting a
+forbidden field. A separate inventory specifies all sorted local alternatives.
+Compare serialized errors across directories and check encoded failures for
+generated canaries. All 77 focused tests and one snapshot passed without
+changing Hypothesis deadlines. The four changed Python files scored 10.00 in
+CodeScene.
+
+The revised installed witness above ran in `build/contract-review` on fresh
+copies of both pinned consumers, with wheel SHA-256
+`820de8caf6262d597c0a244e69bea9d17916e1c728bb5e61ce3b68469c590047`. It printed
+`episodic ghillie installed discovery and all rejection cases passed` (exit 0).
+Both extra copies were removed on exit. This evidence qualifies the discovery
+library only.
+
+### Integrated candidate and import control
+
+The clean PR #66 source at `bc8382dac7dacf874b6bdddc606b57628199ff93` had Git
+tree `65452df5636e66cfa3881a6b30a8fc698e94feae`. Repeating the installed
+witness in `build/contract-bc8382d` produced wheel SHA-256
+`14cd3a18da4efd3b86a5408b6422fffa27fb648025d35302fd704a752359819a`. The
+isolated interpreter exited 0 on fresh copies of the pinned consumers.
+
+- Episodic preserved its local chart values, writable mount, migration and
+  series checks, database binding and live and ready paths.
+- Ghillie preserved its chart overlay, nested Secret binding, asynchronous
+  database URI declaration, report check and health and readiness paths.
+- The installed service rejected the unknown PostgreSQL operator field at
+  `/services/postgres/operator` with the exact local alternatives and the
+  escaping overlay symlink at `/chart/values/0` with no alternatives. Both
+  failures passed the serialized error checks. No release was published.
+
+The discovery scenario now monitors filesystem import origins and package
+search locations during both calls. A subsequent deliberate sentinel import
+must register and execute. Injecting an unrelated checkout module and removing
+it from the module cache after each import failed the no-import assertion.
+Without that mutation all 77 focused tests and one snapshot passed.
+
 ## Revision note
 
 Initial draft incorporates Wyvern findings and the two pinned source trees.
@@ -283,3 +408,118 @@ Initial draft incorporates Wyvern findings and the two pinned source trees.
 Expert review fixed the optional declaration shapes and exact consumer paths,
 added deterministic error and canary checks and clarified the limits of
 installed discovery. The CLI remains assigned to 1.5.4.
+
+The review revision adds HTTP path validation and installed refusal cases. The
+integrated gates for that revision completed at `f9a3b2d`.
+
+## Shared diagnostic correction
+
+Review 8122813281 identified a disclosure in the shared table reader. Four new
+cases failed before the repair. A valid identifier can be an unknown key, so
+the public pointer stops at its containing table, including the empty pointer
+for the root. Known schema fields, valid variable names and array indexes
+retain their locations. Invalid variable names stop at `/environment`.
+
+The two focused application contract and discovery modules passed 81 tests with
+one snapshot. Ruff and ty passed. CodeScene scored all three changed Python
+files 10.00. The updated installed probe above passed on the pinned consumer
+copies with a generated unknown key in the Ghillie PostgreSQL table. The wheel
+in `build/key-wheel` had SHA-256
+`4843b198e8b14a8f31c7a511b423cd2241517df1c0d8f47ae1d7bfa0d864a9e7`. The
+historical operator pointer recorded above predates this correction.
+
+## Fixed infrastructure vocabulary
+
+Review 8123000981 distinguishes the §4.2 names from arbitrary input. The
+decoder supplies a fixed tuple to its closed tables. Other schemas default to
+no reportable forbidden names. The generated property and both mixed-key cases
+failed before correction. All 91 focused contract and discovery tests then
+passed, including a snapshot and serialized near-miss canaries. Ruff and ty
+passed. CodeScene scored the three changed Python files 10.00.
+
+The updated installed witness used base
+`bfc55112d3455d09bbabcbd814f96d6c0cee7fac` with the corrected `khufu/` package
+tree `104e4252401d3fc9cd1da25330250973b39a2703` and unchanged `pyproject.toml`
+blob `7984a5f4b5e89953a13c456c94abd13df400cff4`. Compare
+`git rev-parse HEAD:khufu HEAD:pyproject.toml` after committing. The wheel in
+`build/vocabulary-wheel` had SHA-256
+`bd39dd611905d66625787ac4ed4db23cc84b65f6797e88f88860b1457eaf2b7b`. The
+isolated interpreter passed both pinned consumer probes, the escaping overlay
+refusal and both PostgreSQL key cases. Only the exact fixed operator field
+extended the table pointer. This supersedes the earlier key-wheel witness.
+
+## Directory checks and generated inputs after review 8121966753
+
+The original 91 contract and discovery tests passed on
+`7d1a7526acb1887319088372c934b67c2357ead3`. Reassessing the tolerance for the
+review findings gives 1469 Python lines across the eight task files, 69 above
+the initial estimate. The additional 134 test lines cover two omitted input
+roles and generated properties. Each file stays below 400 lines. No runtime
+dependency or configuration changed.
+
+Both directory roles now start with a valid consumer and exercise an external
+symlink, missing directory and regular file, with an exact pointer in every
+case. Removing the image context yield from the in-memory discovery module
+failed exactly its three cases. Removing the chart path yield instead failed
+the other three. Both mutation runs exited 1. Generated tests cover symlink
+chains through the public checkout port, path grammar and spelling, pointer
+round trips, unknown-key redaction and arbitrary input bytes. TOML requires
+escaping DEL even when the JSON string writer leaves it literal.
+
+The developer guide records the existing boundary. The pure schema decoder
+enforces v1 policy before constructing data. The domain type now describes the
+data without claiming that direct construction validates the contract.
+Discovery retains its documented field diagnostics and delegates protocol
+failure construction to the schema. This preserves the workspace caller's error
+handling and the approved application-owned chart bindings.
+
+The two contract modules and both import boundary modules passed 185 tests and
+one snapshot with one worker. Ruff and ty passed. CodeScene scored each test
+module 10.00 and returned no score for the data classes. The installed probe
+above passed in `build/contract-directories` on both pinned consumer copies and
+all three refusal cases. The only package edit relative to the revision above
+was the domain docstring. The staged package tree was
+`e47501d1865f9394db0c055f48c7fdaea592424a` and the wheel SHA-256 was
+`db8a2319d32af80cb43b0e78d4d23811ce04b456e32b414affca6eaac02f3504`.
+
+Integrating `4f0f1c6` into `7d1a752` and correcting the assertion and match
+style passed all nine local gates, with 518 tests and five snapshots.
+
+## Candidate evidence and review 8124541960
+
+At `ba1259c7a2345599b5b545e63ae6f8822d31bd32` on
+`4f0f1c61f16b3247a51009c5a0765bf5c2116097`, the reported gate sequence was
+`make fmt`, `make check-fmt`, `make typecheck`, `make lint`,
+`make test PYTEST_XDIST_WORKERS=1`, `make test-workflow-contracts`,
+`make audit`, `make markdownlint` and `make nixie`. The audit excluded the
+unpublished local project. Hosted CI confirmed 521 tests and five snapshots.
+
+Omitting either directory role independently defeated its three checks for
+external links, missing directories and files. Omitting either ingress binding
+defeated both the corresponding incomplete-pair test and the complete-pair
+test. Ignoring a lone host binding defeated its incomplete-pair case. All five
+mutation runs exited 1. Assessment 8124541960 found no confirmed runtime defect
+and requested this record.
+
+Reassess before expanding the positive mapping coverage. The integrated task
+uses 1522 Python lines across eight files. Allow 1580 for direct decoder and
+filesystem discovery assertions against `4f0f1c6`, retaining the existing
+fixture and guide limits. Keep the approved schema and public API unchanged.
+
+The Corbusier example declares identical database and owner names. A second
+checkout uses distinct names, a different size and instance count, nested image
+bindings and ordered mount paths. The original fixture checks the omitted
+persistence flag and Redis protocol. A separate declaration supplies different
+sequences in each check category, in a different table order.
+
+Fourteen isolated mutations exited 1 at the intended assertions. Redirect each
+check category, database and owner, and each of the three image bindings to
+another field in turn. Substitute the fixture defaults for instance count and
+storage, change the cache protocol, invert the persistence default, discard
+explicit persistence and reverse the mount order. The unmodified focused
+command above passed 106 tests and one snapshot. Ruff, ty, both Pylint checks,
+Interrogate, Ambrleaks, Skylos, Vulture and Nose passed. CodeScene scored both
+399-line test modules 10.00. The task now uses 1577 net Python lines.
+
+The staged repair on `ba1259c` passed all nine local gates, including 523
+tests. Hosted checks and review remain separate.

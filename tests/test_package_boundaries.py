@@ -59,6 +59,8 @@ def test_seeded_lint_boundary(tmp_path: Path) -> None:
         package = tmp_path / "khufu" / layer
         package.mkdir(parents=True)
         (package / "__init__.py").touch()
+    workspace = Path("khufu/application/workspace.py")
+    shutil.copyfile(ROOT / workspace, tmp_path / workspace)
     probe = tmp_path / "khufu/domain/boundary_probe.py"
     probe.write_text("\n\nimport logging as log\n", encoding="utf-8")
     command = _builder(sys.executable)(
