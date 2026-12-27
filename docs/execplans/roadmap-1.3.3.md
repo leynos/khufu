@@ -281,3 +281,21 @@ After repair, all 63 focused cases passed. Ruff, ty and whitespace checks
 passed. CodeScene scored all five changed Python files 10.00. Against
 `529931e`, 400 production lines, 581 Python test lines and five feature lines
 total 986 of 1000. Developer documentation adds 20 lines.
+
+## Local variable rendering after assessment 8122911102
+
+At `a46b07b`, 314 tests and hosted runs 52123836843 and 52123836902 passed.
+With sensitive-name detection disabled in a child, pytest exposed a generated
+canary through local variables. Suppress the traceback for this explicit
+failure so that neither the helper nor its callers render their arguments. Keep
+the fixed reason visible. Check stdout and stderr independently for invalid
+events to distinguish channel failures during CLI integration.
+
+The negative control ran one serializer case and six real worker cases under
+`--tb=long --showlocals`. Both runs exited 1 with all seven failures. After
+repair, the captured report retained seven failure reasons without the canary
+or its base64 form. Inspect both streams in memory and discard the report.
+
+All 63 focused cases passed after restoring detection. Ruff, ty and the Nose
+duplication check passed. CodeScene scored the changed module 10.00. The two
+additional lines bring the total including features to 988 of 1000.

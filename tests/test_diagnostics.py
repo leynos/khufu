@@ -37,7 +37,7 @@ def _variants(secret: str) -> tuple[str, ...]:
 def _check_safe(text: str, secret: str) -> None:
     """Fail without including the diagnostic or canary in pytest output."""
     if any(item in text for item in _variants(secret)):
-        pytest.fail("Credential reached diagnostic output")
+        pytest.fail("Credential reached diagnostic output", pytrace=False)
 
 
 @pytest.mark.parametrize(
@@ -264,7 +264,9 @@ def test_invalid_fields_never_reach_handler(
     result = publish_diagnostic(7, Event("unsafe", {"unknown": invalid}), diagnostics)
     assert diagnostics.close(), "Failed to flush empty worker"
     assert result == (7, False), "Invalid event changed outcome"
-    assert capfd.readouterr() == ("", ""), "Invalid event was rendered"
+    out, err = capfd.readouterr()
+    assert not out, "Invalid event reached stdout"
+    assert not err, "Invalid event reached stderr"
 
 
 @pytest.mark.parametrize("error", [KeyError, OSError, RuntimeError])
