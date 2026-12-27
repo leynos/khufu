@@ -89,7 +89,7 @@ extraction can be judged by parity rather than memory. See khufu-design.md §3,
     [run record](../tests/fixtures/baseline/episodic/preview.toml)
     identifies the owned, deleted cluster `khufu-dasc6r6c`. Ordinary tests
     verify that record without provisioning a cluster.
-- [ ] 1.2.2. Capture Corbusier's operator-hosting model as a baseline record
+- [x] 1.2.2. Capture Corbusier's operator-hosting model as a baseline record
   under `tests/fixtures/baseline/corbusier/`.
   - Requires 1.1.2.
   - Record CloudNativePG (CNPG) and Hyperspike Valkey installation, namespace

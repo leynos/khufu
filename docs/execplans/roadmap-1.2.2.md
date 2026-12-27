@@ -1,0 +1,245 @@
+# 1.2.2. Capture Corbusier operator hosting
+
+Status: IMPLEMENTED. Local and hosted gates passed on `5c516c2`.
+
+## Purpose and conformance basis
+
+Before replacing Corbusier's local infrastructure, preserve its database, cache
+and chart contracts. A reviewer can trace both application environment
+variables to operator-managed Secret keys and distinguish the Valkey resource
+that Corbusier emits from the upstream example.
+
+At Khufu `568e19d79cd89776ad07c6241718c335a3df4f5e`, the terms of reference,
+design sections 3.1, 3.2 and 7.1, accepted ADR 0002 (1.1.2) and roadmap 1.2.2
+govern EP-M1. ADR 0004 reserves shared specifications for Nile Valley. This
+baseline is historical evidence only.
+
+## Context and orientation
+
+Compare Corbusier `613f23b309366302c1a04e9201fc5189c05dad4e` with
+`063a499f1702e4cdcfc9f6a2bc4286df3e76d30c`. Read the orchestration, config,
+cnpg, valkey, deployment and k8s modules under `scripts/local_k8s/` and the
+local values and Deployment template in `charts/corbusier/`. The eight files
+match byte for byte. The earlier Khufu foundation tests use pytest over
+repository records. No comparable baseline budget was found.
+
+## Constraints
+
+Keep the source discrepancy visible. No credential values, live installation,
+alternative provider, new renderer, consumer edits or platform qualification.
+Do not infer ownership of existing resources from names.
+
+## Tolerances (exception triggers)
+
+Measure net additions with `git diff --numstat 568e19d` after staging. Exclude
+ExecPlans. Allow 230 lines of test and Make code for decoding and exercising
+the record, 160 lines of configuration for one TOML fixture covering both
+services and the chart, and 40 lines of documentation for roadmap and
+provenance. Reassess before exceeding any category or altering contracts.
+
+## Risks
+
+Resource names may conceal wrong key mappings. Render with a distinct
+non-secret name. Upstream examples may move, so compare exact blob IDs. The
+source helper installs unpinned charts. Do not invent operator versions or list
+controller-generated objects as direct creations.
+
+## Verification plan
+
+Model the data as operator releases, namespaced instances, credential
+references and a map from environment names to application Secret keys. A
+binding is complete if its key comes from the right instance in the same
+namespace and the rendered Deployment selects it. Verify the two independent
+paths and the unequal API groups explicitly. Trust the pinned Git objects and
+Helm rendering. These finite observations warrant named pytest cases and a real
+render, with no algorithmic proof or new end-user behaviour.
+
+## Plan of work and acceptance
+
+EP-M1 starts with `uv sync --locked --python 3.14` at the Khufu root. Add
+`tests/test_corbusier_baseline.py`. Run
+`uv run --locked pytest -q tests/test_corbusier_baseline.py` and require a
+missing record failure. Populate
+`tests/fixtures/baseline/corbusier/hosting.toml` from the identified sources.
+Record namespace responsibilities, resources, selectors, waits, bootstrap,
+requests, operator Secret lookups, URI handling and chart bindings. Compare the
+emitted Valkey identity with the two objects cited by design footnotes 15 and
+16. Repeat the focused command, then temporarily swap the two key mappings.
+Require a binding failure and restore the original fixture.
+
+In the Corbusier checkout at the second revision run the following command.
+
+```bash
+helm template corbusier charts/corbusier --namespace corbusier \
+  --values charts/corbusier/values.local.yaml --set existingSecretName=probe-name \
+  --set image.repository=corbusier --set image.tag=local
+```
+
+Compare every rendered kind and name with the fixture. Verify both
+`secretKeyRef` names equal `probe-name` and their keys match the intended
+variables. Replace `existingSecretName` with `secrets.existingSecretName` and
+require schema rejection. This distinguishes Ghillie's nested binding. The
+ordinary tests must work without the consumer checkout.
+
+Mark 1.2.2 after these observations agree. Run `make fmt`, `make check-fmt`,
+`make typecheck`, `make lint`, `make test`, `make test-workflow-contracts`,
+`make audit`, `make markdownlint`, `make nixie` and `git diff --check`
+sequentially with `UV_PYTHON=3.14`. Require zero exits and confirm that the
+result retains the design hazard without adopting the legacy substrate.
+
+## Recovery
+
+Render locally again from clean sources if the chart changes. Preserve any
+different result against its own revision. Revert the implementation commit as
+one unit if a transcription error invalidates the record. No cluster resources
+are created or destroyed.
+
+## Progress
+
+- [x] 27 December 2026. EP-M2 verified on clean `5c516c2`. The sequential
+      `make fmt`, `make check-fmt`, `make typecheck`, `make lint`, `make test`
+      (143 passed), `make test-workflow-contracts`, `make audit`,
+      `make markdownlint`, `make nixie`, pinned `make test-corbusier-render`
+      (one passed) and `git diff --check` all exited zero. Audit excluded the
+      unpublished local package. Hosted runs 52106734141 and 52106734149
+      passed. Renew hosted checks for this status update before merge.
+
+- [x] 2026-12-27 11:37 UTC. Compared sources and rendered the real chart.
+- [x] 2026-12-27 11:40 UTC. EP-M1 verified the record and negative controls.
+
+## Surprises & discoveries
+
+The local Deployment marks both Secret references optional. Rendering the right
+names alone cannot prove application connectivity.
+
+## Decision log
+
+Keep the record in tests. It must never become a second source of runtime
+fixture specifications.
+
+## Outcomes & retrospective
+
+On CPython 3.14.7 all four tests first failed with a missing record. All four
+passed with the fixture. Swapping the two application keys failed both binding
+cases while leaving the other two tests green. Restoring the fixture returned
+four passes.
+
+Helm v4.1.1 rendered all five recorded kind and name pairs in order. Both
+Deployment references used `probe-name`, preserved their respective keys and set
+`optional: true`. The nested override exited 1 with
+`additional properties 'secrets' not allowed`. Both source revisions use chart
+tree `7694372837d2513dce395113ba8314e2239450ab`. The pinned upstream example
+and Go type confirm the API mismatch and replica limitation in section 3.2. No
+live operator, credentials or cluster were involved.
+
+## Revision note
+
+Initial scope separates the historical API mismatch from later qualification.
+
+Peer review requires exact Valkey identities (`valkey.io/v1alpha1` and
+`hyperspike.io/v1`, both kind `Valkey`) and both upstream blob IDs. Separate
+example identity from the Go type's topology semantics. Confirm both rendered
+references are optional and the negative control explicitly names the rejected
+`secrets` property. Bind the render to the second revision and record the chart
+tree identity to cover schema and helper changes.
+
+EP-M1 now records the two failing controls and the successful render. The
+source hazard remains open for later operator qualification.
+
+The first lint run reported C9102 for missing assertion diagnostics. Added
+specific failure messages and reran the focused tests. All four passed.
+
+After adding assertion diagnostics, the sequential repository gates passed on
+27 December 2026 with 142 tests. The audit excluded unpublished Khufu. The
+observed chart bindings and the upstream mismatch remain source and rendering
+evidence only.
+
+Review correction on 27 December 2026. The original source record omitted the
+empty username and the position of the encoded Valkey password. The new test
+failed on the missing URI template, then all five focused tests passed with a
+synthetic encoded component. The template preserves the helper's password-only
+authentication and contains no credentials.
+
+## EP-M2. Repeat the real render and exercise binding failures
+
+- [x] 2026-12-27 11:54 UTC. After the URI repair, 143 tests and both
+  hosted jobs passed on `4a53f32`.
+- [x] 2026-12-27 12:00 UTC. Automated the render comparison, binding
+  mutations and URI round trip.
+
+Review highlighted the difference between recorded fixture checks and the
+manual render. Under the owner's authorization to revise plans, allow 230 net
+code lines instead of 150. The original 94 test lines leave 56 for negative
+cases and the property. The additional 80 cover a dedicated Make target and an
+explicit pytest render check. Keep other budgets unchanged. The new target
+requires a local Corbusier Git repository and Helm. Ordinary pytest collection
+must remain independent of both. No network fetch, untrusted shell
+interpolation or automatic skips are needed.
+
+Run `make test-corbusier-render CORBUSIER_REPO="$repo"` with the absolute path
+of a local repository containing the pinned revision. Export only the pinned
+chart to a private build directory using `git archive`. Render with the EP-M1
+arguments. Compare kinds, names and the two optional references against the
+fixture in an explicitly invoked pytest file under `tests/`. Fail on a missing
+prerequisite. First run the comparison against a render with a wrong Secret
+name and require the specific binding failure. Retain only safe comparison
+results. Never apply the chart.
+
+For each binding perturb the recorded key and require a diagnostic from the
+same check as the positive test. Generate arbitrary Unicode components with
+Hypothesis, percent-encode them with no safe delimiters, and verify that
+parsing the URI preserves the empty username, decoded component, host and port.
+Include reserved delimiters and non-ASCII text explicitly. Run the focused
+tests and the full EP-M1 gates. Revert this increment together if it fails to
+reproduce the pinned chart.
+
+Revision note: automate the previously manual comparison and preserve the
+source-only boundary of ordinary fixture tests. No scheduled reporting workflow
+is part of the diff against the verified base.
+
+Peer review requires the pinned chart tree with Git replacements disabled, a
+quoted environment variable for the repository path, and no raw YAML in logs.
+Compare resource identities with multiplicity. Require one Deployment, one
+intended container and one reference per binding against an independent probe
+name. Check the recorded template with a double-encoding mutation.
+
+EP-M2 evidence on 27 December 2026. A render using `wrong-name` failed with
+`Wrong rendered Secret binding for DATABASE_URL` (Make exit 2). The pinned
+chart passed with `probe-name` using Helm 4.1.1. An empty repository setting
+failed before rendering (Make exit 2). No rendered YAML was retained.
+
+Both historical binding cases now reject a perturbed key. Double encoding the
+generated component failed the explicit reserved-delimiter and Unicode example.
+After restoration all five focused tests passed on CPython 3.14. The standalone
+render check remains separate from ordinary collection.
+
+Revision note: recorded the negative controls and documented the explicit
+render target. The first lint run flagged the empty username check. The revised
+assertion rejects both an absent and a non-empty username.
+
+- [x] 2026-12-27 12:07 UTC. The EP-M2 repository gates passed on
+  `d735c21` with 143 ordinary tests and one explicit render test.
+- [x] 2026-12-27 12:08 UTC. Separated the binding check from the inventory
+  comparison after CodeScene reported complexity 12. The wrong-name control
+  still failed specifically on the database binding, the pinned render passed
+  and `cs check tests/corbusier_render.py` scored 10.00.
+
+Revision note: the helper keeps Secret selection independent of resource
+discovery. The gate results appear under Progress.
+
+- [x] 2026-12-27 12:11 UTC. Verified the required manual prerequisite
+  gate on `896362a`. An empty setting, relative path, absent absolute directory
+  and mismatched chart tree each failed with the expected diagnostic before
+  Helm. A valid repository reached the Helm sentinel, confirming that the guard
+  detects a render attempt.
+
+Revision note: the developer guide records the required Bash gate. It alters
+the expected tree only in a temporary Makefile. The tracked target and chart
+remain unchanged.
+
+### Integration with the landed Episodic baseline
+
+The combined tree `f5a66a7d` from `158423f` and `bf4d5c3` passed all nine local
+Make gates, including 285 tests. The audit excluded the unpublished package.
+Logs are at `/tmp/<target>-khufu-roadmap-1.2.2-merged-bf4d5c3.out`. Both
+baseline procedures remain separate in the developer guide.

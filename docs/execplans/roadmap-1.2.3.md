@@ -173,7 +173,8 @@ The eight pending cases live in
 `tests/fixtures/baseline/hazards/register.toml`. The independent expectations in
 `tests/test_source_hazards.py` cover the five normalized design paragraphs and
 retain the exact source identities in the table above. No closure or runtime
-reproduction is claimed. The two prerequisites remain open.
+reproduction is claimed. PR #72 landed as `bf4d5c3`. PR #59 remains open at
+`105fe28`, so acceptance still depends on the Corbusier baseline.
 
 On 27 December 2026 both PRs targeted
 `568e19d79cd89776ad07c6241718c335a3df4f5e`. PR #72 advanced to
@@ -482,3 +483,11 @@ The Make targets `fmt`, `check-fmt`, `typecheck`, `lint`, `test`,
 `test-workflow-contracts`, `audit`, `markdownlint` and `nixie` each passed. The
 suite passed 293 tests. The audit excluded the unpublished local package. The
 local logs are at `/tmp/<target>-khufu123-merged-f6a83ae.out`.
+
+### Both baseline records together
+
+After #72 landed, #59 integrated the same squash. The comparison now targets
+the Corbusier baseline PR at `105fe28`, the remaining open prerequisite. The
+combined candidate `0c54bb6` plus `105fe28` passed the nine Make targets above,
+including 298 tests. The logs are at `/tmp/<target>-khufu123-105fe28.out`. No
+hazard changes state because of this integration.
