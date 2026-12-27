@@ -639,3 +639,26 @@ Run creation and replay returned 348 and 349 bytes. Each conflict yielded 214
 bytes and exit 5. The read-only observer recovered all four queued jobs. The
 private copies and ledger were removed. All 30 installed submission tests
 passed. Full gates and review remain separate.
+
+### Submission barrier and refusal coverage
+
+CI run `52137597257` measured 96.96% against 96.99%. The focused SlipCover
+report showed that the child process exercised the race participant outside the
+measuring interpreter. Keep the two-process races. Also exercise the same
+participant directly with a controlled clock and a real private ledger. An
+unreleased barrier must time out without output or writes. A released
+participant must distinguish an unknown plan, committed creation, replay and
+conflict. Check the acknowledged identity against a reopened database and
+compare complete logical snapshots across refusals. Using the registered
+environment operation in place of an unknown plan produced a fresh receipt and
+failed the refusal assertion as expected.
+
+```sh
+uv run --locked --with slipcover python -m slipcover --branch --json --out /tmp/223-cov-final.json \
+  -m pytest -q tests/*submission*.py
+```
+
+All 32 tests passed. SlipCover reported the existing pytest import rewrite
+warning. The participant increased from 13 to 30 covered lines out of 32 and
+from one to eight covered branches out of ten. Full hosted coverage remains to
+be measured. No threshold, production code or wheel changed.
