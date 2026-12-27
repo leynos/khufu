@@ -756,3 +756,21 @@ exclusive temporary file and a no-replacement link within the pinned directory.
 Reconcile any uncertain directory synchronization before retry. File checks
 establish privacy only. The caller must separately authenticate the node,
 endpoint, certificate authority and namespace marker before effects.
+
+## Checking a recorded target before effects
+
+Use `khufu.application.target.guard` only under the caller's environment lock.
+Supply the creation identity and private path from the same authenticated
+readiness record. Each observer call must independently check the selected
+private file, inspect the pinned local backend, obtain authenticated client and
+node-admin views, and report the current effective input fingerprint. The
+domain function `khufu.domain.bootstrap.recheck` shares creation checks without
+manufacturing a second claim of initial absence.
+
+A missing observation or mismatch returns a policy refusal. A classified host
+failure retains its category. Only two matching observations let the caller
+continue. Keep the same backend, client selectors and lock until the single
+effect completes. Do not retain or reuse the result. The lock only coordinates
+cooperating workers. The check cannot exclude external replacement after
+dispatch. Actual mutation dispatch, durable refusal recording and host
+qualification remain outstanding.

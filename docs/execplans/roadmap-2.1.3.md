@@ -274,3 +274,44 @@ and changed the Helm context flag. Each corresponding test failed (exit 1). The
 restored tests passed. This does not qualify command execution against a
 cluster, validate the contents of a real configuration, prove the remaining
 mutation boundary or satisfy task 2.1.2. No live host was touched.
+
+### Independent guard evidence on 6d8d8d1
+
+The application check uses the creation identity from the integrated bootstrap
+policy. The following table maps the required observations to the proposed
+readiness record. Its live reads are obligations for the eventual adapter. None
+was executed against a cluster here. The ledger mapping and worker lock
+integration remain unverified.
+
+| Readiness field                | Creation source                                                     | Required fresh observation                                                                                                  |
+| ------------------------------ | ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Environment ID and fingerprint | Frozen creation request                                             | Recompute effective configuration and platform inputs for this environment.                                                 |
+| Backend                        | Rootless engine owner and local storage and connection fingerprints | Check the selected local Podman connection and compare fresh `podman info` observations.                                    |
+| Container                      | Full creation-correlated container ID                               | Inspect that exact container with `podman container inspect`.                                                               |
+| Image and manifest             | Container image ID and qualified platform digest                    | Compare `podman image inspect` results for that image and the repository pin.                                               |
+| Private path and context       | Owned environment file and kind environment name                    | Repeat private selection and require the explicit client context.                                                           |
+| Endpoint                       | Loopback address and mapped API port                                | Match the client endpoint to the observed node port.                                                                        |
+| Marker CA                      | Node CA and authenticated client CA                                 | Independently check the node CA and private client trust before reading the marker.                                         |
+| Marker UID                     | Two authenticated views of the fresh namespace                      | Read `kubectl get namespace kube-system` through the private client and separately through the recorded node administrator. |
+
+Every mismatch above refuses with exit 6. The typed observer must return no
+observation for missing evidence. The guard checks the first and final reads
+against authenticated readiness, including internally consistent decoys. The
+test-only effect counts dispatch without exposing a production execution port.
+
+The first focused run failed to import the missing application guard. Three
+additional invalid path controls failed before tightening the lexical check.
+Replacing two reads with one in memory defeated all four selector cases.
+Bypassing equality with the recorded identity defeated five consistent decoy
+cases. Each negative-control run exited 1. The restored command passed 87
+tests, including a separate property over both observation positions for each
+of 21 evidence fields.
+
+```sh
+uv run --locked pytest -q tests/test_target_verification*.py tests/test_bootstrap.py tests/test_private_kubeconfig.py
+```
+
+This does not establish M1, M3 live integration, M4 or M5. Before any real
+effect, bind observation and dispatch to the same worker lock, private client
+and backend. Persist the admitted job's refusal without changing inventory.
+Keep these obligations open until the ledger and real host receipts exist.
