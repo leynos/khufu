@@ -1,6 +1,6 @@
 # 1.3.2. Enforce Khufu package boundaries
 
-Status: APPROVED under the owner's marathon instructions.
+Status: IMPLEMENTED locally. Local gates passed. Hosted checks pending.
 
 ## Purpose and conformance basis
 
@@ -101,7 +101,8 @@ unit if the check obstructs permitted imports.
 ## Progress
 
 - [x] 2026-12-27 11:28 UTC. Located existing syntax checks and package root.
-- [ ] EP-M1. Enforce package boundaries in lint and verify negative controls.
+- [x] 2026-12-27 12:32 UTC. EP-M1. Enforce package boundaries in lint and
+      verify negative controls.
 
 ## Surprises & discoveries
 
@@ -115,7 +116,23 @@ fitness rule independent of runtime imports.
 
 ## Outcomes & retrospective
 
-Awaiting the red test and the repository-wide lint witness.
+On 27 December 2026 all sequential gates listed above passed, including 210
+tests. The audit excluded the unpublished project. CodeScene scored each of the
+three Python test files 10.00. Verify hosted checks before merging.
+
+The initial test reported all nine packages missing. The first seeded run
+stopped at duplicate behavioural fixtures. After consolidating those fixtures,
+`make lint` failed in the production dependency test and reported
+`khufu/domain/boundary_probe.py:3: domain imports logging`. With the seed
+removed, all 45 focused tests passed on CPython 3.14.7.
+
+Run `uv build --wheel --out-dir build/boundary-wheel`. The local wheel had
+SHA-256 `64274f549a5ca7ced9303409dc2afe3ba99267aa5b258ede7e1a6bb11dccbf3b`. All
+nine initializers were present. In a separate CPython 3.14 environment,
+`uv pip install --no-deps` of this wheel followed by isolated imports with
+`python -I` found all nine packages in site-packages without loading espresso.
+This checks package inclusion only. Dependency qualification belongs to PR #58.
+No release or adoption is implied.
 
 ## Revision note
 

@@ -334,3 +334,32 @@ failure without downloading the runtime again.
 
 CI also repeats the cold installation in a separate environment with
 `UV_PYTHON` unset to check default selection on the runner.
+
+## Checking package boundaries
+
+Run `make lint` to check the package layout and static import direction. For a
+focused run use the following command from the repository root.
+
+```sh
+uv run --locked pytest -q tests/test_import_boundaries.py tests/test_import_boundaries_bdd.py
+```
+
+All nine packages in [the design](khufu-design.md#52-package-layout) need an
+initializer. Keep the domain independent of the surrounding Khufu layers,
+command execution, logging, Kubernetes clients and terminal rendering. Use
+application services to coordinate effects through ports. Keep espresso imports
+inside `khufu/tui`. A machine-mode entry point importing `khufu.tui` would load
+terminal code even when no inspector was requested.
+
+The test helper `tests/import_boundaries.py` parses Python syntax without
+loading the modules. It resolves relative imports from the containing package
+and checks imports inside functions and conditionals. For example, an adapter
+import on the first line of a domain module produces this diagnostic.
+
+```text
+khufu/domain/plan.py:1: domain imports khufu.adapters
+```
+
+Extend the rule and its examples together when adding effect libraries. Dynamic
+imports and dependencies loaded transitively by third-party libraries need
+separate review. The helper is for repository checks only.

@@ -143,6 +143,7 @@ check-fmt: check-python-sources build $(MDTABLEFIX) ## Verify formatting
 	$(MDTABLEFIX) --check $(MDTABLEFIX_SELECT) $(MDTABLEFIX_RULES)
 
 lint: lint-python dead-code duplication lint-actions ## Run linters
+	$(UV_ENV) $(UV_GATE) run -- pytest -q tests/test_import_boundaries.py tests/test_import_boundaries_bdd.py
 
 lint-python: check-python-sources build ## Run Python linters
 	$(RUFF) check $(PYTHON_TARGETS)
