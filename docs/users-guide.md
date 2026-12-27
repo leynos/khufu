@@ -149,7 +149,8 @@ print(contract.application)
 With the Corbusier example, this prints `corbusier`. Invalid contracts raise
 `ContractError` from `khufu.schemas.contract_fields`. Its `failure.field`
 contains a JSON Pointer such as `/chart/values/0` for the first overlay.
-Unknown keys report valid alternatives in `failure.allowed`. See the
+Unknown keys report the containing table and valid alternatives in
+`failure.allowed`. The empty pointer identifies the document root. See the
 [version 1 decoding rules](khufu-design.md#version-1-decoding-rules) for
 optional check IDs, health endpoints, storage and ingress fields.
 

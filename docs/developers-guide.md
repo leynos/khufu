@@ -138,10 +138,16 @@ provider-surface checks.
 ### Test tooling
 
 The development group pins `pytest-bdd==9.0.1` and `hypothesis==6.170.42` in
-`pyproject.toml`. `pythonpath = ["."]` under `[tool.pytest.ini_options]` lets
-the test modules import namespace packages such as `tests.decision_records`.
-Hypothesis drives the properties in `tests/test_decision_record_rules.py`;
-pytest-bdd binds `tests/features/decision_records.feature` in
+`pyproject.toml`. Use the locked development requirement `syrupy>=7.0.4` for
+snapshot assertions in `tests/test_command_registry.py` against
+`tests/__snapshots__/test_command_registry.ambr`. The same test module binds
+`tests/features/command_registry.feature` with pytest-bdd. Run
+`tests/test_registry_validation.py` for generated registry invariants.
+
+`pythonpath = ["."]` under `[tool.pytest.ini_options]` lets the test modules
+import namespace packages such as `tests.decision_records`. Hypothesis drives
+the properties in `tests/test_decision_record_rules.py`; pytest-bdd binds
+`tests/features/decision_records.feature` in
 `tests/test_decision_records_bdd.py`. The other decision-record modules are
 listed under "Decision records".
 
@@ -425,6 +431,19 @@ without a partial success. An operating system write failure may interrupt
 delivery. Do not retry by appending another document. The outer schema version
 is independent of the operation's result schema. Leave absent resource
 identifiers unset. Use the accepted status only for an acknowledged submission.
+
+For deterministic request identifiers or private diagnostics, pass
+`Invocation(check, request_id_factory=make_id, report_error=observe_fault)` as
+the operation. Import `Invocation` from `khufu.cli.protocol`. This object owns
+a single parser generated from the same command descriptors for help and
+dispatch. Reuse it for sequential calls. The factory supplies the complete
+public request ID. The optional error observer receives only
+`("INTERNAL_ERROR", command, stage)`, where the command is the canonical name
+or empty before selection, and the stage is `parse`, `operation` or `render`.
+Route these fields to the private diagnostic sink at composition time. Without
+an observer no diagnostic is retained. An observer failure cannot replace the
+public outcome. Never send tracebacks, exception names or argument contents to
+the observer or write diagnostics to the result streams.
 
 Run `uv run --locked pytest -q tests/test_protocol*.py` after protocol changes.
 Review the stable snapshots and the independent classifications in those tests.

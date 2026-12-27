@@ -119,11 +119,12 @@ class Table:
         Raises
         ------
         ContractError
-            On the lexically first unknown field.
+            At the containing table if an unknown field is present.
         """
         unknown = self.data.keys() - set(names)
         if unknown:
-            raise ContractError(self.at(min(unknown)), names)
+            # Unknown keys are untrusted even when they resemble identifiers.
+            raise ContractError(self.pointer, names)
 
     def child(self, key: str, *, optional: bool = False) -> Table:
         """Descend into a required table or an optional empty table.
