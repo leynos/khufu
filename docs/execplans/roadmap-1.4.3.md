@@ -175,8 +175,9 @@ dependency order if needed. No persistent state requires rollback.
 
 - [x] 27 December 2026. Reconciled the registry, encoder and Wyvern findings.
 - [x] Review and revise the plan under the marathon mandate.
-- [ ] Commit the approved planning checkpoint.
-- [ ] Complete EP-M1 and verify the installed candidate and PR.
+- [x] Commit the approved planning checkpoint at 0a68c4a.
+- [x] Implement EP-M1 and verify the installed candidate.
+- [ ] Complete repository gates and PR verification.
 
 ## Surprises & discoveries
 
@@ -190,7 +191,16 @@ independently. Record this choice in both guides for consumer authors.
 
 ## Outcomes & retrospective
 
-Awaiting implementation and verification.
+The initial listing test failed on the missing bounds module. Temporarily
+omitting the newline defeated the 65,537-byte case. Advancing a cursor by one
+extra record defeated the reconstruction property. Both controls returned exit
+status 1. The restored candidate passed 67 focused tests and four snapshots.
+
+The CPython 3.14.7 working tree above 0a68c4a produced wheel SHA-256
+`57b9945bd9135b67ff5a64d9ace9d14a0a39626eb8f8437a8efef8791af6b712`. The
+installed isolated probe exited zero after both consumer smoke parser bindings,
+two-page reconstruction and invalid input rejection. This evidence covers the
+library interface only.
 
 ## Revision note
 
@@ -200,3 +210,11 @@ structural continuation, aggregate bytes and non-progress.
 Expert review tightened binding and replay assumptions, terminal offset
 rejection, independent range checks, bounded search for empty log lines, final
 cursor removal and preservation of oversized error classifications.
+
+Skylos reported the cursor method as unused despite its call from the selector.
+Extract cursor validation as a pure function. The pinned Skylos and duplication
+checks passed, as did 40 bounds tests and the snapshot. Rebuilding under
+`build/bounds-wheel-sky` and reinstalling with
+`uv pip install --reinstall --no-deps` preserved the isolated probe results.
+The revised wheel SHA-256 was
+`82ae64883f63523adcd2d7b1e4ed3b0ac89fc92e5bbd3c150ba40a37ce9b266c`.

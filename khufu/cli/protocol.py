@@ -7,12 +7,13 @@ import cyclopts
 
 from khufu.cli.descriptors import COMMANDS
 from khufu.cli.registry import Request, build_app, parse_request
+from khufu.schemas.bounds import TOO_LARGE, WIRE_LIMIT, Page, select_page, wire_size
 from khufu.schemas.envelope import Exit, Failure, Success, encode
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
-type Operation = cabc.Callable[[Request], Success | Failure]
+type Operation = cabc.Callable[[Request], Success | Failure | Page]
 
 _INVALID = Failure(
     Exit.INVALID_INPUT,
@@ -44,7 +45,7 @@ def _help(argv: tuple[str, ...]) -> Success | Failure:
 
 
 def _dispatch(
-    argv: tuple[str, ...], operation: Operation
+    argv: tuple[str, ...], operation: Operation, request_id: str
 ) -> tuple[str, Success | Failure]:
     """Classify only parser failures as input errors.
 
@@ -60,11 +61,33 @@ def _dispatch(
         request = parse_request(app, argv)
     except cyclopts.CycloptsError, ValueError:
         return "", _INVALID
-    return ".".join(request.command.path), operation(request)
+    command = ".".join(request.command.path)
+    outcome = operation(request)
+    if isinstance(outcome, Page):
+        outcome = select_page(outcome, command, request.values, request_id)
+    return command, outcome
+
+
+def _overflow(outcome: Success | Failure) -> tuple[Exit, str]:
+    """Preserve the coarse classification even for excessive diagnostic data.
+
+    Returns
+    -------
+    tuple[Exit, str]
+        A bounded error with no sensitive payload.
+    """
+    error = TOO_LARGE
+    if isinstance(outcome, Failure):
+        error = Failure(outcome.exit, outcome.code, TOO_LARGE.message)
+    document = encode(error, command="", request_id="")
+    if wire_size(document) > WIRE_LIMIT:
+        error = Failure(error.exit, TOO_LARGE.code, TOO_LARGE.message)
+        document = encode(error, command="", request_id="")
+    return error.exit, document
 
 
 def _render(
-    command: str, outcome: Success | Failure, *, machine: bool
+    command: str, outcome: Success | Failure, *, machine: bool, request_id: str = ""
 ) -> tuple[Exit, str]:
     """Serialize before selecting the destination so errors cannot mix channels.
 
@@ -73,8 +96,9 @@ def _render(
     tuple[Exit, str]
         A shell exit and complete message.
     """
-    request_id = "" if isinstance(outcome, Failure) else "req_" + secrets.token_hex(8)
     document = encode(outcome, command=command, request_id=request_id)
+    if machine and wire_size(document) > WIRE_LIMIT:
+        return _overflow(outcome)
     if isinstance(outcome, Failure):
         return outcome.exit, document if machine else outcome.message
     summary = outcome.summary or f"{command} {outcome.status}"
@@ -104,7 +128,12 @@ def invoke(
         token.partition("=")[0] == "--json" for token in tokens
     )
     try:
-        status, message = _render(*_dispatch(tokens, operation), machine=machine)
+        request_id = "req_" + secrets.token_hex(8)
+        status, message = _render(
+            *_dispatch(tokens, operation, request_id),
+            machine=machine,
+            request_id=request_id,
+        )
     except KeyboardInterrupt:
         status, message = _render("", _INTERRUPTED, machine=machine)
     except (

@@ -424,3 +424,31 @@ Run `uv run --locked pytest -q tests/test_protocol*.py` after protocol changes.
 Review the stable snapshots and the independent classifications in those tests.
 The isolated wheel probe in `tests/protocol_wheel.py` checks both consumer
 bindings without running a job.
+
+## Selecting bounded records
+
+Operations that expose a listing, log or pageable summary return
+`khufu.schemas.bounds.Page` to `khufu.cli.protocol.invoke`. Supply an
+authorized, immutable ordered sequence, a public revision, the collection key
+and any additional success metadata. For example,
+`Page(("episodic", "ghillie"), "apps-1")` uses the default `items` key. Reserve
+that key for the collection. Supply log lines without terminators. Change the
+revision whenever record order, contents or metadata change. A plain `Success`
+represents an indivisible response.
+
+The selector uses fixed-width request identifiers and cursor tokens. It
+measures the encoded empty page, then charges each complete JSON item and
+separator once. The escaped string representation costs at least the UTF-8 line
+length. Thus the 65,536-byte wire cap also enforces the aggregate log budget,
+including separators. No separate log byte limit is specified in design table
+3. Check the terminal candidate independently because dropping the token can
+make it fit. The renderer checks the whole machine document, including the
+newline, before choosing a destination.
+
+The cursor binds the offset, source revision, command, collection key, resource
+filters and effective limit. Its public checksum detects accidental changes. It
+cannot authenticate a caller. Always authorize access before returning records,
+even for an apparently valid continuation. Recomputing a token can only
+reposition within the authorized source. Keep all records, revision inputs and
+error codes safe for publication. Supply short stable error codes so that
+removing oversized detail preserves the original code.
