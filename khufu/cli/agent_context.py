@@ -1,10 +1,15 @@
-"""Project public command facts without consulting private configuration."""
+"""Project the public command index and expand selected contracts for agents.
+
+Read Command and Effect declarations from khufu.cli.descriptors.COMMANDS and
+pair their request schemas with khufu.schemas.envelope.response_schema.
+Inventory carries public application and profile IDs from discovery providers
+so callers can expose available choices without loading private settings.
+"""
 
 import dataclasses as dc
 import typing as typ
 
 from khufu.cli.descriptors import COMMANDS, Command, Effect
-from khufu.cli.discovery import public_contract
 from khufu.schemas.envelope import response_schema
 
 if typ.TYPE_CHECKING:
@@ -14,11 +19,29 @@ if typ.TYPE_CHECKING:
 
 @dc.dataclass(frozen=True, slots=True)
 class Inventory:
-    """Supply verified applications for explicit public projection."""
+    """Supply public identifiers when no contract expansion is available."""
 
     applications: tuple[str, ...] = ()
     profiles: tuple[str, ...] = ()
-    contracts: tuple[Contract, ...] = ()
+
+
+@dc.dataclass(frozen=True, slots=True)
+class VerifiedInventory:
+    """Derive application identifiers from the same contracts used for details."""
+
+    contracts: tuple[Contract, ...]
+    profiles: tuple[str, ...] = ()
+
+    @property
+    def applications(self) -> tuple[str, ...]:
+        """Collect the application identifiers in discovery order.
+
+        Returns
+        -------
+        tuple[str,...]
+            For example, the verified Episodic and Ghillie identifiers.
+        """
+        return tuple(contract.application for contract in self.contracts)
 
 
 def _request_schema(item: Command) -> dict[str, object]:
@@ -100,30 +123,8 @@ def _commands(selector: object, *, detail: bool) -> list[dict[str, object]]:
     return commands
 
 
-def _application_contracts(
-    inventory: Inventory, application: object, *, detail: bool
-) -> dict[str, object]:
-    """Expand only requested applications with verified contracts.
-
-    Returns
-    -------
-    dict[str, object]
-        An empty mapping for an index or a filtered list under application_contracts.
-    """
-    expand = detail or application is not None
-    if not inventory.contracts or not expand:
-        return {}
-    return {
-        "application_contracts": [
-            public_contract(contract)
-            for contract in inventory.contracts
-            if application is None or application == contract.application
-        ]
-    }
-
-
 def agent_context(
-    request: Request, inventory: Inventory = Inventory()
+    request: Request, inventory: Inventory | VerifiedInventory = Inventory()
 ) -> dict[str, object]:
     """Build the public index or expand selected contracts.
 
@@ -155,7 +156,6 @@ def agent_context(
     detail = options.get("detail") is True
     selector = options.get("command")
     return {
-        **_application_contracts(inventory, application, detail=detail),
         **(
             {"response_schema": response_schema()}
             if detail or selector is not None

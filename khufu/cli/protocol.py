@@ -198,14 +198,13 @@ def _render(
     outcome: Success | Failure,
     *,
     machine: bool,
-    context: Invocation | None = None,
-) -> tuple[Exit, str]:
+) -> tuple[Exit, str, str]:
     """Serialize before selecting the destination so errors cannot mix channels.
 
     Returns
     -------
-    tuple[Exit, str]
-        A shell exit and complete message.
+    tuple[Exit, str, str]
+        Exit, complete message and final failure code (empty on success).
     """
     command, request_id = identity
     document = encode(outcome, command=command, request_id=request_id)
@@ -213,14 +212,9 @@ def _render(
         outcome = _overflow(outcome)
         document = encode(outcome, command=command, request_id=request_id)
     if isinstance(outcome, Failure):
-        if outcome.exit == Exit.INTERNAL and outcome.code in {
-            TOO_LARGE.code,
-            "CONTINUATION_UNAVAILABLE",
-        }:
-            _observe(context, outcome.code, command, "render")
-        return outcome.exit, document if machine else outcome.message
+        return outcome.exit, document if machine else outcome.message, outcome.code
     summary = outcome.summary or f"{command} {outcome.status}"
-    return Exit.SUCCESS, document if machine else summary
+    return Exit.SUCCESS, document if machine else summary, ""
 
 
 def _response(
@@ -260,11 +254,17 @@ def _response(
             if isinstance(parsed, Request)
             else parsed
         )
-        return _render(
-            _Identity(command, request_id), response, machine=machine, context=context
+        status, message, code = _render(
+            _Identity(command, request_id), response, machine=machine
         )
+        if status == Exit.INTERNAL and code in {
+            TOO_LARGE.code,
+            "CONTINUATION_UNAVAILABLE",
+        }:
+            _observe(context, code, command, stage)
+        return status, message
     _observe(context, _INTERNAL.code, command, stage)
-    return _render(_Identity(), _INTERNAL, machine=machine)
+    return _render(_Identity(), _INTERNAL, machine=machine)[:2]
 
 
 def _write(destination: typ.TextIO, message: str, *, machine: bool) -> None:
@@ -305,7 +305,7 @@ def invoke(
     try:
         status, message = _response(tokens, operation, machine=machine)
     except KeyboardInterrupt:
-        status, message = _render(_Identity(), _INTERRUPTED, machine=machine)
+        status, message, _ = _render(_Identity(), _INTERRUPTED, machine=machine)
     destination = stdout if status == Exit.SUCCESS else stderr
     _write(destination, message, machine=machine)
     return int(status)

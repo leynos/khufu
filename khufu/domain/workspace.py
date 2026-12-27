@@ -1,4 +1,9 @@
-"""Immutable workspace identity and local application selections."""
+"""Immutable workspace identity and local application selections.
+
+Toolchain and Workspace hold the immutable identities and ordered mappings
+constructed by khufu.schemas.workspace. The application service calls
+require_match to reject a missing or different selection before checkout access.
+"""
 
 import dataclasses as dc
 import re

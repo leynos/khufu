@@ -1,11 +1,23 @@
-"""Immutable CLI vocabulary shared by the parser and command introspection."""
+"""Immutable CLI vocabulary shared by the parser and command introspection.
+
+Examples are argv tokens without the executable name. Schema references
+identify logical contracts for later schema generation. The Example and
+Bindings types and the aligned and example helpers come from khufu.cli.examples.
+
+The parser and khufu.cli.agent_context consume Command records with an Effect
+and ordered Parameter entries. During construction, _Inputs.parameters()
+resolves required arguments, leaf options, submission controls and common
+flags in signature order. The execution, network, local_write and cluster_write
+flags describe potential process execution, network access, local changes
+and cluster changes independently of the primary effect and dry-run mode.
+"""
 
 import dataclasses as dc
 import enum
 import re
 import shlex
 
-from khufu.cli.examples import Bindings, Example, aligned, example
+from khufu.cli.examples import SMOKE_PLANS, Bindings, Example, aligned, example
 
 
 class Effect(enum.StrEnum):
@@ -184,20 +196,7 @@ COMMANDS = (
             execution=True,
             required=("app", "suite"),
             options=("dry_run",),
-            examples=(
-                example(
-                    "--app ghillie --suite smoke --json",
-                    app="ghillie",
-                    suite="smoke",
-                    json=True,
-                ),
-                example(
-                    "--app episodic --suite smoke --json",
-                    app="episodic",
-                    suite="smoke",
-                    json=True,
-                ),
-            ),
+            examples=SMOKE_PLANS,
         ),
     ),
     _command("plan get", inputs=_identifier("plan_7e4c")),

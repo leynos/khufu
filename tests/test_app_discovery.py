@@ -351,18 +351,8 @@ def test_unreadable_workspace(
     workspace: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Keep operating system errors distinct from absent workspaces."""
-
-    def unavailable(path: Path) -> None:
-        """Model a denied lookup containing private path text.
-
-        Raises
-        ------
-        PermissionError
-            For every lookup.
-        """
-        raise PermissionError(str(path))
-
-    monkeypatch.setattr(WorkspaceFile, "locate", unavailable)
+    blocked = workspace / "episodic/Dockerfile/khufu.workspace.toml"
+    monkeypatch.setenv("KHUFU_WORKSPACE", str(blocked))
     text = _invoke(capsys, 2, "app", "list")
     assert json.loads(text)["error"]["code"] == "INVALID_WORKSPACE", (
         "Wrong lookup failure"
@@ -382,5 +372,27 @@ def test_mount_change(workspace: Path, capsys: pytest.CaptureFixture[str]) -> No
     path.write_bytes(path.read_bytes().replace(mount.encode(), b"/var/cache"))
     after = json.loads(_invoke(capsys, 0, *get))["result"]
     assert after == {**before, "writable_paths": ["/var/cache"]}, "Lost mount change"
-    stale = _invoke(capsys, 5, *args, "--cursor", cursor)
-    assert json.loads(stale)["error"]["code"] == "STALE_PAGE", "Stale mount accepted"
+    _assert_stale(capsys, args, cursor)
+
+
+def test_listing_revision(workspace: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Changing cache requirements invalidates an outstanding summary cursor."""
+    args = ("app", "list", "--limit", "1")
+    before = json.loads(_invoke(capsys, 0, *args))
+    cursor = before["next_cursor"]
+    assert cursor, "Missing continuation"
+    path = workspace / "ghillie/.khufu.toml"
+    extra = b'[services.cache]\nclient_protocol="redis"\ntopology="single-primary"\n'
+    path.write_bytes(path.read_bytes() + extra)
+    after = json.loads(_invoke(capsys, 0, *args))
+    assert after["result"] == before["result"], "Changed unrelated first row"
+    assert after["next_cursor"] != cursor, "Unchanged revision"
+    _assert_stale(capsys, args, cursor)
+
+
+def _assert_stale(
+    capsys: pytest.CaptureFixture[str], args: tuple[str, ...], cursor: str
+) -> None:
+    """Reject continuations after changing the projected workspace."""
+    issue = _invoke(capsys, 5, *args, "--cursor", cursor)
+    assert json.loads(issue)["error"]["code"] == "STALE_PAGE", "Stale page accepted"

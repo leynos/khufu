@@ -1,7 +1,8 @@
 # 1.5.2. Validate local workspaces against the selected Khufu toolchain
 
-Status: IMPLEMENTED. Local and hosted gates passed at `b1fb4e2`. The domain
-boundary repair passed focused and installed checks. Integrated gates remain.
+Status: IMPLEMENTED. The combined candidate `1f7298a` passed all nine local
+gates, including 631 tests and six snapshots. Both hosted checks and the
+installed discovery witness passed. Formal review remains separate.
 
 ## Purpose / big picture
 
@@ -316,7 +317,7 @@ checkout, cluster or external release needs modification.
       and [CI](https://github.com/leynos/khufu/actions/runs/52129638254)
       passed on that head.
 - [x] Repeated the installed witness for the domain repair.
-- [ ] Repeat integrated gates on the repaired candidate.
+- [x] Repeat integrated gates on the repaired candidate at `be2ae5a`.
 
 ## Surprises & discoveries
 
@@ -570,3 +571,105 @@ requirements SHA-256
 
 The staged repair on `b1fb4e2+e1f246c` passed all nine local gates, including
 578 tests. Hosted checks and review remain separate.
+
+The integration of `7d97453` into `e5ebc92` produced `be2ae5a`. All nine Make
+targets passed, including 583 tests. The local logs for `fmt`, `check-fmt`,
+`typecheck`, `lint`, `test`, `audit`, `markdownlint` and `nixie` are at
+`/tmp/<target>-khufu-roadmap-1.5.2-2.out`. The workflow contract log is
+`/tmp/test-workflow-contracts-khufu-roadmap-1.5.2.out`. The audit excluded the
+unpublished local package.
+
+The follow-up combined `e482efb` and `4158b7b`. All nine local Make gates
+passed, including 600 tests, six snapshots and 85 import-boundary checks. The
+logs are at `/tmp/<target>-khufu-pr76-roadmap-1.5.2-merge4158b7b.out`.
+
+## Installed discovery after assessment 8125647258
+
+Hosted runs 52140843243 and 52140843265 passed on
+`2c9fcd0c155fc52aeb711d6def02b15d4c018ed5` with package subtree
+`060865121fc55743129578a40763dc18c4df78f4`. Repeat the installed procedure
+above using `build/workspace-2c9fcd0` for the output directory. With fresh
+copies of the two pinned consumers and CPython 3.14.7, both discoveries passed
+from the foreign directory. Independent wheel and requirements mutations each
+produced `TOOLCHAIN_PIN_MISMATCH` at the correct field. Restoring the original
+selection reproduced both contracts (exit 0,
+`/tmp/khufu-152-2c9fcd0-wheel.out`). SHA-256 digests were
+
+- Wheel `9419a86eecbc840fa601a8130d433769de3603a313c8ecb23f585683390ee163`.
+- Local requirements
+  `7af601e32e99713fb83a24fbfc0363fc9312c838bb231117898f5a3c1430fb2c`.
+- Source lock
+  `b02b1f76eb9ba933200156b77814f4e80a8339ef92a281811a671da253581f88`.
+
+## Workspace properties and operator guidance
+
+The lead approved 1,095 Python lines for module documentation and generated
+controls. Against the integrated predecessor `4158b7b`, the revised work uses
+1,051 Python lines and 116 guide and design lines. Seven docstrings explain the
+access boundary. The users' guide shows the Python reader and actions for each
+refusal. This introduces a reader without changing a released workspace format.
+No separate migration guide is indexed.
+
+Generate non-empty reverse-ordered mappings with distinct checkout paths.
+Require the sorted pairs from decoding and ordered contracts from inspection.
+Exercise quoted arbitrary text against the identifier grammar and canonical
+release candidates against padded parts and unsupported suffixes. In separate
+scratch edits, remove mapping sorting, reverse inspection order, bypass the
+identifier check, allow zero padding and restrict release candidates to `rc0`.
+Each edit failed the intended property (exit 1,
+`/tmp/khufu-152-props-mutations.out`). The following command passed 144 tests
+and one snapshot (exit 0, `/tmp/khufu-152-props-final.out`).
+
+```sh
+uv run --locked pytest -q tests/test_workspace.py tests/test_workspace_discovery.py \
+  tests/test_import_boundaries.py tests/test_package_boundaries.py::test_seeded_lint_boundary --tb=short
+```
+
+Ruff, ty, Pylint, DF12 lint, Vulture, Interrogate and Nose passed. CodeScene
+scored all seven changed Python modules 10.00. The installed probe repeated on
+staged tree `f8e5bff0b168da993c316b9b1ad8f53509eab0e6`, before this evidence
+update, and package subtree `ef4003c6302158e6976048259dbdc1cd1811a2c4`. In
+`build/workspace-props` the source lock remained unchanged. The wheel SHA-256
+was `bbffd970718dc4c82e1ee6f1fc476e79bb3aff041cfa886b36fb1aef4819737a` and
+local requirements SHA-256 was
+`e06158321335043d96d49c9342e2ba9867f8e7faf3a7282f6609f1fb1c18fc75`. Both
+consumer discoveries, independent digest controls and restoration passed (exit
+0, `/tmp/khufu-152-props-wheel.out`). With the same installed interpreter and
+measured selection, run the Python block after the `workspace-reader` marker
+from the sibling checkouts' parent directory. Calling
+`read_estate(pin.distribution, pin.version, pin.wheel_sha256, pin.release_lock_sha256)`
+returned both contracts in order. The first declared writable `/tmp` and the
+second declared `GHILLIE_DATABASE_URL` (exit 0, `/tmp/khufu-152-guide.out`).
+These receipts qualify local discovery only.
+
+## Combined candidate after assessment 8126193918
+
+The merge of `6f6b7d1` and `0a35070` produced
+`1f7298a1264d8a207fb3ec4ebbd9034dc4317afc`. All nine local gates passed,
+including 631 tests and six snapshots. The local logs use
+`/tmp/<target>-khufu152-merge0a35070.out`. Hosted
+[lint-test](https://github.com/leynos/khufu/actions/runs/52144234945) and
+[act-validation](https://github.com/leynos/khufu/actions/runs/52144234955) both
+passed on that revision.
+
+With a clean worktree, export that commit using `git archive`. The source tree
+was `3548890a106c9906bd8143958d57faef0c3720f1` and its package subtree was
+`4a458ed9e5ba59525d42747b2c6cd84f07e64fa5`. Run the installed procedure above
+from the fresh export with `PYTHONPATH` unset and `build/workspace-1f7298a` as
+the build directory. The CPython 3.14.7 run measured these SHA-256 digests.
+
+- Wheel `dbeb2036eec8f1372b93875eebe89c208453aff2f48674e41c7be5af710fc3c1`.
+- Local requirements
+  `8e538fea111dacef65fe30a23bf77f96936f0b892ec1ee735ca50aec16090f8e`.
+- Source lock
+  `b02b1f76eb9ba933200156b77814f4e80a8339ef92a281811a671da253581f88`.
+
+Fresh copies of both pinned consumer archives passed the ordered discovery
+assertions from the foreign directory. Appending a newline to a wheel copy
+alone produced `TOOLCHAIN_PIN_MISMATCH` at `/toolchain/wheel_sha256`. Changing
+only the requirements copy produced the same code at
+`/toolchain/release_lock_sha256`. Reusing the original selection reproduced
+both contracts (exit 0, `/tmp/khufu-152-1f7298a-wheel.out`). The installed
+`workspace-reader` example also returned both contracts with the expected
+writable path and runtime variable (exit 0,
+`/tmp/khufu-152-1f7298a-guide.out`). Publication and adoption remain separate.

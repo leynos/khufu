@@ -1,4 +1,9 @@
-"""Verify the independently selected toolchain before opening consumer paths."""
+"""Verify the independently selected toolchain before opening consumer paths.
+
+Use khufu.ports.workspace.WorkspaceSource to read the declaration.
+After khufu.schemas.workspace.decode, inspect_workspace verifies the selected
+toolchain before opening checkouts for khufu.application.contract.discover.
+"""
 
 import typing as typ
 

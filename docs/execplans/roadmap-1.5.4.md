@@ -91,8 +91,8 @@ broader introspection surface. The reviewed 1.5.2 plan at `6479aa5` specifies
 workspace pin and mapping semantics. This task is narrower and should reuse its
 composition work and the 1.4.3 wire bounds.
 
-- Files: stop above 20 changed non-ExecPlan files.
-- Code: allow 450 production and 920 test lines after the review below.
+- Files: stop above 22 changed non-ExecPlan files.
+- Code: allow 500 production and 990 test lines after the review below.
 - Configuration: stop above 80 net lines.
 - Documentation: stop above 160 net lines, excluding ExecPlans.
 - Interface: stop if a second dispatcher or public execution API is needed.
@@ -759,3 +759,40 @@ count. After restoration, the Ghillie Dockerfile escape gave exit 2 and a
 Dockerfile. Logs use `/tmp/khufu-154-mount-<case>.out` for `red`, `control`,
 `focused`, `probe-error` and `wheel`. The repaired candidate still requires
 full gates and qualification after restacking.
+
+### Integrating the refreshed discovery base
+
+The nine local gates passed for `70e12cf` with 812 tests and ten snapshots. See
+`/tmp/<target>-khufu-roadmap-1.5.4-writable-path-repair.out` and successful
+hosted runs `52151777855` and `52151777794`. Assessment `8127425383` required a
+new integration. Merged base `98c75034a079c65c84220a5503ca98773ebf5806` with
+both `9e7658d` and `851af6a` confirmed as ancestors. Resolved the console and
+installed test conflicts by keeping the installed skill containment, alteration
+and restoration controls alongside both consumer probes.
+
+The lead approved 22 files, 500 production lines and 990 test lines for typed
+context groups, explicit settings, distribution lookup and boundary controls.
+Against this base the change uses 21 files excluding this plan, 443 production
+lines, 955 test lines, 37 fixture and snapshot lines and 142 guide lines.
+Verified contracts supply their own identifiers. The page writer receives a
+separate optional section and uses one group tag for cost and rendering. Only
+the entry point reads process settings. The adapter test uses a real temporary
+distribution including a recorded bytecode cache.
+
+The focused suite passed 300 tests and four snapshots. This includes the
+unconfigured command index, installed skill checks and both consumer probes. In
+separate pytest processes, swallowing a real lookup error beneath a regular
+file changed exit 2 to 0. Freezing the listing revision preserved the cursor
+after a cache declaration changed. Each control failed with exit 1 as intended.
+Ruff, ty, Pylint, Interrogate, DF12, Vulture and Nose passed on the repair.
+CodeScene scored all nine checked files 10.00.
+
+Repeated the installed procedure above on source tree
+`42ffa47ac9c25cd59ff2a915073b0a71d4c3a761`, package
+`1560358fac2cfef08c26d9125d8c4aa6b7e1aa54`, with the unchanged lock. Wheel
+SHA-256 `e9eed592580f7de140c2cf67a085d72134c21ca37fb9463c48a0ab922b64e8f2`
+passed the same pinned Episodic and Ghillie comparisons, changed mount,
+Dockerfile escape and restoration with the exact byte counts above. Logs use
+`/tmp/khufu-154-restack-<case>.out` for `focused`, `locate`, `listing` and
+`wheel`. The integrated candidate still needs full gates and hosted review.
+This local wheel remains unpublished.

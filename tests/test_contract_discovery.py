@@ -6,6 +6,7 @@ import typing as typ
 from importlib import machinery
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest import mock
 
 import pytest
 from hypothesis import given as generate
@@ -168,23 +169,16 @@ def test_contained_symlink(tmp_path: Path) -> None:
     assert discover(Checkout(root)).application == "episodic", "Internal link rejected"
 
 
-def _denied() -> bytes:
-    """Simulate a permission refusal.
-
-    Raises
-    ------
-    PermissionError
-        On every attempted read.
-    """
-    raise PermissionError
-
-
-def test_unreadable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_unreadable(tmp_path: Path) -> None:
     """An OS read refusal produces a safe document error even under root."""
     checkout = Checkout(tmp_path)
-    monkeypatch.setattr(checkout, "read", _denied)
-    with pytest.raises(ContractError) as caught:
+    (tmp_path / ".khufu.toml").touch()
+    with (
+        mock.patch.object(Path, "read_bytes", side_effect=PermissionError) as read,
+        pytest.raises(ContractError) as caught,
+    ):
         discover(checkout)
+    read.assert_called_once_with()
     assert caught.value.failure.field is not None, "Missing document pointer"
     assert not caught.value.failure.field, "Wrong read error"
 

@@ -97,7 +97,11 @@ def _verify(wheel: zipfile.ZipFile, installed: metadata.Distribution) -> None:
             raise ValueError(msg)
 
 
-def selection(environment: cabc.Mapping[str, str]) -> Toolchain | None:
+def selection(
+    environment: cabc.Mapping[str, str],
+    *,
+    distribution: cabc.Callable[[str], metadata.Distribution] = metadata.distribution,
+) -> Toolchain | None:
     """Verify local bytes, for example before opening a sibling repository.
 
     Returns
@@ -117,7 +121,7 @@ def selection(environment: cabc.Mapping[str, str]) -> Toolchain | None:
     try:
         data = _read(environment["KHUFU_CANDIDATE_WHEEL"])
         lock = _read(environment["KHUFU_CANDIDATE_RELEASE_LOCK"])
-        installed = metadata.distribution("khufu-cli")
+        installed = distribution("khufu-cli")
         with zipfile.ZipFile(io.BytesIO(data)) as wheel:
             _verify(wheel, installed)
         return Toolchain(

@@ -2,7 +2,8 @@
 
 Install the locked runtime outside the source import path and compare discovery
 with pinned consumer facts. Controlled changes to installed files test that
-the workspace selection cannot attest a different package.
+the workspace selection cannot attest a different package. The protocol_wheel probe
+also checks installed skill containment and both consumer smoke examples.
 """
 
 import asyncio
@@ -10,9 +11,9 @@ import contextlib
 import hashlib
 import json
 import tempfile
-import types
 import typing as typ
 from pathlib import Path
+from types import SimpleNamespace
 
 import cuprum
 import pytest
@@ -61,7 +62,39 @@ def test_installed_context(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
         use_local_workspace(monkeypatch, tmp_path)
         probe = _builder(str(python))("-I", str(ROOT / "tests/protocol_wheel.py"))
         _require_success(probe, tmp_path)
+
+        runtime = SimpleNamespace(prefix=str(python.parents[1]), executable=str(python))
+        monkeypatch.setattr(protocol_wheel, "sys", runtime)
+        _check_installed_controls(tmp_path, python.parents[1])
         _verify_candidate(python, monkeypatch, tmp_path)
+
+
+def _check_installed_controls(root: Path, prefix: Path) -> None:
+    """Reject redirected and altered files, then recheck the restored wheel."""
+    _check_commands("agent-context", "--command", "unknown")
+    result = asyncio.run(protocol_wheel._result("skill-path"))
+    skill = Path(result["path"])
+    assert skill.resolve().is_relative_to(prefix), "Unsafe path"
+    original = skill.read_bytes()
+    outside = root / "SKILL.md"
+    outside.write_bytes(original)
+    assert not protocol_wheel._check_skill(outside), "Accepted an external copy"
+    skill.unlink()
+    try:
+        skill.write_bytes(original + b"\n")
+        assert not asyncio.run(protocol_wheel._context()), (
+            "Accepted altered skill bytes"
+        )
+    finally:
+        skill.write_bytes(original)
+    assert protocol_wheel._check_skill(skill), "Restoration lost workflow bindings"
+
+
+def _check_commands(*invalid: str) -> None:
+    """Check discovery and an invalid selector in the same installation."""
+    assert asyncio.run(protocol_wheel._context()), "Invalid installed context"
+    with pytest.raises(RuntimeError, match="Installed invocation failed"):
+        asyncio.run(protocol_wheel._result(*invalid))
 
 
 def _verify_candidate(python: Path, patch: pytest.MonkeyPatch, root: Path) -> None:
@@ -135,7 +168,7 @@ release_lock_sha256 = "{pin.release_lock_sha256}"
 """,
         encoding="utf-8",
     )
-    _check_installed_context(python, root)
+    _check_installed_context(root)
     _forbidden_read(python, root)
     before = checkout_state(root)
     items = _query(python, root, "app", "list")["result"]["items"]
@@ -220,16 +253,12 @@ runpy.run_path(sys.argv[0], run_name="__main__")
     assert "ghillie" not in json.dumps(record), "Sibling path disclosed"
 
 
-def _check_installed_context(python: Path, root: Path) -> None:
+def _check_installed_context(root: Path) -> None:
     """Verify installed entry points against the mapped inventory on closed pipes."""
-    runtime = types.SimpleNamespace(
-        executable=str(python), prefix=str(python.parents[1])
-    )
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(protocol_wheel, "sys", runtime)
         patch.setenv("KHUFU_WORKSPACE", str(root / "khufu.workspace.toml"))
         patch.chdir(root)
-        assert asyncio.run(protocol_wheel._context()), "Invalid installed context"
+        _check_commands("app", "get", "unknown")
         selected = asyncio.run(
             protocol_wheel._result(
                 "agent-context", "--application", "ghillie", "--limit", "60"
@@ -237,5 +266,3 @@ def _check_installed_context(python: Path, root: Path) -> None:
         )
         expected = asyncio.run(protocol_wheel._result("app", "get", "ghillie"))
         assert selected["application_contracts"] == [expected], "Invalid selection"
-        with pytest.raises(RuntimeError, match="Installed invocation failed"):
-            asyncio.run(protocol_wheel._result("app", "get", "unknown"))

@@ -23,12 +23,14 @@ from khufu.schemas.envelope import Failure, Success, encode
 _REQUEST = "req_" + "0" * 16
 
 
-def _inventory(flags: list[tuple[bool, bool, bool, bool]]) -> agent_context.Inventory:
+def _inventory(
+    flags: list[tuple[bool, bool, bool, bool]],
+) -> agent_context.VerifiedInventory:
     """Vary service bindings, fixture presence and persistence independently.
 
     Returns
     -------
-    Inventory
+    VerifiedInventory
         Ordered applications and a real profile named like the first application.
     """
     base = decode(
@@ -46,9 +48,7 @@ def _inventory(flags: list[tuple[bool, bool, bool, bool]]) -> agent_context.Inve
         )
         for index, (postgres, cache, persistent, fixture) in enumerate(flags)
     )
-    return agent_context.Inventory(
-        tuple(c.application for c in contracts), ("app-0",), contracts
-    )
+    return agent_context.VerifiedInventory(contracts, ("app-0",))
 
 
 def _records(page: Page, limit: int) -> list[object]:

@@ -1,7 +1,7 @@
 # 1.4.4. Expose command metadata and the installed workflow skill
 
-Status: Awaiting integrated verification. Local and hosted gates passed at
-`9c6d539`. Renew gates and formal review after integrating `3721f17`.
+Status: Local and hosted gates passed at `6b0625a`. PR #65 must land before
+final integration verification and merge. Formal review remains open.
 
 ## Purpose
 
@@ -47,7 +47,7 @@ can be empty. Never hard-code example applications as available.
 
 Measure with `git diff --cached --numstat` against the integrated predecessor.
 Allow 465 implementation lines for descriptor facts, projection, resource
-lookup and dispatch, 875 lines for tests and snapshots, and 150 lines for skill
+lookup and dispatch, 915 lines for tests and snapshots, and 150 lines for skill
 and guides. Exclude this plan. Keep individual files under 400 lines. Reuse
 locked dependencies and existing CI. Reassess a breach, missing public dispatch
 interface or conflicting contract before proceeding. Record any revision here
@@ -283,8 +283,18 @@ packaging regresses. Preserve predecessor work and unrelated changes.
       documentation repair and found no remaining in-scope omission.
 - [x] 27 December 2026. Integrated parent `3721f17` and repeated the focused
       suite, installed executable checks and in-memory boundary probes.
-- [ ] Renew integrated gates and obtain formal review before merging after
-      the predecessor lands.
+- [x] 27 December 2026. Parent `58d8854` added fault injection for the
+      installed probe. Hosted CI 52134904802 passed 497 tests and five
+      snapshots with 97.93% coverage. Act Validation 52134904800 passed.
+- [x] 27 December 2026. Head `94dc4c9` integrated those controls alongside
+      installed console discovery. Local and hosted checks passed with 629
+      tests, six snapshots and 97.09% project coverage.
+- [x] 27 December 2026. Head `f3d287a` passed hosted checks. The review
+      repair verified the installed bytes and bindings as recorded below.
+- [x] Verify the integrated repair on `6b0625a` with 629 tests and hosted
+      project coverage of 97.82%.
+- [ ] Obtain formal review and verify the integrated candidate after PR #65
+      lands.
 
 ## Surprises & discoveries
 
@@ -570,3 +580,194 @@ file with its ordinary rules enabled and scored 10.00. All 53 channel tests
 passed. Ruff, ty, Nose and CodeScene passed on the repair. All nine local gates
 passed after the repair with 619 tests and six snapshots. Logs are at
 `/tmp/<target>-roadmap144-c0302.out`. Hosted checks are separate.
+
+## Installed probe integration at 94dc4c9
+
+The predecessor `58d885470cb1a1112582325ebe9d3d7a70253355` checks the probe's
+ability to detect malformed streams, incorrect consumer bindings, incomplete
+pages and classification errors. These controlled failures run alongside the
+separate wheel installation and child processes.
+
+At `94dc4c9dfad1b6d9f348f16171b2b1bd02f8cc98`, formatting, format checks,
+typechecking, lint, tests, workflow contracts, audit, Markdown with spelling
+and Mermaid validation passed. Local logs use
+`/tmp/<target>-khufu-pr60-14-4-merge58d8854.out`. Both the ordinary test run
+and the separate SlipCover run passed 629 tests and six snapshots. The local
+`build/coverage.xml` recorded 4,363 of 4,494 lines covered across tracked
+Python files, or 97.09%. The audit excluded the unpublished local package.
+
+[CI](https://github.com/leynos/khufu/actions/runs/52135650554) confirmed the
+test count, snapshots and coverage. The result was 0.90 percentage points below
+the 97.99% baseline, within the one-point tolerance.
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52135650472) also
+passed. The spelling gate confirmed `typos.toml` was current. The narrow
+wire-key rule is defined in `typos.local.toml` and is present in the generated
+configuration.
+
+## Module documentation review
+
+Expand the three production and four test module descriptions to explain
+descriptor projection, console composition, installed skill lifetime and the
+verification boundaries. These edits change no command behaviour.
+
+The focused command below passed 143 tests and one snapshot. Ruff, ty, DF12
+Pylint, Nose, Skylos and Interrogate passed. CodeScene scored all seven changed
+Python modules 10.00. Against `58d8854` the change uses 423 net Python
+implementation lines, 868 test and fixture lines and 115 skill and guide lines.
+
+```sh
+uv run --locked pytest -q tests/test_{agent_context,console_context,context_pages,installed_context,protocol_wheel}.py
+```
+
+## Descriptor documentation and installed skill qualification
+
+[Hosted CI](https://github.com/leynos/khufu/actions/runs/52137702225) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52137702182)
+passed at `f3d287a4d06e30c8430eeb3de55fcd93444117fe`. Assessment 8125115496
+identified that the installed check still accepted a changed file and a lost
+JSON binding. Both defects were reproduced independently. The probe now
+compares bytes after command exit and verifies all four parsed command paths
+and complete argument maps. The descriptor module documents its consumers,
+examples, controls and independent effect flags. Moving the two unchanged smoke
+examples into `khufu.cli.examples` keeps the descriptor file at 397 lines.
+Against `b6677b9`, production adds 443 lines and tests and fixtures add 875
+lines.
+
+Adding `tests/test_command_registry.py` to the focused command above passed 191
+tests and two snapshots. Ruff, ty, Pylint, DF12 and Nose passed. The isolated
+installation used staged tree `848dc7c759999e925aecee8d42e440f508f93f98` with
+package subtree `84760298ba1f95aa06280772f3092fc46e6bd6e2` before this evidence
+update. The wheel SHA-256 was
+`cb8499153f46d06e3dfea9b816e4f527cef411795b84580e9a0a193feb02335e`. The source
+and installed skill shared SHA-256
+`ba2f6d6d78df08752cf810f70d6b6e121d9ebec87c1e9cf33e29d11a47716623`.
+
+From outside the checkout with PYTHONPATH unset, the installed probe rejected
+an extra newline in the installed copy. Removing `--json` from both smoke
+examples in both temporary copies preserved byte equality and still failed the
+binding check. Restoring both originals returned the check to green. These
+parser witnesses execute neither consumer.
+
+The integration of `04995fa` with `f3d287a` passed all nine local gates,
+including 629 tests and six snapshots. The installed skill probe now compares
+the bytes with the packaged source and verifies all four command bindings. The
+altered content and missing binding controls failed as expected.
+
+## Installed probe coverage repair
+
+[CI 52140588713](https://github.com/leynos/khufu/actions/runs/52140588713)
+passed 629 tests at `b8cb7cd7d355f5b3ac247897bbe548168fb6ac0d` but measured
+96.96% coverage against a 97.99% baseline. The isolated script checked the
+installed examples without exercising its verification logic in the test
+process. Preserve that independent run and repeat the installed console checks
+from the test process. Reject an identical copy outside the environment,
+altered installed bytes and an invalid selection passed to the success reader.
+Restore the temporary skill in a finally block and require its bindings again.
+
+The lead approved 915 test and fixture lines for these controls. The measured
+total is 907 against `b6677b9`. Ruff, ty, Pylint, DF12, Nose and CodeScene
+passed. The focused run below passed 12 tests with the existing SlipCover
+assertion rewriting warning. It covered 156 of 183 lines in the wheel probe.
+The full project coverage result follows below.
+
+```sh
+uv run --locked --with slipcover==1.1.0 python -m slipcover --branch --xml --out build/context-coverage.xml \
+  -m pytest -n 2 -q tests/test_{installed_context,protocol_wheel}.py --tb=short
+```
+
+### Integrated verification at `6b0625a`
+
+The tested revision was `6b0625a2a44ebb1d2a0ced82f7087c4973328326` with parent
+`2314a3651bba4e7adbeba7359c6af06baf3df202`. Each command below exited zero. The
+test target passed 629 tests and 6 snapshots. The audit excluded the
+unpublished local package. Local gate logs are at
+`/tmp/<target>-khufu144-2314a36.out`.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+make test PYTEST_XDIST_WORKERS=1
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52144255644) and
+[CI](https://github.com/leynos/khufu/actions/runs/52144255652) passed on that
+head. The hosted coverage run reported 629 passes, one warning and 97.82%
+project coverage against a 97.99% baseline.
+
+The separate local coverage run in `/tmp/coverage-khufu144-2314a36.out` passed
+629 tests and six snapshots with a pytest assertion rewriting warning. The
+installed executable checks and the installed handler's in-memory byte boundary
+checks remain separate. The 97.09% result belongs to `94dc4c9`.
+
+PR #65 has advanced since this integration. Recheck the landed base, head,
+required checks and observability warning before merge. The implementation
+assessment does not complete formal review.
+
+### Observability review on PR #67
+
+At `40fb478` with `6ad1a2f` staged, the warning correctly identifies a
+limitation. The installed inspector has no private handler, so it retains no
+diagnostic after an unexpected failure. Contest the proposed standard logger.
+The design (§5.3, lines 301–305) requires the femtologging adapter. The separate
+[adapter PR](https://github.com/leynos/khufu/pull/63) at `d58b9dd` uses
+`FemtoStreamHandler.stderr()`. That worker would write onto the same channel as
+the machine error envelope. An isolated CPython 3.14 probe with
+`logging.getLogger("khufu.console").error(...)` likewise wrote a second line to
+stderr. Neither destination provides private retention. Keep the optional
+observer unset until the adapter supports a configured private destination with
+pre-handler redaction and bounded shutdown. Do not invent a storage path.
+
+Only a missing skill warrants `SKILL_UNAVAILABLE`. Other filesystem exceptions
+such as permission errors cannot establish absence. Preserve exit 70 and the
+fixed public message. The new console control forces a permission failure and
+compares that envelope byte for byte with an explicitly observed dispatch. The
+observer receives exactly `INTERNAL_ERROR`, `skill-path` and `operation`.
+Injecting the proposed standard logger into the console invocation in memory
+failed the control at the unexpected logging record assertion.
+
+The lead approved up to 945 test and fixture lines and eight additional guide
+lines. Against `6ad1a2f`, the totals are 936 test and fixture lines and 123
+skill and guide lines. The focused run below passed 189 tests and one snapshot.
+Ruff, ty, Pylint, DF12 and duplication checks passed. See the integrated
+results below for the full gate evidence.
+
+```sh
+uv run --locked pytest -q tests/test_console_context.py tests/test_protocol_channels.py tests/test_bounds.py
+```
+
+### Skill access classification after `545e660`
+
+The integrated revision `545e660a717f3fd2f34298c4b685f0fde31d1fd7` includes
+parent `6ad1a2f7cd13da51b5b234561f46c5f3cda2f39f`. Local formatting, type
+checking, lint, tests, workflow contracts, audit, Markdown and Mermaid checks
+passed. The local suite passed 630 tests. The audit excluded the unpublished
+project. Logs are at `/tmp/<target>-khufu-roadmap-1.4.4-merge.out`.
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52150677049) and
+[CI](https://github.com/leynos/khufu/actions/runs/52150677078) passed. CI
+reported 630 passes, one warning, six snapshots and 97.83% coverage.
+
+Review 8127235678 identified a blind spot in the permission control. Mocking
+the resolver bypassed Python 3.14's suppression of filesystem errors in
+`Path.is_file()`. A real self-referencing skill symlink produced `ELOOP` at
+`stat()` but exit 4 at the console before the fix. Read the file mode with
+`Path.stat()` and require a regular file. Missing files and directories still
+return exit 4. A loop now returns exit 70 and the existing observer receives
+only the fixed classification. A separate unprivileged probe temporarily
+removed search permission on its own scratch directory, verified a real
+`PermissionError`, checked the same safe exit 70 envelope and restored access.
+
+The lead approved 950 test and fixture lines for these filesystem controls.
+Against `6ad1a2f`, the revision adds 949 net test and fixture lines and 446
+production Python lines. Ruff, ty, Pylint, DF12 and duplication checks passed.
+The focused run below passed 135 tests including the installed checks. Full
+gates and hosted results for this repair remain pending.
+
+```sh
+uv run --locked pytest -q tests/test_{console_context,protocol_channels,installed_context}.py --tb=short
+```

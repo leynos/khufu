@@ -1,4 +1,9 @@
-"""Local workspace files with explicitly selected sibling checkouts."""
+"""Local workspace files with explicitly selected sibling checkouts.
+
+WorkspaceFile implements khufu.ports.workspace.WorkspaceSource. It anchors
+the selected workspace independently of later working directory changes and
+returns a khufu.adapters.contract.Checkout only when discovery requests one.
+"""
 
 import typing as typ
 

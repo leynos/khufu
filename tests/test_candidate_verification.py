@@ -6,6 +6,7 @@ The installed context suite separately verifies real uv metadata and bytes.
 """
 
 import zipfile
+from importlib import metadata
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -62,8 +63,19 @@ def test_inventory(members: list[str]) -> None:
     })
     with TemporaryDirectory() as directory, pytest.MonkeyPatch.context() as patch:
         root = Path(directory)
-        _distribution(root, files)
-        patch.syspath_prepend(directory)
+        _distribution(root, {**files, "khufu/__pycache__/module.pyc": b"generated"})
+
+        def distribution(name: str) -> metadata.Distribution:
+            """Resolve only the controlled installation.
+
+            Returns
+            -------
+            Distribution
+                The example wheel's recorded metadata.
+            """
+            assert name == "khufu-cli", "Wrong distribution"
+            return metadata.Distribution.at(root / _INFO)
+
         patch.setattr(candidate, "__file__", str(root / _ADAPTER))
         lock = root / "runtime.txt"
         lock.write_bytes(b"fixture")
@@ -73,7 +85,9 @@ def test_inventory(members: list[str]) -> None:
             "KHUFU_CANDIDATE_WHEEL": str(wheel),
             "KHUFU_CANDIDATE_RELEASE_LOCK": str(lock),
         }
-        assert candidate.selection(environment) is not None, "Rejected matching package"
+        assert (
+            candidate.selection(environment, distribution=distribution) is not None
+        ), "Rejected matching package"
         missing = dict(complete)
         del missing[members[0]]
         for inventory, duplicate in (
@@ -84,7 +98,7 @@ def test_inventory(members: list[str]) -> None:
         ):
             _archive(root, inventory, duplicate)
             with pytest.raises(WorkspaceError) as caught:
-                candidate.selection(environment)
+                candidate.selection(environment, distribution=distribution)
             assert caught.value.failure.code == "INVALID_CANDIDATE", (
                 "Wrong inventory diagnostic"
             )

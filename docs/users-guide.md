@@ -230,6 +230,42 @@ contract to read a neighbouring checkout. The library rejects floating pins with
 release requirements file before retrying. Never copy a mismatched pin into the
 expected identity to bypass verification.
 
+To read the example in Python, pass the independently selected distribution,
+version and SHA-256 digests as arguments. Obtain them from the verified wheel
+and release lock. The workspace cannot authenticate its own pin.
+
+<!-- tested-example: workspace-reader -->
+```python
+from pathlib import Path
+
+from khufu.adapters.workspace import WorkspaceFile
+from khufu.application.workspace import inspect_workspace
+from khufu.domain.workspace import Toolchain
+
+
+def read_estate(distribution, version, wheel_sha256, release_lock_sha256):
+    selected = Toolchain(distribution, version, wheel_sha256, release_lock_sha256)
+    source = WorkspaceFile(Path("estate/khufu.workspace.toml"))
+    contracts = inspect_workspace(source, selected)
+    assert [app.application for app in contracts] == ["episodic", "ghillie"]
+    return contracts
+```
+
+The example returns two `Contract` values in application ID order. For an
+inspection refusal, `khufu.schemas.workspace.inspection_failure` translates the
+domain exception into a diagnostic. Use its code to decide what to check.
+
+- `MISSING_TOOLCHAIN_IDENTITY` means the caller supplied no selection. Pass
+  the independently verified toolchain.
+- `TOOLCHAIN_PIN_MISMATCH` identifies the differing field. Verify the selected
+  release and its requirements before changing the workspace.
+- `APPLICATION_ID_MISMATCH` means the checkout declares another ID. Correct
+  the mapping or select the intended checkout.
+- `INVALID_WORKSPACE` can indicate an unavailable workspace or mapped path.
+  Check the file at the root pointer or the checkout at `/applications/<id>`.
+  For a readable file, correct the indicated declaration. A missing consumer
+  contract instead reports `INVALID_CONTRACT` through `ContractError.failure`.
+
 ## Validation workflow
 
 The planned workflow is a check, a plan, and a run. `doctor` is read-only.
@@ -767,9 +803,10 @@ service families, codecs, check identifiers and health endpoints. It includes
 PostgreSQL database and owner identifiers, instance count and storage, cache
 protocol and topology, writable mount count and persistence requirements. The
 `writable_paths` array lists the absolute paths inside the container in
-declaration order. It is empty when no writable mounts are required. Host
-paths, checkout paths, credentials and raw Secret sources stay private. An
-unknown ID returns `APPLICATION_NOT_FOUND` with exit 4.
+declaration order. It is empty when no writable mounts are required. Treat
+these names as public and use only non-sensitive container paths. Host paths,
+checkout paths, credentials and raw Secret sources stay private. An unknown ID
+returns `APPLICATION_NOT_FOUND` with exit 4.
 
 The default agent context lists application IDs. Use `--application` for one
 application or `--detail` for all applications. Follow the returned cursor with
