@@ -5,7 +5,7 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current.
 
-Status: APPROVED (review corrections incorporated; implementation not started)
+Status: IMPLEMENTED (predecessor review pending)
 
 Branch: `roadmap-1.2.3`
 
@@ -91,6 +91,7 @@ conventions already reserve an equivalent stable ID:
 | `KH-HZ-URI-SCHEME`     | `HZ-P4`   | URI scheme and password encoding must match each distinct application client.                        | `source observation`     | Corbusier `613f23b309366302c1a04e9201fc5189c05dad4e` `scripts/local_k8s/config.py` and `scripts/local_k8s/valkey.py`; Ghillie `494d7c8ed4d36cc21a217fc42d71ba30e526c901` `scripts/local_k8s/valkey.py`, `scripts/local_k8s/deployment.py`, and `ghillie/runtime.py`.                                                                 | 3.2.3, 3.3.3, 4.2.1, 4.2.3 |
 | `KH-HZ-IMAGE-NAME`     | `HZ-P4`   | Podman tagging and Kubernetes image resolution must agree without short-name ambiguity.              | `source observation`     | Wildside snapshot `9f4baf0b192c67f6e08eda4ced686a0fbd65a002` `docs/local-k8s-preview-design.md`; Khufu docs revision `94e4bc7228022a4b99dd9786edd25da575908592` `docs/khufu-design.md` §8.4.                                                                                                                                         | 2.3.2, 4.1.1, 4.1.2, 4.3.3 |
 | `KH-HZ-INGRESS-HOST`   | `HZ-P5`   | Empty Ghillie host must yield a distinct generated host/class or a deterministic ambiguity error.    | `source observation`     | Ghillie `494d7c8ed4d36cc21a217fc42d71ba30e526c901` `tests/helm/fixtures/values_local.yaml`; Khufu docs revision `94e4bc7228022a4b99dd9786edd25da575908592` `docs/khufu-design.md` §8.5.                                                                                                                                              | 4.3.1, 4.3.2, 4.3.3        |
+
 The register must preserve the evidence class vocabulary `source observation`,
 `reproduced failure`, and `acceptance requirement`. Do not promote a source
 observation to reproduced failure without test evidence. Require at least two
@@ -102,7 +103,7 @@ finalizing evidence.
 
 ## Tolerances
 
-Compare against the verified 1.2.2 candidate. Count files with
+Compare against the verified #72 parent. Check #59 separately. Count files with
 `git diff --name-only BASE...HEAD` and net lines with `git diff --numstat`.
 Classify fixture TOML as configuration, executable tests as code, and docs
 outside ExecPlans as documentation. Exclude all ExecPlan files from every
@@ -140,10 +141,12 @@ regression indexing, so use a tighter budget.
 - [x] Read task 1.2.3 and all five hazard paragraphs in design §3.2.
 - [x] Read the planned 1.2.2 Corbusier baseline plan and Ghillie-related terms
   of reference.
-- [ ] Review case IDs, evidence labels, and downstream closure assignments.
-- [ ] Add the machine-readable hazard register and named pending tests.
-- [ ] Verify the five paragraph IDs map to exactly eight case IDs.
-- [ ] Run documentation and repository gates after implementation.
+- [x] Review case IDs, evidence labels, and downstream closure assignments.
+- [x] Add the machine-readable hazard register and named pending tests.
+- [x] Verify the five paragraph IDs map to exactly eight case IDs.
+- [x] Passed all nine gates including 155 tests on parent `e099aa2`.
+- [x] Reconciled the pricing-card correction in #72 at `a492dd8` and
+      Corbusier #59 at `158423f`. Neither changes the eight closure cases.
 
 ## Surprises & discoveries
 
@@ -163,8 +166,31 @@ regression indexing, so use a tighter budget.
 
 ## Outcomes & retrospective
 
-Not started. Record exact register/test paths, case count, source revisions,
-and later closure references when delivered.
+The eight pending cases live in
+`tests/fixtures/baseline/hazards/register.toml`. The independent expectations in
+`tests/test_source_hazards.py` cover the five normalized design paragraphs and
+retain the exact source identities in the table above. No closure or runtime
+reproduction is claimed. The two prerequisites remain open.
+
+On 27 December 2026 both PRs targeted
+`568e19d79cd89776ad07c6241718c335a3df4f5e`. PR #72 advanced to
+`e099aa22775abea3b9c0e93baabdece8cddbbba7`. Its Episodic preview uses
+`93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c` and records an explicit host
+migration. PR #59 remained at `158423f355691028c1f29a9dad1466dc8ce9c8c0`. Its
+hosting record retains the historical Corbusier revision above and marks the
+rendered comparison separately at `063a499f1702e4cdcfc9f6a2bc4286df3e76d30c`.
+Both design blobs were `d88b5e9b1694709dc2168628e8289190a3fa3c6e`. The register
+follows #72 with #59 as an explicit sibling prerequisite. Neither PR was merged
+at inspection.
+
+Run `uv run --locked pytest -q tests/test_source_hazards.py`. All nine cases
+failed before the register existed (exit 1). Removing the last case from a
+temporary copy failed the inventory assertion. Eleven isolated mutations were
+detected, including both health-only and status-only evidence, a premature
+closure, a skipped status, a credential assignment in memory, and drift in
+evidence class, sources, task or paragraph. The complete register passed all
+nine tests (exit 0). Ruff, ty and CodeScene passed, with a score of 10.00. The
+register uses 116 TOML lines and the tests use 164 Python lines.
 
 ## Verification plan
 
@@ -241,9 +267,9 @@ negative-control evidence are committed in the task PR.
 
 ## Concrete steps
 
-Working directory: the `roadmap-1.2.3` worktree. Confirm the verified 1.2.2
-candidate is the direct predecessor. Run the focused red test before adding the
-fixture, then repeat green. Run repository gates sequentially:
+Working directory: the `roadmap-1.2.3` worktree. Confirm the #72 parent and the
+separate #59 prerequisite against their remote heads. Run the focused red test
+before adding the fixture, then repeat green. Run repository gates sequentially:
 
 ```sh
 make fmt

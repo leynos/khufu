@@ -296,3 +296,28 @@ Always pin a full 40-character commit: a fix to the contract arrives as a pin
 bump, never as a local copy of the rules. The command exits 0 when every clause
 holds, 1 with one `clause: message` line per violation, and 2 when the tree or
 the configuration cannot be read.
+
+## Tracking source hazards
+
+The [source register](../tests/fixtures/baseline/hazards/register.toml) indexes
+the five paragraphs of
+[design §3.2](khufu-design.md#32-hazards-the-contract-must-expose). Run
+`uv run --locked pytest -q tests/test_source_hazards.py` to check the paragraph
+mapping, pinned sources, expected observations and closure tasks. A green
+result means the register is complete. It says nothing about whether a pending
+hazard has been eliminated.
+
+Keep case IDs stable. A source observation records a specific revision. An
+acceptance requirement identifies an outcome the application must demonstrate.
+Reclassify a case as a reproduced failure only with a failing execution record.
+When the assigned tasks supply evidence, update the case and its named test
+together. Replace the pending assertion with checks against the linked
+behavioural evidence for every listed expectation. Retain the historical source
+pins. For example, closing the Ghillie health case requires a seeded event, a
+report operation and a deterministic content assertion. Health and HTTP status
+alone leave that case pending.
+
+Review changes to the five normalized paragraph fingerprints against the
+previously pinned design blob before updating the index. Keep only variable
+names, Secret key references and scheme or encoding requirements in the
+register. Generate any credential canary in test memory.
