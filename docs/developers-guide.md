@@ -138,10 +138,16 @@ provider-surface checks.
 ### Test tooling
 
 The development group pins `pytest-bdd==9.0.1` and `hypothesis==6.170.42` in
-`pyproject.toml`. `pythonpath = ["."]` under `[tool.pytest.ini_options]` lets
-the test modules import namespace packages such as `tests.decision_records`.
-Hypothesis drives the properties in `tests/test_decision_record_rules.py`;
-pytest-bdd binds `tests/features/decision_records.feature` in
+`pyproject.toml`. Use the locked development requirement `syrupy>=7.0.4` for
+snapshot assertions in `tests/test_command_registry.py` against
+`tests/__snapshots__/test_command_registry.ambr`. The same test module binds
+`tests/features/command_registry.feature` with pytest-bdd. Run
+`tests/test_registry_validation.py` for generated registry invariants.
+
+`pythonpath = ["."]` under `[tool.pytest.ini_options]` lets the test modules
+import namespace packages such as `tests.decision_records`. Hypothesis drives
+the properties in `tests/test_decision_record_rules.py`; pytest-bdd binds
+`tests/features/decision_records.feature` in
 `tests/test_decision_records_bdd.py`. The other decision-record modules are
 listed under "Decision records".
 
@@ -426,10 +432,25 @@ delivery. Do not retry by appending another document. The outer schema version
 is independent of the operation's result schema. Leave absent resource
 identifiers unset. Use the accepted status only for an acknowledged submission.
 
-Run `uv run --locked pytest -q tests/test_protocol*.py` after protocol changes.
+For deterministic request identifiers or private diagnostics, pass
+`Invocation(check, request_id_factory=make_id, report_error=observe_fault)` as
+the operation. Import `Invocation` from `khufu.cli.protocol`. This object owns
+a single parser generated from the same command descriptors for help and
+dispatch. Reuse it for sequential calls. The factory supplies the complete
+public request ID. The optional error observer receives only
+`("INTERNAL_ERROR", command, stage)`, where the command is the canonical name
+or empty before selection, and the stage is `parse`, `operation` or `render`.
+Route these fields to the private diagnostic sink at composition time. Without
+an observer no diagnostic is retained. An observer failure cannot replace the
+public outcome. Never send tracebacks, exception names or argument contents to
+the observer or write diagnostics to the result streams.
+
+After protocol changes run
+`uv run --locked pytest -q tests/test_protocol*.py tests/test_bounds*.py`.
 Review the stable snapshots and the independent classifications in those tests.
 The isolated wheel probe in `tests/protocol_wheel.py` checks both consumer
-bindings without running a job.
+bindings, two-page listing and report reconstruction, terminal cursors,
+generated help and rejection of invalid input without running a job.
 
 ## Selecting bounded records
 
@@ -441,6 +462,14 @@ and any additional success metadata. For example,
 that key for the collection. Supply log lines without terminators. Change the
 revision whenever record order, contents or metadata change. A plain `Success`
 represents an indivisible response.
+
+Declare the shared limit and cursor options on every command offering a
+pageable summary, as in `report get`. The command adapter
+`khufu.cli.paging.resolve_response` selects from the operation's result without
+running the operation again. It rejects a continuation when the command cannot
+parse a cursor. The pure selector can raise TypeError or ValueError for invalid
+producer data, including non-JSON values and multi-line log records. The
+protocol handles these faults before writing either stream.
 
 The selector uses fixed-width request identifiers and cursor tokens. It
 measures the encoded empty page, then charges each complete JSON item and

@@ -261,7 +261,7 @@ COMMANDS = (
         "report get",
         inputs=_Inputs(
             required=("identifier",),
-            options=("deliver",),
+            options=("deliver", *_PAGE),
             examples=(
                 example(
                     "report_93bd --deliver file:./validation-report.json --json",

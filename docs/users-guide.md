@@ -327,13 +327,18 @@ library uses 65,536 bytes as the aggregate log budget. The complete JSON
 response including its newline also fits within 65,536 bytes. Escaped text and
 metadata can reduce the number of records on a page.
 
+The `report get` parser accepts the same `--limit` and `--cursor` options for a
+pageable summary. Keep the report identifier and delivery options unchanged
+between pages. This parser support does not provide a report producer.
+
 When `truncated` is true, pass `next_cursor` as `--cursor` on the same query
 with the same effective limit. A null cursor ends the sequence. An invalid
 limit or token returns `INVALID_PAGE` (exit 2). A changed source returns
 `STALE_PAGE` (exit 5). Restart from the beginning in that case. If an
 individual record cannot fit, `RESPONSE_TOO_LARGE` (exit 70) replaces the
 result. An oversized failure retains its shell category and drops excessive
-detail. No partial JSON is written.
+detail. A producer that attempts to return an unusable cursor fails with
+`CONTINUATION_UNAVAILABLE` (exit 70). No partial JSON is written.
 
 ## Durable jobs
 
