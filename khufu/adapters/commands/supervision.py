@@ -8,7 +8,7 @@ import typing as typ
 from khufu.adapters.commands import _systemctl, _systemd_run
 from khufu.adapters.commands.service_argv import session_address, worker_argv
 from khufu.domain.submission import Manager, Session, Status
-from khufu.domain.supervision import Observation, Start
+from khufu.domain.supervision import Accepted, Observation, Start, valid_invocation
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
@@ -57,6 +57,46 @@ def _missing_runtime(runtime: str) -> Status:
     return Status.UNKNOWN
 
 
+def _manager_status() -> Status:
+    """Verify the canonical user session with a bounded status read.
+
+    Returns
+    -------
+    Status
+        A degraded but reachable manager still owns detached work.
+    """
+    result = asyncio.run(_run(_systemctl("--user", "is-system-running"), PROBE_SECONDS))
+    if result is None:
+        return Status.UNKNOWN
+    reply = (result.exit_code, (result.stdout or "").strip())
+    reachable = reply in {(0, "running"), (1, "degraded")}
+    return Status.REACHABLE if reachable else Status.UNKNOWN
+
+
+def _session_status(uid: int) -> Status:
+    """Check user and bus configuration before contacting the manager.
+
+    Returns
+    -------
+    Status
+        Unsafe for overrides and unknown for inconclusive local evidence.
+    """
+    runtime, bus = session_address()
+    configured = os.getenv("XDG_RUNTIME_DIR")
+    address = os.getenv("DBUS_SESSION_BUS_ADDRESS")
+    unsafe = (
+        not uid,
+        "SYSTEMD_BUS_ADDRESS" in os.environ,
+        configured not in {None, runtime},
+        address not in {None, bus},
+    )
+    if any(unsafe):
+        return Status.UNSAFE
+    if configured is None:
+        return _missing_runtime(runtime) if address is None else Status.UNKNOWN
+    return _manager_status()
+
+
 @dc.dataclass(frozen=True, slots=True)
 class UserServices:
     """Launch the installed interpreter against a trusted private ledger."""
@@ -88,32 +128,14 @@ class UserServices:
             overrides. Timeout, hidden configuration and access errors cannot.
         """
         uid = os.getuid()
-        runtime, bus = session_address()
-        configured = os.getenv("XDG_RUNTIME_DIR")
-        address = os.getenv("DBUS_SESSION_BUS_ADDRESS")
-        if not uid or "SYSTEMD_BUS_ADDRESS" in os.environ:
-            return Session(environment, uid, Status.UNSAFE)
-        if configured not in {None, runtime} or address not in {None, bus}:
-            return Session(environment, uid, Status.UNSAFE)
-        if configured is None:
-            status = _missing_runtime(runtime) if address is None else Status.UNKNOWN
-            return Session(environment, uid, status)
-        result = asyncio.run(
-            _run(_systemctl("--user", "is-system-running"), PROBE_SECONDS)
-        )
-        if result and (result.exit_code, (result.stdout or "").strip()) in {
-            (0, "running"),
-            (1, "degraded"),
-        }:
-            return Session(environment, uid, Status.REACHABLE)
-        return Session(environment, uid, Status.UNKNOWN)
+        return Session(environment, uid, _session_status(uid))
 
-    def start(self, attempt: Attempt) -> Start:
+    def start(self, attempt: Attempt) -> Start | Accepted:
         """Dispatch once, for example host.start(attempt).
 
         Returns
         -------
-        Start
+        Start | Accepted
             Only explicit authorization failures prove denial.
         """
         try:
@@ -124,7 +146,7 @@ class UserServices:
         if not result:
             return Start.UNCERTAIN
         if result.exit_code == 0:
-            return Start.ACCEPTED
+            return _receipt(attempt, result.stdout or "")
         error = (result.stderr or "")[:_OUTPUT_LIMIT]
         return Start.DENIED if "Access denied" in error else Start.UNCERTAIN
 
@@ -160,3 +182,31 @@ def _parse(output: str) -> Observation | None:
     if len(pairs) != len(fields) or set(values) != set(fields):
         return None
     return Observation(*(values[name] for name in fields))
+
+
+def _receipt(attempt: Attempt, output: str) -> Start | Accepted:
+    """Check both fields, for example _receipt(attempt, reply).
+
+    Returns
+    -------
+    Start | Accepted
+        A bounded identity or an uncertain launch.
+    """
+    import json
+
+    if len(output) > _OUTPUT_LIMIT:
+        return Start.UNCERTAIN
+    try:
+        pairs = json.loads(output, object_pairs_hook=tuple)
+    except ValueError, RecursionError:
+        return Start.UNCERTAIN
+    required = {"unit", "invocation_id"}
+    if not isinstance(pairs, tuple) or len(pairs) != len(required):
+        return Start.UNCERTAIN
+    fields = dict(pairs)
+    uid = fields.get("invocation_id")
+    if fields.get("unit") != attempt.unit or not isinstance(uid, str):
+        return Start.UNCERTAIN
+    if not valid_invocation(uid):
+        return Start.UNCERTAIN
+    return Accepted(uid)

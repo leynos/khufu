@@ -8,10 +8,10 @@ from khufu.domain.job_transitions import transition
 
 if typ.TYPE_CHECKING:
     from khufu.domain.ledger import Digest
-    from khufu.ports.ledger import Ledger
+    from khufu.ports.ledger import Ledger, LedgerReader
 
 
-def recover(store: Ledger, job: Digest) -> j.Run:
+def recover(store: LedgerReader, job: Digest) -> j.Run:
     """Replay one job, for example recover(store, job.job).
 
     Returns
@@ -19,8 +19,8 @@ def recover(store: Ledger, job: Digest) -> j.Run:
     j.Run
         Projection of exactly the committed history.
 
-    Raises (from Ledger.history)
-    ----------------------------
+    Raises (from LedgerReader.history)
+    ----------------------------------
     LedgerError
         If the job is unknown or has unclassified legacy evidence.
     """
@@ -39,11 +39,22 @@ def advance(store: Ledger, job: Digest, change: j.Change) -> j.Run:
         State a subsequent reader can recover by job identity.
     """
     with store.transaction():
-        updated = transition(recover(store, job), change)
-        event = None
-        if isinstance(change, j.Intent | j.Observation):
-            row = j.effect_event(job, change)
-            store.insert(row)
-            event = row.event
-        store.record(job, change, event)
+        return record_change(store, job, change)
+
+
+def record_change(store: Ledger, job: Digest, change: j.Change) -> j.Run:
+    """Share the existing transaction, for example record_change(db, job, intent).
+
+    Returns
+    -------
+    j.Run
+        Provisional state until the caller commits all related evidence.
+    """
+    updated = transition(recover(store, job), change)
+    event = None
+    if isinstance(change, j.Intent | j.Observation):
+        row = j.effect_event(job, change)
+        store.insert(row)
+        event = row.event
+    store.record(job, change, event)
     return updated

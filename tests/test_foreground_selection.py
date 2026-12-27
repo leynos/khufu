@@ -123,7 +123,7 @@ def test_legacy(tmp_path: Path) -> None:
         assert store.execution_mode(job) is Mode.SUPERVISED, "Missing supervised mode"
     with contextlib.closing(sqlite3.connect(tmp_path / "ledger.db")) as db:
         db.execute("DROP TABLE execution_modes")
-        db.execute("PRAGMA user_version=3")
+        db.execute("PRAGMA user_version=6")
     with ledger(tmp_path) as reopened:
         assert reopened.execution_mode(job) is None, "Inferred legacy ownership"
         assert reopened.find_submission(REQUEST) == (receipt.job, REQUEST.plan), (

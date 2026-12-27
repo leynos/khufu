@@ -18,9 +18,10 @@ and 13. Inspect the corresponding documents in the qualified predecessor. Draft
 observations use roadmap-2.2.4 HEAD `875420a2b78d05f559cd91c9dcc2970d58ac98da`,
 staged tree `a448e7c7e33208243299fc46a1b69c832181a8c2` and runtime tree
 `8c95596f54aa7a3a3455ce1c3a51d7e164222a21`. These trees are review inputs. The
-implementation base is PR #76 at `7e5833d9b223d3ec421055871d2dca4a81cf9abc`.
-Its runtime tree matches that reviewed above. All nine local gates and the
-installed systemd witness passed. The PR remains open.
+initial implementation base was PR #76 at
+`7e5833d9b223d3ec421055871d2dca4a81cf9abc`. Its runtime tree matches that
+reviewed above. All nine local gates and the installed systemd witness passed.
+The PR remains open.
 
 The roadmap requires 1.1.3 and 2.2.4. EP-M1 can prepare pure policy and storage
 after both qualify. Require qualified 2.2.5 before enabling any mutation or
@@ -477,7 +478,7 @@ user records.
 
 ## Surprises & discoveries
 
-The current session probe conflates absence with unsafe and inconclusive
+The original session probe conflated absence with unsafe and inconclusive
 outcomes. The 2.2.4 real worker test verifies a finite fixture while the
 production entry has no connected application operation. A foreground fixture
 alone cannot close report acceptance.
@@ -525,12 +526,10 @@ retained invocation `05d682e0dabc4d468b1389e9ab80c696` through observer exit
 removed its private fixture and exited zero. This proves detached supervision
 only. No foreground effect, live consumer or actual report was exercised.
 
-The current candidate uses schema v4 over 2.2.4. Concurrent task 2.2.5 now also
-needs v4 for cancellation. Before merging, stack on its qualified change,
-advance execution modes to v5 and test the v4 upgrade preserving cancellation
-records. Keep the two development databases isolated. Requalify the integrated
-wheel and update the developer guide. The environment lock contract comes from
-the 2.2.5 implementation. No foreground dispatch is enabled here.
+The initial candidate used a development version 4 mode table. That layout is
+superseded by the version 7 integration below. Its database must remain
+separate. A version 4 database containing execution modes instead of worker
+events is incompatible and must be refused without mutation.
 
 ## Revision note
 
@@ -539,3 +538,76 @@ Recheck the integrated session policy and exact host commands before EP-M3.
 Peer review added a single lock order, surviving-descendant and post-commit
 crash controls, explicit report assertions, and the runner selection procedure.
 Validate the integrated CLI semantics before publication.
+
+### Predecessor integration on 27 December 2026
+
+Integrate published 2.3.1 commit `46b9e81d077f087caf311815fa101361b8286e8a` into
+`641b2267b540121170c0c83e4c0b500929afbf7a` with
+`git merge --no-ff --no-commit origin/roadmap-2.3.1`. Retain worker events at
+version 4, cancellation at version 5, image receipts at version 6 and execution
+modes at version 7. Check failure before committing the new mode table, retry,
+and prove preservation of worker, image and cancellation evidence. Refuse an
+incompatible development database without migration.
+
+This is an integration checkpoint against draft PR #77. Restack after the
+pending PR #82 control index changes land in 2.3.1, then verify the exact
+predecessor and repeat the migration and installed checks. Preserve the
+internal policy boundary. No foreground dispatch or acceptance is authorized by
+this checkpoint.
+
+All five conflicts are resolved. The schema adapter now owns the ordered
+migration and rechecks the source under the writer reservation. The existing
+read-only adapter decodes stored modes and refuses damaged values. The shared
+legacy fixture removes later tables before exercising old worker layouts. The
+initial focused run passed 146 tests. The broader run passed 311 tests before
+the final session helper and legacy fixture refactor.
+
+```sh
+uv run --locked pytest -q tests/test_foreground*.py tests/test_ledger*.py tests/test_image*.py \
+  tests/test_job*.py tests/test_supervision*.py tests/test_worker_supervision.py tests/test_submission*.py \
+  tests/test_systemd_commands.py
+```
+
+The version 3 and 6 controls inject invalid mode DDL and compare complete
+logical snapshots after rollback. Reopening retains worker history. The version
+6 case additionally preserves the cancellation request and typed image receipt
+from a controlled build. Neither case invents a legacy mode. A damaged mode and
+an obsolete mode-only version 4 shape are refused. The test-only build did not
+invoke Podman.
+
+Runtime tree `f0a01bc63ecc078ff88187af2978174e62b0f9ce` produced wheel SHA-256
+`5aef49296eb8919abf1e1d6df9d2f9c74eafadf351707d197c7b6722d03a18fe`. The first
+isolated run could not resolve archived test helpers. Bind only the test
+namespace to the archive after verifying the installed runtime path. The repeat
+passed 80 tests on CPython 3.14.7. Reproduce in a fresh private directory `b`
+under the lease.
+
+```sh
+uv build --wheel --out-dir "$b"
+uv venv --python 3.14 "$b/.venv"
+UV_PROJECT_ENVIRONMENT="$b/.venv" uv sync --locked --no-build --no-install-project
+uv pip install --no-deps --python "$b/.venv/bin/python" "$b"/*.whl
+sha256sum "$b"/*.whl
+git archive "$(git write-tree)" tests | tar -xf - -C "$b"
+cd "$b"
+.venv/bin/python -I - <<'PY'
+import sys
+from pathlib import Path
+import khufu
+import pytest
+assert Path(khufu.__file__).is_relative_to(sys.prefix)
+assert not Path("khufu").exists()
+sys.path.insert(0, str(Path.cwd()))
+import tests
+tests.__path__ = [str(Path.cwd() / "tests")]
+raise SystemExit(pytest.main([
+    "-q", "tests/test_foreground_migration.py", "tests/test_foreground_selection.py",
+    "tests/test_image_receipts.py", "tests/test_systemd_commands.py", "tests/test_worker_supervision.py",
+]))
+PY
+```
+
+This candidate uses 414 net Python lines and 28 guide and design lines against
+`46b9e81`. The installed tests establish migration and selection only. They do
+not establish foreground execution, consumer parity, report semantics or
+qualification of the pending predecessor fixes.

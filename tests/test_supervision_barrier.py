@@ -9,13 +9,7 @@ from khufu.worker import enter
 
 
 def barrier() -> None:
-    """Hold only a verified fixture worker, for example barrier().
-
-    Raises
-    ------
-    TimeoutError
-        If the observer does not release the task.
-    """
+    """Hold only a verified fixture worker, for example barrier()."""
     assert enter(), "Unverified claim"
     assert set(os.environ) <= {
         "INVOCATION_ID",
@@ -26,6 +20,17 @@ def barrier() -> None:
     }, "Unexpected environment keys"
     directory = Path(sys.argv[2])
     (directory / "ready").touch(exist_ok=False)
+    wait_for_release(directory)
+
+
+def wait_for_release(directory: Path) -> None:
+    """Bound the hold even if the submitting process exits unexpectedly.
+
+    Raises
+    ------
+    TimeoutError
+        If the observer does not release the task.
+    """
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
         if (directory / "release").exists():

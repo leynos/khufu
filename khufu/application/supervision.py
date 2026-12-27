@@ -1,19 +1,34 @@
 """One detached dispatch per committed receipt, with read-only recovery."""
 
 import dataclasses as dc
+import re
 import typing as typ
 
 from khufu.application.jobs import recover
+from khufu.application.lifecycle import unresolved
 from khufu.application.submission import submit
 from khufu.domain.job_transitions import transition
 from khufu.domain.jobs import State
 from khufu.domain.submission import Mode, Refusal
-from khufu.domain.supervision import Attempt, Start, Verdict, Worker
+from khufu.domain.supervision import Accepted, Attempt, Start, Verdict, Worker
 
 if typ.TYPE_CHECKING:
     from khufu.domain.submission import Manager, Request
     from khufu.domain.supervision import Observation, Stop
     from khufu.ports.supervision import Supervisor, WorkerStore
+
+
+def _active_invocation(seen: Observation | None, identity: str) -> bool:
+    """Authenticate an active service before entering a writer transaction.
+
+    Returns
+    -------
+    bool
+        True only for a matching, healthy manager invocation.
+    """
+    if not seen or (seen.active, seen.result) != ("active", "success"):
+        return False
+    return seen.matches(identity)
 
 
 def claim(
@@ -26,19 +41,32 @@ def claim(
     bool
         True only for the process winning this invocation.
     """
-    if not seen or seen.active != "active":
-        return False
-    if not seen.matches(identity):
+    if not _active_invocation(seen, identity):
         return False
     with store.transaction():
-        if store.worker(attempt.job) != Worker(attempt):
+        if store.worker(attempt.job) != Worker(attempt, identity):
             return False
         run = recover(store, attempt.job)
         if run.state is not State.QUEUED:
             return False
-        store.record(attempt.job, transition(run, State.RUNNING).state, None)
+        state = State.CANCELLED if store.cancelling(attempt.job) else State.RUNNING
+        store.record(attempt.job, transition(run, state).state, None)
         store.save_worker(Worker(attempt, identity))
-    return True
+    return state is State.RUNNING
+
+
+def _owns_stop(current: Worker, attempt: Attempt, identity: str) -> bool:
+    """Match the stopping process to the attempt before recording its result.
+
+    Returns
+    -------
+    bool
+        Whether a nonempty invocation identifies this exact attempt.
+    """
+    return bool(identity) and (current.attempt, current.invocation) == (
+        attempt,
+        identity,
+    )
 
 
 def finalize(store: WorkerStore, attempt: Attempt, identity: str, stop: Stop) -> bool:
@@ -49,15 +77,17 @@ def finalize(store: WorkerStore, attempt: Attempt, identity: str, stop: Stop) ->
     bool
         True for the original event and exact replays only.
     """
+    if not re.fullmatch(r"[a-f0-9]{32}", stop.event or ""):
+        return False
     with store.transaction():
         current = store.worker(attempt.job)
-        if not current or current.attempt != attempt:
-            return False
-        if not identity or current.invocation != identity:
+        if current is None or not _owns_stop(current, attempt, identity):
             return False
         if current.stop is not None:
             return current.stop == stop
-        store.save_worker(dc.replace(current, stop=stop))
+        finished = dc.replace(current, stop=stop)
+        store.save_worker(finished)
+        _interrupt(store, finished)
     return True
 
 
@@ -74,6 +104,46 @@ def _deny(store: WorkerStore, attempt: Attempt) -> None:
             run = transition(run, target)
             store.record(attempt.job, target, None)
         store.save_worker(Worker(attempt, denied=True))
+
+
+def _reserve_worker(store: WorkerStore, attempt: Attempt) -> bool:
+    """Close the cancellation race between submission and manager dispatch.
+
+    Returns
+    -------
+    bool
+        True if the job is still queued and the worker was reserved.
+    """
+    with store.transaction():
+        if recover(store, attempt.job).state is not State.QUEUED:
+            return False
+        store.save_worker(Worker(attempt))
+    return True
+
+
+def _accept(store: WorkerStore, attempt: Attempt, reply: Accepted) -> None:
+    """Bind the manager receipt only if no concurrent worker has claimed it."""
+    with store.transaction():
+        if store.worker(attempt.job) == Worker(attempt):
+            store.save_worker(Worker(attempt, reply.invocation))
+
+
+def _start_new(
+    store: WorkerStore, host: Supervisor, attempt: Attempt
+) -> Start | Accepted | None:
+    """Reserve and launch only a fresh supervised attempt.
+
+    Returns
+    -------
+    Start | Accepted | None
+        No launch when another transaction has already changed the job.
+    """
+    if not _reserve_worker(store, attempt):
+        return None
+    reply = host.start(attempt)
+    if isinstance(reply, Accepted):
+        _accept(store, attempt, reply)
+    return reply
 
 
 def supervise(
@@ -93,17 +163,68 @@ def supervise(
     if store.execution_mode(job) is Mode.FOREGROUND:
         return Verdict.UNKNOWN
     attempt = Attempt(job)
-    reply = Start.UNCERTAIN
-    if receipt.created:
-        with store.transaction():
-            store.save_worker(Worker(attempt))
-        reply = host.start(attempt)
+    reply = _start_new(store, host, attempt) if receipt.created else Start.UNCERTAIN
+    if reply is None:
+        return Verdict.UNKNOWN
     seen = host.inspect(attempt)
     if reply is Start.DENIED and getattr(seen, "load", None) == "not-found":
         _deny(store, attempt)
     current = store.worker(job)
     if not current:
         return Verdict.UNKNOWN
-    if reply is Start.ACCEPTED and not current.invocation:
+    return _reconcile(store, current, seen)
+
+
+def _interrupt(store: WorkerStore, current: Worker) -> None:
+    """Preserve unresolved effects on worker loss, for example _interrupt(db, owner)."""
+    job = current.attempt.job
+    run = recover(store, job)
+    if run.state in {State.QUEUED, State.RUNNING}:
+        target = State.INTERRUPTED
+        requested = current.stop is not None and store.cancelling(job)
+        if requested and not unresolved(run):
+            target = State.CANCELLED
+        store.record(job, transition(run, target).state, None)
+
+
+def _service_gone(current: Worker, seen: Observation) -> bool:
+    """Classify a manager observation against the recorded invocation.
+
+    Returns
+    -------
+    bool
+        Whether a finalizer, collection or matching inactive service proves loss.
+    """
+    inactive = seen.matches(current.invocation) and seen.active in {
+        "inactive",
+        "failed",
+    }
+    return any((seen.load == "not-found", inactive, current.stop))
+
+
+def _interrupt_current(store: WorkerStore, current: Worker) -> None:
+    """Discard a stale observation when another process advanced the attempt."""
+    with store.transaction():
+        if store.worker(current.attempt.job) == current:
+            _interrupt(store, current)
+
+
+def _reconcile(
+    store: WorkerStore, current: Worker, seen: Observation | None
+) -> Verdict:
+    """Reconcile verified service loss without guessing an application outcome.
+
+    Returns
+    -------
+    Verdict
+        The service verdict or uncertainty during a pending claim.
+    """
+    verdict = current.classify(seen)
+    job = current.attempt.job
+    if verdict is Verdict.LIVE and recover(store, job).state is not State.RUNNING:
         return Verdict.UNKNOWN
-    return current.classify(seen)
+    if not current.invocation or not seen:
+        return verdict
+    if _service_gone(current, seen):
+        _interrupt_current(store, current)
+    return verdict

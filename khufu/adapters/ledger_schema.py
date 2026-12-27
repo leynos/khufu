@@ -1,4 +1,8 @@
-"""Canonical schema and exact version verification for local storage."""
+"""Describe the ledger's closed SQLite schema.
+
+The ledger adapter uses these declarations both to initialize storage and to
+refuse schema drift on reopen. Value codecs preserve the domain vocabulary.
+"""
 
 import dataclasses as dc
 import itertools
@@ -83,11 +87,29 @@ TABLES: dict[type[model.Record], _Table] = {
 }
 
 
-CURRENT_VERSION = 4
-WORKER_VERSION = 3
+CURRENT_VERSION = 7
+IMAGE_VERSION = 6
 MODES = (
     "CREATE TABLE execution_modes (job BLOB NOT NULL PRIMARY KEY REFERENCES jobs,"
     " mode INTEGER NOT NULL CHECK(mode IN (1,2))) STRICT"
+)
+CONTROL_VERSION = 5
+IMAGES = (
+    "CREATE TABLE image_receipts (job BLOB NOT NULL REFERENCES jobs,"
+    " step BLOB NOT NULL REFERENCES steps ON DELETE CASCADE,"
+    " attempt BLOB PRIMARY KEY CHECK(length(attempt)=32),"
+    " fingerprint TEXT NOT NULL CHECK(length(fingerprint)=64),"
+    " nonce TEXT NOT NULL UNIQUE CHECK(length(nonce)=32),"
+    " name TEXT NOT NULL UNIQUE CHECK(name='localhost/khufu/build:'||nonce),"
+    " platform TEXT NOT NULL CHECK(length(platform) BETWEEN 1 AND 128),"
+    " recipe TEXT NOT NULL CHECK(length(recipe) BETWEEN 1 AND 4096),"
+    " arguments BLOB NOT NULL CHECK(length(arguments)=32),"
+    " phase TEXT NOT NULL CHECK(phase IN "
+    "('reserved','dispatching','failed','succeeded')),"
+    " identity TEXT CHECK(length(identity)=71),"
+    " exit_code INTEGER CHECK(exit_code BETWEEN 1 AND 255),"
+    " CHECK(phase='failed' OR exit_code IS NULL),"
+    " CHECK((phase='succeeded')=(identity IS NOT NULL))) STRICT"
 )
 HISTORY_VERSION = 2
 WORKERS = (
@@ -124,14 +146,15 @@ def verify(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
     expected = set(map(_Table.ddl, TABLES.values())) if version else set()
     if version >= HISTORY_VERSION:
         expected.update(extension)
-    if version >= WORKER_VERSION:
-        expected.add(WORKERS)
-    if version == CURRENT_VERSION:
-        expected.add(MODES)
-    if (
-        version not in {0, 1, HISTORY_VERSION, WORKER_VERSION, CURRENT_VERSION}
-        or actual != expected
-    ):
+    additions = {
+        WORKER_VERSION: WORKERS,
+        EVENT_VERSION: WORKER_EVENTS,
+        CONTROL_VERSION: CONTROLS,
+        IMAGE_VERSION: IMAGES,
+        CURRENT_VERSION: MODES,
+    }
+    expected.update(ddl for since, ddl in additions.items() if version >= since)
+    if version not in {0, 1, HISTORY_VERSION, *additions} or actual != expected:
         message = "unsupported ledger schema"
         raise model.LedgerError(message)
     return version
@@ -147,13 +170,37 @@ def migrate(db: sqlite3.Connection, extension: tuple[str, ...]) -> None:
         initial,
         extension if current < HISTORY_VERSION else (),
         (WORKERS,) if current < WORKER_VERSION else (),
+        (WORKER_EVENTS,) if current < EVENT_VERSION else (),
+        (CONTROLS,) if current < CONTROL_VERSION else (),
+        (IMAGES,) if current < IMAGE_VERSION else (),
         (MODES,),
     ):
         db.execute(statement)
-    db.execute("PRAGMA user_version=4")
+    db.execute(f"PRAGMA user_version={CURRENT_VERSION}")
 
 
 _WIDTH = 32
+
+
+def restore_digest(stored: bytes) -> model.Digest:
+    """Decode an opaque SQLite reference, for example restore_digest(row[0]).
+
+    Returns
+    -------
+    model.Digest
+        A previously hashed identity without a second round of hashing.
+
+    Raises
+    ------
+    LedgerError
+        If storage returned a malformed reference.
+    """
+    if type(stored) is not bytes or len(stored) != _WIDTH:
+        message = "invalid ledger identity"
+        raise model.LedgerError(message)
+    digest = object.__new__(model.Digest)
+    object.__setattr__(digest, "value", stored)
+    return digest
 
 
 def bind_digest(value: model.Digest) -> bytes:
@@ -186,5 +233,19 @@ def decode_event(row: tuple[bytes, bytes, int]) -> model.Event:
     """
     event, step, kind = row
     return model.Event(
-        model.Digest._restore(event), model.Digest._restore(step), model.EventKind(kind)
+        restore_digest(event), restore_digest(step), model.EventKind(kind)
     )
+
+
+WORKER_VERSION = 3
+WORKER_EVENTS = (
+    "CREATE TABLE worker_events (job BLOB NOT NULL,attempt INTEGER NOT NULL,"
+    "event TEXT NOT NULL CHECK(length(event)=32),PRIMARY KEY(job,attempt),"
+    "FOREIGN KEY(job,attempt) REFERENCES workers(job,attempt) ON DELETE CASCADE) STRICT"
+)
+
+EVENT_VERSION = 4
+CONTROLS = (
+    "CREATE TABLE controls (job BLOB NOT NULL PRIMARY KEY REFERENCES jobs,"
+    " pruned INTEGER NOT NULL CHECK(pruned IN (0,1))) STRICT"
+)

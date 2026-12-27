@@ -1,6 +1,7 @@
 # 1.5.1. Discover versioned application contracts without executing code
 
-Status: PUBLISHED as PR #66. Fixed vocabulary correction under verification.
+Status: PR #66. Local and hosted gates passed at `ba1259c`. Renew verification
+for the additional decoder mapping controls.
 
 ## Purpose / big picture
 
@@ -293,6 +294,19 @@ No consumer or cluster state needs reversal.
 - [x] Candidate `bfc5511` passed 475 tests and hosted runs 52124616248 and
       52124616240. The earlier redaction evidence predates the fixed
       infrastructure vocabulary below.
+- [x] The fixed vocabulary and assigned flags passed all nine gates at
+      `d3ea0e3d6641997b0da1a746b9a8d006ef013a88`, including 504 tests.
+      Hosted runs 52126830860 and 52126830793 passed. Local logs use
+      `/tmp/*-khufu151-flags.out`. The installed witness below predates only
+      the protocol change, which did not alter discovery or encoding.
+- [x] 27 December 2026. Parent `ce9b896` added generated routing tests.
+      Parent `4f0f1c6` corrected their assertion formatting.
+- [x] 27 December 2026. Head `e1f246c` integrated `4f0f1c6`, checked both
+      directory roles and passed the nine local gates with 518 tests.
+- [x] 27 December 2026. Head `ba1259c` verified ingress field combinations.
+      All 521 tests and five snapshots passed. Hosted CI 52133933418 and Act
+      Validation 52133933476 passed.
+- [ ] Renew integrated gates and hosted review for the mapping tests.
 
 ## Surprises & discoveries
 
@@ -433,3 +447,125 @@ blob `7984a5f4b5e89953a13c456c94abd13df400cff4`. Compare
 isolated interpreter passed both pinned consumer probes, the escaping overlay
 refusal and both PostgreSQL key cases. Only the exact fixed operator field
 extended the table pointer. This supersedes the earlier key-wheel witness.
+
+## Directory checks and generated inputs after review 8121966753
+
+The original 91 contract and discovery tests passed on
+`7d1a7526acb1887319088372c934b67c2357ead3`. Reassessing the tolerance for the
+review findings gives 1469 Python lines across the eight task files, 69 above
+the initial estimate. The additional 134 test lines cover two omitted input
+roles and generated properties. Each file stays below 400 lines. No runtime
+dependency or configuration changed.
+
+Both directory roles now start with a valid consumer and exercise an external
+symlink, missing directory and regular file, with an exact pointer in every
+case. Removing the image context yield from the in-memory discovery module
+failed exactly its three cases. Removing the chart path yield instead failed
+the other three. Both mutation runs exited 1. Generated tests cover symlink
+chains through the public checkout port, path grammar and spelling, pointer
+round trips, unknown-key redaction and arbitrary input bytes. TOML requires
+escaping DEL even when the JSON string writer leaves it literal.
+
+The developer guide records the existing boundary. The pure schema decoder
+enforces v1 policy before constructing data. The domain type now describes the
+data without claiming that direct construction validates the contract.
+Discovery retains its documented field diagnostics and delegates protocol
+failure construction to the schema. This preserves the workspace caller's error
+handling and the approved application-owned chart bindings.
+
+The two contract modules and both import boundary modules passed 185 tests and
+one snapshot with one worker. Ruff and ty passed. CodeScene scored each test
+module 10.00 and returned no score for the data classes. The installed probe
+above passed in `build/contract-directories` on both pinned consumer copies and
+all three refusal cases. The only package edit relative to the revision above
+was the domain docstring. The staged package tree was
+`e47501d1865f9394db0c055f48c7fdaea592424a` and the wheel SHA-256 was
+`db8a2319d32af80cb43b0e78d4d23811ce04b456e32b414affca6eaac02f3504`.
+
+Integrating `4f0f1c6` into `7d1a752` and correcting the assertion and match
+style passed all nine local gates, with 518 tests and five snapshots.
+
+## Candidate evidence and review 8124541960
+
+At `ba1259c7a2345599b5b545e63ae6f8822d31bd32` on
+`4f0f1c61f16b3247a51009c5a0765bf5c2116097`, the reported gate sequence was
+`make fmt`, `make check-fmt`, `make typecheck`, `make lint`,
+`make test PYTEST_XDIST_WORKERS=1`, `make test-workflow-contracts`,
+`make audit`, `make markdownlint` and `make nixie`. The audit excluded the
+unpublished local project. Hosted CI confirmed 521 tests and five snapshots.
+
+Omitting either directory role independently defeated its three checks for
+external links, missing directories and files. Omitting either ingress binding
+defeated both the corresponding incomplete-pair test and the complete-pair
+test. Ignoring a lone host binding defeated its incomplete-pair case. All five
+mutation runs exited 1. Assessment 8124541960 found no confirmed runtime defect
+and requested this record.
+
+Reassess before expanding the positive mapping coverage. The integrated task
+uses 1522 Python lines across eight files. Allow 1580 for direct decoder and
+filesystem discovery assertions against `4f0f1c6`, retaining the existing
+fixture and guide limits. Keep the approved schema and public API unchanged.
+
+The Corbusier example declares identical database and owner names. A second
+checkout uses distinct names, a different size and instance count, nested image
+bindings and ordered mount paths. The original fixture checks the omitted
+persistence flag and Redis protocol. A separate declaration supplies different
+sequences in each check category, in a different table order.
+
+Fourteen isolated mutations exited 1 at the intended assertions. Redirect each
+check category, database and owner, and each of the three image bindings to
+another field in turn. Substitute the fixture defaults for instance count and
+storage, change the cache protocol, invert the persistence default, discard
+explicit persistence and reverse the mount order. The unmodified focused
+command above passed 106 tests and one snapshot. Ruff, ty, both Pylint checks,
+Interrogate, Ambrleaks, Skylos, Vulture and Nose passed. CodeScene scored both
+399-line test modules 10.00. The task now uses 1577 net Python lines.
+
+The staged repair on `ba1259c` passed all nine local gates, including 523
+tests. Hosted checks and review remain separate.
+
+## Pre-merge controls and discovery errors after 7d97453
+
+Review 8121966753 identified rejection cases missing from the positive mapping
+checks. The revised allowance is 1,770 net Python lines for the diagnostic
+boundary and a separate refusal test module. The candidate uses 1,751 lines
+across nine Python files relative to `4f0f1c6`. No dependency change is
+required.
+
+The discovery service reports inaccessible declarations and inputs using
+`UnavailableInputError` with field components. The port reports `SourceError`
+and the adapter translates filesystem refusals there. The public entry point
+maps the domain refusal through the schema, preserving `discover(source)`,
+`ContractError.failure` and the workspace caller's expectations. As in
+workspace discovery, retain one pure schema decoder. A replaceable decoder
+would let application discovery diverge from direct validation. The import test
+permits only the decoder and refusal mapper from schemas. The existing package
+check forbids importing adapters.
+
+The new import check first failed on the direct wire error dependency (exit 1,
+`/tmp/khufu-151-guard-red.out`). The unreadable file control now injects the
+refusal at the underlying read and confirms it was attempted. The generated
+malformed document test appends an invalid UTF-8 byte to every prefix and
+requires the root pointer and fixed invalid-contract code.
+
+In fresh copies, remove each grammar independently for storage, the three
+identifiers and five binding paths. Replace each protocol or codec choice with
+unrestricted text, allow relative mount paths and bypass chart path validation.
+Then remove the absolute and traversal checks independently. All 15 mutations
+failed at the intended cases. Reintroducing the application import of
+`ContractError` failed the boundary test. Each run exited 1
+(`/tmp/khufu-151-guard-mutations-final.out`). The unchanged candidate passed
+205 tests and one snapshot (exit 0, `/tmp/khufu-151-guard-final.out`).
+
+```sh
+uv run --locked pytest -q tests/test_application_contract.py tests/test_contract_discovery.py \
+  tests/test_contract_refusals.py tests/test_import_boundaries.py tests/test_package_boundaries.py --tb=short
+```
+
+Ruff, ty, Pylint, DF12 lint, Interrogate, Vulture and Nose passed. CodeScene
+scored the eight changed Python files 10.00. The installed probe above used
+`build/contract-refusals` and fresh copies of the pinned consumer snapshots.
+The staged package tree was `20f02c484fcc632274a84556a24d217e4f4ab54c`. Wheel
+SHA-256 `add7458bb68c32f7a7c696a7f93a36ea449d32687cf12850ea9bec3a93f7c6c9`
+passed both consumer discoveries and all three refusal cases (exit 0,
+`/tmp/khufu-151-guard-wheel.out`). Full candidate gates remain separate.

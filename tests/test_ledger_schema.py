@@ -1,4 +1,8 @@
-"""Probe the actual on-disk schema, with independent column expectations."""
+"""Inspect SQLite declarations independently of the ledger adapter.
+
+Use raw connections to check stored constraints and migration rollback.
+The refusal helper ensures unsupported files never reach a caller.
+"""
 
 import contextlib
 import sqlite3
@@ -7,6 +11,7 @@ import typing as typ
 import pytest
 
 from khufu.adapters.ledger import ledger
+from khufu.adapters.ledger_schema import CURRENT_VERSION
 from tests.ledger_refusal import require_refusal
 
 if typ.TYPE_CHECKING:
@@ -24,13 +29,31 @@ COLUMNS = {
 }
 
 
+FOREIGN_KEYS = {
+    "environments": set(),
+    "plans": {("environments", "environment", None, "NO ACTION")},
+    "jobs": {
+        ("plans", "plan", None, "NO ACTION"),
+        ("plans", "environment", None, "NO ACTION"),
+    },
+    "inventories": {("environments", "environment", None, "NO ACTION")},
+    "steps": {("jobs", "job", None, "NO ACTION")},
+    "idempotency": {
+        ("jobs", "job", "job", "NO ACTION"),
+        ("jobs", "environment", "environment", "NO ACTION"),
+    },
+    "events": {("steps", "step", None, "NO ACTION")},
+    "artefacts": {("events", "event", "event", "NO ACTION")},
+}
+
+
 def test_schema(tmp_path: Path) -> None:
     """Reject extra storage fields even when their names sound harmless."""
     with (
         ledger(tmp_path),
         contextlib.closing(sqlite3.connect(tmp_path / "ledger.db")) as db,
     ):
-        assert db.execute("pragma user_version").fetchone() == (4,), (
+        assert db.execute("pragma user_version").fetchone() == (CURRENT_VERSION,), (
             "Incorrect schema version"
         )
         assert db.execute("pragma journal_mode").fetchone() == ("wal",), "WAL disabled"
@@ -46,6 +69,27 @@ def test_schema(tmp_path: Path) -> None:
         assert [
             row[1:] for row in db.execute("PRAGMA table_xinfo(execution_modes)")
         ] == expected_modes, "Mode declarations changed"
+        assert tables.pop("image_receipts").endswith(" STRICT"), "Untyped image data"
+        expected_images = {
+            "job": "BLOB",
+            "step": "BLOB",
+            "attempt": "BLOB",
+            "fingerprint": "TEXT",
+            "nonce": "TEXT",
+            "name": "TEXT",
+            "platform": "TEXT",
+            "recipe": "TEXT",
+            "arguments": "BLOB",
+            "phase": "TEXT",
+            "identity": "TEXT",
+            "exit_code": "INTEGER",
+        }
+        columns = db.execute("PRAGMA table_xinfo(image_receipts)")
+        assert dict(row[1:3] for row in columns) == expected_images, (
+            "Image schema drift"
+        )
+        assert tables.pop("worker_events").endswith(" STRICT"), "Wrong event schema"
+        assert tables.pop("controls").endswith(" STRICT"), "Wrong control schema"
         assert tables.pop("workers").endswith(" STRICT"), "Worker type drift"
         expected_workers = [
             ("job", "BLOB", 1, None, 1, 0),
@@ -65,6 +109,11 @@ def test_schema(tmp_path: Path) -> None:
             actual = [row[1:] for row in rows]
             expected = _declarations(name, fields, tables[name])
             assert actual == expected, "Column declaration drift"
+            keys = db.execute(
+                'SELECT "table","from","to",on_delete FROM pragma_foreign_key_list(?)',
+                (name,),
+            )
+            assert set(keys) == FOREIGN_KEYS[name], "Foreign key drift"
 
 
 def _check_history(db: sqlite3.Connection, ddl: str) -> None:
@@ -116,15 +165,11 @@ def _declarations(
         key = index if index <= widths.get(name, 1) else 0
         kind = "INTEGER" if field in {"sequence", "kind"} else "BLOB"
         expected.append((field, kind, int(field != "sequence"), None, key, 0))
-        if kind == "BLOB":
-            assert f"CHECK(length({field})=32)" in ddl, "Unbounded digest"
-    if name == "events":
-        assert "CHECK(kind IN (1,2))" in ddl, "Open event vocabulary"
     assert ddl.endswith(" STRICT"), "SQLite type enforcement disabled"
     return expected
 
 
-@pytest.mark.parametrize("version", [0, 1, 2, 3, 4, 5, -1])
+@pytest.mark.parametrize("version", [0, 1, 2, 3, -1])
 def test_foreign_database(tmp_path: Path, version: int) -> None:
     """Refuse foreign databases without changing journal mode."""
     path = tmp_path / "ledger.db"
@@ -156,7 +201,9 @@ def test_partial_migration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     statements = iter(["CREATE TABLE partial(x)", "invalid ddl"])
     with monkeypatch.context() as patch:
         patch.setattr(adapter._Table, "ddl", lambda _: next(statements))
-        require_refusal(tmp_path, "^ledger migration v4 transaction failed$")
+        require_refusal(
+            tmp_path, f"^ledger migration v{CURRENT_VERSION} transaction failed$"
+        )
     assert not list(statements), "Second schema statement never attempted"
     with (
         contextlib.closing(sqlite3.connect(path)) as restored,
@@ -238,3 +285,73 @@ def test_complete_record_mapping() -> None:
     assert TABLES.keys() == set(kinds), "Incomplete record mapping"
     names = {table.name for table in TABLES.values()}
     assert len(names) == len(kinds), "Two records share a table"
+
+
+@pytest.mark.parametrize(
+    ("mode", "reason"),
+    [
+        ("DELETE", r"^ledger busy$"),
+        ("WAL", rf"^ledger migration v{CURRENT_VERSION} busy$"),
+    ],
+)
+def test_busy_migration(tmp_path: Path, mode: str, reason: str) -> None:
+    """Hold the writer reservation across another connection's migration."""
+    path = tmp_path / "ledger.db"
+    path.touch(mode=0o600)
+    with contextlib.closing(sqlite3.connect(path)) as rival:
+        assert rival.execute(f"PRAGMA journal_mode={mode}").fetchone() == (
+            mode.lower(),
+        ), "Wrong contention stage"
+        rival.execute("BEGIN IMMEDIATE")
+        require_refusal(tmp_path, reason=reason)
+        assert rival.execute("PRAGMA journal_mode").fetchone() == (mode.lower(),), (
+            "Journal changed"
+        )
+        assert rival.execute("PRAGMA user_version").fetchone() == (0,), (
+            "Version changed"
+        )
+        assert not rival.execute("SELECT * FROM sqlite_schema").fetchall(), (
+            "Partial schema"
+        )
+
+
+def test_constraint_enforcement(tmp_path: Path) -> None:
+    """SQLite must enforce digest widths and reject unknown event kinds."""
+    with (
+        ledger(tmp_path),
+        contextlib.closing(sqlite3.connect(tmp_path / "ledger.db")) as db,
+    ):
+        with pytest.raises(sqlite3.IntegrityError, match="CHECK constraint failed"):
+            db.execute("INSERT INTO environments VALUES (?)", (bytes(31),))
+        with pytest.raises(sqlite3.IntegrityError, match="CHECK constraint failed"):
+            db.execute(
+                "INSERT INTO events(event,step,kind) VALUES (?,?,3)",
+                (bytes(32), bytes(32)),
+            )
+
+
+def test_schema_drift(tmp_path: Path) -> None:
+    """Reject an altered v2 declaration even when the version still matches."""
+    path = tmp_path / "ledger.db"
+    with ledger(tmp_path), contextlib.closing(sqlite3.connect(path)) as db:
+        db.execute("ALTER TABLE inventories ADD COLUMN extra BLOB")
+    before = path.read_bytes()
+    require_refusal(path.parent, "unsupported ledger schema")
+    assert path.read_bytes() == before, "Schema drift was silently repaired"
+
+
+def test_control_migration(tmp_path: Path) -> None:
+    """Upgrade a v4 ledger without removing the pre-existing job identity."""
+    from tests.job_fixture import JOB, enqueue
+
+    with ledger(tmp_path) as store:
+        enqueue(store)
+    with contextlib.closing(sqlite3.connect(tmp_path / "ledger.db")) as db, db:
+        db.execute("DROP TABLE execution_modes")
+        db.execute("DROP TABLE image_receipts")
+        db.execute("DROP TABLE controls")
+        db.execute("PRAGMA user_version=4")
+    with ledger(tmp_path) as updated:
+        assert updated.job_ids() == (JOB,), "lost legacy job"
+        assert not updated.cancelling(JOB), "invented cancellation"
+        assert updated.control(JOB) is None, "invented control marker"
