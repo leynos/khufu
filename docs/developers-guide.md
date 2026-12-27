@@ -843,3 +843,22 @@ command catalogue.
 Use the same pure checks in controlled tests and installed qualification.
 Archive ownership, cleanup and authenticated target observations remain
 separate obligations. No image transport command is exposed yet.
+
+## Comparing direct Helm ownership
+
+Use `khufu.domain.releases.permits` for one read of a release's ledger and live
+state. A `Release` scopes the name to the environment digest, namespace and
+application instance. A `Revision` describes the recorded executor and
+immutable chart and image inputs. The observer must establish Flux absence and
+corroborate the exact executor and Helm revision on upgrade. Supply a zero
+revision and absent executor only for confirmed absence. An unavailable
+observation is `None` and always refuses. Labels confer no authority. Do not
+cache the decision or use it as evidence of a lock or authenticated target.
+
+Use `overrides` with the validated contract's `chart.bindings`, a Secret name,
+verified `Imports` and the current scheduling snapshot. It maps declared paths
+to nested values, including the imported tag and pull policy `Never`. It
+reserves declared ingress fields without changing them. Supply the result as a
+final values document over the consumer overlays. Never pass credential
+contents. This pure comparison and projection performs no cluster operation.
+Recheck the target under the worker lock and verify running Pods separately.

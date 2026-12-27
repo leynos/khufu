@@ -273,3 +273,85 @@ executor decisions, Secret canary results, systemd/lock evidence, commands,
 application assertions, errors, and teardown. Separate source integration,
 installed candidate, published release, and pinned adoption. Keep secret values
 and unbounded logs out of the plan.
+
+### Independent M1 and M2 evidence
+
+The following PRs were open at the dependency check. These base and head pairs
+identify the reviewed stacks, without implying merge or qualification.
+
+| Task  | PR  | Base                                       | Head                                       |
+| ----- | --- | ------------------------------------------ | ------------------------------------------ |
+| 1.5.1 | #66 | `4f0f1c61f16b3247a51009c5a0765bf5c2116097` | `1d16546642537751c7d3d438647c7be2c273a3c3` |
+| 1.4.4 | #67 | `6ad1a2f7cd13da51b5b234561f46c5f3cda2f39f` | `9e7658deb464d2410e1293958cb42f59b11b749c` |
+| 1.4.5 | #70 | `545e660a717f3fd2f34298c4b685f0fde31d1fd7` | `7e6da34bb59aeffc90ec76bd9b1dc986ec6d1f30` |
+| 2.1.3 | #81 | `e35f9e9aeff8733caebaea3d4170f9d1b4db5c17` | `49b9af2e92f2f8900fc9425e49bb6af860114531` |
+| 2.2.5 | #82 | `f6c0a8a5554103c1e698a6ed3b13a4a994f85140` | `1722f328ac1cb7ed7df007c45c89be30fa0c9dd0` |
+| 2.3.2 | #83 | `cc488e4aecd13de9df1a1d428e3a65b5f731022f` | `6ae3cf1e594ce1f30f6eb2070f9818e8d0760689` |
+
+Checkpoint `dedf964` includes #83 and the shared contract model. The other
+heads require integration before reliance on their final behaviour. No CLI,
+profile, lock, owner database or target substitute was introduced.
+
+The first focused run failed collection twice because the module was absent.
+Removing Flux checks in memory failed two cases. Ignoring the requested
+executor failed the generated foreign-owner property. Each mutant exited 1. The
+restored command passed 137 tests including one snapshot.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_chart_bindings.py tests/test_release_ownership.py \
+  tests/test_image_identity.py tests/test_application_contract.py tests/test_import_boundaries.py::test_production_dependencies
+```
+
+### Installed chart projection
+
+Staged source tree `60049464f110e45ac6b8aba9e511df08866be70e` produced wheel
+SHA-256 `22e7c4c9ca6ae146ff9494bfcc58a2845337a6262629c55d3d86438f4549a356`. The
+dependency lock SHA-256 was
+`65a4c6911c4999157429f1c8998a3e38ceb38e03061ea5f48eafcc98bea9f059`. Use the
+build and locked installation commands in [2.3.2](roadmap-2.3.2.md) with leased
+directory `verify233-dedf964`. Its `admitted.py` opened private copies of both
+successful 2.3.2 ledgers. An initial relative path was refused. Absolute paths
+succeeded. The installed interpreter checked the module origin and recovered
+the recorded builds. The archive digest and two node observations were
+controlled inputs using the same manifest descriptors as 2.3.2. The resolver
+refused a generated credential-shaped value without echoing it in the error.
+Only names and image fields entered the JSON overrides.
+
+```sh
+v="$PWD/.venv/bin/python"
+(cd "$s" && .venv/bin/python -I admitted.py && "$v" -I render.py)
+helm template "$app" "$source/charts/$app" --namespace sandbox -f "$source/$local" -f - < "$s/$app.json"
+```
+
+Helm 4.1.1 rendered each named application container with
+`image.repository=localhost/khufu/build`, the respective `image.tag` below, and
+`image.pullPolicy=Never`. Both overlays normally use `IfNotPresent`. Each
+actual direct render omitted Secret and ExternalSecret resources. The following
+references are local to the release namespace. Neither chart render proves CNPG
+or Valkey provisioning.
+
+| Consumer and local overlay                      | Declared path                | Deployment check                                                     | Image tag                          |
+| ----------------------------------------------- | ---------------------------- | -------------------------------------------------------------------- | ---------------------------------- |
+| Episodic `charts/episodic/values.local.yaml`    | `existingSecretName`         | One required `DATABASE_URL` from `episodic-local` key `database-url` | `fcdba81208004aa48628ca73c85e22ee` |
+| Ghillie `tests/helm/fixtures/values_local.yaml` | `secrets.existingSecretName` | One `envFrom.secretRef` named `ghillie-local`                        | `f2a23c601a614e498ffa442150a5084d` |
+
+Chart SHA-256 hashes cover sorted relative paths, each followed by a zero byte
+and the raw SHA-256 of that file. Overlay hashes cover the original bytes.
+
+- Episodic `93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c` chart
+  `c20ec4ab45c854beb3ef164254b26dcfabd1090450695aa24d49fc99fcfbe313`, overlay
+  `be2d1adb4aa57ace7dd000766abdb994dcaeadc1a5feabb7a63b83fb0f8225db`. Verified
+  writable mount declaration at `/tmp` and readiness path `/health/ready`. The
+  control changed the rendered key and failed.
+- Corrected Ghillie `2a11d890b2d257edf3108777a4333a5e214ae3ea` chart
+  `def3a0249128ed730e6aa062246c0d430bdd97b6ccbeff6dab4c8333d452a06f`, overlay
+  `2b6c4a2d3af2dfe8ece729c6051997395bb3aa9a0d6b627ba3dc8c14a56d8c8b`.
+  Flattening the binding and rendering again failed the reference check. This
+  overlay supplies no readiness probe. Verify readiness independently. The
+  import alone cannot establish the `GHILLIE_DATABASE_URL` key or driver.
+
+Both wrong-tag renders failed the image assertion. No cluster was contacted, so
+no resource teardown was necessary. Platform lock, authenticated target, worker
+lock, live imports, durable owner recording, actual Helm command ordering, full
+canary checks and application operations remain pending. Roadmap 2.3.3 stays
+open through M3–M5 and the remaining M2 command controls.
