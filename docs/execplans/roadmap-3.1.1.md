@@ -5,8 +5,9 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current as work proceeds.
 
-Status: APPROVED (review findings incorporated; EP-M1 focused checks passed;
-population and qualification remain blocked by roadmap 1.2.2 and 2.1.2)
+Status: APPROVED (review findings incorporated; EP-M1 gates passed at
+`7615e7f`; population and qualification remain blocked by roadmap 1.2.2 and
+2.1.2)
 
 Branch: `roadmap-3.1.1`
 
@@ -169,9 +170,8 @@ previous increase is treated as permission to exceed these ceilings.
   the plan is approved for implementation when its stated prerequisites land.
 - [x] (2026-12-27 18:34Z) Implemented the independent static model, shared
   fingerprint preimage and fail-closed loader. The focused run passed 351 tests.
-- [ ] `EP-M1` Complete full milestone gates for the strict lock model, digest,
-  resource loading, and deterministic refusal for missing or unqualified
-  packaged data.
+- [x] (2026-12-27 18:41Z) `EP-M1` Local and hosted gates passed at `7615e7f`
+  for the static model, digest, resource loading and refusal controls.
 - [ ] `EP-M2` Integrate exact Nile Valley fixture bytes and the 1.2.2 source
   baseline; package the populated lock, schema set, and immutable evidence
   references.
@@ -246,10 +246,10 @@ previous increase is treated as permission to exceed these ceilings.
 ## Outcomes & retrospective
 
 The static reader and wheel boundary pass the focused EP-M1 controls. The
-existing creation workflow retains its own candidate checks. Full gates remain
-pending. No consumer, production lock, source pins, supported platform or live
-qualification is claimed. Population still requires the source publication and
-predecessor evidence below.
+existing creation workflow retains its own candidate checks. EP-M1 passed at
+`7615e7f`. No consumer, production lock, source pins, supported platform or
+live qualification is claimed. Population still requires the source publication
+and predecessor evidence below.
 
 ## Context and orientation
 
@@ -771,7 +771,36 @@ removed on exit. No host, network discovery or consumer operation ran.
 Ruff, ty, Pylint, DF12, interrogate, Skylos, Vulture and duplication checks
 passed. Nose 0.20.0 was absent in this worktree. The rerun used the existing
 pinned binary from the 1.4.4 tool directory. Focused logs are
-`/tmp/pr311-static-{lint,focus}.out` and `/tmp/pr311-extra.out`. Full gates and
-hosted verification remain pending. A real package receipt, source byte checks,
-compatibility decisions, command sentinels and the four-chart qualification
-matrix remain open under M2 and M3.
+`/tmp/pr311-static-{lint,focus}.out` and `/tmp/pr311-extra.out`. See the gate
+receipts below. A real package receipt, source byte checks, compatibility
+decisions, command sentinels and the four-chart qualification matrix remain
+open under M2 and M3.
+
+### EP-M1 gate receipts and decoder review
+
+At `7615e7fd38d7463fd0751a5981a9e14e802271e9` the local formatting, format
+check, type check, lint, test, workflow contract, audit, Markdown and Mermaid
+gates passed. The local suite passed 1156 tests. The audit excluded the
+unpublished local project. Logs are at
+`/tmp/<target>-khufu-roadmap-3.1.1-m1.out`.
+
+[CI](https://github.com/leynos/khufu/actions/runs/52153771538) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52153771556)
+passed for that head against pull request base
+`f7dc5f458757f61eaa11e6c832dd5115b962008d`. The hosted suite passed 1230 tests
+and eight snapshots, with one warning and 97.16% coverage. Keep these counts
+separate from the local candidate based on `1b30b62`.
+
+CodeScene identified two nested conditional blocks in `_decode_lock`. Reject
+empty or non-byte inputs first, parse once, then apply one closed-schema check
+outside the exception handler. This preserves the fixed refusal without
+retaining parser details. The staged CodeScene comparison marked the finding
+fixed and raised the file score from 9.84 to 10.00. The change adds one net
+Python line, bringing the implementation to 537 lines including tests.
+
+The focused command above passed 351 tests on staged tree
+`1602fe217f9c7f94742b0c5a40add6335352fe4e` before this receipt update. The
+isolated wheel SHA-256 was
+`88fd2ff92cd96bf4d0059072372163b83c31c79f3dacd00578167eab679d9bee`. Ruff, ty,
+Pylint, DF12 and duplication checks passed. The decoder revision still requires
+its own full gates and hosted checks.

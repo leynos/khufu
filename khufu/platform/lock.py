@@ -101,16 +101,17 @@ def _decode_lock(source: bytes) -> dict[str, typ.Any]:
     ValueError
         For malformed UTF-8, invalid TOML or any layout violation.
     """
-    if isinstance(source, bytes):
-        try:
-            document = tomllib.loads(source.decode("utf-8"))
-        except ValueError, RecursionError:
-            pass
-        else:
-            if _matches(document, _LAYOUT):
-                return document
     msg = "INVALID_PLATFORM_LOCK"
-    raise ValueError(msg)
+    if not isinstance(source, bytes) or not source:
+        raise ValueError(msg)
+    try:
+        document = tomllib.loads(source.decode("utf-8"))
+    except ValueError, RecursionError:
+        # Keep parser details out of the public exception and its context.
+        document = None
+    if document is None or not _matches(document, _LAYOUT):
+        raise ValueError(msg)
+    return document
 
 
 @dc.dataclass(frozen=True, slots=True, init=False)
