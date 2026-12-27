@@ -78,7 +78,8 @@ def test_bad_request(name: str, platform: str, exit_code: int) -> None:
 
 
 @pytest.mark.parametrize(
-    "condition", ["IP_FORWARD", "PODMAN_LOCAL", "PODMAN_ROOTLESS", "USER_MANAGER"]
+    "condition",
+    ["IP_FORWARD", "PODMAN_STORE", "PODMAN_LOCAL", "PODMAN_ROOTLESS", "USER_MANAGER"],
 )
 def test_ambiguous_evidence(condition: str) -> None:
     """An observed string cannot prove a mandatory Boolean prerequisite."""

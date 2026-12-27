@@ -158,7 +158,7 @@ def test_search_path() -> None:
 
 
 def test_recheck() -> None:
-    """A supported worker re-runs every version probe and the engine check."""
+    """Recheck versions without initializing a store or running Podman info."""
     with (
         mock.patch.object(host, "_tools", return_value=()),
         mock.patch.object(doctor, "collect", return_value=_facts()),
@@ -169,15 +169,34 @@ def test_recheck() -> None:
     query.assert_awaited_once()
     commands = query.await_args_list[0].args[0]
     expected = [
-        ("podman", "version"),
-        ("podman", "info"),
-        ("kind", "version"),
-        ("kubectl", "version"),
-        ("helm", "version"),
+        ("podman", ("--version",)),
+        ("kind", ("version",)),
+        ("kubectl", ("version", "--client")),
+        ("helm", ("version", "--short")),
     ]
-    assert [(str(c.program), c.argv[0]) for c in commands] == expected, (
-        "Omitted a runtime observation"
+    actual = [(str(c.program), c.argv) for c in commands]
+    assert actual == expected, "Unexpected worker command"
+
+
+@pytest.mark.parametrize("active", [False, None])
+def test_unverified_store(*, active: bool | None) -> None:
+    """Fresh passive evidence overrides stale positives before creation."""
+    source = _facts()
+    source = doctor.Evidence(
+        source.uid, source.readings, source.session, active, source.available
     )
+    with (
+        mock.patch.object(host, "_tools", return_value=()),
+        mock.patch.object(doctor, "collect", return_value=source),
+        mock.patch.object(doctor, "query", return_value=TOOLS) as query,
+        mock.patch.object(creation.cuprum.Pipeline, "run") as run,
+        pytest.raises(ValueError, match="prerequisites"),
+    ):
+        asyncio.run(creation.create(_request(), PRIVATE))
+    query.assert_awaited_once()
+    commands = query.await_args_list[0].args[0]
+    assert all(c.program != "podman" for c in commands), "Unverified store probed"
+    run.assert_not_called()
 
 
 @pytest.mark.parametrize(

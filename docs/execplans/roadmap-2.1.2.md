@@ -510,3 +510,39 @@ Revision 1, 2026-12-27 — Initial draft for independent review.
 
 Revision 2, 2026-12-27 — Bind identity to two authenticated observations,
 require atomic readiness and distinguish refusal from positive qualification.
+
+### Integrate passive doctor observations
+
+PR #80 at `633c013da2ff4101a05ea5d42b866263e9e4c299` failed hosted runs
+52149382553 and 52149382554 at the recycled-PID assertion in
+`test_stale_pause`. Both runs reported 993 passes and one failure. Integrate
+doctor parent `cc8e05a1fc335fff9e4bc82b2754a49a91c325a4`. Its deterministic
+fixture binds a test-owned process tree and executable, separating a recycled
+PID from a missing process independently of host storage configuration.
+
+Preserve the parent's domain selection policy and its passive store evidence.
+Route the synchronous doctor through the same asynchronous implementation as
+the worker. The old worker oracle required Podman info and the old version
+subcommand. It failed against the admitted client-only flag. Replace that
+expectation with the exact four version vectors. A second red control showed
+that an ambiguous store reading could pass admission. Require a positive
+Boolean at submission and under worker checks. Unknown and inactive stores now
+withhold Podman and prevent the creation pipeline. Retain the previous worker
+executable selection and trust checks. Share ordered blocking codes through the
+doctor report after the duplication gate identified two copies.
+
+The focused commands below passed on the resolved tree. Bypassing pause
+identity in memory reproduced the exact recycled-PID failure with exit 1.
+Restoring the check passed the storage override control. The combined suite
+passed 197 tests and one snapshot. The pinned duplication check passed. The
+Python delta against the integrated doctor is 1,566 net lines. Full gates,
+hosted confirmation and real-host qualification remain separate obligations.
+
+```sh
+export UV_PYTHON=3.14
+CONTAINERS_STORAGE_CONF=/nonexistent uv run --locked pytest -q \
+  tests/test_doctor.py::test_stale_pause tests/test_doctor_rootless.py::test_pause_identity \
+  tests/test_creation_host.py::test_selection tests/test_creation_host.py::test_unverified_store
+uv run --locked pytest -q tests/test_doctor*.py tests/test_host_engine.py \
+  tests/test_creation_host.py tests/test_bootstrap.py tests/test_environment_create*.py
+```

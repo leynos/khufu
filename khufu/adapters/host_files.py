@@ -7,6 +7,8 @@ import sys
 import typing as typ
 from pathlib import Path
 
+from khufu.domain import preflight
+
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
@@ -77,12 +79,12 @@ def subordinate(data: str | None, owners: set[str]) -> str | bool | None:
         if line.partition(":")[0] in owners
     ]
     if not ranges:
-        return "missing"
+        return preflight.Unmet.MISSING
     for entry in ranges:
         start, _, count = entry.partition(":")
         if _valid_range(start, count):
             return True
-    return "invalid"
+    return preflight.Unmet.INVALID
 
 
 def directory(path: Path, uid: int, *, private: bool) -> str | bool | None:
@@ -94,10 +96,10 @@ def directory(path: Path, uid: int, *, private: bool) -> str | bool | None:
         True for writable directories or a fixed failure reason.
     """
     if not path.is_absolute():
-        return "missing"
+        return preflight.Unmet.MISSING
     with contextlib.suppress(OSError):
         if not path.exists():
-            return "missing"
+            return preflight.Unmet.MISSING
         info = path.lstat()
         unsafe = 0o077 if private else 0o022
         if any((
@@ -105,11 +107,11 @@ def directory(path: Path, uid: int, *, private: bool) -> str | bool | None:
             info.st_uid != uid,
             info.st_mode & unsafe,
         )):
-            return "unsafe"
+            return preflight.Unmet.UNSAFE
         return (
             True
             if os.access(path, os.W_OK | os.X_OK, effective_ids=True)
-            else "not_writable"
+            else preflight.Unmet.NOT_WRITABLE
         )
     return None
 
@@ -249,16 +251,14 @@ def _cgroups(uid: int) -> Readings:
     user = _BASE / "user.slice" / f"user-{uid}.slice" / f"user@{uid}.service"
     controllers = read(user / "cgroup.controllers")
     if controllers is not None:
-        result["DELEGATED_CONTROLLERS"] = {"cpu", "memory", "pids"} <= set(
-            controllers.split()
-        )
+        result["DELEGATED_CONTROLLERS"] = preflight.controllers(controllers)
         result["DELEGATION"] = os.access(
             user / "cgroup.subtree_control", os.W_OK, effective_ids=True
         )
     return result
 
 
-def _active_route(line: str) -> bool:
+def _active_route(line: str) -> bool | None:
     """Check the UP and REJECT flags and live interface for a default route.
 
     Returns
@@ -276,10 +276,54 @@ def _active_route(line: str) -> bool:
         flags = int(flags_text, 16)
     except ValueError:
         return False
-    return (
-        flags & 0x201 == 1
-        and read(Path("/sys/class/net") / interface / "operstate") == "up"
-    )
+    if flags & 0x201 != 1:
+        return False
+    state = read(Path("/sys/class/net") / interface / "operstate")
+    return None if state is None else state == "up"
+
+
+def packet_filters(config: str, loaded: Path, modules: Path) -> Readings:
+    """Inspect running kernel capabilities without requesting module loading.
+
+    Returns
+    -------
+    Readings
+        A module file establishes availability on disk only.
+    """
+    lines = set(config.splitlines())
+    result: Readings = {}
+    for module, option, family in (
+        ("ip_tables", "IP_NF_IPTABLES", "ipv4"),
+        ("ip6_tables", "IP6_NF_IPTABLES", "ipv6"),
+        ("iptable_nat", "IP_NF_NAT", "ipv4"),
+        ("ip6table_nat", "IP6_NF_NAT", "ipv6"),
+    ):
+        key = module.upper()
+        folder = modules / "kernel/net" / family / "netfilter"
+        result[key] = None
+        if f"CONFIG_{option}=y" in lines:
+            result[key] = "built-in"
+        elif (loaded / module).is_dir():
+            result[key] = "loaded"
+        elif f"# CONFIG_{option} is not set" in lines:
+            result[key] = "missing"
+        elif f"CONFIG_{option}=m" in lines and any(folder.glob(f"{module}.ko*")):
+            result[key] = "unloaded"
+    return result
+
+
+def _route_status(routes: str) -> bool | None:
+    """Combine observed routes without losing unreadable candidates.
+
+    Returns
+    -------
+    bool | None
+        A usable route wins even if a different interface disappeared.
+    """
+    states = set(map(_active_route, routes.splitlines()[1:]))
+    if True in states:
+        return True
+    return None if None in states else False
 
 
 def _kernel() -> Readings:
@@ -300,8 +344,12 @@ def _kernel() -> Readings:
         result["IP_FORWARD"] = forwarding == 1
     routes = read(Path("/proc/net/route"))
     if routes:
-        result["NETWORK"] = any(map(_active_route, routes.splitlines()[1:]))
-    return result
+        result["NETWORK"] = _route_status(routes)
+    release = os.uname().release
+    config = read(Path("/boot") / f"config-{release}") or ""
+    return result | packet_filters(
+        config, Path("/sys/module"), Path("/lib/modules") / release
+    )
 
 
 _LINGER = Path("/var/lib/systemd/linger")
