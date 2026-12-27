@@ -831,10 +831,12 @@ The [local ledger adapter](developers-guide.md#local-ledger-storage) checks the
 schema before enabling WAL. Each write reserves the writer at transaction start
 with a 500 ms busy timeout. A `LedgerReader` opens existing storage read-only
 and verifies the schema without migration or writer reservation. SQLite may
-manage auxiliary files to coordinate live readers. The `LedgerWriter` port
-exposes transaction and insert operations. Services that must query and write
-atomically retain the combined `Ledger` port. Schema version 1 accepts only
-typed digests for identities and relationships. A sequence number orders
+manage auxiliary files to coordinate live readers. Both connection modes verify
+foreign-key enforcement. The adapter owns the codec for restoring stored
+digests. Domain constructors always hash new identities. The `LedgerWriter`
+port exposes transaction and insert operations. Services that must query and
+write atomically retain the combined `Ledger` port. Schema version 1 accepts
+only typed digests for identities and relationships. A sequence number orders
 immutable intent and outcome events. A reader can enumerate per-environment
 plan and inventory references. A separate `ObjectReader` port supplies private
 object bytes. The application verifies the content digest before returning

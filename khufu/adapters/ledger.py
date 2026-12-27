@@ -10,14 +10,21 @@ import sqlite3
 import typing as typ
 
 from khufu.adapters.ledger_location import prepare
-from khufu.adapters.ledger_schema import TABLES, bind_digest, decode_event, verify
+from khufu.adapters.ledger_schema import (
+    TABLES,
+    bind_digest,
+    decode_event,
+    restore_digest,
+    verify,
+)
 from khufu.domain import ledger as model
-from khufu.domain.ledger import Digest
 from khufu.ports.ledger import LedgerWriter
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
     from pathlib import Path
+
+    from khufu.domain.ledger import Digest
 
 
 class _Reader:
@@ -67,7 +74,7 @@ class _Reader:
         (row,) = rows
         if kind is model.Event:
             return typ.cast("T", decode_event(row[1:]))
-        return kind(*(Digest._restore(part) for part in row))
+        return kind(*(restore_digest(part) for part in row))
 
     def _references[T: (model.Plan, model.Inventory, model.Step, model.Artefact)](
         self, kind: type[T], parent: Digest
@@ -91,7 +98,7 @@ class _Reader:
             "=? ORDER BY 1",
         ))
         rows = self._query(sql, (bind_digest(parent),))
-        return tuple(kind(Digest._restore(row[0]), parent) for row in rows)
+        return tuple(kind(restore_digest(row[0]), parent) for row in rows)
 
     def owned[T: (model.Plan, model.Inventory)](
         self, kind: type[T], environment: Digest
@@ -155,6 +162,41 @@ class _Reader:
         return tuple(decode_event(row) for row in rows)
 
 
+def _busy(error: Exception) -> bool:
+    """Recognize contention, including SQLite extended error codes.
+
+    Returns
+    -------
+    bool
+        Whether the primary code indicates a busy or locked resource.
+    """
+    code = getattr(error, "sqlite_errorcode", 0)
+    return code & 0xFF in {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}
+
+
+@contextlib.contextmanager
+def _writing(*, migration: bool = False) -> cabc.Generator[None]:
+    """Translate only operations owned by this adapter.
+
+    Yields
+    ------
+    None
+        A write operation, excluding caller code.
+
+    Raises
+    ------
+    LedgerError
+        For contention, integrity violations or other write failures.
+    """
+    try:
+        yield
+    except sqlite3.Error as error:
+        operation = "ledger migration v1" if migration else "ledger"
+        reason = "busy" if _busy(error) else "transaction failed"
+        message = f"{operation} {reason}"
+        raise model.LedgerError(message) from None
+
+
 class _Store(_Reader, LedgerWriter):
     """Provide write capability only on a writer connection."""
 
@@ -167,29 +209,20 @@ class _Store(_Reader, LedgerWriter):
         None
             An atomic write scope.
 
-        Raises
-        ------
-        LedgerError
-            On contention or integrity failure.
+        Contention and integrity failures propagate LedgerError.
         """
+        with _writing(migration=migration):
+            self._db.execute("BEGIN IMMEDIATE")
         try:
-            with self._db:
-                self._db.execute("BEGIN IMMEDIATE")
-                yield
-        except sqlite3.Error as error:
-            if getattr(error, "sqlite_errorcode", None) in {
-                sqlite3.SQLITE_BUSY,
-                sqlite3.SQLITE_LOCKED,
-            }:
-                message = "ledger migration v1 busy" if migration else "ledger busy"
-                raise model.LedgerError(message) from None
-            message = (
-                "ledger migration v1 transaction failed"
-                if migration
-                else "ledger transaction failed"
-            )
-            raise model.LedgerError(message) from None
+            yield
+            with _writing(migration=migration):
+                self._db.commit()
+        finally:
+            if self._db.in_transaction:
+                with _writing(migration=migration):
+                    self._db.rollback()
 
+    @_writing()
     def insert(self, record: model.Record) -> None:
         """Insert a typed record, for example store.insert(environment).
 
@@ -226,16 +259,13 @@ def _configure(db: sqlite3.Connection, store: _Store) -> None:
         When a required SQLite guarantee is unavailable.
     """
     version = verify(db)
-    db.execute("PRAGMA foreign_keys=ON")
-    if db.execute("PRAGMA foreign_keys").fetchone() != (1,) or db.execute(
-        "PRAGMA journal_mode=WAL"
-    ).fetchone() != ("wal",):
+    if db.execute("PRAGMA journal_mode=WAL").fetchone() != ("wal",):
         message = "unsupported ledger settings"
         raise model.LedgerError(message)
     db.execute("PRAGMA synchronous=FULL")
     if version:
         return
-    with store.transaction(migration=True):
+    with store.transaction(migration=True), _writing(migration=True):
         if not verify(db):
             for table in TABLES.values():
                 db.execute(table.ddl())
@@ -258,8 +288,8 @@ def _opening() -> cabc.Generator[None]:
     """
     try:
         yield
-    except OSError, sqlite3.Error:
-        message = "ledger unavailable"
+    except (OSError, sqlite3.Error) as error:
+        message = "ledger busy" if _busy(error) else "ledger unavailable"
         raise model.LedgerError(message) from None
 
 
@@ -272,13 +302,21 @@ def _connection(directory: Path, *, create: bool) -> cabc.Generator[sqlite3.Conn
     sqlite3.Connection
         SQLite connection with the requested access.
 
-    Opening failures propagate LedgerError.
+    Raises
+    ------
+    LedgerError
+        When opening fails or foreign keys cannot be enabled.
     """
     with _opening():
         path = prepare(directory, create=create)
         uri = path.as_uri() + ("?mode=rw" if create else "?mode=ro")
         db = sqlite3.connect(uri, uri=True, timeout=0.5, isolation_level=None)
     with contextlib.closing(db):
+        with _opening():
+            db.execute("PRAGMA foreign_keys=ON")
+            if db.execute("PRAGMA foreign_keys").fetchone() != (1,):
+                message = "unsupported ledger settings"
+                raise model.LedgerError(message)
         yield db
 
 

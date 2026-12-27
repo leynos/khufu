@@ -24,19 +24,6 @@ class Digest:
         object.__setattr__(self, "value", hashlib.sha256(identity).digest())
 
     @classmethod
-    def _restore(cls, stored: bytes) -> Digest:
-        """Decode trusted storage, never caller input.
-
-        Returns
-        -------
-        Digest
-            Original stored reference.
-        """
-        digest = object.__new__(cls)
-        object.__setattr__(digest, "value", stored)
-        return digest
-
-    @classmethod
     def of(cls, identity: bytes) -> Digest:
         """Hash a canonical identity, for example Digest.of(b"preview").
 

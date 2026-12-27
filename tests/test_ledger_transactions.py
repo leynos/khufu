@@ -12,6 +12,7 @@ import urllib.parse
 import pytest
 
 from khufu.adapters.ledger import ledger, read_ledger
+from khufu.adapters.ledger_schema import restore_digest
 from khufu.application.ledger import append
 from khufu.domain import ledger as m
 from tests.ledger_worker import run_writer
@@ -97,7 +98,7 @@ def test_canary(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     with ledger(tmp_path) as db:
         rows = _canary_graph(db, identity)
         with pytest.raises(m.LedgerError, match="invalid ledger identity") as raised:
-            append(db, m.Environment(m.Digest._restore(secret[:-1])))
+            append(db, m.Environment(restore_digest(secret[:-1])))
         files = list(tmp_path.iterdir())
         assert {file.name for file in files} >= {
             "ledger.db",
@@ -237,3 +238,26 @@ def test_orphan(tmp_path: Path, orphan: m.Record) -> None:
         )
         with pytest.raises(m.LedgerError, match="transaction failed"):
             append(store, orphan)
+
+
+def test_caller_sqlite_error(tmp_path: Path) -> None:
+    """A caller's SQLite failure rolls back the batch and retains its identity."""
+    import sqlite3
+
+    failure = sqlite3.OperationalError("external connection")
+    owner = m.Environment(m.Digest.of(b"pending"))
+    with ledger(tmp_path) as store:
+
+        def fail_caller() -> None:
+            """Abort after a real insert with the caller's own failure."""
+            with store.transaction():
+                store.insert(owner)
+                raise failure
+
+        with pytest.raises(
+            sqlite3.OperationalError, match="external connection"
+        ) as caught:
+            fail_caller()
+        assert caught.value is failure, "Replaced caller error"
+        assert store.lookup(m.Environment, owner.environment) is None, "Batch leaked"
+        append(store, owner)

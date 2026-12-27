@@ -80,6 +80,9 @@ def test_read_only(tmp_path: Path) -> None:
         files = [tmp_path / "ledger.db", tmp_path / "ledger.db-wal"]
         before = [p.read_bytes() for p in files]
         with read_ledger(tmp_path) as reader:
+            assert reader._db.execute("PRAGMA foreign_keys").fetchone() == (1,), (
+                "Reader foreign keys disabled"
+            )
             assert reader.lookup(Environment, ref) == owner, "WAL frame missing"
             assert not reader.owned(m.Plan, ref), "Invented plan"
             assert not reader.events(ref), "Invented event"
@@ -110,3 +113,48 @@ def test_uninitialized_reader(tmp_path: Path, payload: bytes, reason: str) -> No
     path.write_bytes(payload)
     require_refusal(tmp_path, reason, read_only=True)
     assert path.read_bytes() == payload, "Reader changed database"
+
+
+def test_reader_requires_wal(tmp_path: Path) -> None:
+    """An initialized rollback journal is not a valid observer target."""
+    import contextlib
+    import sqlite3
+
+    path = tmp_path / "ledger.db"
+    with ledger(tmp_path) as writer:
+        append(writer, Environment(Digest.of(b"committed")))
+    with contextlib.closing(sqlite3.connect(path)) as db:
+        mode = db.execute("PRAGMA journal_mode=DELETE").fetchone()
+        assert mode == ("delete",), "Did not enter rollback mode"
+    before = path.read_bytes()
+    require_refusal(tmp_path, "unsupported ledger settings", read_only=True)
+    assert path.read_bytes() == before, "Reader changed journal mode"
+
+
+def test_foreign_keys_unavailable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A read-only connection must verify that the requested setting took effect."""
+    import sqlite3
+
+    def refuse_enable(
+        action: int, name: str | None, value: str | None, *_details: str | None
+    ) -> int:
+        """Simulate a SQLite connection unable to enable foreign keys.
+
+        Returns
+        -------
+        int
+            Ignore the assignment while allowing a read of its actual value.
+        """
+        if (action, name, value) == (sqlite3.SQLITE_PRAGMA, "foreign_keys", "ON"):
+            return sqlite3.SQLITE_IGNORE
+        return sqlite3.SQLITE_OK
+
+    with ledger(tmp_path) as writer:
+        append(writer, Environment(Digest.of(b"configured")))
+    db = sqlite3.connect(tmp_path / "ledger.db")
+    db.execute("PRAGMA foreign_keys=OFF")
+    db.set_authorizer(refuse_enable)
+    monkeypatch.setattr(sqlite3, "connect", lambda *_args, **_kwargs: db)
+    require_refusal(tmp_path, "unsupported ledger settings", read_only=True)

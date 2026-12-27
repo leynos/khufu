@@ -475,19 +475,22 @@ At the composition boundary, call
 `khufu.application.ledger.ledger_directory(os.environ, Path.home())`. Open
 `khufu.adapters.ledger.read_ledger(directory)` for observers. It supplies
 `LedgerReader` queries over a SQLite `mode=ro` connection, rejects missing
-storage and never runs a migration. SQLite may initialize auxiliary WAL and
-shared-memory files on a cold open. Never use immutable mode here because
-concurrent writers can publish new frames. Reads leave the database and
-existing WAL contents unchanged.
+storage and never runs a migration. Both access modes enable and verify foreign
+keys on every connection. A reader refuses an initialized database using a
+rollback journal. SQLite may initialize auxiliary WAL and shared-memory files
+on a cold open. Never use immutable mode here because concurrent writers can
+publish new frames. Reads leave the database and existing WAL contents
+unchanged.
 
 For writes, open `khufu.adapters.ledger.ledger(directory)` as a context
 manager. It supplies both capabilities through `Ledger`. Pass only
 `LedgerWriter` to `append(store, *records)` for a parent-first batch. Busy
-writers report `ledger busy`. A busy migration reports
-`ledger migration v1 busy`. A failed schema statement reports
-`ledger migration v1 transaction failed`. Setup and query errors expose no SQL,
-paths, record contents or credentials. Exceptions from the caller's own block
-retain their original type.
+writers report `ledger busy`, including contention while switching to WAL. A
+busy migration transaction reports `ledger migration v1 busy`. A failed schema
+statement reports `ledger migration v1 transaction failed`. Setup and query
+errors expose no SQL, paths, record contents or credentials. Only adapter
+operations translate SQLite failures. A caller exception inside a transaction
+rolls back its writes and propagates unchanged.
 
 For example, the following transaction creates an environment and plan.
 
@@ -559,9 +562,11 @@ cluster mutation. If schema creation fails with
 The diagnostic identifies the failed migration without exposing row contents.
 
 Both `Digest(identity)` and `Digest.of(identity)` hash their inputs, including
-32-byte inputs. Only the internal decoder restores stored bytes directly. This
-boundary cannot defend against a process modifying its own Python objects or
-making unsupported direct writes to the database.
+32-byte inputs. The adapter's `ledger_schema.restore_digest` validates the type
+and width of stored references before reconstructing them. Never use this
+storage codec to construct identities from input. This boundary cannot defend
+against a process modifying its own Python objects or making unsupported direct
+writes to the database.
 
 State requires a private 0700 directory and 0600 files. The Linux adapter uses
 mount IDs from procfs and accepts ext4, XFS, Btrfs, F2FS and ZFS. It checks the
