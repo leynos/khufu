@@ -221,6 +221,19 @@ def version_one_document(data: bytes) -> Table:
     return table
 
 
+# Fixed v1 vocabulary for the anti-drift rules in design section 4.2.
+_INFRASTRUCTURE_FIELDS = (
+    "chart_version",
+    "cluster_engine",
+    "controller_image",
+    "kind",
+    "lifecycle_hook",
+    "operator",
+    "raw_manifest",
+    "readiness_algorithm",
+)
+
+
 def decode(data: bytes) -> model.Contract:
     """Decode v1 TOML into immutable data.
 
@@ -233,7 +246,7 @@ def decode(data: bytes) -> model.Contract:
     --------
     Calling decode with the section 6.2 example returns application corbusier.
     """
-    root = version_one_document(data)
+    root = dc.replace(version_one_document(data), forbidden=_INFRASTRUCTURE_FIELDS)
     root.closed(
         "schema_version",
         "application",

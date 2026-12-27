@@ -432,15 +432,19 @@ Khufu never conceals it by installing a host package.
 
 #### Version 1 decoding rules
 
-The decoder accepts only the tables and fields described here. Unknown keys
-fail at the containing table's JSON Pointer with the local alternatives. The
-pointer omits untrusted key text even for valid identifier spellings. Known
-fields and validated dynamic names retain their locations. Every table is
-closed except the variable names under `environment`. Version 1 requires the
-integer version, application ID, image and chart from the example. Values
-overlays default to an empty list. The four binding paths in the example are
-required. Each path is a dot-separated sequence of chart keys. The optional
-`ingress_enabled` and `ingress_host` binding paths must occur together.
+The decoder accepts only the tables and fields described here. The fixed
+forbidden fields from §4.2 are `chart_version`, `cluster_engine`,
+`controller_image`, `kind`, `lifecycle_hook`, `operator`, `raw_manifest` and
+`readiness_algorithm`. Report the first matching constant in that order at its
+exact field pointer. Other unknown keys fail at the containing table's JSON
+Pointer with the local alternatives. Never copy untrusted key text into
+diagnostics, even when it resembles a known name. Known fields and validated
+dynamic names retain their locations. Every table is closed except the variable
+names under `environment`. Version 1 requires the integer version, application
+ID, image and chart from the example. Values overlays default to an empty list.
+The four binding paths in the example are required. Each path is a
+dot-separated sequence of chart keys. The optional `ingress_enabled` and
+`ingress_host` binding paths must occur together.
 
 Application, check, database and owner identifiers start with a lowercase ASCII
 letter or digit and continue with lowercase letters, digits, underscores or

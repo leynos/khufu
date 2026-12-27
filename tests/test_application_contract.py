@@ -26,7 +26,6 @@ FORBIDDEN = (
     "controller_image",
     "readiness_algorithm",
     "lifecycle_hook",
-    "a~/b",
 )
 
 
@@ -93,7 +92,7 @@ def test_forbidden_fields(
         decode(source.encode())
     problem = caught.value.failure
     prefix = "/" + table.replace(".", "/") if table else ""
-    assert problem.field == prefix, "Unknown key must identify only its table"
+    assert problem.field == f"{prefix}/{field}", "Missing forbidden field"
     expected = tuple(sorted(_ALLOWED[table].split()))
     assert problem.allowed == expected, "Wrong local alternatives"
     assert field not in problem.allowed, "Forbidden option advertised"
@@ -242,20 +241,35 @@ def test_storage_is_not_http() -> None:
 @pytest.mark.parametrize(
     "section", ["", "image", "services.postgres", "environment.DATABASE_URL"]
 )
-def test_unknown_key_redaction(section: str) -> None:
+@pytest.mark.parametrize("prefix", ["canary", "operator_", "a~/b"])
+def test_unknown_key_redaction(section: str, prefix: str) -> None:
     """Even a syntactically valid identifier can contain rejected input."""
-    key = "canary" + secrets.token_hex(8)
+    key = prefix + secrets.token_hex(8)
     marker = f"[{section}]\n".encode() if section else b""
-    injection = f"{key} = true\n".encode()
+    injection = f'"{key}" = true\n'.encode()
     source = EXAMPLE.replace(marker, marker + injection, 1)
     with pytest.raises(ContractError) as caught:
         decode(source)
     failure = caught.value.failure
     wire = encode(failure, command="app.get", request_id="probe")
-    if key in wire:
+    if key in wire or key.replace("~", "~0").replace("/", "~1") in wire:
         pytest.fail("Serialized diagnostic exposed a rejected key")
     expected = "/" + section.replace(".", "/") if section else ""
     assert failure.field == expected, "Lost known parent location"
     assert failure.allowed == tuple(sorted(_ALLOWED[section].split())), (
         "Wrong alternatives"
     )
+
+
+@pytest.mark.parametrize("section", ["", "services.postgres"])
+def test_infrastructure_key_priority(section: str) -> None:
+    """A fixed forbidden field identifies the defect even next to an unknown key."""
+    marker = f"[{section}]\n".encode() if section else b""
+    additions = b"aaa_private = true\noperator = true\n"
+    with pytest.raises(ContractError) as caught:
+        decode(EXAMPLE.replace(marker, marker + additions, 1))
+    failure = caught.value.failure
+    expected = "/services/postgres/operator" if section else "/operator"
+    assert failure.field == expected, "Lost known infrastructure pointer"
+    wire = encode(failure, command="app.get", request_id="probe")
+    assert "aaa_private" not in wire, "Reflected an untrusted key"
