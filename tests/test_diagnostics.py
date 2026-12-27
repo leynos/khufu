@@ -10,7 +10,6 @@ from unittest import mock
 import pytest
 from hypothesis import given as generate
 from hypothesis import strategies as st
-from pytest_bdd import given, scenario, then, when
 
 from khufu.adapters import diagnostics as adapter
 from khufu.application.diagnostics import Event, observe, serialize
@@ -264,50 +263,6 @@ def test_invalid_fields_never_reach_handler(
     assert capfd.readouterr() == ("", ""), "Invalid event was rendered"
 
 
-@pytest.mark.usefixtures("capfd")
-@scenario("features/diagnostics.feature", "A failed preview retains its exit status")
-def test_preview_failure() -> None:
-    """Observe a preview failure on the real worker."""
-
-
-@given("a preview observation with a credential", target_fixture="observation")
-def preview_observation() -> Event:
-    """Prepare a fresh Secret observation.
-
-    Returns
-    -------
-    Event
-    """
-    return Event("preview failed", {"data": {"credential": secrets.token_hex(24)}})
-
-
-@when(
-    "the failure is reported and the diagnostic stream is closed",
-    target_fixture="status",
-)
-def report_failure(observation: Event) -> int:
-    """Flush before inspecting the diagnostic.
-
-    Returns
-    -------
-    int
-    """
-    diagnostics = adapter.Diagnostics()
-    status = observe(7, observation, diagnostics)
-    assert diagnostics.close(), "Flush failed"
-    return status
-
-
-@then("the safe observation reaches stderr without changing the outcome")
-def verify_failure(status: int, capfd: pytest.CaptureFixture[str]) -> None:
-    """Require the actual empty field map rather than a silent handler."""
-    assert status == 7, "Wrong status"
-    out, err = capfd.readouterr()
-    assert not out, "Unexpected stdout"
-    if not err.strip().endswith('{"message":"preview failed","fields":{}}'):
-        pytest.fail("Missing safe observation")
-
-
 @pytest.mark.parametrize("error", [KeyError, OSError, RuntimeError])
 def test_unavailable_port(error: type[Exception]) -> None:
     """Preserve the application outcome when the port itself raises."""
@@ -366,32 +321,53 @@ def test_interruption_reaches_caller() -> None:
         observe(7, Event("interrupt", {}), sink)
 
 
-def test_encoded_bindings_at_handler() -> None:
+def _verify_worker(
+    event: Event,
+    capfd: pytest.CaptureFixture[str],
+    canaries: tuple[str, ...],
+    credentials: tuple[str, ...] = (),
+) -> None:
+    """Observe the worker callback while forwarding to the actual stderr handler."""
+    stream = adapter._Stream
+    with mock.patch.object(
+        stream, "handle", autospec=True, side_effect=stream.handle
+    ) as spy:
+        diagnostics = adapter.Diagnostics()
+        result = observe(7, event, diagnostics, credentials=credentials)
+        healthy = diagnostics.close()
+    out, err = capfd.readouterr()
+    assert spy.call_count == 1, "Expected exactly one worker callback"
+    message = spy.call_args.args[-1]
+    for secret in canaries:
+        _check_safe(message, secret)
+        _check_safe(out, secret)
+        _check_safe(err, secret)
+    assert healthy, "Diagnostic delivery failed"
+    assert result == 7, "Diagnostic delivery changed the outcome"
+    assert not out, "Unexpected stdout"
+    assert json.loads(message)["fields"]["stage"] == "safe", "Lost safe field"
+    assert message in err, "Missing worker output"
+
+
+@pytest.mark.timeout(8)
+def test_encoded_bindings_at_handler(capfd: pytest.CaptureFixture[str]) -> None:
     """Neither kubeconfig bindings nor partial escapes may reach a sink."""
     binding = secrets.token_hex(18)
     secret = "a/b" + secrets.token_hex(18)
     escaped = "%61%2Fb" + secret[3:]
     env = [{"name": "AWS_SECRET_ACCESS_KEY", "value": binding}]
     event = Event(escaped, {escaped: "key", "exec": {"env": env}, "stage": "safe"})
-    sink = mock.Mock()
-    observe(0, event, sink, credentials=(secret,))
-    sink.emit.assert_called_once()
-    message = sink.emit.call_args.args[0]
-    _check_safe(message, binding)
-    _check_safe(message, escaped)
-    _check_safe(message, secret)
-    assert "stage" in message, "Observation was discarded"
+    _verify_worker(event, capfd, (binding, escaped, secret), (secret,))
 
 
+@pytest.mark.timeout(8)
 @pytest.mark.parametrize("name", ["SECRET_KEY", "django-secretKey", "secret.key.data"])
 @pytest.mark.parametrize("named", [False, True])
-def test_secret_key_at_handler(name: str, *, named: bool) -> None:
+def test_secret_key_at_handler(
+    name: str, capfd: pytest.CaptureFixture[str], *, named: bool
+) -> None:
     """Reject unregistered key material in direct and named fields."""
     canary = secrets.token_hex(18)
     fields = {"name": name, "value": canary} if named else {name: canary}
-    sink = mock.Mock()
-    observe(0, Event("probe", {"nested": fields, "stage": "safe"}), sink)
-    sink.emit.assert_called_once()
-    message = sink.emit.call_args.args[0]
-    _check_safe(message, canary)
-    assert "stage" in message, "Observation was discarded"
+    event = Event("probe", {"nested": fields, "stage": "safe"})
+    _verify_worker(event, capfd, (canary,))

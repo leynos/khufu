@@ -1,6 +1,7 @@
 # 1.3.3. Redact diagnostic events before handler dispatch
 
-Status: PR #63 published. Review corrections under local verification.
+Status: IMPLEMENTED. The worker repair passed local gates. Hosted run
+identities and review outcomes are tracked on PR #63.
 
 ## Purpose and conformance basis
 
@@ -31,7 +32,7 @@ output. The serializer cannot infer arbitrary secrets from untrusted prose.
 ## Tolerances
 
 Measure staged net lines against 529931e with
-`git diff --cached --numstat 529931e`. Allow 540 code lines including tests and
+`git diff --cached --numstat 529931e`. Allow 850 code lines including tests and
 features, 70 documentation lines excluding this plan, no configuration changes.
 Reassess before expanding scope or budget. Keep each file below 400 lines.
 
@@ -88,7 +89,11 @@ application results.
 ## Progress
 
 - [x] 27 December 2026. Checked the locked wheel API in the parent worktree.
-- [x] EP-M1. Verify redaction and handler lifecycle.
+- [x] EP-M1. Verify the initial redaction and handler lifecycle.
+- [x] At `834bc97`, pass 287 tests and hosted runs 52117665583 and 52117665555.
+- [x] Verify review regressions on a real worker.
+- [x] Worker repair passed all local gates, including 287 tests with one
+      pytest worker and unchanged deadlines.
 
 ## Surprises & discoveries
 
@@ -165,10 +170,37 @@ decoded view contains a registered credential. All 30 focused tests passed.
 Measure against 529931e. The 770 net lines fit the revised 790-line allowance.
 
 At `e1ec775`, hosted runs 52116123405 and 52116123370 passed after a Rust setup
-HTTP 503 retry. Review 8121681953 identified unregistered secret keys. Six
-handler cases failed for direct fields and named bindings with exact, prefixed
-and data-suffixed key names. Recognize normalized `secretkey` and
-`secretkeydata` suffixes before dispatch. All 36 focused tests passed with a
-retained safe field and exactly one handler call. Ruff and ty passed. CodeScene
-scored both files 10.00. The 788 net Python lines against `529931e` fit the
-790-line allowance. Renew full and hosted gates on repair.
+HTTP 503 retry. Review 8121681953 identified unregistered secret keys. Six port
+cases failed for direct fields and named bindings with exact, prefixed and
+data-suffixed key names. Recognize normalized `secretkey` and `secretkeydata`
+suffixes before dispatch. All 36 focused tests passed with a retained safe
+field and exactly one mock port call. Ruff and ty passed. CodeScene scored both
+files 10.00.
+
+At `834bc97` against `529931e`, all 287 local tests and hosted runs 52117665583
+and 52117665555 passed.
+
+Review 8121881872 corrected the line accounting before further edits. The 788
+Python lines plus five feature lines total 793, three over the previous
+790-line allowance. Reassess to 850 lines including features to record the real
+worker callback, inspect both captured streams, and move the behavioural
+scenario to a dedicated test module under the per-file limit. Exercise both
+named bindings, partially quoted values and direct secret keys through the live
+handler. Preserve the existing checks for safe content and exact call count. No
+production changes or additional dependencies are needed.
+
+The repaired tests wrap the worker callback and forward to the real stderr
+handler. Each case checks one callback, a retained safe field, the original
+failure outcome and the same message on stderr. The callback and each captured
+stream are checked for every generated spelling. Disabling sensitive-key
+detection in memory failed all seven cases. Disabling decoded-view detection
+separately failed the partially quoted case. Both negative controls exited 1.
+After restoration, the following command passed all 36 tests.
+
+```sh
+uv run --locked pytest tests/test_diagnostics*.py -q --tb=no
+```
+
+Ruff and ty passed. CodeScene scored both test modules 10.00. Against
+`529931e`, the net change is 391 production lines, 373 diagnostic test lines,
+53 behavioural test lines and five feature lines, totalling 822 of 850.
