@@ -18,6 +18,7 @@ if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
 WIRE_LIMIT = 65_536
+_ID_WIDTH = len(json.dumps("req_" + "0" * 16))
 _LIST_MAX = 200
 _TOKEN = re.compile(r"v1\.([0-9a-f]{16})\.([0-9a-f]{64})\.[0-9a-f]{64}")
 _INVALID = Failure(Exit.INVALID_INPUT, "INVALID_PAGE", "Invalid limit or cursor.")
@@ -199,13 +200,18 @@ def select_page(
 ) -> Success | Failure:
     """Apply parsed page controls before emitting a response.
 
-    For example, select_page(Page([], "r"), "app.list", {}, "req")
+    For example, select_page(Page([], "r"), "app.list", {}, "req_0123456789abcdef")
     returns an empty final listing.
 
     Returns
     -------
     Success | Failure
         A complete page or a classified error.
+
+    Raises
+    ------
+    ValueError
+        A custom request identifier changes the encoded replay budget.
 
     Notes
     -----
@@ -214,6 +220,9 @@ def select_page(
     and ValueError for non-finite numbers or circular references. Invalid
     logical log lines also raise ValueError.
     """
+    if len(request_id) > _ID_WIDTH or len(json.dumps(request_id)) != _ID_WIDTH:
+        msg = "Expected a fixed-width encoded request identifier"
+        raise ValueError(msg)
     query = _query(page, command, values)
     if isinstance(query, Failure):
         return query

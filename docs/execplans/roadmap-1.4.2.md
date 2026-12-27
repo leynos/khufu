@@ -148,7 +148,7 @@ the plan and evidence in a PR targeting roadmap-1.4.1.
 
 Measure with `git diff --numstat origin/roadmap-1.4.1` after staging. The
 registry precedent uses two implementation modules and a test module. Allow
-1300 net code and test lines including the wheel harness and fixtures, 90 guide
+1400 net code and test lines including the wheel harness and fixtures, 90 guide
 and roadmap lines excluding this plan, no configuration changes and at most 400
 lines per code file. Reassess before expanding. A schema validator dependency
 requires checking the lock and recording a separate rationale. If a parser
@@ -178,6 +178,11 @@ or cluster state needs reversal.
 - [x] Reproduced review 8121944982 and verified the corrected installed wheel.
 - [x] Local gates with 358 tests and hosted runs 52120427536 and 52120427542
       passed at `53ff379448f69494047a4cf6f2db5cba75598e47`.
+
+- [x] Integrated candidate `8e02c9378c5056256c3977bcc4efb94be4abce2d` with
+      parent `1803e94ea5d6a91a48cadad21db3b39250fbcc61` passed the local
+      gate sequence above with 394 tests. Hosted runs 52124316693 and
+      52124316799 passed for this revision.
 
 ## Surprises & discoveries
 
@@ -328,3 +333,28 @@ DF12 rules and Vulture passed. CodeScene scored the five changed files 10.00.
 The wheel probe above using `build/protocol-premerge` confirmed both consumer
 bindings, invalid input and generated help on closed stdin. The SHA-256 was
 `c478d9575aa961b14b3443638313df137a3686cd22b56736fcea1c8d29e55798`.
+
+## Assigned help switches after review 8122954622
+
+Integrate parent `4ecb884b101a13bb13236b3e0ddcaeab3a11e239` and use the
+Cyclopts boolean converter for help controls and terminal JSON selection.
+Reject repeated and malformed controls before dispatch. Preserve the literal
+option boundary. A valid false assignment keeps human terminal output while
+pipes always receive JSON. Invalid JSON switches select machine diagnostics.
+Increase the code and fixture allowance to 1400 lines for these controls and
+regressions. The delta is 1319 net Python lines and 61 fixture lines.
+
+Ten cases failed before repair. The focused command above passed all 98 tests
+with three snapshots. Ruff, ty, DF12 lint, Vulture and CodeScene passed. Both
+changed modules scored 10.00. The installed probe under
+`build/protocol-help-flags` passed with wheel SHA-256
+`2a93ddd3a56fb0ccd12fd00bdc435294f27b1f28b5a6427e60ba1c9535c2efca`. Run the
+following command separately for each switch vector on a pipe with closed stdin.
+
+```sh
+build/protocol-help-flags/.venv/bin/python -I tests/protocol_wheel.py --child doctor --help --json=true </dev/null
+```
+
+With a ten-second child deadline both `--json=true` and `--json=false` gave
+exit 0, generated help on stdout and empty stderr. Both `--json=maybe` and
+`--json --json` returned exit 2 with only an input error on stderr.

@@ -471,11 +471,18 @@ parse a cursor. The pure selector can raise TypeError or ValueError for invalid
 producer data, including non-JSON values and multi-line log records. The
 protocol handles these faults before writing either stream.
 
-The selector uses fixed-width request identifiers and cursor tokens. It
-measures the encoded empty page, then charges each complete JSON item and
-separator once. The escaped string representation costs at least the UTF-8 line
-length. Thus the 65,536-byte wire cap also enforces the aggregate log budget,
-including separators. No separate log byte limit is specified in design table
+The selector uses fixed-width request identifiers and cursor tokens. The
+default request identifier occupies 22 JSON bytes including quotes. Injected
+factories must preserve that encoded width for pageable responses so that a
+fresh identifier cannot change the page boundary on replay. A mismatch fails at
+rendering with exit 70 and no partial standard output. Other responses retain
+the ordinary identifier contract.
+
+The selector measures the encoded empty page, then charges each complete JSON
+item and separator once. The escaped string representation costs at least the
+UTF-8 line length. Thus the 65,536-byte wire cap also enforces the aggregate
+log budget, including separators. No separate log byte limit is specified in
+design table
 3. Check the terminal candidate independently because dropping the token can
 make it fit. The renderer checks the whole machine document, including the
 newline, before choosing a destination.
