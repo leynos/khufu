@@ -148,6 +148,26 @@ def test_unavailable_overlay(tmp_path: Path) -> None:
         lambda c: dc.replace(c.chart.bindings, image_tag="invalid..tag"),
         lambda c: dc.replace(c.chart.bindings, ingress_enabled="net.on"),
         lambda c: dc.replace(c, application="A"),
+        lambda c: dc.replace(c, application=42),
+        lambda c: dc.replace(c.image, context=None),
+        lambda c: dc.replace(c.image, dockerfile=b"Dockerfile"),
+        lambda c: dc.replace(c.chart, path=False),
+        lambda c: dc.replace(c.chart, values=([],)),
+        lambda c: dc.replace(c.chart.bindings, image_repository=None),
+        lambda c: dc.replace(c.chart.bindings, ingress_enabled=1, ingress_host="a"),
+        lambda c: dc.replace(c.postgres, owner=[]),
+        lambda c: dc.replace(c.postgres, storage=1),
+        lambda c: dc.replace(c.cache, client_protocol={}),
+        lambda c: dc.replace(c.cache, topology=[]),
+        lambda c: dc.replace(c.environment[0], name=1),
+        lambda c: dc.replace(c.environment[0], source=[]),
+        lambda c: dc.replace(c.environment[0], codec=False),
+        lambda c: dc.replace(c.health, live=1),
+        lambda c: dc.replace(c.checks, migrations=(None,)),
+        lambda c: dc.replace(c.checks, fixtures=({},)),
+        lambda c: dc.replace(c.checks, functional=None),
+        lambda c: dc.replace(c.storage, writable_paths=(False,)),
+        lambda c: dc.replace(c.storage, writable_paths=([],)),
         lambda c: dc.replace(c, schema_version=True),
         lambda c: dc.replace(c, image=c.chart),
         lambda c: dc.replace(c, chart=None),
@@ -169,7 +189,7 @@ def test_direct_construction(
 ) -> None:
     """Reject invalid replacements even when the caller bypasses TOML."""
     valid = decode(EXAMPLE)
-    with pytest.raises(ValueError, match="Invalid application requirement"):
+    with pytest.raises(ValueError, match=r"^Invalid application requirement$"):
         construct(valid)
 
 
