@@ -6,11 +6,16 @@ are independent of the interpreter running pytest. They complement the cold
 installation in .github/workflows/ci.yml.
 """
 
+import re
+import string
+import tempfile
 import tomllib
 from pathlib import Path
 
 import pytest
 import tomli_w
+from hypothesis import example, given
+from hypothesis import strategies as st
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME = ("cyclopts", "cuprum", "femtologging", "espressotui")
@@ -35,9 +40,12 @@ def _check_policy(root: Path, distribution: str) -> None:
     assert package.get("wheels"), f"No wheels for {distribution}"
     for wheel in package["wheels"]:
         assert wheel["url"].endswith(".whl"), "Non-wheel entry"
-        algorithm, digest = wheel["hash"].split(":")
-        assert algorithm == "sha256", "Wrong digest algorithm"
-        assert len(bytes.fromhex(digest)) == 32, "Invalid SHA-256 length"
+        algorithm, separator, digest = wheel["hash"].partition(":")
+        assert algorithm + separator == "sha256:", "Wrong digest algorithm"
+        assert len(digest) == 64, "Invalid SHA-256 length"
+        assert all(char in string.hexdigits for char in digest), (
+            "Invalid SHA-256 characters"
+        )
 
 
 @pytest.mark.parametrize("distribution", RUNTIME)
@@ -98,3 +106,38 @@ def test_reject_lock_drift(tmp_path: Path, fault: str, reason: str) -> None:
     (tmp_path / "uv.lock").write_text(tomli_w.dumps(lock), encoding="utf-8")
     with pytest.raises(AssertionError, match=reason):
         _check_policy(tmp_path, "cuprum")
+
+
+@given(
+    digest=st.one_of(
+        st.text(),
+        st.text().map("sha256:".__add__),
+        st.text(string.hexdigits, min_size=63, max_size=65).map("sha256:".__add__),
+    )
+)
+@example(digest="sha256:" + "g" * 64)
+@example(digest="sha256:" + "00 " * 32)
+@example(digest="sha256:" + "aB" * 32)
+@example(digest="sha256::")
+def test_digest_contract(digest: str) -> None:
+    """Only a complete hexadecimal SHA-256 should pass the lock policy."""
+    lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+    (package,) = (item for item in lock["package"] if item["name"] == "cuprum")
+    package["wheels"][0]["hash"] = digest
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        (root / "pyproject.toml").write_bytes((ROOT / "pyproject.toml").read_bytes())
+        (root / "uv.lock").write_text(
+            tomli_w.dumps({"package": [package]}), encoding="utf-8"
+        )
+        if re.fullmatch(r"sha256:[0-9A-Fa-f]{64}", digest):
+            _check_policy(root, "cuprum")
+            return
+        if not digest.startswith("sha256:"):
+            reason = "Wrong digest algorithm"
+        elif len(digest) != 71:
+            reason = "Invalid SHA-256 length"
+        else:
+            reason = "Invalid SHA-256 characters"
+        with pytest.raises(AssertionError, match=reason):
+            _check_policy(root, "cuprum")

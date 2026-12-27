@@ -284,12 +284,11 @@ use the prefix `/tmp/<target>-bb12e9bc-6458-4028-89d8-ebd9ea48ed1b` and suffix
 
 ### Mutation working copy after assessment 8125410041
 
-[CI](https://github.com/leynos/khufu/actions/runs/52139432024) and
-[Act Validation](https://github.com/leynos/khufu/actions/runs/52139431986)
-passed at `ea08372602223ddb2881618c22eb692548ff05ff`. The pinned shared
-workflow at `859416a90eb3987b46a57682c5d6b8964ad3f0a6` injects mutmut 3.6.0
-with uv. Its test working copy also needs the lock read by the wheel policy. Add
-`uv.lock` to `tool.mutmut.also_copy` without changing the suite selection.
+CI[^2] and Act Validation[^3] passed at
+`ea08372602223ddb2881618c22eb692548ff05ff`. The pinned shared workflow at
+`859416a90eb3987b46a57682c5d6b8964ad3f0a6` injects mutmut 3.6.0 with uv. Its
+test working copy also needs the lock read by the wheel policy. Add `uv.lock` to
+`tool.mutmut.also_copy` without changing the suite selection.
 
 Run the following command on CPython 3.14.7 from separate fresh Git archives of
 the original head and the corrected staged tree. Limit mutation execution to
@@ -325,3 +324,17 @@ The absent list exposed a raw `KeyError` before the intended diagnostic (one
 failed, 31 passed). Checking for wheels with `get` gives the same diagnostic
 for a missing list and an empty one. All 32 cases passed with
 `uv run --locked pytest -q tests/test_runtime_{wheels,workflow}.py`.
+
+### Digest grammar and scoped runtime substitutions
+
+On `c228690`, all nine gates passed with 312 tests. Hosted mutation run
+52147235728 killed all three mutants. Review 6522829856 identified missing
+generated coverage of malformed hash text. The initial property exposed a
+`ValueError` on extra separators and non-hexadecimal input, and accepted
+whitespace between bytes. Check the prefix, length and ASCII hexadecimal
+alphabet separately. Keep the example table alongside generated checks. Use
+scoped standard-library patches around the generated workflow runner so every
+substitution is released when the probe exits.
+
+[^2]: <https://github.com/leynos/khufu/actions/runs/52139432024>
+[^3]: <https://github.com/leynos/khufu/actions/runs/52139431986>

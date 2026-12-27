@@ -32,6 +32,8 @@ SH
 
 RUNNER = """
 import importlib.metadata, os, runpy, sys, sysconfig, tomllib, types
+from contextlib import ExitStack
+from unittest.mock import patch
 
 branch = os.getenv("UV_PYTHON", "default")
 fault = os.environ["FAULT"] if branch == os.environ["TARGET"] else ""
@@ -40,18 +42,27 @@ if sys.flags.no_site:
         sys.exit(0)
     if fault == "unrelated":
         raise RuntimeError("unrelated")
-else:
-    for name in ("cyclopts", "cuprum", "femtologging", "espresso"):
-        sys.modules[name] = None if fault == name else types.ModuleType(name)
+
 with open("pyproject.toml", "rb") as stream:
     pins = tomllib.load(stream)["project"]["dependencies"]
 versions = dict(pin.split("==") for pin in pins)
-importlib.metadata.version = lambda n: "wrong" if fault == "version" else versions[n]
-sysconfig.get_config_var = lambda key: fault == "gil"
-sys.version_info = (3, 13 if fault == "python" else 14)
-if fault == "implementation":
-    sys.implementation.name = "other"
-runpy.run_path(sys.argv[1])
+with ExitStack() as patches:
+    if not sys.flags.no_site:
+        modules = {
+            name: None if fault == name else types.ModuleType(name)
+            for name in ("cyclopts", "cuprum", "femtologging", "espresso")
+        }
+        patches.enter_context(patch.dict(sys.modules, modules))
+    version = lambda n: "wrong" if fault == "version" else versions[n]
+    patches.enter_context(patch.object(importlib.metadata, "version", version))
+    patches.enter_context(
+        patch.object(sysconfig, "get_config_var", lambda key: fault == "gil")
+    )
+    target_version = (3, 13 if fault == "python" else 14)
+    patches.enter_context(patch.object(sys, "version_info", target_version))
+    if fault == "implementation":
+        patches.enter_context(patch.object(sys.implementation, "name", "other"))
+    runpy.run_path(sys.argv[1])
 """
 
 EXPLICIT = "cpython@3.14+gil"
