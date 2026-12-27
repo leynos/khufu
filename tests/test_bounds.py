@@ -10,7 +10,7 @@ import hypothesis
 import pytest
 from hypothesis import strategies as st
 
-from khufu.cli.protocol import invoke
+from khufu.cli.protocol import Invocation, invoke
 from khufu.schemas.bounds import Page, select_page
 from khufu.schemas.envelope import Exit, Failure, Success, encode
 
@@ -75,7 +75,11 @@ def test_binding(snapshot: SnapshotAssertion) -> None:
     assert stable == snapshot, "Final page metadata changed"
     _invoke(page, "jobs", "list", *common, expected=2)
     _invoke(page, "app", "list", "--limit", "19", *common, expected=2)
-    _invoke(Page([], "new"), "app", "list", *common, expected=5)
+    stale = _invoke(Page([], "new"), "app", "list", *common, expected=5)
+    assert stale["error"]["code"] == "STALE_PAGE", "Expected revision mismatch"
+    assert "revision mismatch" in stale["error"]["message"].lower(), "Vague mismatch"
+    changed = _invoke(Page(range(23), "rev"), "app", "list", *common)
+    assert changed["result"]["items"] == [20, 21, 22], "Producer owns the revision"
 
 
 def test_log_query() -> None:
@@ -233,7 +237,8 @@ def test_giant_record() -> None:
     args = ("logs", "get", "--job", "job")
     _invoke(Page([text], "rev"), *args, expected=70)
     _invoke(Page([], "rev", metadata=Success({}, warnings=(text,))), *args, expected=70)
-    _invoke(Page(["one\ntwo"], "rev"), *args, expected=70)
+    for separator in ("\n", "\r", "\r\n"):
+        _invoke(Page([f"one{separator}two"], "rev"), *args, expected=70)
 
 
 def test_encoded_overhead() -> None:
@@ -339,6 +344,7 @@ def test_unusable_continuation() -> None:
         ("report.get", float("nan"), ValueError),
         ("report.get", object(), TypeError),
         ("logs.get", "one\ntwo", ValueError),
+        ("logs.get", "one\rtwo", ValueError),
     ],
 )
 def test_invalid_producer(command: str, record: object, error: type[Exception]) -> None:
@@ -361,3 +367,24 @@ def test_read_only() -> None:
     assert json.loads(out.getvalue())["result"]["items"] == records[:1], "Wrong slice"
     assert records == [{"value": "a"}, {"value": "b"}], "Records mutated"
     assert page.metadata == Success({"suite": "smoke"}), "Metadata mutated"
+
+
+@pytest.mark.parametrize(
+    ("outcome", "code"),
+    [
+        (Page(range(21), "r"), "CONTINUATION_UNAVAILABLE"),
+        (Page(["x" * 70000], "r"), "RESPONSE_TOO_LARGE"),
+        (Success({"private": "x" * 70000}), "RESPONSE_TOO_LARGE"),
+    ],
+)
+def test_observe_render_fault(outcome: Page | Success, code: str) -> None:
+    """A failed private observer cannot replace the bounded public error."""
+    expected = _invoke(outcome, "doctor", expected=70)
+    observer = mock.Mock(side_effect=RuntimeError("private"))
+    context = Invocation(lambda _: outcome, report_error=observer)
+    out, err = io.StringIO(), io.StringIO()
+    status = invoke(["doctor"], context, stdout=out, stderr=err)
+    assert status == 70, "Wrong internal failure category"
+    assert not out.getvalue(), "Partial response"
+    observer.assert_called_once_with(code, "doctor", "render")
+    assert json.loads(err.getvalue()) == expected, "Observer changed public output"

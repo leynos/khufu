@@ -382,8 +382,10 @@ allowed. The check does not analyse attribute access at runtime.
 The 33 commands in [design section 9](khufu-design.md#9-command-surface) are
 registered from `khufu.cli.descriptors.COMMANDS`. Use the same records for
 introspection and workflow examples. The parser constructs a request without
-dispatching application code. To inspect a smoke-plan request in a prepared
-development environment, run the following command.
+dispatching application code. If the parser selects help instead of a command,
+`parse_request` raises `khufu.cli.registry.NoOperationError`, a subclass of
+`ValueError`. To inspect a smoke-plan request in a prepared development
+environment, run the following command.
 
 ```sh
 uv run --locked python - <<'PY'
@@ -438,19 +440,49 @@ the operation. Import `Invocation` from `khufu.cli.protocol`. This object owns
 a single parser generated from the same command descriptors for help and
 dispatch. Reuse it for sequential calls. The factory supplies the complete
 public request ID. The optional error observer receives only
-`("INTERNAL_ERROR", command, stage)`, where the command is the canonical name
-or empty before selection, and the stage is `parse`, `operation` or `render`.
-Route these fields to the private diagnostic sink at composition time. Without
-an observer no diagnostic is retained. An observer failure cannot replace the
-public outcome. Never send tracebacks, exception names or argument contents to
-the observer or write diagnostics to the result streams.
+`(code, command, stage)`, where the command is the canonical name or empty
+before selection. Unexpected faults use `INTERNAL_ERROR` at stage `parse`,
+`operation` or `render`. At render time it also receives
+`CONTINUATION_UNAVAILABLE` and `RESPONSE_TOO_LARGE` for exit 70. The version
+1.0 error envelope omits the command and request ID. Route these fields to the
+private diagnostic sink at composition time. Without an observer no diagnostic
+is retained. An observer failure cannot replace the public outcome. Never send
+tracebacks, exception names or argument contents to the observer or write
+diagnostics to the result streams.
 
-After protocol changes run
-`uv run --locked pytest -q tests/test_protocol*.py tests/test_bounds*.py`.
+After protocol changes run the focused suite.
+
+```sh
+uv run --locked pytest -q tests/test_bounds*.py tests/test_page_identity.py tests/test_protocol*.py
+```
+
 Review the stable snapshots and the independent classifications in those tests.
 The isolated wheel probe in `tests/protocol_wheel.py` checks both consumer
 bindings, two-page listing and report reconstruction, terminal cursors,
 generated help and rejection of invalid input without running a job.
+
+The pytest case in `tests/test_protocol_wheel.py` runs this probe as part of
+`make test`. It builds a wheel in a temporary directory under `build`, installs
+the locked runtime dependencies and checks installed dispatch in fresh child
+processes. It uses the protocol with test operations. The console entry point
+belongs to task 1.4.4. To reproduce the check from the repository root, use a
+fresh directory, install the locked runtime dependencies and run the installed
+package with isolated imports and closed standard input.
+
+```sh
+mkdir -p build
+out=$(mktemp -d "$PWD/build/protocol-wheel.XXXXXX")
+uv build --wheel --out-dir "$out"
+uv venv --python 3.14 "$out/.venv"
+UV_PROJECT_ENVIRONMENT="$out/.venv" uv sync --locked --no-dev --no-build --no-install-project
+uv pip install --no-deps --python "$out/.venv/bin/python" "$out"/*.whl
+timeout 15 "$out/.venv/bin/python" -I tests/protocol_wheel.py </dev/null
+```
+
+The probe must exit zero after checking both smoke bindings, continuations, the
+exact wire ceiling, one extra byte, conflict exit 5, invalid input and
+generated help. Keep `Request`, `Exit` and suggested arguments in the CLI
+adapter. Translate domain outcomes into envelope records there.
 
 ## Selecting bounded records
 
@@ -459,7 +491,7 @@ Operations that expose a listing, log or pageable summary return
 authorized, immutable ordered sequence, a public revision, the collection key
 and any additional success metadata. For example,
 `Page(("episodic", "ghillie"), "apps-1")` uses the default `items` key. Reserve
-that key for the collection. Supply log lines without terminators. Change the
+that key for the collection. Supply log lines without CR or LF. Change the
 revision whenever record order, contents or metadata change. A plain `Success`
 represents an indivisible response.
 
@@ -478,14 +510,15 @@ fresh identifier cannot change the page boundary on replay. A mismatch fails at
 rendering with exit 70 and no partial standard output. Other responses retain
 the ordinary identifier contract.
 
+The selector belongs beside the envelope encoder because it must account for
+the exact serialized metadata, identifiers and framing when choosing a page.
 The selector measures the encoded empty page, then charges each complete JSON
 item and separator once. The escaped string representation costs at least the
 UTF-8 line length. Thus the 65,536-byte wire cap also enforces the aggregate
 log budget, including separators. No separate log byte limit is specified in
-design table
-3. Check the terminal candidate independently because dropping the token can
-make it fit. The renderer checks the whole machine document, including the
-newline, before choosing a destination.
+design table 3. Check the terminal candidate independently because dropping the
+token can make it fit. The renderer checks the whole machine document,
+including the newline, before choosing a destination.
 
 Machine output uses the destination's binary buffer when available. It writes
 UTF-8 and one LF, bypassing text encodings and newline translation on stdout
@@ -494,7 +527,9 @@ forwarding that string to a transport, preserve UTF-8 and LF unchanged. Human
 summaries use the text stream directly.
 
 The cursor binds the offset, source revision, command, collection key, resource
-filters and effective limit. Its public checksum detects accidental changes. It
+filters and effective limit. The producer owns revision accuracy. A revision
+mismatch yields `STALE_PAGE`. Reusing a revision for changed records can
+silently mix pages. The public checksum detects accidental token changes. It
 cannot authenticate a caller. Always authorize access before returning records,
 even for an apparently valid continuation. Recomputing a token can only
 reposition within the authorized source. Keep all records, revision inputs and

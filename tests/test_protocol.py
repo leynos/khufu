@@ -2,12 +2,13 @@
 
 import io
 import json
+import re
 import secrets
 import typing as typ
 from unittest import mock
 
 import pytest
-from hypothesis import given, settings
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from khufu.cli import protocol
@@ -41,8 +42,7 @@ def _check_input(text: str) -> None:
 
 def _reject(argv: list[str]) -> None:
     """Fail if invalid input causes an operation or produces extra output."""
-    out = io.StringIO()
-    err = io.StringIO()
+    out, err = io.StringIO(), io.StringIO()
     operation = mock.Mock()
     status = invoke(argv, operation, stdout=out, stderr=err)
     operation.assert_not_called()
@@ -111,12 +111,14 @@ def test_bad_tokens(prefix: list[str], suffix: str) -> None:
         max_size=8,
     )
 )
+@example(["doctor"])
 def test_arbitrary_tokens(tokens: list[str]) -> None:
     """Any vector yields a valid request, help, or a structured input failure."""
     operation = mock.Mock(return_value=Success({}))
-    out = io.StringIO()
-    err = io.StringIO()
+    out, err = io.StringIO(), io.StringIO()
     status = invoke(tokens, operation, stdout=out, stderr=err)
+    if tokens == ["doctor"]:
+        assert status == 0, "Rejected a valid command"
     if status == 2:
         operation.assert_not_called()
         assert not out.getvalue(), "Unexpected result"
@@ -226,7 +228,9 @@ def test_variants(outcome: Success | Failure, snapshot: SnapshotAssertion) -> No
 def test_schema_controls(field: str, value: object) -> None:
     """Check the independent error oracle against single-field corruptions."""
     err = io.StringIO()
-    invoke([], mock.Mock(), stdout=io.StringIO(), stderr=err)
+    status = invoke([], mock.Mock(), stdout=io.StringIO(), stderr=err)
+    assert status == 2, "Wrong exit for missing command"
+    _check_input(err.getvalue())
     body = json.loads(err.getvalue())
     if field == "retryable":
         body["error"][field] = value
@@ -380,3 +384,17 @@ def test_success_schema(*, accepted: bool) -> None:
     for patch in ({"extra": True}, {"status": "error"}, {"truncated": 0}):
         with pytest.raises(AssertionError, match="Invalid success schema"):
             _check_success(json.dumps(body | patch), accepted=accepted)
+
+
+def test_default_request_id() -> None:
+    """Issue fresh, fixed-width hexadecimal identifiers on ordinary calls."""
+    identifiers = set()
+    for _ in range(2):
+        out, err = io.StringIO(), io.StringIO()
+        status = invoke(["doctor"], lambda _: Success({}), stdout=out, stderr=err)
+        assert status == 0, "Default invocation failed"
+        assert not err.getvalue(), "Unexpected diagnostic"
+        request_id = json.loads(out.getvalue())["request_id"]
+        assert re.fullmatch(r"req_[0-9a-f]{16}", request_id), "Invalid identity"
+        identifiers.add(request_id)
+    assert len(identifiers) == 2, "Reused request identifier"

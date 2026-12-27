@@ -22,7 +22,7 @@ _ID_WIDTH = len(json.dumps("req_" + "0" * 16))
 _LIST_MAX = 200
 _TOKEN = re.compile(r"v1\.([0-9a-f]{16})\.([0-9a-f]{64})\.[0-9a-f]{64}")
 _INVALID = Failure(Exit.INVALID_INPUT, "INVALID_PAGE", "Invalid limit or cursor.")
-_STALE = Failure(Exit.CONFLICT, "STALE_PAGE", "Source changed. Restart the query.")
+_STALE = Failure(Exit.CONFLICT, "STALE_PAGE", "Revision mismatch. Restart the query.")
 TOO_LARGE = Failure(
     Exit.INTERNAL, "RESPONSE_TOO_LARGE", "Response exceeds the byte limit."
 )
@@ -30,7 +30,7 @@ TOO_LARGE = Failure(
 
 @dc.dataclass(frozen=True, slots=True)
 class Page:
-    """Supply complete records and a revision that also covers metadata.
+    """Supply complete records and a producer-owned revision covering metadata.
 
     For example, Page(("episodic", "ghillie"), "apps-1") exposes two items.
     """
@@ -155,7 +155,7 @@ def _cost(record: object, *, logs: bool) -> int:
     ValueError
         If a log item is not a single line.
     """
-    is_line = isinstance(record, str) and "\n" not in record
+    is_line = isinstance(record, str) and "\n" not in record and "\r" not in record
     if logs and not is_line:
         msg = "Expected complete log lines without terminators"
         raise ValueError(msg)
