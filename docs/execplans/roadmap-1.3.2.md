@@ -1,0 +1,130 @@
+# 1.3.2. Enforce Khufu package boundaries
+
+Status: APPROVED under the owner's marathon instructions.
+
+## Purpose and conformance basis
+
+Keep the same business rules usable from a headless client and a terminal. A
+contributor who imports a terminal library from machine code must see
+`make lint` fail with the importing file and offending dependency.
+
+At predecessor `0f5de0c92a485cefd48f62b9be5872e7958e6b2c` (1.3.1, PR #58), the
+terms of reference, design sections 5.1 and 5.2, ADR 0002 and roadmap 1.3.2
+govern EP-M1. The predecessor supplies a locally qualified runtime. Stack on it
+and require its landing before merging. No claim of release, consumer adoption
+or application runtime behaviour is made here.
+
+## Context and orientation
+
+The top-level `khufu` package contains a template greeting and optional native
+loader. Preserve both. The 153-line `tests/substrate_fitness.py` walks Python
+syntax trees for provider rules. It does not resolve package imports. Follow
+its testing convention with a separate import rule and use the existing pytest
+runner in the Makefile. The adjacent 232-line tests suggest a similar
+allowance. No comparable earlier budget increase was found.
+
+## Constraints
+
+Keep enforcement in the test tree. Add no production extension point,
+dependency, command, application policy or second engine. Keep terminal
+rendering inside the TUI. Real consumer validation remains a separate gate.
+
+## Tolerances (exception triggers)
+
+Use `git diff --numstat 0f5de0c` plus untracked files before staging, counting
+net lines independently. Exclude ExecPlans. Allow 440 code lines for nine
+package markers, a small syntax checker, tests and executable Make wiring, zero
+configuration and 70 documentation lines for the guide and roadmap. Reassess
+before exceeding any ceiling or changing the design.
+
+## Verification plan
+
+Model a source as its enclosing package and each static import as a dotted
+module path. Resolve relative levels against the importing package before
+matching complete path components. An alias cannot change the dependency. An
+import in a nested function or conditional still counts. Inspect every target
+of a multi-import. Include package initializers. The domain excludes adapters,
+application services, ports, clients, subprocesses, logging, Kubernetes clients
+and terminal code. Only TUI sources can import espresso. Exercise allowed near
+names and inward imports alongside forbidden forms.
+
+Trust CPython's parser and relative name resolution. Finite pytest examples and
+generated aliases exercise the boundary directly. Dynamic imports and
+third-party transitive dependencies are outside this static check. No formal
+prover is justified for this syntax rule. Verify both production package
+discovery and the effect of a seeded violation on Make. No mocked consumer can
+demonstrate these properties.
+
+## Behaviour and concrete steps
+
+EP-M1 uses `tests/features/import_boundaries.feature` with pytest-bdd.
+
+```gherkin
+Feature: Khufu import boundaries
+  Scenario: Reject an outward domain dependency
+    Given a domain module importing an adapter
+    When its imports are checked
+    Then the adapter dependency is reported
+
+  Scenario: Keep terminal rendering isolated
+    Given a terminal module importing espresso
+    When its imports are checked
+    Then no boundary is crossed
+```
+
+Set `UV_PYTHON=3.14` for all local gates. From the checkout run
+`uv sync --locked`. Add the package discovery test in
+`tests/test_import_boundaries.py`. Run
+`uv run --locked pytest -q tests/test_import_boundaries.py` and confirm the
+missing packages cause failure. Add package markers under `khufu/` for domain,
+application, ports, adapters, cli, tui, schemas, platform and skills. Exercise
+forbidden imports against a failing rule first, then implement it in
+`tests/import_boundaries.py`. Repeat the focused command until all cases pass.
+Include it in `make lint`. Add a temporary new `khufu/domain/boundary_probe.py`
+containing `import logging as log` and `log.getLogger()`. Verify the boundary
+diagnostic and failing exit with `make lint`. Remove only this probe. Record
+the results, update the developer guide and mark 1.3.2 when confirmed.
+
+Run `make fmt`, `make check-fmt`, `make typecheck`, `make lint`, `make test`,
+`make test-workflow-contracts`, `make audit`, `make markdownlint`, `make nixie`
+and `git diff --check` sequentially. Require zero exits. Compare the resulting
+package graph with design section 5.1.
+
+## Risks and recovery
+
+A relative import may hide a prohibited edge. Exercise both module and symbol
+forms with aliases. An empty scan could pass, so require all nine package
+markers. On interruption inspect the probe before removing it. Repeat tests
+without modifying external resources. Revert the implementation commit as a
+unit if the check obstructs permitted imports.
+
+## Progress
+
+- [x] 2026-12-27 11:28 UTC. Located existing syntax checks and package root.
+- [ ] EP-M1. Enforce package boundaries in lint and verify negative controls.
+
+## Surprises & discoveries
+
+The template loader dynamically imports an optional native greeting. It does
+not participate in the new application layers.
+
+## Decision log
+
+Use the standard syntax tree and pytest to reuse existing tooling and keep the
+fitness rule independent of runtime imports.
+
+## Outcomes & retrospective
+
+Awaiting the red test and the repository-wide lint witness.
+
+## Revision note
+
+Initial scope fixes the nine package locations and static import contract.
+
+Peer review added explicit tests for `from khufu import adapters`,
+`from .. import adapters`, machine imports of espresso and the indirect route
+through `khufu.tui`. Reject static imports of that package from outside the
+TUI. A future explicit TUI launch can load it lazily. Include cuprum and
+femtologging in the domain exclusions. Give the temporary probe a module
+docstring and require its path and logging dependency in the failure so an
+unrelated lint diagnostic cannot satisfy the control.
