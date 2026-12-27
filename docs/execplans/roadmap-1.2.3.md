@@ -1,0 +1,308 @@
+# 1.2.3. Record source hazards as named regression cases
+
+This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
+`Progress`, `Surprises & discoveries`, `Decision log`,
+`Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
+current.
+
+Status: APPROVED (review corrections incorporated; implementation not started)
+
+Branch: `roadmap-1.2.3`
+
+Roadmap item: `1.2.3` in `docs/roadmap.md`
+
+## Purpose / big picture
+
+The design records concrete mismatches found in the consumer repositories. This
+task makes each §3.2 hazard traceable to a stable case ID, source revision,
+observable contract, and later closure evidence. It does not repair consumer
+behaviour or claim that a source finding has already failed at runtime. A
+reviewer can inspect the register and see which later task must close each
+hazard.
+
+## Conformance basis
+
+- Roadmap 1.2.3 requires 1.2.1 and 1.2.2.
+- `docs/khufu-design.md` §3.2 contains seven actionable hazard statements:
+  Valkey resource identity, Ghillie health-only false confidence, Ghillie
+  runtime variable and packaged driver, Kubernetes compatibility, credential
+  URI schemes, image short-name resolution, and empty ingress hosts. Group
+  closely related Ghillie runtime and packaging mismatches into distinct case
+  IDs so each can be closed by its responsible later task.
+- `docs/terms-of-reference.md` §§2, 4, and 5 retain consumer-specific
+  behaviour, safe credentials, and full Ghillie domain acceptance.
+- `docs/context.md` identifies the four consumers and keeps application
+  semantics distinct.
+- The planned prerequisite 1.2.2 worktree is based on Corbusier hosting record
+  candidate `158423f355691028c1f29a9dad1466dc8ce9c8c0`. This task worktree is
+  based on `94e4bc7228022a4b99dd9786edd25da575908592`. Verify both branch
+  relationships before implementation and do not claim either candidate merged
+  or released.
+- The design source inventory identifies Ghillie snapshot `494d7c8e` (full
+  inspected revision `494d7c8ed4d36cc21a217fc42d71ba30e526c901`). Use that
+  pinned revision for source evidence unless the accepted baseline record
+  establishes a later comparable snapshot. Mark any changed evidence against
+  its own revision.
+
+## Constraints
+
+- The register is a test and evidence index. It must not silently fix hazards
+  or redefine accepted contracts.
+- Keep source observations distinct from reproduced runtime failures. In
+  particular, the design says Ghillie's `DATABASE_URL` versus
+  `GHILLIE_DATABASE_URL` and development-only `asyncpg` are source findings
+  that require packaged-image testing and an application change.
+- Preserve application-specific semantics. Ghillie health alone never closes
+  full-domain smoke acceptance. Corbusier's Redis URI evidence is not a
+  substitute for Ghillie's Valkey client contract.
+- Record no credentials, rendered secrets, secret-bearing URLs, or raw
+  environment values. Use scheme and binding assertions with generated canaries
+  only in test memory.
+- Do not add product or infrastructure scope, new dependencies, or consumer
+  implementation changes in this Khufu register task.
+- Keep the discrepancy in design §3.2 visible until its owning later task
+  supplies closure evidence. Do not edit accepted ADRs.
+
+## Hazard register contract
+
+Add one structured, reviewer-readable record under the baseline fixture tree
+and named regression tests. The five §3.2 design paragraphs are independently
+identified as `HZ-P1` through `HZ-P5`. Each case stores `case_id`,
+`paragraph_id`, and `evidence_class` as independent fields. Never derive one
+field from another or infer evidence class from its ID. Each case also has a
+hazard title, an array of full source references, expected contract, exact
+closure task numbers, and status (`pending` initially). A status can move to
+`closed` only with a link to a later test or acceptance result that exercises
+the required behaviour. No case closes merely because a source was edited.
+
+The five paragraph IDs map to the prose paragraphs in order. Paragraph IDs are
+test data and must be checked against the exact Khufu design blob at the
+verified 1.2.2 predecessor. Each test independently checks the paragraph ID,
+case ID, and evidence class fields. Use these case IDs unless repository
+conventions already reserve an equivalent stable ID:
+
+| Case ID                | Paragraph | Hazard and required contract                                                                         | Evidence class           | Full source references                                                                                                                                                                                                                                                                                                               | Closure tasks              |
+| ---------------------- | --------- | ---------------------------------------------------------------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------- |
+| `KH-HZ-VALKEY-GVK`     | `HZ-P1`   | Qualified Hyperspike API group/version/kind and explicit topology; `replicas = 1` does not prove HA. | `source observation`     | Corbusier `613f23b309366302c1a04e9201fc5189c05dad4e` `scripts/local_k8s/valkey.py`; Ghillie `494d7c8ed4d36cc21a217fc42d71ba30e526c901` `scripts/local_k8s/valkey.py`; Hyperspike `valkey.yaml` blob `d7b941e3749144750bbf1047d7eeaca1d2cc06ab`; Hyperspike `api/v1/valkey_types.go` blob `351d70f5b8a0fe70d2082a572dc480fe9a66e501`. | 3.2.2, 3.3.4, 4.3.2        |
+| `KH-HZ-GHILLIE-HEALTH` | `HZ-P2`   | Health alone cannot satisfy Ghillie's deterministic report-domain smoke.                             | `acceptance requirement` | Ghillie `494d7c8ed4d36cc21a217fc42d71ba30e526c901` `ghillie/runtime.py`; Khufu docs revision `94e4bc7228022a4b99dd9786edd25da575908592`: `docs/terms-of-reference.md` Ghillie acceptance requirement and `docs/khufu-design.md` §§12.2–13.                                                                                           | 4.2.3, 4.3.2, 4.3.3        |
+| `KH-HZ-GHILLIE-ENV`    | `HZ-P2`   | Secret binding must supply the runtime's `GHILLIE_DATABASE_URL`.                                     | `source observation`     | Ghillie `494d7c8ed4d36cc21a217fc42d71ba30e526c901` `scripts/local_k8s/deployment.py`; `charts/ghillie/templates/deployment.yaml`; `ghillie/runtime.py`.                                                                                                                                                                              | 4.2.1, 4.2.3, 4.3.2        |
+| `KH-HZ-GHILLIE-DRIVER` | `HZ-P2`   | Built runtime image must contain the asynchronous PostgreSQL driver.                                 | `source observation`     | Ghillie `494d7c8ed4d36cc21a217fc42d71ba30e526c901` `pyproject.toml`; `Dockerfile`; `ghillie/runtime.py`.                                                                                                                                                                                                                             | 4.2.2, 4.2.3, 4.3.2        |
+| `KH-HZ-KUBE-RANGE`     | `HZ-P3`   | Resolve chart constraints against the locked node version and fail on an empty intersection.         | `source observation`     | Wildside snapshot `9f4baf0b192c67f6e08eda4ced686a0fbd65a002` `docs/local-k8s-preview-design.md`; Khufu docs revision `94e4bc7228022a4b99dd9786edd25da575908592` `docs/khufu-design.md` §7.1; roadmap 3.1.1 and 4.1.3.                                                                                                                | 3.1.1, 4.1.3, 4.3.3        |
+| `KH-HZ-URI-SCHEME`     | `HZ-P4`   | URI scheme and password encoding must match each distinct application client.                        | `source observation`     | Corbusier `613f23b309366302c1a04e9201fc5189c05dad4e` `scripts/local_k8s/config.py` and `scripts/local_k8s/valkey.py`; Ghillie `494d7c8ed4d36cc21a217fc42d71ba30e526c901` `scripts/local_k8s/valkey.py`, `scripts/local_k8s/deployment.py`, and `ghillie/runtime.py`.                                                                 | 3.2.3, 3.3.3, 4.2.1, 4.2.3 |
+| `KH-HZ-IMAGE-NAME`     | `HZ-P4`   | Podman tagging and Kubernetes image resolution must agree without short-name ambiguity.              | `source observation`     | Wildside snapshot `9f4baf0b192c67f6e08eda4ced686a0fbd65a002` `docs/local-k8s-preview-design.md`; Khufu docs revision `94e4bc7228022a4b99dd9786edd25da575908592` `docs/khufu-design.md` §8.4.                                                                                                                                         | 2.3.2, 4.1.1, 4.1.2, 4.3.3 |
+| `KH-HZ-INGRESS-HOST`   | `HZ-P5`   | Empty Ghillie host must yield a distinct generated host/class or a deterministic ambiguity error.    | `source observation`     | Ghillie `494d7c8ed4d36cc21a217fc42d71ba30e526c901` `tests/helm/fixtures/values_local.yaml`; Khufu docs revision `94e4bc7228022a4b99dd9786edd25da575908592` `docs/khufu-design.md` §8.5.                                                                                                                                              | 4.3.1, 4.3.2, 4.3.3        |
+The register must preserve the evidence class vocabulary `source observation`,
+`reproduced failure`, and `acceptance requirement`. Do not promote a source
+observation to reproduced failure without test evidence. Require at least two
+full source references per case, including file path and full repository commit
+or upstream blob identity. Verify both baseline candidates, 1.2.2 and this
+1.2.3 branch, before implementation. After PR #72 repairs, re-read its actual
+head and base and reconcile the register against those revisions before
+finalizing evidence.
+
+## Tolerances
+
+Compare against the verified 1.2.2 candidate. Count files with
+`git diff --name-only BASE...HEAD` and net lines with `git diff --numstat`.
+Classify fixture TOML as configuration, executable tests as code, and docs
+outside ExecPlans as documentation. Exclude all ExecPlan files from every
+budget.
+
+The 1.2.2 plan used a single hosting fixture and focused test plus small
+roadmap/provenance updates. This task adds only the hazard register and
+regression indexing, so use a tighter budget.
+
+- Files: stop above 5 changed non-ExecPlan files.
+- Code: stop above 180 net lines.
+- Configuration: stop above 180 net lines.
+- Documentation: stop above 100 net lines, excluding ExecPlans.
+- Dependencies: stop if a new dependency is required.
+- Architecture: stop if the register requires changing a consumer or accepted
+  design contract.
+- Iterations: stop after three focused repair rounds.
+- Ambiguity: stop if a hazard cannot be expressed as a falsifiable case with a
+  responsible later closure witness.
+
+## Risks
+
+- Risk: a historical observation is mistaken for current behaviour. Severity:
+  medium. Likelihood: high. Mitigation: pin full source revisions and label
+  each case's evidence class.
+- Risk: a health-only test falsely closes Ghillie's hazard. Severity: high.
+  Likelihood: medium. Mitigation: require deterministic report-domain behaviour
+  for the full acceptance case.
+- Risk: credentials leak through fixture examples. Severity: high.
+  Likelihood: low. Mitigation: store only schemes, variable names, reference
+  keys, and generated in-memory canaries.
+
+## Progress
+
+- [x] Read task 1.2.3 and all five hazard paragraphs in design §3.2.
+- [x] Read the planned 1.2.2 Corbusier baseline plan and Ghillie-related terms
+  of reference.
+- [ ] Review case IDs, evidence labels, and downstream closure assignments.
+- [ ] Add the machine-readable hazard register and named pending tests.
+- [ ] Verify the five paragraph IDs map to exactly eight case IDs.
+- [ ] Run documentation and repository gates after implementation.
+
+## Surprises & discoveries
+
+- The Ghillie environment-variable and packaged-driver findings are explicitly
+  source-level observations in design §3.2, not reproduced runtime failures.
+- `KH-HZ-GHILLIE-HEALTH` is a distinct acceptance hazard even though its
+  evidence is a design constraint rather than a source mismatch.
+
+## Decision log
+
+- Split the combined Ghillie runtime paragraph into `GHILLIE-ENV` and
+  `GHILLIE-DRIVER`, because they have different responsible fixes and distinct
+  acceptance tests.
+- Give the health-only false-confidence statement its own case ID so a
+  shallow HTTP check cannot close the application acceptance requirement.
+- No accepted design decision or consumer implementation changes are included.
+
+## Outcomes & retrospective
+
+Not started. Record exact register/test paths, case count, source revisions,
+and later closure references when delivered.
+
+## Verification plan
+
+The register is a finite mapping from unique case IDs to a hazard,
+independently assigned paragraph ID and evidence class, expected invariant, and
+closure task. Verify that every §3.2 statement maps to a case, IDs are unique,
+paragraph and evidence fields are independently checked, all initial statuses
+are pending, and every case has a closure witness. A later closed case requires
+evidence that matches its expected contract. This is finite schema and mapping
+logic, so pytest is sufficient; no solver proof is warranted.
+
+Test that:
+
+1. The five design paragraphs map to eight cases through explicit, independent
+   `paragraph_id` and `case_id` fields. IDs and evidence classes are each
+   unique where required and cannot be inferred from each other.
+2. Case IDs are stable and unique; every case has at least two complete source
+   references, an independently declared evidence class, expected contract, and
+   exact closure task numbers. Missing values fail validation.
+3. Ghillie's environment and driver cases remain distinct and source-level
+   until an installed-image regression reproduces the failure.
+4. The health case cannot close with a health-only response or a status-only
+   assertion; it requires a deterministic report-domain operation.
+5. Credential assertions use only generated canaries and never serialize
+   plaintext URIs or secret values.
+6. Every case has explicit `status = pending` initially. Reject `skip`,
+   `skipped`, implicit absence, and any non-pending state without later closure
+   evidence. Every downstream task and status is discoverable without reading
+   implementation code or inferring status from prose.
+
+Use focused pytest tests with semantic assertions and syrupy only if the
+register has a stable multivariant public representation. Add a negative
+control that removes a case mapping and demonstrates the completeness test
+fails. Restore the mapping before gates. Do not create mock runtime fixes or
+claim cross-consumer parity from synthetic examples.
+
+## Interfaces and dependencies
+
+Keep the register as test fixture data under `tests/fixtures/baseline/hazards/`
+and validation in a top-level test module. Use the existing TOML and pytest
+toolchain. The test should assert stable IDs and closure references without
+embedding application implementation details or secret values.
+
+No new dependency is planned.
+
+## Plan of work
+
+### EP-M1. Encode the hazard register
+
+Add a test that enumerates every §3.2 hazard and fails if a case is absent,
+duplicated, already marked closed without evidence, or missing a later owner.
+Add a fixture with the stable case IDs, source revisions, evidence classes,
+expected invariants, closure tasks, and pending status. Test the design
+paragraph-to-case mapping and use the exact Ghillie snapshot for source
+evidence. Record the Corbusier hosting baseline prerequisite from 1.2.2 and the
+exact candidate revision used.
+
+### EP-M2. Exercise Ghillie evidence boundaries
+
+Use source and package metadata evidence to verify that the variable mismatch,
+driver packaging, empty ingress host, and full-domain requirement are distinct
+cases. Do not execute a consumer runtime or claim failure reproduction in this
+task. For secret binding and URI schemes, assert only expected names, scheme,
+encoding policy, and key references. An actual image-based test belongs to its
+later closure task.
+
+### EP-M3. Confirm complete hazard coverage
+
+Run the focused hazard test and verify every §3.2 hazard is represented.
+Temporarily remove one case in an isolated edit and require the completeness
+assertion to fail. Restore the fixture and run the repository gate sequence.
+Update the roadmap checkbox only when the register, source references, and
+negative-control evidence are committed in the task PR.
+
+## Concrete steps
+
+Working directory: the `roadmap-1.2.3` worktree. Confirm the verified 1.2.2
+candidate is the direct predecessor. Run the focused red test before adding the
+fixture, then repeat green. Run repository gates sequentially:
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+Capture command, exit status, and bounded log path. A missing required check is
+blocked, not passed. Keep any later consumer runtime proof separate from this
+source-hazard register.
+
+## Validation and acceptance
+
+- Every §3.2 hazard has a stable case ID, revision-pinned evidence class,
+  expected contract, responsible later task, and initial pending status.
+- Ghillie variable naming and driver packaging remain separate cases and are
+  not mislabeled as runtime failures.
+- The Ghillie health hazard requires deterministic report-domain behaviour.
+- The register has no credentials, plaintext URIs, or claims of unrun runtime
+  qualification.
+- A deliberate missing-case negative control fails the completeness test.
+- Repository gates pass on the final candidate.
+
+## Idempotence and recovery
+
+Register validation is deterministic and side-effect free. If source evidence
+differs from the pinned revision, preserve the original observation and add a
+new revision-specific entry rather than silently replacing history. If a
+closure owner or contract is unclear, leave the case pending and record the
+ambiguity.
+
+## Artefacts and notes
+
+Record fixture and test paths, exact source revision IDs, negative-control
+failure, case count, and gate results. Never record plaintext credentials or
+unbounded logs.
+
+## Milestones and plateaus
+
+- EP-M1: complete named register and test mappings.
+- EP-M2: Ghillie evidence classification and distinct acceptance cases.
+- EP-M3: completeness negative control and final gate evidence.
+
+## Revision note
+
+- 2026-12-27: Initial plan drafted from roadmap 1.2.3, design §3.2, the
+  planned 1.2.2 Corbusier baseline, and pinned Ghillie source evidence. No
+  source hazard is represented as a reproduced failure without runtime proof.
+
+- 2026-12-27: Review aligned the eight cases to five explicit design paragraph
+  IDs and made paragraph ID, case ID, and evidence class independent fields.
+  Every case now requires multiple full source references and exact closure
+  task numbers, including both Hyperspike upstream blobs and distinct Corbusier
+  and Ghillie URI sources. Added negative controls against health-only or
+  status-only closure, pending-only initial data, verification of both baseline
+  candidates, and reconciliation after PR #72 repairs. Approved.
