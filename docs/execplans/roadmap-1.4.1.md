@@ -246,3 +246,13 @@ The duplication gate identified repeated test setup. Shared cases now pass the
 pinned detector. All local gates passed with 254 tests at cbfae6e. Merge the
 updated #60 parent at 5152a4b, preserving both the dependency rules and the
 appended registry guide. Measure this task against that parent.
+
+CodeScene flagged the combined validator. Path validation, parameter validation
+and required controls now live beside the descriptors. The parser entry points
+are unchanged. All 44 focused tests passed and CodeScene scored both production
+modules 10.00. Renew wheel evidence for the revised source.
+
+The revised wheel in `build/registry-revised` has SHA-256
+`d35d6152992d7eba2fbb92c95c2e5bb59096db3ae66a73dcb374007a5a5b5a3c`. After a
+locked runtime-only sync and reinstall, both isolated bindings printed the
+expected smoke values without loading espresso.

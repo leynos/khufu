@@ -2,18 +2,15 @@
 
 import dataclasses as dc
 import inspect
-import re
 import typing as typ
 
 import cyclopts
 
 from khufu.cli.descriptors import (
     COMMANDS,
-    COMMON,
-    SUBMISSION,
-    VOCABULARY,
     Command,
     Parameter,
+    validate,
 )
 
 if typ.TYPE_CHECKING:
@@ -26,37 +23,6 @@ class Request:
 
     command: Command
     values: dict[str, str | bool | int]
-
-
-def _validate(item: Command) -> None:
-    """Reject ambiguous spellings before exposing a parser.
-
-    Raises
-    ------
-    ValueError
-        If the command introduces an alias or inconsistent options.
-    """
-    if item.aliases or item.path[:1] == ("local",):
-        msg = f"Forbidden command alias: {item.path}"
-        raise ValueError(msg)
-    if len(item.path) not in {1, 2} or any(
-        not re.fullmatch(r"[a-z]+(?:-[a-z]+)*", word) for word in item.path
-    ):
-        msg = f"Invalid command name: {item.path}"
-        raise ValueError(msg)
-    names = {param.name for param in item.parameters}
-    if len(names) != len(item.parameters):
-        msg = f"Duplicate parameter: {item.path}"
-        raise ValueError(msg)
-    if any(VOCABULARY.get(param.name) != param for param in item.parameters):
-        msg = f"Inconsistent parameter vocabulary: {item.path}"
-        raise ValueError(msg)
-    required = {*COMMON, *item.required}
-    if item.submits:
-        required.update(SUBMISSION)
-    if not required <= names:
-        msg = f"Missing parameters: {item.path}"
-        raise ValueError(msg)
 
 
 def _binding(param: Parameter, required: frozenset[str]) -> inspect.Parameter:
@@ -132,7 +98,7 @@ def _register(items: tuple[Command, ...]) -> cyclopts.App:
     groups = {(): app}
     seen = set()
     for item in items:
-        _validate(item)
+        validate(item)
         if item.path in seen or item.path in groups:
             msg = f"Duplicate command: {item.path}"
             raise ValueError(msg)

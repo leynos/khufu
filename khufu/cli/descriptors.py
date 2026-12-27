@@ -6,6 +6,7 @@ identify logical contracts for later schema generation.
 
 import dataclasses as dc
 import enum
+import re
 import shlex
 
 
@@ -257,3 +258,64 @@ COMMANDS = (
     _command("skill-path"),
     _command("tui"),
 )
+
+
+def _validate_path(item: Command) -> None:
+    """Reject ambiguous spellings before exposing a parser.
+
+    Raises
+    ------
+    ValueError
+        If the command introduces an alias or invalid path.
+    """
+    if item.aliases or item.path[:1] == ("local",):
+        msg = f"Forbidden command alias: {item.path}"
+        raise ValueError(msg)
+    if len(item.path) not in {1, 2} or any(
+        not re.fullmatch(r"[a-z]+(?:-[a-z]+)*", word) for word in item.path
+    ):
+        msg = f"Invalid command name: {item.path}"
+        raise ValueError(msg)
+
+
+def _validate_parameters(item: Command) -> None:
+    """Check vocabulary and required controls for this leaf.
+
+    Raises
+    ------
+    ValueError
+        If parameters collide, diverge from the vocabulary or omit controls.
+    """
+    names = {param.name for param in item.parameters}
+    if len(names) != len(item.parameters):
+        msg = f"Duplicate parameter: {item.path}"
+        raise ValueError(msg)
+    if not set(item.parameters).issubset(VOCABULARY.values()):
+        msg = f"Inconsistent parameter vocabulary: {item.path}"
+        raise ValueError(msg)
+    if not _required_names(item) <= names:
+        msg = f"Missing parameters: {item.path}"
+        raise ValueError(msg)
+
+
+def _required_names(item: Command) -> set[str]:
+    """Collect controls separately from vocabulary checks.
+
+    Returns
+    -------
+    set[str]
+        Names that this command must expose.
+    """
+    required = {*COMMON, *item.required}
+    if item.submits:
+        required.update(SUBMISSION)
+    return required
+
+
+def validate(item: Command) -> None:
+    """Check a descriptor before registration.
+
+    For example, validate(COMMANDS[0]) accepts the doctor descriptor.
+    """
+    _validate_path(item)
+    _validate_parameters(item)
