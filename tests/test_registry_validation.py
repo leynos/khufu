@@ -1,13 +1,21 @@
 """Protect registry preflight and example ownership against valid-looking edits."""
 
 import dataclasses as dc
+import string
+import typing as typ
 from unittest import mock
 
 import pytest
 from cyclopts import CycloptsError
+from hypothesis import example, given
+from hypothesis import strategies as st
 
 from khufu.cli import registry
-from khufu.cli.descriptors import COMMANDS, VOCABULARY
+from khufu.cli.descriptors import COMMANDS, VOCABULARY, validate
+from khufu.cli.examples import matches
+
+if typ.TYPE_CHECKING:
+    from khufu.cli.descriptors import Command, Parameter
 
 PLAN = next(item for item in COMMANDS if item.path == ("plan", "create"))
 
@@ -58,3 +66,75 @@ def test_example_drift(change: str) -> None:
         registry.build_app((broken,))
     if change == "invalid":
         assert isinstance(error.value.__cause__, CycloptsError), "Missing parser cause"
+
+
+_GET = next(item for item in COMMANDS if item.path == ("app", "get"))
+_WORD = st.from_regex(r"[a-z]+(?:-[a-z]+)*", fullmatch=True)
+
+
+def _assert_binding(changed: Command) -> None:
+    """Verify a reordered descriptor still receives its original examples."""
+    app = registry.build_app((changed,))
+    for tokens in changed.examples:
+        parsed = registry.parse_request(app, tokens)
+        assert parsed.command is changed, "Valid parameter order rejected"
+
+
+@given(st.permutations(_GET.parameters))
+def test_positional_order(parameters: list[Parameter]) -> None:
+    """A positional identifier must precede every keyword-only option."""
+    changed = dc.replace(_GET, parameters=tuple(parameters))
+    if parameters[0].name != "identifier":
+        with pytest.raises(ValueError, match="Invalid parameter order"):
+            registry.build_app((changed,))
+    else:
+        _assert_binding(changed)
+
+
+@given(st.permutations(PLAN.parameters))
+@example(list(reversed(PLAN.parameters)))
+def test_keyword_order(parameters: list[Parameter]) -> None:
+    """Required keyword-only parameters may follow optional keyword options."""
+    changed = dc.replace(PLAN, parameters=tuple(parameters))
+    _assert_binding(changed)
+
+
+@given(st.lists(st.one_of(_WORD, st.text()), max_size=3))
+@example(["local", "get"])
+@example(["app", "local"])
+@example(["a--b"])
+def test_path_grammar(words: list[str]) -> None:
+    """Compare path validation with a split-based ASCII grammar."""
+    command = dc.replace(PLAN, path=tuple(words))
+    pieces = [part for word in words for part in word.split("-")]
+    letters = set(string.ascii_lowercase)
+    valid = all(part and set(part) <= letters for part in pieces)
+    if words[:1] == ["local"]:
+        with pytest.raises(ValueError, match="Forbidden command alias"):
+            validate(command)
+    elif len(words) in {1, 2} and valid:
+        validate(command)
+    else:
+        with pytest.raises(ValueError, match="Invalid command name"):
+            validate(command)
+
+
+@given(_WORD.filter(lambda word: word != "local"), _WORD)
+def test_generated_collisions(group: str, word: str) -> None:
+    """Distinguish a shared prefix from a leaf occupying its group."""
+    leaf = dc.replace(PLAN, path=(group,))
+    child = dc.replace(PLAN, path=(group, word))
+    sibling = dc.replace(PLAN, path=(group, word + "-other"))
+    registry._preflight((child, sibling))
+    for commands in ((leaf, child), (child, leaf), (child, child)):
+        with pytest.raises(ValueError, match="Duplicate command"):
+            registry._preflight(commands)
+
+
+@given(key=st.text(), flag=st.booleans())
+def test_boolean_binding(key: str, *, flag: bool) -> None:
+    """Reject numerically equal boolean and integer substitutions both ways."""
+    number = int(flag)
+    for actual, other in ((flag, number), (number, flag)):
+        assert matches({key: actual}, ((key, actual),)), "Identical binding rejected"
+        assert not matches({key: actual}, ((key, other),)), "Type drift accepted"
