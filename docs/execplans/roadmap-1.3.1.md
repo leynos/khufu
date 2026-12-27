@@ -1,6 +1,6 @@
 # 1.3.1. Install the Khufu runtime from locked wheels
 
-Status: APPROVED for review remediation.
+Status: IMPLEMENTED. Hosted verification pending.
 
 ## Purpose and context
 
@@ -94,7 +94,8 @@ cluster, published version or consumer pin changes here.
 
 - [x] 2026-12-27 11:19 UTC. Resolved all four wheels in a dry run.
 - [x] 2026-12-27 11:21 UTC. EP-M1 passed cold and repeat installation.
-- [ ] EP-M2. Automate policy and installation checks after review.
+- [x] 2026-12-27 11:42 UTC. EP-M2. Automate policy and installation checks
+      after review.
 
 ## Surprises & discoveries
 
@@ -163,7 +164,7 @@ remaining workflow metadata as configuration. Keep the existing configuration
 and documentation limits. The scheduled reporting jobs are already on the base
 and outside this change.
 
-- [ ] EP-M2. Run the new tests and exercise the CI probe locally and remotely.
+- [ ] EP-M2. Verify the hosted probe on the published candidate.
 
 Use `tests/test_runtime_wheels.py` to check the four exact direct pins against
 the locked distributions, the Python range and the uv source-build guard. Run
@@ -187,3 +188,15 @@ files as inputs. Verify each failure reason separately. Check the installed
 versions and ordinary CPython 3.14 with the global interpreter lock enabled in
 CI. Use one import statement with a missing first module as the negative
 control. CI preselects 3.14, so retain the multi-interpreter host evidence.
+
+EP-M2 local results on 27 December 2026. The test module run against copied
+files from `e90529a` failed the interpreter and build policy cases. Replacing
+only the cuprum version or removing only the source guard each failed exactly
+one case. All six current cases passed. The extracted CI step failed on the
+first missing import and passed unchanged in a fresh environment. Hosted
+confirmation remains a separate check on the published revision.
+
+Review identified a separate free-threaded 3.14 case. The version constraint
+alone cannot distinguish that build. The guide and CI now request
+`cpython@3.14+gil` explicitly. The earlier default-selection observation
+applies only to the tested host.

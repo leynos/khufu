@@ -309,6 +309,7 @@ the repository root in Bash.
   mkdir -p build/.venv
   root=$(mktemp -d "$PWD/build/.venv/runtime.XXXXXXXX")
   export UV_CACHE_DIR="$root/cache" UV_PROJECT_ENVIRONMENT="$root/venv"
+  export UV_PYTHON=cpython@3.14+gil
   uv sync --locked --no-dev --no-build --no-install-project
   "$root/venv/bin/python" -I -c 'import cyclopts, cuprum, femtologging, espresso'
   uv pip freeze --python "$root/venv/bin/python"
@@ -322,3 +323,10 @@ The imports must succeed and the installed versions must match `uv.lock`. The
 espressoTUI distribution provides `espresso`. The current femtologging pin is a
 PyPI beta with a CPython 3.14 Linux x86-64 wheel. This check covers the
 dependency closure. Qualify the packaged Khufu application separately.
+
+The CI job runs this cold installation before setting up Rust. It checks the
+interpreter, imports and installed versions. The policy tests in
+`tests/test_runtime_wheels.py` independently check the Python constraint, the
+source-build restriction and the four direct pins against hashed wheels. Run
+`uv run --locked pytest -q tests/test_runtime_wheels.py` to diagnose a failure
+without downloading the runtime again.
