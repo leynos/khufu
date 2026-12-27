@@ -297,8 +297,9 @@ The migration test verifies rollback to populated version 1 after an invalid
 index statement and confirms that the job remains readable after upgrade. Eager
 preparation of initial DDL once consumed the fault fixture before it could
 execute. Lazy iteration restored the intended mid-transaction failure. Hosted
-checks and review remain pending. No worker or application deployment is
-claimed by this local storage and state-machine increment.
+checks passed on the integration below. Formal review remains open. No worker
+or application deployment is claimed by this local storage and state-machine
+increment.
 
 ### Integrated initializer race and coverage
 
@@ -577,8 +578,8 @@ uv run --locked pytest -q tests/test_job*.py tests/test_step_intents.py \
   tests/test_ledger*.py tests/test_import_boundaries*.py --tb=short
 ```
 
-All 218 focused cases passed after repair (exit 0). Full gates and hosted
-checks remain pending on this change.
+All 218 focused cases passed after repair (exit 0). The integrated results
+below include this change.
 
 ### Integration with the indexed version 1 predecessor
 
@@ -604,4 +605,35 @@ digest. Package tree `a9a44f562d04952d9585208beaf4eb761087af95` upgraded that
 same database. Both read-only connections returned the original job and the two
 separate references. Raw SQLite checks confirmed versions 1 then 2 and the
 exact index column order. Both processes exited zero and the probe directories
-were removed. Full gates remain pending on this integration.
+were removed. See the integrated results below.
+
+### Integrated gate results on 27 December 2026
+
+PR #74 head `1902b71b3b2338d5dc040275bbb46b165bd8b6a8` integrates
+`d7d31c9146ec04a9878c907ead0fecd7c44f16e4`. Its local gate tree is
+`b177b93b7525a681071919f3f5678828b5bbb384`. The logs are in
+`/tmp/<target>-khufu-pr76-roadmap-2.2.2-b177b93.out`.
+
+All nine commands exited zero in sequence.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+make test PYTEST_XDIST_WORKERS=1
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+Pytest passed 708 tests in 41.08 seconds and five snapshots. The audit excluded
+the unpublished local package `khufu-cli` 0.1.0.
+
+[CI](https://github.com/leynos/khufu/actions/runs/52150213799) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52150213724)
+passed on merge `09ac61ecd91ce2e4afe2cc00fca8b8077a18cd3f` against that same
+predecessor, with 708 tests and 84 workflow cases across both runs. This
+completes local M4 validation. Refresh the developer documentation warning and
+verify the actual landing candidate after formal review.
