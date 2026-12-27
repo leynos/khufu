@@ -55,15 +55,31 @@ async def probe_and_revalidate(
     except OSError:
         msg = "Cannot inspect worker host"
         raise WorkerInspectionError(msg) from None
-    if unconfirmed(readings) or any(f.status == "failed" for f in assess(readings)):
-        msg = "Worker prerequisites changed"
-        raise WorkerPolicyError(msg)
-    try:
-        current = freeze(request.environment_id, readings, worker.platform)
-    except ValueError:
-        msg = "Worker platform changed"
-        raise WorkerPolicyError(msg) from None
+    current = _reconstruct(request.environment_id, readings, worker.platform)
     _check(worker)
     if current != request or selected != identities(uid, worker.search_path):
         msg = "Creation inputs changed"
         raise WorkerPolicyError(msg)
+
+
+def _reconstruct(environment_id: str, readings: Readings, platform: str) -> Creation:
+    """Require positive evidence before rebuilding the creation inputs.
+
+    Returns
+    -------
+    Creation
+        The candidate derived from the observed versions and platform.
+
+    Raises
+    ------
+    WorkerPolicyError
+        For example, an unknown forwarding setting prevents reconstruction.
+    """
+    if unconfirmed(readings) or any(f.status == "failed" for f in assess(readings)):
+        msg = "Worker prerequisites changed"
+        raise WorkerPolicyError(msg)
+    try:
+        return freeze(environment_id, readings, platform)
+    except ValueError:
+        msg = "Worker platform changed"
+        raise WorkerPolicyError(msg) from None
