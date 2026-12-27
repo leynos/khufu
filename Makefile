@@ -211,3 +211,22 @@ test-workflow-contracts: ## Check the CV-005 CodeScene workflow contracts
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?##' $(MAKEFILE_LIST) | \
 	awk 'BEGIN {FS=":.*##"; printf "Available targets:\n"} {gsub(/^[[:space:]]+/, "", $$2); printf "  %-20s %s\n", $$1, $$2}'
+
+.PHONY: test-corbusier-render
+override export CORBUSIER_REPO := $(value CORBUSIER_REPO)
+test-corbusier-render: SHELL := /bin/bash
+test-corbusier-render: ## Compare the pinned Corbusier chart with its baseline
+	@set -euo pipefail; \
+	: "$${CORBUSIER_REPO:?Set CORBUSIER_REPO to a local Corbusier repository}"; \
+	[[ "$$CORBUSIER_REPO" == /* ]] || { echo "Expected absolute CORBUSIER_REPO" >&2; exit 1; }; \
+	export GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1; \
+	revision=063a499f1702e4cdcfc9f6a2bc4286df3e76d30c; \
+	tree=$$(git -C "$$CORBUSIER_REPO" rev-parse --verify "$$revision:charts/corbusier"); \
+	[[ "$$tree" == 7694372837d2513dce395113ba8314e2239450ab ]] || { echo "Wrong chart tree" >&2; exit 1; }; \
+	mkdir -p build; \
+	root=$$(mktemp -d build/corbusier.XXXXXXXX); \
+	trap 'rm -rf -- "$$root"' EXIT; \
+	git -C "$$CORBUSIER_REPO" archive "$$tree" | tar -xf - -C "$$root"; \
+	helm template corbusier "$$root" --namespace corbusier --values "$$root/values.local.yaml" \
+	  --set existingSecretName=probe-name --set image.repository=corbusier --set image.tag=local \
+	  | .venv/bin/python -m pytest -qs --tb=line tests/corbusier_render.py

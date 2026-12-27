@@ -10,6 +10,8 @@ import urllib.parse
 from pathlib import Path
 
 import pytest
+from hypothesis import example, given
+from hypothesis import strategies as st
 
 RECORD = Path(__file__).parent / "fixtures" / "baseline" / "corbusier" / "hosting.toml"
 
@@ -65,7 +67,9 @@ def test_trace_secret_binding(
     instance = record[service]
     binding = app["bindings"][variable]
     assert binding["optional"] is True, "Optional flag changed"
-    assert binding["key"] == variable, "Wrong key mapping"
+    _check_key(variable, binding["key"])
+    with pytest.raises(AssertionError, match="Wrong key mapping"):
+        _check_key(variable, f"wrong-{binding['key']}")
     assert app["existingSecretName"] == app["secret"]["name"], (
         "Chart selects wrong Secret"
     )
@@ -77,18 +81,33 @@ def test_trace_secret_binding(
     assert source["field"] == field, "Wrong source key"
 
 
-def test_valkey_uri_uses_password_only_authentication() -> None:
+def _check_key(variable: str, key: str) -> None:
+    """Reject a chart key that redirects an application variable."""
+    assert key == variable, "Wrong key mapping"
+
+
+@given(component=st.text())
+@example(component="probe@/:?#%雪")
+def test_valkey_uri_uses_password_only_authentication(component: str) -> None:
     """Preserve the empty username and encoded password position."""
     record = tomllib.loads(RECORD.read_text(encoding="utf-8"))
     source = record["application"]["secret"]["sources"]["VALKEY_URL"]
     cache = record["cache"]
     host = f"{cache['name']}.{cache['namespace']}.svc.cluster.local"
+    encoded = urllib.parse.quote(component, safe="")
     rendered = source["uri_template"].format(
         scheme=source["scheme"],
-        encoded_password=urllib.parse.quote("probe@/", safe=""),
+        encoded_password=encoded,
         host=source["host"],
         port=source["port"],
     )
-    assert rendered == f"redis://:probe%40%2F@{host}:6379", (
+    assert rendered == f"redis://:{encoded}@{host}:6379", (
         "Valkey requires an empty username and a percent-encoded password"
     )
+    parsed = urllib.parse.urlsplit(rendered)
+    assert parsed.username is not None, "Missing username delimiter"
+    assert not parsed.username, "Valkey username must be empty"
+    assert parsed.password is not None, "Missing password delimiter"
+    assert urllib.parse.unquote(parsed.password) == component, "URI did not round trip"
+    assert parsed.hostname == host, "Incorrect cache host"
+    assert parsed.port == 6379, "Incorrect cache port"

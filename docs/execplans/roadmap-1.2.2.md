@@ -156,7 +156,8 @@ authentication and contains no credentials.
 
 - [x] 2026-12-27 11:54 UTC. After the URI repair, 143 tests and both
   hosted jobs passed on `4a53f32`.
-- [ ] Automate the render comparison, binding mutations and URI round trip.
+- [x] 2026-12-27 12:00 UTC. Automated the render comparison, binding
+  mutations and URI round trip.
 
 Review highlighted the difference between recorded fixture checks and the
 manual render. Under the owner's authorization to revise plans, allow 230 net
@@ -193,3 +194,17 @@ quoted environment variable for the repository path, and no raw YAML in logs.
 Compare resource identities with multiplicity. Require one Deployment, one
 intended container and one reference per binding against an independent probe
 name. Check the recorded template with a double-encoding mutation.
+
+EP-M2 evidence on 27 December 2026. A render using `wrong-name` failed with
+`Wrong rendered Secret binding for DATABASE_URL` (Make exit 2). The pinned
+chart passed with `probe-name` using Helm 4.1.1. An empty repository setting
+failed before rendering (Make exit 2). No rendered YAML was retained.
+
+Both historical binding cases now reject a perturbed key. Double encoding the
+generated component failed the explicit reserved-delimiter and Unicode example.
+After restoration all five focused tests passed on CPython 3.14. The standalone
+render check remains separate from ordinary collection.
+
+Revision note: recorded the negative controls and documented the explicit
+render target. The first lint run flagged the empty username check. The revised
+assertion rejects both an absent and a non-empty username.

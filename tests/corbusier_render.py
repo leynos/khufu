@@ -1,0 +1,43 @@
+"""Compare a real, local Helm render with the historical Corbusier fixture.
+
+Run explicitly via make test-corbusier-render. Ordinary collection needs no
+consumer repository, cluster, Helm executable or standard input.
+"""
+
+import sys
+import tomllib
+from collections import Counter
+
+import pytest
+import yaml
+
+from tests.test_corbusier_baseline import RECORD
+
+
+def test_rendered_hosting_contract() -> None:
+    """Check resource multiplicity and Secret selection without logging YAML."""
+    app = tomllib.loads(RECORD.read_text(encoding="utf-8"))["application"]
+    try:
+        resources = list(yaml.safe_load_all(sys.stdin))
+    except yaml.YAMLError:
+        pytest.fail("Helm produced invalid YAML")
+    identities = Counter(
+        f"{item['kind']}/{item['metadata']['name']}" for item in resources
+    )
+    if identities != Counter(app["rendered"]):
+        pytest.fail("Corbusier rendered resource inventory changed")
+    deployments = [item for item in resources if item["kind"] == "Deployment"]
+    if len(deployments) != 1:
+        pytest.fail("Expected one Corbusier Deployment")
+    containers = deployments[0]["spec"]["template"]["spec"]["containers"]
+    applications = [item for item in containers if item["name"] == "app"]
+    if len(applications) != 1:
+        pytest.fail("Expected one app container")
+    variables = applications[0]["env"]
+    for name in ("DATABASE_URL", "VALKEY_URL"):
+        matches = [item for item in variables if item["name"] == name]
+        if len(matches) != 1:
+            pytest.fail(f"Expected one binding for {name}")
+        reference = matches[0].get("valueFrom", {}).get("secretKeyRef")
+        if reference != {**app["bindings"][name], "name": "probe-name"}:
+            pytest.fail(f"Wrong rendered Secret binding for {name}")

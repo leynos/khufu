@@ -296,3 +296,19 @@ Always pin a full 40-character commit: a fix to the contract arrives as a pin
 bump, never as a local copy of the rules. The command exits 0 when every clause
 holds, 1 with one `clause: message` line per violation, and 2 when the tree or
 the configuration cannot be read.
+
+## Checking the Corbusier baseline
+
+Run `make build` on CPython 3.14 first. With Helm and a local Corbusier Git
+repository containing revision `063a499f1702e4cdcfc9f6a2bc4286df3e76d30c`, run
+the following from the Khufu root.
+
+```bash
+make test-corbusier-render CORBUSIER_REPO=/absolute/path/to/corbusier
+```
+
+The target checks the pinned chart tree, exports it privately and pipes the
+Helm render into `tests/corbusier_render.py`. A pass confirms the resource
+inventory and both optional Secret references. Missing prerequisites fail the
+target. Ordinary pytest runs use only the recorded fixture. Neither check
+installs operators or proves application connectivity.
