@@ -1,6 +1,6 @@
 # 1.2.1. Capture the working Episodic preview
 
-Status: APPROVED for evidence capture. Live parity remains unverified.
+Status: IMPLEMENTED. The live baseline uses an Episodic migration candidate.
 
 ## Purpose and conformance basis
 
@@ -120,7 +120,7 @@ UV_PYTHON set to 3.14. Require zero exits.
 ## Progress
 
 - [x] 2026-12-27 11:53 UTC. Inspected consumer sources and host prerequisites.
-- [ ] EP-M1. Resolve migration and identity checks, capture and verify parity.
+- [x] EP-M1. Verified the authenticated operation and teardown on the candidate.
 
 ## Surprises & discoveries
 
@@ -135,7 +135,7 @@ the ephemeral object store limitation.
 
 ## Outcomes & retrospective
 
-No live deployment or successful operation has been recorded yet.
+See the later candidate witness for the successful application operation.
 
 ## Revision note
 
@@ -178,3 +178,35 @@ revision tree. Stop the port forward, verify identity and delete only the owned
 cluster. Deletion returned zero, kind listed no clusters and Podman reported
 the original node absent. This failed witness requires a separate Episodic
 correction before the operation can qualify.
+
+## Corrected candidate witness on 27 December 2026
+
+The documented host migration in the Episodic users' guide supplies the missing
+bootstrap step. Adding a chart job would change the observed workflow. On the
+unchanged source the migration rolled back at revision 20261010_000013. The
+asyncpg driver returned a byte for the PostgreSQL constraint type. The
+validator expected text. The real two-driver regression failed for asyncpg and
+passed for psycopg before the fix. Casting the catalogue field to text allowed
+both to pass, including offline SQL execution.
+
+At Khufu `73007a8`, the same application image ran against a fresh database.
+The separately corrected host migration reached `20261123_000019` twice. Helm
+succeeded. A temporary file was writable and both health endpoints returned
+200. Profile creation returned 201 and the listing returned 200 with the
+created ID. After a further upgrade the same ID was still present. Record these
+comparisons as observed booleans. The live assertions compared actual
+identifiers in memory. No identifier was retained for replay.
+
+The dedicated driver test database was dropped. After rechecking the control
+plane and database identities, deletion returned zero. The original container
+was absent and kind listed no clusters. The record in
+`tests/fixtures/baseline/episodic/preview.toml` includes the migration file
+digest. [Episodic PR #505](https://github.com/leynos/episodic/pull/505)
+contains the exact host migration tested, at
+`9692aaa32c73a0974ddef17e5ec81743c1496816`. The consumer suite passed the
+Granian health scenario. Its 3,246 passing tests and 18 skips are separate from
+the two required live driver checks, which both ran and passed.
+
+The missing fixture test failed with FileNotFoundError. Six focused cases
+passed after recording the witness, including altered order, missing node
+digest, missing write visibility, lost persistence and incomplete teardown.

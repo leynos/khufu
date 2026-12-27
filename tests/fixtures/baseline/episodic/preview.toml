@@ -1,0 +1,152 @@
+# Observed 2026-12-27. Replay from the application root with fresh identities.
+# This is a source preview with a candidate host migration. No platform lock,
+# published Khufu distribution, or consumer adoption is implied.
+application = "93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c"
+comparison = "baa4d21a4bb4e6e09807827d39872791b40dfe84"
+khufu = "73007a8c8ab30c53d2423d1a84a52d3545d45145"
+differences = [
+  "Preview commands, config, manifests, chart metadata and local values match.",
+  "The builder dropped the PyO3 forward compatibility setting.",
+  "Use the new lock and project file together. Cyclopts and Pydantic are direct dependencies.",
+  "The runtime drops eventlet and changes the tei-rapporteur revision.",
+  "Override provider, engine, archive, tag and node explicitly. Split up into verified steps.",
+  "Invoke host Alembic before Helm. Unmodified asyncpg validation fails at 20261010_000013.",
+]
+
+[host]
+os = "Rocky Linux 10.2 x86_64"
+kernel = "6.12.0-211.62.1.el10_2.x86_64"
+systemd = "257"
+podman = "5.8.2"
+kind = "0.32.0"
+kubectl = "1.36.2"
+helm = "4.1.1"
+python = "3.14.7"
+uv = "0.13.2"
+requirements = "Rootless Podman, cgroup v2, delegated user scope, loopback forwards and registry access"
+
+[build]
+dockerfile = "a65602af0664f782d1bb6fa1f6337586c3b2e6f11938cbb48c87745a92b93ca6"
+project = "0367a79456bca776a4341840a84016222ad5ad5ade7595638818d23caac00579"
+lock = "fadc271f0ccd46fe500ac1d964130b39db3d7f8425127760e31907cc374e4aaa"
+builder = "ghcr.io/astral-sh/uv:python3.14-bookworm-slim"
+runtime = "python:3.14-slim"
+pricing = "config/pricing-snapshots"
+image = "localhost/episodic:khufu-bb12e9bc-93d0a3b"
+config = "5f07476edf87cc59d68c461389ff03194e3bbea0f09d1205e95dfa4312deef83"
+archive_config = "5f07476edf87cc59d68c461389ff03194e3bbea0f09d1205e95dfa4312deef83"
+loaded_config = "5f07476edf87cc59d68c461389ff03194e3bbea0f09d1205e95dfa4312deef83"
+running_manifest = "5f3dbfecb49a95c842878aee155f14fb38e3b9f76582fa749dbc79e7da0f3f49"
+
+[cluster]
+name = "khufu-dasc6r6c"
+node = "docker.io/kindest/node:v1.36.1@sha256:3489c7674813ba5d8b1a9977baea8a6e553784dab7b84759d1014dbd78f7ebd5"
+container = "067cde8aa6f66ba434e5dd022fb7b58c84c8899653a5d2429a652fd0962f2316"
+system_uid = "23d303b3-5a19-4b0e-a94f-b12fbf758aa5"
+config = """
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+"""
+
+[deployment]
+chart = "episodic"
+version = "0.1.0"
+values = "be2d1adb4aa57ace7dd000766abdb994dcaeadc1a5feabb7a63b83fb0f8225db"
+postgres = "postgres:16-alpine"
+postgres_manifest = "e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93"
+migration_revision = "9692aaa32c73a0974ddef17e5ec81743c1496816"
+consumer_pr = "https://github.com/leynos/episodic/pull/505"
+consumer_smoke = "tests/steps/test_http_service_scaffold_steps.py::test_granian_serves_health_endpoints"
+migration = "alembic/versions/20261010_000013_name_pricing_snapshot_constraint.py"
+migration_sha256 = "a1af89dc1ec067abc2f4cb571415451016c3186061276a4a9873fc5796520f37"
+head = "20261123_000019"
+writable = "/tmp"
+object_store = "/tmp/episodic-object-store"
+storage = "Pod-scoped emptyDir loses blobs on replacement"
+
+# Replay recipe, not a shell script. Use fresh private values throughout.
+# Reject occupied names and tags. Substitute the measured node reference above.
+[run]
+order = [
+  "preflight", "build", "create", "identify", "save", "load", "namespace",
+  "bootstrap", "database", "migrate", "deploy", "write", "health", "create_profile",
+  "list", "repeat", "persist", "verify", "delete", "absence",
+]
+preflight = """
+podman info; kind version; kubectl version --client; helm version
+systemd-run --user --scope -p Delegate=yes true
+Set umask 077, private run directory, TMPDIR and fresh KUBECONFIG inside it.
+Export KIND_EXPERIMENTAL_PROVIDER=podman. Check kind get clusters and podman image exists "$image".
+Use image=localhost/episodic:$tag and a fresh cluster. Verify checkout and lock before building.
+"""
+build = 'podman build --tag "$image" .'
+create = """
+Pipe cluster.config to systemd-run --scope --user -p Delegate=yes env KIND_EXPERIMENTAL_PROVIDER=podman \\
+  kind create cluster --name "$cluster" --config - --wait 180s --image "$node" --kubeconfig "$KUBECONFIG"
+"""
+identify = """
+Require mode 0600 and kind-$cluster context. Record podman inspect "$cluster-control-plane" ID and published port.
+Match API endpoint and CA to the container and kubectl get ns kube-system -o jsonpath='{.metadata.uid}'
+to the node administrator view. Repeat before mutations. Stop on mismatch.
+"""
+save = 'podman save --output "$run/image.tar" "$image"'
+load = """
+kind load image-archive "$run/image.tar" --name "$cluster"
+Match podman image inspect ID to archive config digest and podman exec "$container" crictl images -o json.
+Match the CRI repository digest to the running pod imageID after deployment.
+"""
+namespace = 'kubectl create namespace episodic --dry-run=client -o yaml | kubectl apply -f -'
+bootstrap = """
+Use scripts.local_k8s.config.PreviewConfig with cluster_provider kind, container_engine podman,
+fresh cluster_name and image_name. Generate private credentials in memory, including api_bearer_token.
+Set database_url for asyncpg user episodic at postgres:5432/episodic. Supply local inference settings.
+Pipe scripts.local_k8s.manifests.secret_manifest(config) to kubectl apply -f - without logging input.
+"""
+database = """
+Pipe local_postgres_manifest(config) to kubectl apply -f - in the same scope.
+kubectl -n episodic rollout status statefulset/postgres
+Verify namespace, Service, StatefulSet ownership and postgres-0 UID against the EndpointSlice.
+kubectl -n episodic port-forward --address 127.0.0.1 svc/postgres :5432
+"""
+migrate = """
+In a separate checkout with the corrected migration, uv sync --locked.
+Construct child-only DATABASE_URL from episodic-local database-url with host 127.0.0.1 and allocated port.
+Run .venv/bin/alembic upgrade head twice. Confirm one alembic_version row at deployment.head and
+public.series_profiles via kubectl -n episodic exec postgres-0 -- psql -U episodic -d episodic -Atc.
+Close the owned forward. No revision tree ships in the application runtime.
+"""
+deploy = """
+helm --kube-context "kind-$cluster" upgrade --install episodic charts/episodic --namespace episodic \\
+  --values charts/episodic/values.local.yaml --wait --timeout 5m --set-string "image.tag=$tag"
+"""
+write = """kubectl -n episodic exec "$pod" -- python -c 'import tempfile; tempfile.TemporaryFile(dir="/tmp").write(b"x")'"""
+health = """
+kubectl -n episodic port-forward --address 127.0.0.1 svc/episodic :80
+GET /health/live and /health/ready on the allocated loopback port. Disable proxies and redirects.
+"""
+create_profile = """
+Follow tests/steps/source_intake_api_helpers.py with a fresh slug and idempotency key.
+Use the episodic-local api-bearer-token in memory. POST /v1/series-profiles and retain the returned ID.
+"""
+list = "GET /v1/series-profiles and require the created ID among items."
+repeat = "Reopen the verified PostgreSQL forward and run uv run --locked alembic upgrade head with child-only settings."
+persist = "Repeat the authenticated GET and require the same ID. Stop owned forwards."
+verify = "Recheck the original node, endpoint, CA, cluster UID and database identities before deletion."
+delete = 'kind delete cluster --name "$cluster"'
+absence = 'Check kind get clusters and podman container exists "$container" before removing private files.'
+
+[operation]
+live_status = 200
+ready_status = 200
+create_status = 201
+list_status = 200
+created_id_listed = true
+repeat_list_status = 200
+same_id_after_upgrade = true
+
+[teardown]
+delete_exit = 0
+container_exists_exit = 1
+cluster_absent = true

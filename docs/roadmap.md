@@ -74,7 +74,7 @@ Its outcome seeds the platform lock and the golden-path assertions, so later
 extraction can be judged by parity rather than memory. See khufu-design.md §3,
 §7.1, and §16.
 
-- [ ] 1.2.1. Capture Episodic's working local validation path as a baseline
+- [x] 1.2.1. Capture Episodic's working local validation path as a baseline
   record under `tests/fixtures/baseline/episodic/`.
   - Requires 1.1.2.
   - Record host prerequisites, tool, image, and chart versions, the kind
