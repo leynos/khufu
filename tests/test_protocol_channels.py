@@ -21,6 +21,7 @@ from khufu.schemas import bounds
 from khufu.schemas.envelope import Exit, Failure, Success
 
 _EMPTY_RESULT = Success({})
+_ONE_ITEM_PAGE = bounds.Page(["one"], "rev", metadata=Success({}, summary="One item"))
 
 
 class Terminal(io.StringIO):
@@ -86,11 +87,7 @@ def verify_error(streams: tuple[Terminal, io.StringIO], status: int) -> None:
     ("argv", "expected", "outcome"),
     [
         (["doctor"], "doctor succeeded", _EMPTY_RESULT),
-        (
-            ["doctor"],
-            "One item",
-            bounds.Page(["one"], "rev", metadata=Success({}, summary="One item")),
-        ),
+        (["doctor"], "One item", _ONE_ITEM_PAGE),
         (["--help"], "Commands", _EMPTY_RESULT),
         (["plan", "--help"], "plan create", _EMPTY_RESULT),
     ],
@@ -224,12 +221,8 @@ def test_human_error(argv: list[str], exit_code: int, message: str) -> None:
 def test_explicit_json_value(*, enabled: bool) -> None:
     """A boolean assignment controls machine output on a terminal."""
     out, err = Terminal(), io.StringIO()
-    status = invoke(
-        ["doctor", f"--json={str(enabled).lower()}"],
-        lambda _: Success({}),
-        stdout=out,
-        stderr=err,
-    )
+    argv = ["doctor", f"--json={str(enabled).lower()}"]
+    status = invoke(argv, lambda _: _EMPTY_RESULT, stdout=out, stderr=err)
     assert status == 0, "JSON flag rejected"
     assert not err.getvalue(), "Unexpected error"
     if enabled:

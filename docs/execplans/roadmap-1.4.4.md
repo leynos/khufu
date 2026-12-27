@@ -556,6 +556,17 @@ matched the source and retained both consumer smoke plans.
 The change against this parent uses 406 net Python implementation lines, 851
 test and fixture lines and 115 skill and guide lines.
 
-Integrating `0269781` into `9c6d539` passed the nine local gates with 619 tests
-and six snapshots after sharing the terminal success fixture. The repeated
-format check, type check, lint and test commands all exited zero.
+Integrating `0269781` into `9c6d539` produced `28ef66f`. The test gate passed
+619 tests and six snapshots. The earlier claim that all nine gates passed was
+incorrect. Local lint recorded C0302 in
+`/tmp/lint-roadmap-1.4.4-roadmap-1.4.4-pr67-repair.out`.
+[Hosted CI](https://github.com/leynos/khufu/actions/runs/52133300296) reported
+the same failure. The protocol channel module contained 403 lines against the
+400-line limit.
+
+Naming the single-item page fixture and reusing the empty result reduced
+`tests/test_protocol_channels.py` to 396 lines. Pylint 4.0.9 checked the entire
+file with its ordinary rules enabled and scored 10.00. All 53 channel tests
+passed. Ruff, ty, Nose and CodeScene passed on the repair. All nine local gates
+passed after the repair with 619 tests and six snapshots. Logs are at
+`/tmp/<target>-roadmap144-c0302.out`. Hosted checks are separate.
