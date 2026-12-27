@@ -1,4 +1,7 @@
-"""Scoped submission and failure boundaries without worker dispatch."""
+"""Scoped submission and failure boundaries without worker dispatch.
+
+Check khufu.application.submission against an independent database reader.
+"""
 
 import dataclasses as dc
 from pathlib import Path
@@ -13,8 +16,7 @@ from khufu.application.submission import submit
 from khufu.domain import ledger as m
 from khufu.domain.jobs import State
 from khufu.domain.ledger import Digest
-from khufu.domain.submission import Manager, Receipt
-from khufu.schemas.envelope import Exit, Failure
+from khufu.domain.submission import Manager, Receipt, Refusal
 from tests.submission_fixture import MANAGER, REQUEST, seed, snapshot
 
 
@@ -36,9 +38,7 @@ def test_lost_reply(tmp_path: Path) -> None:
             REQUEST, plan=dc.replace(REQUEST.plan, plan=Digest.of(b"other"))
         )
         conflict = submit(reader, changed, MANAGER, MANAGER)
-        assert isinstance(conflict, Failure), "Changed digest was accepted"
-        assert conflict.exit is Exit.CONFLICT, "Wrong conflict"
-        assert conflict.code == "IDEMPOTENCY_CONFLICT", "Wrong conflict"
+        assert conflict is Refusal.IDEMPOTENCY_CONFLICT, "Wrong conflict"
     assert snapshot(tmp_path) == before, "Replay or conflict mutated history"
 
 
@@ -57,8 +57,7 @@ def test_precondition(manager: Manager | None, tmp_path: Path) -> None:
         before = snapshot(tmp_path)
         with mock.patch.object(store, "transaction", side_effect=AssertionError):
             failure = submit(store, REQUEST, MANAGER, manager)
-        assert isinstance(failure, Failure), "Wrong prerequisite error"
-        assert failure.exit is Exit.HOST_PREREQUISITE, "Wrong prerequisite error"
+        assert failure is Refusal.USER_MANAGER_UNAVAILABLE, "Wrong prerequisite error"
         assert snapshot(tmp_path) == before, "Manager refusal wrote ledger"
 
 
@@ -86,8 +85,7 @@ def test_atomic_mapping(tmp_path: Path) -> None:
 
         with mock.patch.object(store, "insert", side_effect=fail_mapping):
             result = submit(store, REQUEST, MANAGER, MANAGER)
-        assert isinstance(result, Failure), "Wrong rollback error"
-        assert result.code == "LEDGER_FAILURE", "Wrong rollback error"
+        assert result is Refusal.LEDGER_FAILURE, "Wrong rollback error"
     assert snapshot(tmp_path) == before, "Orphaned job survived rollback"
 
 
@@ -130,22 +128,17 @@ def test_contention_and_integrity(tmp_path: Path) -> None:
         seed(store)
         with owner.transaction():
             busy = submit(store, REQUEST, MANAGER, MANAGER)
-        assert isinstance(busy, Failure), "Wrong busy status"
-        assert busy.retryable, "Wrong busy status"
-        assert busy.code == "LEDGER_BUSY", "Wrong busy status"
+        assert busy is Refusal.LEDGER_BUSY, "Wrong busy status"
         with mock.patch.object(store, "insert", side_effect=m.LedgerUniqueError):
             integrity = submit(store, REQUEST, MANAGER, MANAGER)
-        assert isinstance(integrity, Failure), "Unrelated collision replayed"
-        assert integrity.code == "LEDGER_INTEGRITY", "Unrelated collision replayed"
-        assert not integrity.retryable, "Broken mapping retried"
+        assert integrity is Refusal.LEDGER_INTEGRITY, "Unrelated collision replayed"
 
 
 def test_unknown_plan(tmp_path: Path) -> None:
     """An unregistered digest cannot create work."""
     with ledger(tmp_path) as store:
         result = submit(store, REQUEST, MANAGER, MANAGER)
-        assert isinstance(result, Failure), "Unknown plan accepted"
-        assert result.exit is Exit.MISSING_RESOURCE, "Unknown plan accepted"
+        assert result is Refusal.PLAN_NOT_FOUND, "Unknown plan accepted"
 
 
 def test_scopes(tmp_path: Path) -> None:
@@ -192,11 +185,10 @@ def test_broken_reference(tmp_path: Path, role: str) -> None:
 
         with mock.patch.object(store, "lookup", side_effect=missing):
             result = submit(store, REQUEST, MANAGER, MANAGER)
-        assert isinstance(result, Failure), "Broken reference treated as replay"
-        assert result.code == "LEDGER_FAILURE", "Wrong integrity classification"
+        assert result is Refusal.LEDGER_FAILURE, "Wrong integrity classification"
 
 
-@pytest.mark.parametrize("uid", [0, -1])
+@pytest.mark.parametrize("uid", [0, -1, True, "1000"])
 def test_rootless_manager(uid: int) -> None:
     """Reject a privileged or sentinel identity before persistence."""
     with pytest.raises(ValueError, match="invalid user manager"):
@@ -240,12 +232,12 @@ def lost_receipt(tmp_path: Path) -> tuple[m.Job, tuple[str, ...]]:
     "the caller submits the same request after reopening the ledger",
     target_fixture="reconnected",
 )
-def reconnect(tmp_path: Path) -> Receipt | Failure:
+def reconnect(tmp_path: Path) -> Receipt | Refusal:
     """Submit without a receipt from the original call.
 
     Returns
     -------
-    Receipt | Failure
+    Receipt | Refusal
         Result returned by the independent connection.
     """
     with ledger(tmp_path) as reader:
@@ -256,9 +248,62 @@ def reconnect(tmp_path: Path) -> Receipt | Failure:
 def verify_replay(
     tmp_path: Path,
     committed: tuple[m.Job, tuple[str, ...]],
-    reconnected: Receipt | Failure,
+    reconnected: Receipt | Refusal,
 ) -> None:
     """Compare the returned receipt with independently observed history."""
     job, history = committed
     assert reconnected == Receipt(job, created=False), "Caller lost original job"
     assert snapshot(tmp_path) == history, "Reconnection altered history"
+
+
+def test_wrong_plan_environment(tmp_path: Path) -> None:
+    """Matching manager evidence cannot authorize a different plan environment."""
+    other = dc.replace(MANAGER, environment=Digest.of(b"other"))
+    with ledger(tmp_path) as store:
+        seed(store)
+        before = snapshot(tmp_path)
+        with mock.patch.object(store, "transaction", side_effect=AssertionError):
+            failure = submit(store, REQUEST, other, other)
+        assert failure is Refusal.USER_MANAGER_UNAVAILABLE, "Wrong prerequisite error"
+    assert snapshot(tmp_path) == before, "Refusal changed the ledger"
+
+
+def test_foreign_job(tmp_path: Path) -> None:
+    """Reject an inconsistent job while keeping the original plan resolvable."""
+    with ledger(tmp_path) as store:
+        seed(store)
+        first = submit(store, REQUEST, MANAGER, MANAGER)
+        assert isinstance(first, Receipt), "Missing initial reservation"
+        before = snapshot(tmp_path)
+        foreign = dc.replace(first.job, environment=Digest.of(b"other"))
+        lookup = store.lookup
+
+        def substitute(kind: type[m.Record], *ids: Digest) -> m.Record | None:
+            """Return only the referenced job from a different environment.
+
+            Returns
+            -------
+            Record | None
+                A foreign job or an unchanged mapping or plan.
+            """
+            return foreign if kind is m.Job else lookup(kind, *ids)
+
+        with mock.patch.object(store, "lookup", side_effect=substitute):
+            result = submit(store, REQUEST, MANAGER, MANAGER)
+        assert result is Refusal.LEDGER_FAILURE, "Wrong foreign job classification"
+    assert snapshot(tmp_path) == before, "Broken reference changed history"
+
+
+def test_job_identity_source(tmp_path: Path) -> None:
+    """Only creation consumes an identity from the injected ledger port."""
+    fixed = Digest.of(b"fixed")
+    with ledger(tmp_path) as store:
+        seed(store)
+        with mock.patch.object(store, "new_job_id", return_value=fixed) as source:
+            first = submit(store, REQUEST, MANAGER, MANAGER)
+            replay = submit(store, REQUEST, MANAGER, MANAGER)
+        source.assert_called_once_with()
+        job = m.Job(fixed, REQUEST.plan.plan, REQUEST.plan.environment)
+        assert first == Receipt(job, created=True), "Ignored supplied identity"
+        assert replay == Receipt(job, created=False), "Replay changed identity"
+        assert store.lookup(m.Job, fixed) == job, "Persisted a different identity"

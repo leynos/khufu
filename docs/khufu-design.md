@@ -823,14 +823,16 @@ immutable artefacts under XDG cache, and short-lived sockets and locks under
 XDG runtime storage.
 
 The ledger stores environments, plans, jobs, steps, resource inventories,
-idempotency keys, events, and artefact references. It never stores secret
-values or credential-bearing command input. Large bounded logs and reports live
-in protected files, not unbounded rows.
+idempotency keys, events, artefact references and ordered job history. Schema
+version 2 preserves every version 1 table and row, adding the history table and
+an index on job identity and sequence for ordered reads. The ledger never
+stores secret values or credential-bearing command input. Large bounded logs
+and reports live in protected files.
 
 The [local ledger adapter](developers-guide.md#local-ledger-storage) checks the
 schema before enabling WAL. Each write reserves the writer at transaction start
 with a 500 ms busy timeout. A reader can open an initialized ledger without
-reserving the writer. Schema version 1 accepts only typed digests for
+reserving the writer. Schema version 2 accepts only typed digests for
 identities and relationships. A sequence number orders immutable intent and
 outcome events. A reader can enumerate per-environment plan and inventory
 references. A separate `ObjectReader` port supplies private object bytes. The
@@ -856,6 +858,12 @@ without copying its digest into the mapping. Neither branch writes any history,
 so even a repeat after completion preserves the original state. A uniqueness
 collision rolls back both inserts before one fresh lookup. Without a matching
 mapping the caller receives an integrity failure.
+
+The ledger port resolves scoped submissions, supplies new job identities and
+stores reservations. The adapter checks the integrity of each link. The
+application coordinates the transaction and returns a domain receipt or
+refusal. The CLI alone translates these outcomes into public acknowledgements
+and error envelopes.
 
 ### 11.3. Supervision
 
@@ -931,6 +939,11 @@ can neither contain an outcome without an intent nor remove a prior attempt
 during retry. The proof assumes a valid ledger and the application service as
 the writer. It says nothing about whether an external system accepted a request
 whose outcome is missing.
+
+Reopening the ledger is a read. A running job with an unresolved intent stays
+running until worker loss is established and interruption is recorded. A new
+reader then observes the need for reconciliation. The worker must classify the
+effect before considering replay.
 
 ### 11.5. Cancellation
 

@@ -328,7 +328,8 @@ from khufu.application.contract import discover
 from khufu.adapters.ledger import ledger
 from khufu.application.jobs import recover
 from khufu.application.ledger import append
-from khufu.application.submission import acknowledgement, submit
+from khufu.application.submission import submit
+from khufu.cli.submission import acknowledgement, failure
 from khufu.domain.jobs import State
 from khufu.domain.ledger import Digest, Environment, Plan
 from khufu.domain.submission import Manager, Receipt, Request
@@ -369,7 +370,7 @@ with tempfile.TemporaryDirectory() as td:
                 assert replay == Receipt(receipt.job,created=False)
                 assert recover(reader,replay.job.job).state is State.QUEUED
                 changed = dataclasses.replace(req,plan=Plan(Digest.of(b"changed"),env))
-                refusal = submit(reader,changed,owner,owner)
+                refusal = failure(submit(reader,changed,owner,owner))
                 assert isinstance(refusal,Failure) and refusal.exit is Exit.CONFLICT
                 assert refusal.code == "IDEMPOTENCY_CONFLICT"
                 for value in (acknowledgement(receipt),acknowledgement(replay),refusal):
@@ -496,3 +497,58 @@ above with identical envelope sizes. The temporary ledger and copies were
 removed. All 23 installed tests passed. Adding `tests/test_job_migration.py` to
 the integrated predecessor SlipCover command gave 204 passing tests with the
 same assertion rewrite warning.
+
+### PR 75 submission boundary review
+
+On 27 December 2026 the review of `169b801` exposed two untested environment
+checks and an implicit source of random job identities. Keep the four-argument
+submission API. Inject identity allocation through the existing ledger port and
+let the adapter verify mapping integrity and persist reservations. The
+application returns a domain receipt or refusal. The shared CLI maps these to
+the original public codes and messages. The M4 probe now uses that translation.
+Downstream supervision must match domain refusals before any attempt to start a
+worker.
+
+The initial fixed-identity test failed on the missing `new_job_id` method.
+After the changes the focused submission, ledger and import tests passed 152
+cases. An in-memory mutation removing the manager-to-plan comparison reached
+the forbidden transaction. Removing the stored job environment check replayed a
+foreign job. Both failed the intended tests. Removing the UID type check
+accepted a boolean and raised the wrong exception for a string. Both cases
+failed under the mutation.
+
+Revision note: repeat wheel qualification and the full gates on the repaired
+candidate. The published results above cover their recorded trees only.
+
+### Qualification after integrating `7bdadc4`
+
+On 27 December 2026 the staged integration of `169b801`, the submission
+boundary repairs and `7bdadc442ff30f84236fe939441001c30784c002` had tree
+`fa8a50379634466c9aa57dd2bc56349c4b98ab93` before this note. Its `khufu` tree
+remained `5b719a961f99429c2e3e254d9bb790e125dcc0a9` throughout the probe. The
+four-file checksum was
+`35d0ca443c0f620656280cfb8f1ab9de01f105464a9a90c40e586b2a8a9bbc11`. The newly
+built `khufu-cli` 0.1.0 wheel had SHA-256
+`a42d5312bf92e38c2a2174a9d83e70c0d7088f9db31bf853d12ef2e24d5e6a96`.
+
+Repeated M4 with a fresh private directory outside the checkout for `b`. Copied
+the contract fixtures there, exported both pinned revisions with `git archive`
+and saved the M4 Python block as `probe.py`. With `PYTHONPATH` unset, ran the
+following before adding development packages.
+
+```sh
+(cd "$b" && .venv/bin/python -I probe.py "$b/episodic" "$b/ghillie")
+```
+
+CPython 3.14.7 loaded the installed wheel and the probe exited zero. The
+Episodic and Ghillie contracts produced four distinct queued jobs. Each replay
+recovered the same identity. Creation and replay measured 356 and 357 bytes for
+`environment.create` and 348 and 349 bytes for `run.create`. All changed plans
+returned 214-byte conflicts with exit 5. The probe removed its temporary copies
+and ledger. After the M4 development sync, all 30 installed submission tests
+passed from the separate directory. This evidence covers reservation and
+transport only. Full repository gates remain separate.
+
+On `169b801` with parent `7bdadc4`, all nine local gates passed with 637 tests
+and five snapshots. The installed replay and conflict probes satisfy 2.2.3.
+Hosted checks and review remain separate.

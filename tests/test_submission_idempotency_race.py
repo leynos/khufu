@@ -1,4 +1,7 @@
-"""Verify two independent writers converge under a test-owned IPC barrier."""
+"""Verify two independent writers converge under a test-owned IPC barrier.
+
+Compare khufu.application.submission receipts with independent SQLite rows.
+"""
 
 import asyncio
 import contextlib

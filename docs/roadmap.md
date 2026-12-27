@@ -289,14 +289,14 @@ run as a job. See khufu-design.md §11.
   - Refuse network filesystems and repository paths.
   - See khufu-design.md §11.1.
   - Success: a schema check proves no column can hold secret values.
-- [ ] 2.2.2. Implement the job and step state machines in the pure domain.
+- [x] 2.2.2. Implement the job and step state machines in the pure domain.
   - Requires 2.2.1.
   - Record intent before effect and observed outcome afterwards for every
     step, with a retry and recovery classification.
   - See khufu-design.md §11.4.
   - Success: a Hypothesis `RuleBasedStateMachine` shows no sequence of
     events reaches an illegal transition or loses a recorded intent.
-- [ ] 2.2.3. Implement submission with scope-qualified idempotency keys.
+- [x] 2.2.3. Implement submission with scope-qualified idempotency keys.
   - Requires 2.2.2.
   - Success: resubmitting a key with the same plan hash returns the same
     job, and a different plan hash returns a conflict with exit code `5`.

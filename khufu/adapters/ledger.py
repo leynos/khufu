@@ -2,6 +2,7 @@
 
 import contextlib
 import itertools
+import secrets
 import sqlite3
 import typing as typ
 
@@ -22,6 +23,7 @@ if typ.TYPE_CHECKING:
     from pathlib import Path
 
     from khufu.domain.jobs import Change
+    from khufu.domain.submission import Request
 
 
 class _Store:
@@ -69,6 +71,61 @@ class _Store:
             }:
                 raise model.LedgerUniqueError(message) from None
             raise model.LedgerError(message) from None
+
+    def find_submission(self, request: Request) -> tuple[model.Job, model.Plan] | None:
+        """Resolve the scoped mapping through its own job and frozen plan.
+
+        Returns
+        -------
+        tuple[model.Job,model.Plan] | None
+            The referenced records or no mapping.
+
+        Raises
+        ------
+        LedgerError
+            If storage cannot substantiate the mapping.
+        """
+        env = request.plan.environment
+        key = self.lookup(model.Idempotency, env, request.scope, request.key)
+        if key is None:
+            return None
+        job = self.lookup(model.Job, key.job)
+        message = "broken submission reference"
+        if job is None or job.environment != env:
+            raise model.LedgerError(message)
+        plan = self.lookup(model.Plan, job.plan, env)
+        if plan is None:
+            raise model.LedgerError(message)
+        return job, plan
+
+    @staticmethod
+    def new_job_id() -> Digest:
+        """Allocate a fresh identity, for example store.new_job_id().
+
+        Returns
+        -------
+        Digest
+            Independent job identity without caller-controlled components.
+        """
+        return Digest.of(secrets.token_bytes(32))
+
+    def reserve_submission(
+        self, request: Request, identity: Digest
+    ) -> model.Job | None:
+        """Store both halves of a reservation under the caller's writer lock.
+
+        Returns
+        -------
+        Job | None
+            Registered job, or None when the frozen plan is missing.
+        """
+        env = request.plan.environment
+        if self.lookup(model.Plan, request.plan.plan, env) != request.plan:
+            return None
+        job = model.Job(identity, request.plan.plan, env)
+        self.insert(job)
+        self.insert(model.Idempotency(env, request.scope, request.key, identity))
+        return job
 
     def insert(self, record: model.Record) -> None:
         """Insert a typed record, for example store.insert(environment).

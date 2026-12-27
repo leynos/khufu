@@ -499,8 +499,8 @@ environment and plan. Steps belong to jobs. Events belong to steps and link to
 content-addressed artefacts. A key is unique per environment and operation
 scope, and must point to a job in that environment. Relationships restrict
 parent deletion. Use a forward migration to add new state fields, never an
-unbounded text or JSON payload. Transition logic belongs to roadmap 2.2.2 and
-submission to 2.2.3.
+unbounded text or JSON payload. Sections below describe the job history and
+submission APIs.
 
 Start recovery with `store.lookup(Job, job_id)`. Enumerate every step with
 `store.steps(job_id)`, including steps with no events. Read intents and
@@ -616,9 +616,17 @@ caller. Absent evidence or a mismatch in user or environment returns
 `USER_MANAGER_UNAVAILABLE` before storage access.
 
 A new receipt represents a committed queued job. An identical request returns
-the same job with `created=False`. Use `acknowledgement` to encode either as
-`accepted`. Observe the job separately to determine its outcome. A changed plan
-yields `IDEMPOTENCY_CONFLICT` (exit 5). A busy writer returns retryable
-`LEDGER_BUSY`. A uniqueness collision without a resolvable winner returns
-`LEDGER_INTEGRITY`. Both storage failures use exit 7. The service performs no
-manager probe or dispatch and has no public command in this increment.
+the same job with `created=False`. The injected ledger provides
+`find_submission`, `new_job_id` and `reserve_submission` under the same writer
+transaction. The adapter verifies the referenced environment and plan before
+replay. Reuse these methods for submissions so a new operation cannot insert a
+job without its key.
+
+The service returns a domain `Receipt` or `Refusal`. At the transport boundary,
+use `khufu.cli.submission.acknowledgement` to encode a receipt as `accepted` and
+`khufu.cli.submission.failure` to classify a refusal. Observe the job
+separately to determine its outcome. A changed plan yields
+`IDEMPOTENCY_CONFLICT` (exit 5). A busy writer returns retryable `LEDGER_BUSY`.
+A uniqueness collision without a resolvable winner returns `LEDGER_INTEGRITY`.
+Both storage failures use exit 7. The service performs no manager probe or
+dispatch and has no public command in this increment.

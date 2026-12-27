@@ -1,4 +1,7 @@
-"""Shared immutable inputs and independent persisted-history observations."""
+"""Shared immutable inputs and independent persisted-history observations.
+
+Support khufu.application.submission tests without using its query path.
+"""
 
 import contextlib
 import sqlite3

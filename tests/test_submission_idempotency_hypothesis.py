@@ -1,4 +1,7 @@
-"""Model scoped idempotency independently of the persistence service."""
+"""Model scoped idempotency independently of the persistence service.
+
+Drive khufu.application.submission across generated histories and job states.
+"""
 
 import contextlib
 import sqlite3
@@ -16,8 +19,7 @@ from khufu.application.ledger import append
 from khufu.application.submission import submit
 from khufu.domain import ledger as m
 from khufu.domain.jobs import State
-from khufu.domain.submission import Manager, Receipt, Request
-from khufu.schemas.envelope import Exit, Failure
+from khufu.domain.submission import Manager, Receipt, Refusal, Request
 from tests.submission_fixture import snapshot
 
 _ROUTES = {
@@ -99,8 +101,9 @@ class Submissions(hs.RuleBasedStateMachine):
                 assert result.job.job.value == expected[0], "Different job returned"
                 assert not result.created, "Unexpected duplicate"
             else:
-                assert isinstance(result, Failure), "Conflict acknowledged"
-                assert result.exit is Exit.CONFLICT, "Wrong conflict classification"
+                assert result is Refusal.IDEMPOTENCY_CONFLICT, (
+                    "Wrong conflict classification"
+                )
         self.check_map()
 
     @hs.rule(state=st.sampled_from(list(State)))
