@@ -430,6 +430,29 @@ only. Never use this argv technique for credentials. Both output streams are
 discarded. A zero status still requires authenticated observations. Treat
 interruption and timeout as uncertain effects and reconcile before retrying.
 
+### Admission and bootstrap identity
+
+Call `khufu.application.environment.admit` with fresh host readings before
+reserving any work and again under both locks before mutation. Treat a
+`Failure` as a refusal. Compare the second frozen request against the durable
+one. Unknown Boolean prerequisites cannot authorize creation even when doctor
+reports their raw values as observations. Missing lingering remains advisory.
+
+Use `khufu.domain.bootstrap.authenticate` only for fresh creation. Its typed
+inputs carry public observations. The adapter must independently prove prior
+absence, attribute a full container ID to the committed creation intent and
+authenticate both namespace reads. Verify the private kubeconfig and its
+credentials before connecting. Read the other marker through the full node ID
+and node administrator context. Never construct both views from one response.
+
+The policy checks both samples against the same local rootless owner, storage
+and connection fingerprints. It requires the pinned repository digest among
+those observed for the actual image config ID and separately retains the
+platform manifest. It also checks the loopback route, context, node CA and
+namespace UID. Only matching results yield an `Identity` for the readiness
+transaction. Treat `TargetMismatchError` as a refusal and leave uncertain
+effects for reconciliation. The policy itself performs no probes or writes.
+
 ### Application diagnostics
 
 Construct `khufu.adapters.diagnostics.Diagnostics()` at the composition

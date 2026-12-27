@@ -328,6 +328,7 @@ success, delegation evidence, negative controls and all required gates.
 - [x] Architecture and consumer review, revision and approval.
 - [x] Commit the gated planning checkpoint.
 - [x] EP-M1 — Frozen inputs and typed commands. Full gates pending.
+- [x] EP-M2 — Admission and public bootstrap identity policies.
 - [ ] EP-M2 — Durable authenticated creation.
 - [ ] EP-M3 — Installed host qualification and documentation.
 
@@ -398,6 +399,40 @@ fitness passed 185 cases. These checks cover cancellation and reaping of a
 controlled child. They do not prove process-tree cleanup, real worker
 delegation, application operation or live cluster creation. Full gates remain
 with the designated runner. EP-M2 and EP-M3 remain open.
+
+### EP-M2 admission and identity checkpoint
+
+Base `ee2008f952a95cbc2f48efa46da279247aa4c3ac`, staged package tree
+`3edef8d2ba8b94e9aa9af7a20094cd8f4fbe2198`. Repeating the isolated offline
+wheel procedure above produced SHA-256
+`f0545419c0f30cb4d7d9fcc85bd53a5c4c9840880535b390e7c13031530a59f2` with the
+same dependency lock. Installed `khufu doctor --json` with closed stdin exited
+3, empty stdout and 38 checks on stderr. The only failure was
+`IP_FORWARD_UNSUPPORTED`. The host reported `/proc/sys/net/ipv4/ip_forward` as
+zero. Installed `admit("preview", inspect_host(), "linux/amd64")` returned the
+same refusal. No host configuration or cluster was changed.
+
+The new tests failed collection before implementation. Four ambiguity tests
+then exposed that the general doctor permits unknown observations as warnings.
+Admission now requires explicit positive Boolean prerequisites. In scratch,
+ignoring the node-admin UID failed the decoy assertion. Removing preflight
+refusal admitted the two unsupported hosts and failed both scenarios. Restoring
+both checks passed 36 cases. The following focused run passed 229 cases
+including one snapshot.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_bootstrap.py tests/test_environment_create_bdd.py \
+  tests/test_environment_create.py tests/test_doctor.py tests/test_import_boundaries.py tests/test_substrate_fitness.py
+```
+
+These tests verify the admission decision and comparison of authenticated
+observations. They do not establish that a real adapter acquired those
+observations or that no queue entry was created. Integration must exercise the
+full enqueue mutation control, revalidation under locks and atomic readiness
+with the supervised jobs stack. The digest-only inventory observed at `2605339`
+needs a typed persistence decision before recording recoverable identity.
+Reassess the original line allowance and migration scope before integrating
+that change. EP-M2 and EP-M3 remain open.
 
 Revision 1, 2026-12-27 — Initial draft for independent review.
 

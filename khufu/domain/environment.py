@@ -38,6 +38,10 @@ def _canonical(value: object) -> str:
     return json.dumps(value, separators=(",", ":"), sort_keys=True)
 
 
+class InvalidEnvironmentError(ValueError):
+    """The environment identifier cannot safely name a kind node."""
+
+
 @dc.dataclass(frozen=True, slots=True)
 class Creation:
     """Public creation evidence, independent of subsequently observed state.
@@ -58,7 +62,9 @@ class Creation:
         Raises
         ------
         ValueError
-            On malformed names or divergence from the packaged candidate.
+            On divergence from the packaged candidate.
+        InvalidEnvironmentError
+            For a malformed name.
         """
         # Reserve fourteen characters for the "-control-plane" suffix.
         name = self.environment_id
@@ -66,7 +72,7 @@ class Creation:
             r"[a-z0-9](?:[a-z0-9-]{0,47}[a-z0-9])?", name
         ):
             msg = "Invalid environment identifier"
-            raise ValueError(msg)
+            raise InvalidEnvironmentError(msg)
         if (self.platform_digest, self.node) != (_DIGEST, _pins()["node"]):
             msg = "Unexpected candidate platform"
             raise ValueError(msg)
@@ -125,7 +131,7 @@ def freeze(
     environment_id: str,
     readings: cabc.Mapping[str, object],
     platform: str,
-    config: dict[str, object],
+    config: cabc.Mapping[str, object] = _BASELINE,
 ) -> Creation:
     """Resolve the witnessed single-node topology with explicit loopback.
 
