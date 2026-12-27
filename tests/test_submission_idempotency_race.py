@@ -8,6 +8,7 @@ import contextlib
 import sqlite3
 import sys
 import typing as typ
+from unittest import mock
 
 import cuprum
 import pytest
@@ -15,7 +16,8 @@ import pytest
 from khufu.adapters.ledger import ledger
 from khufu.application.ledger import append
 from khufu.domain.ledger import Digest, Plan
-from tests.submission_fixture import ENV, seed
+from tests import submission_contender
+from tests.submission_fixture import ENV, REQUEST, seed, snapshot
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -99,3 +101,51 @@ def test_independent_scopes(tmp_path: Path) -> None:
         "Cross-operation interference"
     )
     assert len(set(results)) == 2, "Reused job across scopes"
+
+
+def test_unreleased_contender(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An abandoned barrier cannot submit or acknowledge a queued job."""
+    with ledger(tmp_path) as store:
+        seed(store)
+    before = snapshot(tmp_path)
+    clock = mock.Mock(monotonic=mock.Mock(side_effect=[0, 1, 15]))
+    with mock.patch.object(submission_contender, "time", clock):
+        with pytest.raises(TimeoutError):
+            submission_contender.contend(tmp_path, "left", "frozen")
+        clock.sleep.assert_called_once_with(0.01)
+    assert (tmp_path / "left").exists(), "Contender never reached barrier"
+    assert not capsys.readouterr().out, "Timed-out participant acknowledged work"
+    assert snapshot(tmp_path) == before, "Barrier timeout changed the ledger"
+
+
+def test_released_contender(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Distinguish a missing plan, replay and conflict after barrier release."""
+    with ledger(tmp_path) as store:
+        seed(store)
+        append(store, Plan(Digest.of(b"alternate"), ENV))
+    (tmp_path / "release").touch()
+
+    def assert_refusal(name: str, plan_name: str, expected: str) -> None:
+        """Check the refusal and the ledger at the same barrier."""
+        before = snapshot(tmp_path)
+        submission_contender.contend(tmp_path, name, plan_name)
+        assert capsys.readouterr().out == expected, "Wrong refusal"
+        assert snapshot(tmp_path) == before, "Refusal changed the ledger"
+
+    assert_refusal("missing", "unknown", "PLAN_NOT_FOUND 4\n")
+
+    submission_contender.contend(tmp_path, "first", "frozen")
+    with ledger(tmp_path) as reader:
+        mapping = reader.find_submission(REQUEST)
+        assert mapping is not None, "Acknowledged an uncommitted reservation"
+        job, plan = mapping
+        assert plan == REQUEST.plan, "Wrong winning plan"
+    identity = job.job.value.hex()
+    assert capsys.readouterr().out == f"created {identity}\n", "Wrong creation"
+    committed = snapshot(tmp_path)
+    submission_contender.contend(tmp_path, "repeat", "frozen")
+    assert capsys.readouterr().out == f"replayed {identity}\n", "Lost replay"
+    assert snapshot(tmp_path) == committed, "Replay changed the winning submission"
+    assert_refusal("conflict", "alternate", "IDEMPOTENCY_CONFLICT 5\n")

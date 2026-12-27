@@ -349,6 +349,13 @@ the selected profile, the workspace, the application contract, and packaged
 defaults. The platform lock is a hard compatibility constraint, not a layer in
 that order. A credential reference is never a plaintext profile value.
 
+The host profile service uses a closed vocabulary of positive resource and
+deadline budgets and an enumerated delivery preference. Its storage port
+separates detached snapshots from serialized edits. Application discovery and
+workspace readers supply sparse inputs to the same pure resolver. Each key
+retains its first supplied value and source, even if a lower layer offers the
+same value. The agent context receives only validated public names.
+
 ### 6.2. Application contract schema
 
 The following illustrative Corbusier contract shows the implemented schema
@@ -707,18 +714,18 @@ propagate the job's terminal outcome.
 Khufu implements each of the ten principles for agent-native CLIs
 explicitly.[^27] JSON output alone does not satisfy them.
 
-| Principle                               | Khufu contract                                                                                                                                                                                                      |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1. Non-interactive by default           | No ordinary command prompts. Missing inputs fail before side effects. `--no-input` is accepted everywhere as an explicit assertion. Only `tui` requests a terminal.                                                 |
-| 2. Structured, parseable output         | Uniform `--json`; JSON is the non-TTY default. Results go to stdout, machine-mode errors to stderr with stable codes. No child output or ANSI sequences contaminate the result stream.                              |
-| 3. Errors that teach and enumerate      | Stable error code, field, received value, allowed set, retryability, job and step identity, and suggested argument vector. Sensitive received values are redacted.                                                  |
-| 4. Safe retries and mutation boundaries | Durable idempotency keys, natural resource identities, frozen plan hashes, explicit deletion authorization, and mutation-free dry runs.                                                                             |
-| 5. Bounded responses                    | Lists default to 20 entries, maximum 200. Logs default to 100 lines with an aggregate byte limit. Summary JSON is capped structurally at 64 KiB with artefact or cursor continuation; JSON is never byte-truncated. |
-| 6. Vocabulary consistency               | The descriptor registry rejects banned aliases and inconsistent flags in CI.                                                                                                                                        |
-| 7. Three-layer introspection            | Human `--help`, versioned and filterable `agent-context`, and workflow-oriented `SKILL.md`, kept synchronized by generation and validated examples.                                                                 |
-| 8. Async-aware execution                | Durable submission, optional bounded waiting, reconnectable observation, explicit cancellation, and crash reconciliation.                                                                                           |
-| 9. Persistent profiles                  | Discoverable profile names, documented precedence, and value provenance; no secrets in profiles or introspection.                                                                                                   |
-| 10. Two-way input and output            | Atomic file delivery, structured stdout delivery, and local feedback records. Upstream delivery is an explicit, separately authorized adapter, never automatic telemetry.                                           |
+| Principle                               | Khufu contract                                                                                                                                                                                                                                                                                                     |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1. Non-interactive by default           | No ordinary command prompts. Missing inputs fail before side effects. `--no-input` is accepted everywhere as an explicit assertion. Only `tui` requests a terminal.                                                                                                                                                |
+| 2. Structured, parseable output         | Uniform `--json`; JSON is the non-TTY default. Results go to stdout, machine-mode errors to stderr with stable codes. No child output or ANSI sequences contaminate the result stream.                                                                                                                             |
+| 3. Errors that teach and enumerate      | Stable error code, field, received value, allowed set, retryability, job and step identity, and suggested argument vector. Sensitive received values are redacted.                                                                                                                                                 |
+| 4. Safe retries and mutation boundaries | Durable idempotency keys, natural resource identities, frozen plan hashes, explicit deletion authorization, and mutation-free dry runs.                                                                                                                                                                            |
+| 5. Bounded responses                    | Lists default to 20 entries, maximum 200. Logs default to 100 lines with an aggregate limit of 65,536 bytes. The entire machine JSON document, including its terminating newline, must fit within 65,536 bytes (64 KiB). Use structural summaries with artefact or cursor continuation. Never truncate JSON bytes. |
+| 6. Vocabulary consistency               | The descriptor registry rejects banned aliases and inconsistent flags in CI.                                                                                                                                                                                                                                       |
+| 7. Three-layer introspection            | Human `--help`, versioned and filterable `agent-context`, and workflow-oriented `SKILL.md`, kept synchronized by generation and validated examples.                                                                                                                                                                |
+| 8. Async-aware execution                | Durable submission, optional bounded waiting, reconnectable observation, explicit cancellation, and crash reconciliation.                                                                                                                                                                                          |
+| 9. Persistent profiles                  | Discoverable profile names, documented precedence, and value provenance; no secrets in profiles or introspection.                                                                                                                                                                                                  |
+| 10. Two-way input and output            | Atomic file delivery, structured stdout delivery, and local feedback records. Upstream delivery is an explicit, separately authorized adapter, never automatic telemetry.                                                                                                                                          |
 
 _Table 3: Agent-native principles and Khufu contracts._
 
@@ -808,8 +815,10 @@ the machine result channel.
 names, effect classes, available profiles, and application IDs. `--command`,
 `--application`, and `--detail` expand individual contracts. Metadata covers
 local-state writes, cluster writes, destructive effects, execution and network
-requirements, valid enums, idempotency semantics, and examples. It never loads
-every chart value or Secret path into an agent's context.
+requirements, valid enums, idempotency semantics, and examples. Profile names
+use the shared pagination contract. Each continuation preserves the command
+metadata and remains bound to the selected index. The index never loads every
+chart value or Secret path into an agent's context.
 
 ## 11. Durable jobs and concurrency
 
@@ -831,18 +840,23 @@ and reports live in protected files.
 
 The [local ledger adapter](developers-guide.md#local-ledger-storage) checks the
 schema before enabling WAL. Each write reserves the writer at transaction start
-with a 500 ms busy timeout. A reader can open an initialized ledger without
-reserving the writer. Schema version 2 accepts only typed digests for
-identities and relationships. A sequence number orders immutable intent and
-outcome events. A reader can enumerate per-environment plan and inventory
-references. A separate `ObjectReader` port supplies private object bytes. The
-application verifies the content digest before returning those bytes. The
-inventory key pairs the resource digest with its environment because identical
-content can occur in multiple environments. Ownership must still be verified
-against the live target. Recovery starts with a job ID and enumerates all
-steps, including those without events, and each event's evidence digests. This
-excludes general payload columns. The schema alone cannot certify the
-provenance of arbitrary digest bytes.
+with a 500 ms busy timeout. A `LedgerReader` opens existing storage read-only
+and verifies the schema without migration or writer reservation. SQLite may
+manage auxiliary files to coordinate live readers. Both connection modes verify
+foreign-key enforcement. The adapter owns the codec for restoring stored
+digests. Domain constructors always hash new identities. The `LedgerWriter`
+port exposes transaction and insert operations. Services that must query and
+write atomically retain the combined `Ledger` port. Schema version 2 accepts
+only typed digests for identities and relationships. A sequence number orders
+immutable intent and outcome events. A reader can enumerate per-environment
+plan and inventory references. A separate `ObjectReader` port supplies private
+object bytes. The application verifies the content digest before returning
+those bytes. The inventory key pairs the resource digest with its environment
+because identical content can occur in multiple environments. Ownership must
+still be verified against the live target. Recovery starts with a job ID and
+enumerates all steps, including those without events, and each event's evidence
+digests. This excludes general payload columns. The schema alone cannot certify
+the provenance of arbitrary digest bytes.
 
 ### 11.2. Submission and idempotency
 
@@ -939,6 +953,15 @@ can neither contain an outcome without an intent nor remove a prior attempt
 during retry. The proof assumes a valid ledger and the application service as
 the writer. It says nothing about whether an external system accepted a request
 whose outcome is missing.
+
+The pure relation `khufu.domain.job_transitions.transition` applies both during
+replay and inside the writer transaction in `khufu.application.jobs.advance`.
+The internal `khufu.adapters.job_history` adapter persists and reads the
+ordered changes. A reader derives the job state and each attempt phase from
+these records. In particular, `needs_reconciliation` is a step phase. A refused
+change never becomes part of the committed history. The
+[diagnostic query](developers-guide.md#diagnosing-an-interrupted-job)
+identifies unresolved attempts without emitting their inputs or evidence.
 
 Reopening the ledger is a read. A running job with an unresolved intent stays
 running until worker loss is established and interruption is recorded. A new
@@ -1314,9 +1337,23 @@ _Table 8: Principal risks._
     (user-supplied text). Tier 1 covers principles 1–5; tier 2 covers
     principles 6–10.
 
+### Supervision evidence after worker loss
+
+The launcher records the manager's start receipt before the worker can claim
+the attempt. The worker independently verifies its invocation against that
+receipt and a live property read. This separates service creation from the
+running transition, including when a foreign service occupies the unit name.
+
+A finalizer event is unique within its job, attempt and invocation. The ledger
+writes the event identity and bounded service outcome in the same transaction
+as any interruption transition. Confirmed loss of a running service also
+interrupts the job when the finalizer is missing. A successful service exit
+does not establish application success. The existing job state machine keeps
+unresolved effects available for reconciliation.
+
 ### Job control persistence and process identity
 
-Ledger schema version 4 adds a control row per affected job. A cancellation
+Ledger schema version 5 adds a control row per affected job. A cancellation
 request survives a client exiting before the service manager replies. A
 retention tombstone supersedes the request and excludes the job from history
 and listing. The original job and idempotency mapping remain, preventing a
@@ -1330,3 +1367,17 @@ process again. Both the initial termination signal and bounded escalation
 target that descriptor. A missing or changed identity prevents signalling. Only
 a durable service result for the same attempt permits settlement. An unresolved
 effect still requires reconciliation after process exit.
+
+### Explicit retention and recovery selection
+
+A prune operation requires one complete stored job identifier. The absence of a
+retention selector authorizes no deletion. A matching terminal record also
+requires resolved effects and a stopped or denied worker. The version 5 control
+marker keeps the original submission identity available for idempotency checks
+after the detailed history is removed.
+
+Recovery acquires the environment lock before a writer transaction. The
+transaction rechecks the job and plan and binds any supplied recovery key to
+the selected job in the separate `jobs.resume` operation scope. Until an effect
+observer can establish the external outcome, the reconciliation barrier
+prevents replay and the console reports uncertainty.

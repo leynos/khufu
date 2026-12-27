@@ -27,9 +27,15 @@ _RESULTS = frozenset({
 class Start(enum.Enum):
     """Transport outcome, distinct from worker ownership."""
 
-    ACCEPTED = enum.auto()
     DENIED = enum.auto()
     UNCERTAIN = enum.auto()
+
+
+@dc.dataclass(frozen=True, slots=True)
+class Accepted:
+    """An independent systemd-run receipt for the requested unit."""
+
+    invocation: str
 
 
 class Verdict(enum.IntEnum):
@@ -80,6 +86,7 @@ class Stop:
 
     result: str | None
     status: str | None
+    event: str | None = None
 
     def __post_init__(self) -> None:
         """Discard absent or unrecognized environment values."""
@@ -109,8 +116,7 @@ class Observation:
         return (
             self.load == "loaded"
             and self.invocation == identity
-            and self.invocation != "0" * 32
-            and bool(re.fullmatch(r"[0-9a-f]{32}", self.invocation))
+            and valid_invocation(self.invocation)
         )
 
 
@@ -136,7 +142,7 @@ class Worker:
         if seen.load != "not-found":
             if not seen.matches(self.invocation):
                 return Verdict.ORPHAN
-            if seen.active == "active" and not self.stop:
+            if (seen.active, seen.result) == ("active", "success") and not self.stop:
                 return Verdict.LIVE
         return self._outcome()
 
@@ -153,5 +159,18 @@ class Worker:
         if self.stop is None or None in {self.stop.result, self.stop.status}:
             return Verdict.UNKNOWN
         return (
-            Verdict.COMPLETE if self.stop == Stop("success", "0") else Verdict.STOPPED
+            Verdict.COMPLETE
+            if (self.stop.result, self.stop.status) == ("success", "0")
+            else Verdict.STOPPED
         )
+
+
+def valid_invocation(identity: str) -> bool:
+    """Validate a manager identity, for example valid_invocation("0"*32) is false.
+
+    Returns
+    -------
+    bool
+        Whether a non-zero systemd identity is present.
+    """
+    return identity != "0" * 32 and bool(re.fullmatch(r"[0-9a-f]{32}", identity))

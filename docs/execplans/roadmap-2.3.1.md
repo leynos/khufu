@@ -43,7 +43,7 @@ images into kind. Archive transport and cleanup belong to 2.3.2.
   `bbdfa6177783d620ec905c1f3171669bdb07c6a1`. Verify the exact revisions and
   their build inputs before qualification. Keep that Ghillie revision as the
   failure control. The corrected image witness is PR 271 at
-  `2a11d890b2d257edf3108777a4333a5e214ae3ea`. These source witnesses do not
+  `fcd348bb52c7dd934aeca7973ce43e4a443657ae`. These source witnesses do not
   establish application runtime parity or adoption.
 
 ## Constraints
@@ -88,7 +88,7 @@ images into kind. Archive transport and cleanup belong to 2.3.2.
 
 ## Tolerances
 
-Compare to the verified 2.2.2 predecessor. Count changed non-ExecPlan files with
+Compare to the verified 2.2.5 predecessor. Count changed non-ExecPlan files with
 `git diff --name-only BASE...HEAD`; use `git diff --numstat` and classify
 hunks by purpose. Python production/tests are code; declarative settings are
 configuration; prose outside ExecPlans is documentation. Exclude all ExecPlan
@@ -100,7 +100,7 @@ build qualification. Reuse those boundaries and keep archive handling out of
 scope.
 
 - Files: review the revised scope below before adding unrelated files.
-- Code: stop above the revised 2,300 net Python lines.
+- Code: stop above the revised 2,380 net Python lines.
 - Configuration: stop above 100 net lines.
 - Documentation: stop above 140 net lines, excluding ExecPlans.
 - Interface: stop if a second build engine or production extension point is
@@ -143,7 +143,12 @@ scope.
 - [x] Integrate the combined catalogue and submission predecessor locally.
 - [x] Pass full local and hosted gates on `3c66552`.
 - [x] Repeat acceptance after integrating `dc9bd2d` through `1595600`.
-- [ ] Repeat full gates and hosted assessment after review 8126269112.
+- [x] Record the hosted coverage failure after review 8126269112.
+- [x] Integrate the version 5 predecessor, exercise receipt migration and
+      retention, and requalify the wheel against Ghillie `fcd348b`.
+- [x] Record all nine gate results and separate coverage on `da0e6687`.
+- [x] Reconcile the schema verifier on `1722f32` and add failure controls.
+- [ ] Repeat full gates, project coverage and hosted review on this merge.
 
 ## Surprises & discoveries
 
@@ -315,7 +320,7 @@ parallelism. Do not overlap uncontrolled compiler or container builds.
 - Qualified image names/tags are unique and the image ID or OCI digest is
   recorded independently from the content fingerprint.
 - Concurrent jobs do not share staging or future archive reservations.
-- Build pinned Episodic and corrected Ghillie `2a11d89` using rootless Podman
+- Build pinned Episodic and corrected Ghillie `fcd348b` using rootless Podman
   and their real application contexts. Preserve pristine Ghillie `bbdfa61` as a
   failure control. Record warm builds separately from cold qualification.
 - This task performs no image archive export, archive transport, kind import,
@@ -973,3 +978,136 @@ checked its outcome and public inputs as above.
 
 All stages were removed. The container and three tags were verified absent
 after the same scoped cleanup.
+
+### Integrate the version 5 predecessor
+
+At `cc488e4`, Act 52147805623 passed. CI 52147805624 passed 840 tests but
+failed the coverage gate at 96.97% against a 97.99% baseline. Integrate
+`00f422fa2ceeed4797946e589081db5f0907b44a` before measuring again. The
+comparison adds 2,296 net Python lines. This predecessor records service events
+in schema 4 and cancellation and retention in schema 5. Image receipts now
+require schema 6. Do not treat earlier experimental receipt databases as
+version 5 controls. Retain the schema verifier and restore a matching backup or
+rebuild disposable fixtures.
+
+Use the predecessor's digest restoration and recorded worker invocation before
+claiming. The two historical worker fixtures both drop receipt, control and
+worker event tables. Share that setup. Group image methods on the existing
+transactional ledger. Nose passed after both changes without suppressions.
+
+```sh
+uv run --locked pytest -q tests/test_frozen_images.py tests/test_image_boundaries.py \
+    tests/test_image_receipts.py tests/test_job_controls.py tests/test_environment_mutation_lock.py \
+    tests/test_ledger_schema.py tests/test_job_migration.py tests/test_worker_supervision.py \
+    tests/test_import_boundaries*.py --tb=short
+uv run --locked --with slipcover==1.1.0 python -m slipcover --branch --json \
+    --out /tmp/776-after.json --source khufu -m pytest -q tests/test_frozen_images.py \
+    tests/test_image_boundaries.py tests/test_image_receipts.py --tb=short
+```
+
+All 223 focused tests passed. The instrumented image suite increased from 84 to
+86 tests with one assertion rewriting warning. Added checks cover refusal of a
+corrupted argument digest, read-only refusal before upgrade, rollback on failed
+image DDL, cancellation blocking reservation after recovery and receipt removal
+only after worker finalization. The focused run reached two additional digest
+refusal lines and exercised cancellation and retention. It does not establish
+whole-project coverage. Ruff, ty, DF12 and Pylint passed. CodeScene checked 19
+files and reported a resolved complexity issue in schema verification.
+
+### Installed probes on Ghillie PR 271 at fcd348b
+
+Use the preceding offline wheel and fresh Git archive procedure. Run these
+commands in the leased `wheel77-375fe1f` directory. The harness registers the
+observed invocation before claiming it and uses the same transient unit and
+socket isolation controls as the earlier probes.
+
+```sh
+bash run.sh episodic-93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c 0
+bash run.sh ghillie-bbdfa6177783d620ec905c1f3171669bdb07c6a1 7
+bash run.sh ghillie-fcd348bb52c7dd934aeca7973ce43e4a443657ae 0
+```
+
+The intermediate tree `725aabd` used wheel SHA-256
+`afeddad38e6e153b85e6f242d6e2d33a44a5b8c7efb5ede6edd0ef167a205f6d`. It
+reproduced the pristine witnesses and built the corrected Ghillie archive with
+image ID
+`sha256:e49721693a99440c84a05a635165dd7a5379b1c465725608d89f8436ab2abb61`.
+Repeat all checks after the port change. The final package tree
+`375fe1fa6e1d5eb772c9fcfa8889ab14987137f1` produced wheel SHA-256
+`fe04fac47f6eb4c1c1a8c01c62859402e38936bd635afcc28822fa6807d89ab5`. All 71
+installed Python files matched the checkout on CPython 3.14.7. The source lock,
+four base digests, Ghillie recipe and consumer lock retained their recorded
+identities. The leased `upgrade.py` used an export of `00f422f` in one isolated
+interpreter and the installed wheel in another. The same ledger retained its
+worker, pending cancellation and step across versions 5 and 6. Both foreign key
+checks were clean.
+
+All three builds reopened the ledger to verify their intent and outcome. Each
+tag uses the prefix `localhost/khufu/build:`.
+
+- Episodic `f7ecf70d288f4e0e92d0a1292274065a` reproduced the pristine
+  fingerprint, image ID and manifest above.
+- Pristine Ghillie `da4fe3dd1adb45bb868e34da62612a47` retained its fingerprint
+  and recorded exit 1 without an image. The harness exited 7.
+- Corrected Ghillie `5ead3f2a99d9420daafc33366d4bfbb0` matched the independently
+  staged fingerprint
+  `9be555176cf7f2fc62869c6389b3c4b2d98514d0074d7afdb8b0820f9c791750`. Its image
+  ID was
+  `sha256:69dfcce5de4e5562a86bb96b31dd39c36aa7c6eabc0a0948891b002bb299c49a` and
+  its manifest was
+  `sha256:cd9bb503bcfc3e28ba98659ceb7c9429f9ed3be20e1b4c8d4a547b4a25bc605c`.
+
+Both runs verified UID 1000, Ghillie 1.0.0, the admitted native extension
+digest, absent compiler tools and HTTP 200 on isolated loopback. The driver was
+still absent. These are warm builds without report, cluster, platform lock or
+publication claims. All private stages and the migration database were removed.
+Verified the absence of both runtime containers and all six tags after identity
+checks and scoped cleanup with `--no-prune`.
+
+### Coverage repair and integration with 1722f32
+
+Tree `da0e6687c8c2b93b803138c74b3dd3c73cd840f0` passed the nine local gates
+with 1,256 tests. Its separate SlipCover measurement was 96.9739%, below
+96.99%. Preserve that candidate in the leased recovery archive before replaying
+the image increment onto `1722f328ac1cb7ed7df007c45c89be30fa0c9dd0`. The replay
+tree `f15f2dc2596f0589ea11e513a029db4efc11bf9d` changed only the eight files in
+the parent increment. Keep the explicit supported-version map, assigning
+controls to version 5 and receipts to version 6.
+
+The lead approved 2,380 net Python lines for additional failure controls. The
+comparison uses 2,349. The previous report covered executable image logic but
+missed the rejected worker claim and failed assertion messages. Require a
+foreign invocation to leave the job queued with no intent. Submit an
+unregistered step and require an empty event stream, no reservation and no
+build after rollback. Compare independently reopened receipt identities for
+simultaneous workers. Verify the identity at dispatch and observation, argument
+value changes, rule changes and the absence of broken foreign keys after a
+failed upgrade.
+
+The preceding focused command passed 226 tests. Ruff, ty, DF12, Pylint and Nose
+passed. These checks do not replace the project coverage measurement.
+
+Repeated the installed probes above for package tree
+`7c15dfb65068ebd452e084109862f858600744ab` using CPython 3.14.7 and wheel
+SHA-256 `31d3ccf10b58693a03501f52e22efdc50feb07b97175d2d0a175aa3d7548aaa6`. All
+71 files matched. The isolated upgrade from the exact parent retained the
+worker, cancellation and step records with no invented receipt or foreign key
+failures. The same source lock, base digests and consumer revisions produced
+these results under `localhost/khufu/build:`.
+
+- Episodic tag `109da94173114b018689fd15c28e0abd` reproduced image
+  `sha256:5f07476edf87cc59d68c461389ff03194e3bbea0f09d1205e95dfa4312deef83` and
+  manifest
+  `sha256:da05fb7c6ffc5bb89c903b3a5ba81a8c935b0d11cdc2a71d101f8c227a3fea37`.
+- Pristine Ghillie tag `b6631b2073954ca1b154169d1d25d2db` failed as
+  expected with Podman exit 1, harness exit 7 and no image identity.
+- Ghillie PR 271 tag `2189ad74319a46d595c599cc9f26312c` built warm as
+  `sha256:3cb7ab8797809433f1925ba638d91639c19984152d5065e92b33ce1ddcdd77ee`
+  with manifest
+  `sha256:99bdafefd2582dbc72234dff8ef859961b6ff2266c605acb7fe529435a4078f2`.
+  Ghillie 1.0.0 ran as UID 1000 without build tools. The isolated loopback
+  health probe returned HTTP 200 with the stub broker. The missing `asyncpg`
+  driver remains a separate consumer gap.
+
+Verified removal of the container and absence of all three tags. These checks
+establish neither cold build reproducibility nor application parity.

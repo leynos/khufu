@@ -8,10 +8,10 @@ from khufu.domain.job_transitions import transition
 
 if typ.TYPE_CHECKING:
     from khufu.domain.ledger import Digest
-    from khufu.ports.ledger import Ledger
+    from khufu.ports.ledger import Ledger, LedgerReader
 
 
-def recover(store: Ledger, job: Digest) -> j.Run:
+def recover(store: LedgerReader, job: Digest) -> j.Run:
     """Replay one job, for example recover(store, job.job).
 
     Returns
@@ -19,8 +19,8 @@ def recover(store: Ledger, job: Digest) -> j.Run:
     j.Run
         Projection of exactly the committed history.
 
-    Raises (from Ledger.history)
-    ----------------------------
+    Raises (from LedgerReader.history)
+    ----------------------------------
     LedgerError
         If the job is unknown or has unclassified legacy evidence.
     """

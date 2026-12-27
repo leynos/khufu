@@ -1,4 +1,8 @@
-"""Exercise the application service against independent SQLite connections."""
+"""Check transactional graph integrity and isolation across connections.
+
+Use application append, competing SQLite writers and an interrupted worker
+to detect partial writes, missing constraints and unintended disclosures.
+"""
 
 import base64
 import secrets
@@ -7,7 +11,8 @@ import urllib.parse
 
 import pytest
 
-from khufu.adapters.ledger import ledger
+from khufu.adapters.ledger import ledger, read_ledger
+from khufu.adapters.ledger_schema import restore_digest
 from khufu.application.ledger import append
 from khufu.domain import ledger as m
 from tests.ledger_worker import run_writer
@@ -93,7 +98,7 @@ def test_canary(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     with ledger(tmp_path) as db:
         rows = _canary_graph(db, identity)
         with pytest.raises(m.LedgerError, match="invalid ledger identity") as raised:
-            append(db, m.Environment(m.Digest._restore(secret[:-1])))
+            append(db, m.Environment(restore_digest(secret[:-1])))
         files = list(tmp_path.iterdir())
         assert {file.name for file in files} >= {
             "ledger.db",
@@ -134,7 +139,7 @@ def test_late_observer(tmp_path: Path) -> None:
     with ledger(tmp_path) as writer:
         with writer.transaction():
             writer.insert(owner)
-            with ledger(tmp_path) as observer:
+            with read_ledger(tmp_path) as observer:
                 assert observer.lookup(m.Environment, owner.environment) is None, (
                     "Read uncommitted row"
                 )
@@ -195,3 +200,64 @@ def test_inventory_scope(tmp_path: Path) -> None:
     with ledger(tmp_path) as reader:
         assert reader.lookup(m.Inventory, resource, a) == left, "First owner lost"
         assert reader.owned(m.Inventory, b) == (right,), "Inventory scopes leaked"
+
+
+def test_caller_error(tmp_path: Path) -> None:
+    """The adapter must not reclassify failures from the caller's own block."""
+    failure = OSError("caller failure")
+    with pytest.raises(OSError, match="caller failure"), ledger(tmp_path):
+        raise failure
+
+
+_OWNER, _OTHER, _PLAN, _JOB, _CHILD = map(
+    m.Digest.of, (b"owner", b"other", b"plan", b"job", b"child")
+)
+
+
+@pytest.mark.parametrize(
+    "orphan",
+    [
+        m.Plan(_PLAN, _CHILD),
+        m.Job(_CHILD, _PLAN, _OTHER),
+        m.Step(_CHILD, _CHILD),
+        m.Inventory(_PLAN, _CHILD),
+        m.Idempotency(_OTHER, _PLAN, _CHILD, _JOB),
+        m.Event(_CHILD, _CHILD, m.EventKind.INTENT),
+        m.Artefact(_CHILD, _CHILD),
+    ],
+)
+def test_orphan(tmp_path: Path, orphan: m.Record) -> None:
+    """Reject each missing parent, including existing but unrelated owners."""
+    with ledger(tmp_path) as store:
+        append(
+            store,
+            m.Environment(_OWNER),
+            m.Environment(_OTHER),
+            m.Plan(_PLAN, _OWNER),
+            m.Job(_JOB, _PLAN, _OWNER),
+        )
+        with pytest.raises(m.LedgerError, match="transaction failed"):
+            append(store, orphan)
+
+
+def test_caller_sqlite_error(tmp_path: Path) -> None:
+    """A caller's SQLite failure rolls back the batch and retains its identity."""
+    import sqlite3
+
+    failure = sqlite3.OperationalError("external connection")
+    owner = m.Environment(m.Digest.of(b"pending"))
+    with ledger(tmp_path) as store:
+
+        def fail_caller() -> None:
+            """Abort after a real insert with the caller's own failure."""
+            with store.transaction():
+                store.insert(owner)
+                raise failure
+
+        with pytest.raises(
+            sqlite3.OperationalError, match="external connection"
+        ) as caught:
+            fail_caller()
+        assert caught.value is failure, "Replaced caller error"
+        assert store.lookup(m.Environment, owner.environment) is None, "Batch leaked"
+        append(store, owner)

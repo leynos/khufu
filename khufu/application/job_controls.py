@@ -19,12 +19,14 @@ if typ.TYPE_CHECKING:
 
     from khufu.domain.ledger import Digest
     from khufu.domain.supervision import Worker
-    from khufu.ports.ledger import Ledger
+    from khufu.ports.ledger import LedgerReader
     from khufu.ports.mutation_lock import MutationLocks
     from khufu.ports.supervision import ControlStore
 
 
-def observe(store: Ledger, job: Digest, *, wait: float | None = None) -> State | None:
+def observe(
+    store: LedgerReader, job: Digest, *, wait: float | None = None
+) -> State | None:
     """Observe without changing the job, for example observe(store, job, wait=2).
 
     Returns
@@ -54,6 +56,25 @@ def observe(store: Ledger, job: Digest, *, wait: float | None = None) -> State |
         time.sleep(min(remaining, 0.1))
 
 
+def _running_job(store: ControlStore, identity: Digest) -> Job:
+    """Load an authorized job inside the mutation transaction.
+
+    Returns
+    -------
+    Job
+        The current job, for example _running_job(store, owner.attempt.job).
+
+    Raises
+    ------
+    TransitionError
+        If the job disappeared or left the running state.
+    """
+    job = store.lookup(Job, identity)
+    if job is None or recover(store, identity).state is not State.RUNNING:
+        raise TransitionError
+    return job
+
+
 def _verified(store: ControlStore, owner: Worker) -> Job:
     """Check the durable attempt, for example _verified(store, worker).
 
@@ -73,10 +94,7 @@ def _verified(store: ControlStore, owner: Worker) -> Job:
             raise TransitionError
         if store.cancelling(identity):
             raise TransitionError
-        job = store.lookup(Job, identity)
-        if job is None or recover(store, identity).state is not State.RUNNING:
-            raise TransitionError
-        return job
+        return _running_job(store, identity)
 
 
 @contextlib.contextmanager

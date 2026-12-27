@@ -1,0 +1,149 @@
+"""Real, opt-in installed CLI witness run with a private directory argument.
+
+The observer is interrupted only after its ledger descriptor has been seen.
+The worker stays under the user service manager for the whole experiment.
+"""
+
+import asyncio
+import json
+import os
+import signal
+import sys
+import tempfile
+import typing as typ
+from pathlib import Path
+from unittest import mock
+
+import khufu
+from khufu.adapters.commands import service_argv
+from khufu.adapters.commands.supervision import UserServices
+from khufu.adapters.ledger import ledger
+from khufu.application.ledger import append
+from khufu.application.supervision import supervise
+from khufu.domain.ledger import Digest, Environment, Idempotency, Plan
+from khufu.domain.submission import Manager, Request
+from khufu.domain.supervision import Attempt, Verdict
+from tests.test_supervision_wheel import _wait
+
+
+async def _connected(pid: int, database: Path) -> None:
+    """Wait for the independent observer to open this exact ledger."""
+    directory = Path(f"/proc/{pid}/fd")
+    await asyncio.to_thread(
+        _wait, lambda: any(path.resolve() == database for path in directory.iterdir())
+    )
+
+
+async def _command(expected: int, *args: str) -> dict[str, typ.Any]:
+    """Invoke only the installed executable with singleton channel assertions.
+
+    Returns
+    -------
+    dict
+        A decoded public response from the right output stream.
+    """
+    child = await asyncio.create_subprocess_exec(
+        str(Path(sys.executable).with_name("khufu")),
+        *args,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    try:
+        if expected == 130:
+            await _connected(
+                child.pid, Path(os.environ["XDG_STATE_HOME"]) / "khufu" / "ledger.db"
+            )
+            child.send_signal(signal.SIGINT)
+        out, err = await asyncio.wait_for(child.communicate(), 10)
+        assert child.returncode == expected, (out, err)
+        assert not (out if expected else err), "Mixed output"
+        return json.loads(err if expected else out)
+    finally:
+        if child.returncode is None:
+            child.kill()
+            await asyncio.wait_for(child.wait(), 5)
+
+
+if typ.TYPE_CHECKING:
+    from khufu.ports.supervision import WorkerStore
+
+
+def _observers(
+    store: WorkerStore, host: UserServices, attempt: Attempt, query: tuple[str, ...]
+) -> None:
+    """Hold until two separately launched observers leave the worker intact."""
+    directory = host.directory
+    try:
+        _wait((directory / "ready").exists)
+        owner = store.worker(attempt.job)
+        assert owner, "No claimed worker"
+        for code, options in ((9, ("--wait-timeout", "50ms")), (130, ())):
+            result = asyncio.run(_command(code, *query, *options))
+            assert result["status"] == "error", "Missing failure envelope"
+            assert owner == store.worker(attempt.job), "Unexpected ownership change"
+            assert owner.classify(host.inspect(attempt)) is Verdict.LIVE, "Lost service"
+            print(code, owner.invocation, "active")
+    finally:
+        (directory / "release").touch()
+
+
+def witness(root: Path) -> None:
+    """Verify observer exits followed by the same worker's durable success."""
+    directory = root / "khufu"
+    directory.mkdir(mode=0o700)
+    directory.chmod(0o700)
+    host = UserServices(directory)
+    env = Digest(b"episodic")
+    req = Request(Plan(Digest(b"plan"), env), ("run", "create"), Digest(b"observer"))
+    manager = Manager(env, os.getuid())
+    with ledger(directory) as store:
+        append(store, Environment(env), req.plan)
+        with mock.patch.object(service_argv, "_ENTRY", "tests.test_jobs_barrier"):
+            supervise(store, host, req, manager)
+        key = store.lookup(Idempotency, env, req.scope, req.key)
+        assert key, "No durable receipt"
+        attempt = Attempt(key.job)
+        name = "job_" + key.job.value.hex()
+        query = ("jobs", "get", name, "--wait")
+        _observers(store, host, attempt, query)
+        _wait(lambda: getattr(store.worker(key.job), "stop", None))
+        reply = asyncio.run(_command(0, *query))
+        assert reply["result"]["state"] == "succeeded", "Missing terminal state"
+        assert reply["job_id"] == name, "Wrong job observed"
+        _wait(lambda: getattr(host.inspect(attempt), "load", None) == "not-found")
+        print(name, "succeeded", "collected")
+    _controls(name)
+
+
+def _controls(name: str) -> None:
+    """Check all public control routes with the same installed command."""
+    listing = asyncio.run(_command(0, "jobs", "list", "--limit", "1"))
+    assert listing["result"]["items"] == [name], "Missing public identity"
+    asyncio.run(_command(0, "profile", "create", "local", "--deadline-seconds", "7"))
+    with mock.patch.dict(os.environ, {"KHUFU_PROFILE": "local"}):
+        preview = asyncio.run(_command(0, "jobs", "resume", name, "--dry-run"))
+        assert preview["result"]["source"] == "profile", "Profile not selected"
+        assert preview["result"]["timeout_seconds"] == 7, "Budget lost"
+    result = asyncio.run(_command(0, "jobs", "cancel", name))
+    assert result["result"]["state"] == "succeeded", "Late cancellation won"
+    asyncio.run(_command(6, "jobs", "prune"))
+    asyncio.run(_command(0, "jobs", "prune", "--job", name))
+    asyncio.run(_command(4, "jobs", "get", name))
+    print("listed, previewed, retained success, pruned and confirmed missing")
+
+
+def main() -> None:
+    """Require a wheel import and clean up only the owned temporary state."""
+    assert khufu.__file__, "Missing installation"
+    assert Path(khufu.__file__).is_relative_to(sys.prefix), "Checkout import"
+    with tempfile.TemporaryDirectory(dir=sys.argv[1]) as private:
+        path = Path(private).resolve()
+        path.chmod(0o700)
+        os.environ["XDG_STATE_HOME"] = str(path)
+        os.environ["XDG_CONFIG_HOME"] = str(path)
+        witness(path)
+    assert not path.exists(), "Left job witness behind"
+
+
+if __name__ == "__main__":
+    main()
