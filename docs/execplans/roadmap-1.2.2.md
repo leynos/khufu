@@ -1,6 +1,6 @@
 # 1.2.2. Capture Corbusier operator hosting
 
-Status: COMPLETE.
+Status: APPROVED for review remediation.
 
 ## Purpose and conformance basis
 
@@ -32,10 +32,10 @@ Do not infer ownership of existing resources from names.
 ## Tolerances (exception triggers)
 
 Measure net additions with `git diff --numstat 568e19d` after staging. Exclude
-ExecPlans. Allow 150 lines of test code for decoding and exercising the record,
-160 lines of configuration for one TOML fixture covering both services and the
-chart, and 40 lines of documentation for roadmap and provenance. Reassess
-before exceeding any category or altering contracts.
+ExecPlans. Allow 230 lines of test and Make code for decoding and exercising
+the record, 160 lines of configuration for one TOML fixture covering both
+services and the chart, and 40 lines of documentation for roadmap and
+provenance. Reassess before exceeding any category or altering contracts.
 
 ## Risks
 
@@ -151,3 +151,45 @@ empty username and the position of the encoded Valkey password. The new test
 failed on the missing URI template, then all five focused tests passed with a
 synthetic encoded component. The template preserves the helper's password-only
 authentication and contains no credentials.
+
+## EP-M2. Repeat the real render and exercise binding failures
+
+- [x] 2026-12-27 11:54 UTC. After the URI repair, 143 tests and both
+  hosted jobs passed on `4a53f32`.
+- [ ] Automate the render comparison, binding mutations and URI round trip.
+
+Review highlighted the difference between recorded fixture checks and the
+manual render. Under the owner's authorization to revise plans, allow 230 net
+code lines instead of 150. The original 94 test lines leave 56 for negative
+cases and the property. The additional 80 cover a dedicated Make target and an
+explicit pytest render check. Keep other budgets unchanged. The new target
+requires a local Corbusier Git repository and Helm. Ordinary pytest collection
+must remain independent of both. No network fetch, untrusted shell
+interpolation or automatic skips are needed.
+
+Run `make test-corbusier-render CORBUSIER_REPO="$repo"` with the absolute path
+of a local repository containing the pinned revision. Export only the pinned
+chart to a private build directory using `git archive`. Render with the EP-M1
+arguments. Compare kinds, names and the two optional references against the
+fixture in an explicitly invoked pytest file under `tests/`. Fail on a missing
+prerequisite. First run the comparison against a render with a wrong Secret
+name and require the specific binding failure. Retain only safe comparison
+results. Never apply the chart.
+
+For each binding perturb the recorded key and require a diagnostic from the
+same check as the positive test. Generate arbitrary Unicode components with
+Hypothesis, percent-encode them with no safe delimiters, and verify that
+parsing the URI preserves the empty username, decoded component, host and port.
+Include reserved delimiters and non-ASCII text explicitly. Run the focused
+tests and the full EP-M1 gates. Revert this increment together if it fails to
+reproduce the pinned chart.
+
+Revision note: automate the previously manual comparison and preserve the
+source-only boundary of ordinary fixture tests. No scheduled reporting workflow
+is part of the diff against the verified base.
+
+Peer review requires the pinned chart tree with Git replacements disabled, a
+quoted environment variable for the repository path, and no raw YAML in logs.
+Compare resource identities with multiplicity. Require one Deployment, one
+intended container and one reference per binding against an independent probe
+name. Check the recorded template with a double-encoding mutation.
