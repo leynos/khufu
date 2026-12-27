@@ -667,25 +667,36 @@ runs the protocol probe with closed input. Other wheel witnesses can reuse the
 
 ## Extending the host check
 
-The console composes `khufu.adapters.doctor.inspect_host` with
+The console supplies UID and environment to `khufu.adapters.doctor.collect`.
+The resulting evidence separates metadata and tool availability from the pure
+`permitted` decision. Compose `inspect_host` with
 `khufu.application.doctor.diagnose`. The adapter reads Linux metadata and
 selects a subset of the fixed Cuprum host catalogue. It rebuilds each command
 from the catalogue before execution. Cluster queries are outside this subset,
-even when the caller provides a complete cluster target. The two session tools
+even when the caller provides a complete cluster target. The session tools
 share that catalogue but have a separate project from the four substrate tools.
 Extend the single catalogue and the independent CmdMox vectors together.
 
 Collect public scalar observations only. Discard unrecognized process data,
 paths and child diagnostics. Each process has a five-second deadline and
 bounded stream capture. The pure policy in `khufu.domain.preflight` supplies
-the ordered check inventory, severity and remediation. The application
-serializes those findings through the shared diagnostic redactor before
-building the existing machine response. Never send a diagnostic stream
-alongside that machine document.
+the ordered check inventory, severity and remediation. The CLI adapter
+`khufu.cli.doctor.response` serializes the findings through the shared
+diagnostic redactor before building the existing machine response. Never send a
+diagnostic stream alongside that machine document.
 
-Run `uv run --locked pytest -q tests/test_doctor.py` for the controlled command
-cases. CmdMox is development-only. Separately test an installed wheel with
-closed stdin on a previously active local engine and with an isolated cold
-home. Record service ownership, child activity, changes in monitored paths and
-both output channels. Engine discovery can open local runtime files. Read-only
+Use `loginctl` only for user properties. Query the login manager using
+`busctl --system --auto-start=no` for its unsigned stop delay. Withhold both
+commands unless an existing session and logind are observable. The effective
+`systemd-oomd` watch list can differ from unit preferences and depends on
+ancestor slices. Querying the daemon risks activation, so report
+`OOMD_UNAVAILABLE` until a non-activating effective observation is qualified.
+Treat ambiguous configuration, including rootless drop-ins, as unavailable and
+withhold Podman entirely.
+
+Run `uv run --locked pytest -q tests/test_doctor*.py` for controlled probes.
+CmdMox is development-only. Separately test an installed wheel with closed
+stdin on a previously active local engine and with an isolated cold home.
+Record service ownership, child activity, changes in monitored paths and both
+output channels. Engine discovery can open local runtime files. Read-only
 describes the requested operations and excludes intentional repairs.

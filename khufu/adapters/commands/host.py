@@ -50,6 +50,25 @@ def _version(program: str, text: str) -> Readings:
     return {program.upper() + "_VERSION": match[1]} if match else {}
 
 
+def _storage(store: dict) -> bool | None:
+    """Require Podman's overlay driver on a recognized local backing store.
+
+    Returns
+    -------
+    bool | None
+        None when local storage cannot be established.
+    """
+    driver = store.get("graphDriverName")
+    if not isinstance(driver, str):
+        return None
+    if driver != "overlay":
+        return False
+    backing = store.get("graphStatus", {}).get("Backing Filesystem")
+    if not isinstance(backing, str):
+        return None
+    return backing in {"xfs", "extfs", "ext4", "btrfs"}
+
+
 def _info(text: str) -> Readings:
     """Discard paths and arbitrary strings from the engine document.
 
@@ -68,10 +87,11 @@ def _info(text: str) -> Readings:
         observations["PODMAN_ROOTLESS"] = rootless
     if isinstance(host.get("cgroupManager"), str):
         observations["PODMAN_CGROUP"] = host["cgroupManager"] == "systemd"
-    if isinstance(data.get("store", {}).get("graphDriverName"), str):
-        observations["STORAGE"] = data["store"]["graphDriverName"] == "overlay"
+    observations["STORAGE"] = _storage(data.get("store", {}))
     if host.get("logDriver") in {"journald", "k8s-file", "json-file"}:
         observations["LOG_DRIVER"] = host["logDriver"]
+    elif isinstance(host.get("logDriver"), str):
+        observations["LOG_DRIVER"] = False
     return observations
 
 
@@ -87,10 +107,22 @@ def _session(text: str) -> Readings:
     result: Readings = {}
     if fields.get("Linger") in {"yes", "no"}:
         result["LINGERING"] = fields["Linger"] == "yes"
-    delay = fields.get("UserStopDelayUSec", "")
-    if re.fullmatch(r"infinity|[0-9]{1,16}(?:us|ms|s|min)?", delay):
-        result["STOP_DELAY"] = delay
     return result
+
+
+def _delay(text: str) -> Readings:
+    """Read the login manager's unsigned microsecond property, including infinity.
+
+    Returns
+    -------
+    Readings
+        A delay such as 10000000us when available.
+    """
+    match = re.fullmatch(r"t ([0-9]{1,20})", text.strip())
+    if not match or (value := int(match[1])) >= 2**64:
+        return {}
+    delay = "infinity" if value == 2**64 - 1 else f"{value}us"
+    return {"STOP_DELAY": delay}
 
 
 def _parse(command: cuprum.SafeCmd, text: str) -> Readings:
@@ -102,6 +134,8 @@ def _parse(command: cuprum.SafeCmd, text: str) -> Readings:
         Safe host evidence.
     """
     match command.argv[0]:
+        case "--system":
+            return _delay(text)
         case "info":
             return _info(text)
         case "show-user":
@@ -112,6 +146,9 @@ def _parse(command: cuprum.SafeCmd, text: str) -> Readings:
             return {}
         case _:
             return _version(command.program, text)
+
+
+_TIMEOUT = 5.0
 
 
 async def _observe(command: cuprum.SafeCmd) -> Readings:
@@ -131,7 +168,7 @@ async def _observe(command: cuprum.SafeCmd) -> Readings:
     with contextlib.suppress(
         OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError
     ):
-        async with asyncio.timeout(5):
+        async with asyncio.timeout(_TIMEOUT):
             result = await command.run(context=context, capture=False, echo=True)
         if result.exit_code == 0 and captured.tell() <= _MAX_OUTPUT:
             return _parse(command, captured.getvalue())
