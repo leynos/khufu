@@ -901,3 +901,21 @@ moved from missing to OK after creation, unavailable under a mode 000 parent,
 then OK after restoring mode 0700. A corrupt private database yielded
 `STORAGE_UNAVAILABLE` alongside `LOG_DRIVER_TAIL_RISK` for explicit journald.
 Fixture removal was verified. No host configuration was changed.
+
+### Version qualification for downstream assessment 8127812397
+
+A shared doctor reading must distinguish a qualified release from a pre-release
+before creation compares the numeric pin. Withhold the reading for a hyphen
+suffix after the numeric version or malformed build metadata. Accept the public
+numeric version of a release with a valid build suffix, including Helm's Git
+identifier. Keep kind's trailing Go and platform fields out of the observation.
+No suffix text reaches the report.
+
+The lead reported nine local gates and 917 tests passing at `2282b71`. Six
+negative controls then failed and the dotted Helm metadata control passed.
+After the change, 229 focused cases and one snapshot passed. Ruff, ty and
+CodeScene passed. Staged package tree
+`461e1a1bfba3efccbbbb3a100796e9dd10978343` produced wheel SHA-256
+`f38518e54ffe0a41d8ec76d3ed380ba39431f267debafe6097c687c15b2e97cf`. The same
+isolated warm trace and passive permission and SQL controls passed again under
+`pr80-releases/doctor`. The installed doctor still returned exit 3.

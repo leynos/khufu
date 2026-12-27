@@ -80,6 +80,8 @@ summarizes the observations. Doctor does not apply the suggested fixes.
   `PATH`. Versions and positive resource counters are observations until a
   platform lock qualifies them. An observed value alone does not establish
   compatibility.
+- Pre-release tools produce an unavailable version finding. Use a stable
+  release. Build metadata such as Helm's Git identifier is allowed.
 - For a remote or ambiguous Podman connection, select the local rootless
   engine explicitly outside Khufu. Doctor skips engine queries on a cold store.
   Unexamined connection or storage drop-ins also prevent the version probe. Do

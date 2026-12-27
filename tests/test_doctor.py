@@ -372,3 +372,19 @@ def test_hidden_parent(tmp_path: Path) -> None:
         )
     assert observed is None, "Inaccessible directory reported missing"
     assert store is None, "Unreadable store reported inactive"
+
+
+@pytest.mark.parametrize(
+    "suffix",
+    ["-alpha.0", "-rc.1+gabc", "-dev", "+", "+gabc..xyz", "+gabc/xyz"],
+)
+def test_unqualified_version(suffix: str) -> None:
+    """Never project a pre-release or malformed build as a stable release."""
+    sample = f"kind v0.32.0{suffix} go1.26.3 linux/amd64"
+    assert not host._version("kind", sample), "Unqualified version became stable"
+
+
+def test_build_metadata() -> None:
+    """A stable release can carry valid build metadata without leaking it."""
+    observed = host._version("helm", "v4.1.1+g5123004.build-2")
+    assert observed == {"HELM_VERSION": "4.1.1"}, "Build metadata changed the pin"
