@@ -1,7 +1,8 @@
 # 1.4.4. Expose command metadata and the installed workflow skill
 
-Status: Local and hosted gates passed at `6b0625a`. PR #65 must land before
-final integration verification and merge. Formal review remains open.
+Status: Local gates passed for `9e7658d` and hosted checks passed on merge
+`5a74e4b` with a newer predecessor. PR #65 must land before final integration
+verification and merge. Formal review remains open.
 
 ## Purpose
 
@@ -765,9 +766,29 @@ removed search permission on its own scratch directory, verified a real
 The lead approved 950 test and fixture lines for these filesystem controls.
 Against `6ad1a2f`, the revision adds 949 net test and fixture lines and 446
 production Python lines. Ruff, ty, Pylint, DF12 and duplication checks passed.
-The focused run below passed 135 tests including the installed checks. Full
-gates and hosted results for this repair remain pending.
+The focused run below passed 135 tests including the installed checks.
 
 ```sh
 uv run --locked pytest -q tests/test_{console_context,protocol_channels,installed_context}.py --tb=short
 ```
+
+### Skill access repair verification
+
+PR #67 head `9e7658deb464d2410e1293958cb42f59b11b749c` has local gate tree
+`1ae849bc55fea29b2b47ba7b9192ff0921cab505` with predecessor
+`6ad1a2f7cd13da51b5b234561f46c5f3cda2f39f`. All nine Make targets exited zero
+in sequence. Logs are `/tmp/<target>-khufu144-skills.out` for `fmt`,
+`check-fmt`, `typecheck`, `lint`, `test`, `test-workflow-contracts`, `audit`,
+`markdownlint` and `nixie`. Pytest passed 631 tests and six snapshots in 83.60
+seconds with one worker. The audit excluded the unpublished local package
+`khufu-cli` 0.1.0.
+
+GitHub merged that head into `67ba1171e385c014e21b6f6d1606c47e2b88c99a` for
+both hosted runs. This newer predecessor includes additional Episodic tests. On
+that merge, `5a74e4bd145fac95d4f0d693a3a7409ccf1fd63f`,
+[CI](https://github.com/leynos/khufu/actions/runs/52152303487) reported 786
+passes, six snapshots, one warning and 97.80% coverage. Its separate workflow
+suite passed 84 cases.
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52152303548) also
+passed 786 tests and six snapshots. Refresh the observability warning and
+repeat integration checks against the landed PR #65 revision.
