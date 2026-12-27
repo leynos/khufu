@@ -5,7 +5,8 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current.
 
-Status: IMPLEMENTED (predecessor review pending)
+Status: Local and hosted gates passed for the 2e15d3c increment. Formal review
+and integration after PR #59 lands remain open.
 
 Branch: `roadmap-1.2.3`
 
@@ -178,8 +179,8 @@ The eight pending cases live in
 `tests/fixtures/baseline/hazards/register.toml`. The independent expectations in
 `tests/test_source_hazards.py` cover the five normalized design paragraphs and
 retain the exact source identities in the table above. No closure or runtime
-reproduction is claimed. PR #72 landed as `bf4d5c3`. PR #59 remains open at
-`8aacad2`, so acceptance still depends on the Corbusier baseline.
+reproduction is claimed. PR #72 landed as `bf4d5c3`. The assessed base was
+`8aacad2`. Acceptance still depends on PR #59, the Corbusier baseline.
 
 On 27 December 2026 both PRs targeted
 `568e19d79cd89776ad07c6241718c335a3df4f5e`. PR #72 advanced to
@@ -491,7 +492,7 @@ local logs are at `/tmp/<target>-khufu123-merged-f6a83ae.out`.
 
 ### Both baseline records together
 
-After #72 landed, #59 integrated the same squash. The comparison now targets
+After #72 landed, #59 integrated the same squash. The comparison then targeted
 the Corbusier baseline PR at `105fe28`, the remaining open prerequisite. The
 combined candidate `0c54bb6` plus `105fe28` passed the nine Make targets above,
 including 298 tests. The logs are at `/tmp/<target>-khufu123-105fe28.out`. No
@@ -499,6 +500,46 @@ hazard changes state because of this integration.
 
 ### Local verification on the updated stack
 
-The candidate at `17945c3` with predecessor `8aacad2` passed all nine local
-Make gates, including 303 tests. The audit excluded the unpublished local
-package.
+The nine local gates tested the integration of
+`17945c3c96689b68700e35cf7fb1efbadcd30259` with
+`8aacad2eb62c28ba3363d529c51903cf0791706b`. The suite passed 303 tests. The
+audit excluded the unpublished local package. Reconstructing the clean merge
+from the two parents gives tree `885f66b3357601c30c3ce3d75979cab61bb34ee2`. The
+gate logs omit the tree ID. The published tree
+`f7dd4b9898a4572a35dd5037f1dab4662925addc` differs only in this ExecPlan.
+
+```sh
+git merge-tree --write-tree 17945c3 8aacad2
+git diff --stat 885f66b3357601c30c3ce3d75979cab61bb34ee2 2e15d3c
+```
+
+Each local gate exited zero. The test target used one pytest worker. The logs
+follow in execution order.
+
+- `make fmt` — `/tmp/fmt-khufu-roadmap-1.2.3-integrated.out`
+- `make check-fmt` — `/tmp/check-fmt-khufu-roadmap-1.2.3-integrated.out`
+- `make typecheck` — `/tmp/typecheck-khufu-roadmap-1.2.3-integrated.out`
+- `make lint` — `/tmp/lint-khufu-roadmap-1.2.3-integrated.out`
+- `make test` — `/tmp/test-khufu-roadmap-1.2.3-integrated.out`
+- `make test-workflow-contracts` —
+  `/tmp/test-workflow-contracts-khufu-roadmap-1.2.3-integrated.out`
+- `make audit` — `/tmp/audit-khufu-roadmap-1.2.3-integrated.out`
+- `make markdownlint` — `/tmp/markdownlint-khufu-roadmap-1.2.3-integrated.out`
+- `make nixie` — `/tmp/nixie-khufu-roadmap-1.2.3-integrated.out`
+
+The later documentation checks used
+`/tmp/<target>-khufu-roadmap-1.2.3-evidence.out`.
+
+### Hosted verification at `2e15d3c`
+
+The assessed head was `2e15d3c9ad0c8664e0fcadc866828c3f557d183c` against
+`8aacad2eb62c28ba3363d529c51903cf0791706b`. The local suite passed 303 tests.
+Hosted
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52143769053) and
+[CI](https://github.com/leynos/khufu/actions/runs/52143769118) passed on that
+head. PR #59 has since advanced. Require its merge first, then verify the
+landed base, integrated head, local gates, required hosted checks and formal
+review before merging this increment.
+
+The eight hazards remain pending with their assigned owners. The manual Helm
+render check remains separate from this indexing receipt.
