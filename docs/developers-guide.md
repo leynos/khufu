@@ -296,3 +296,26 @@ Always pin a full 40-character commit: a fix to the contract arrives as a pin
 bump, never as a local copy of the rules. The command exits 0 when every clause
 holds, 1 with one `clause: message` line per violation, and 2 when the tree or
 the configuration cannot be read.
+
+## Qualifying runtime wheels
+
+Use a fresh environment and empty uv cache to check the locked runtime on Linux
+with CPython 3.14. A warm cache can contain locally built wheels. Run this from
+the repository root in Bash.
+
+```bash
+(
+  set -eu
+  mkdir -p build/.venv
+  root=$(mktemp -d "$PWD/build/.venv/runtime.XXXXXXXX")
+  export UV_CACHE_DIR="$root/cache" UV_PROJECT_ENVIRONMENT="$root/venv"
+  uv sync --locked --no-dev --no-build --no-install-project --python 3.14
+  "$root/venv/bin/python" -I -c 'import cyclopts, cuprum, femtologging, espresso'
+  uv pip freeze --python "$root/venv/bin/python"
+)
+```
+
+The imports must succeed and the installed versions must match `uv.lock`. The
+espressoTUI distribution provides `espresso`. The current femtologging pin is a
+PyPI beta with a CPython 3.14 Linux x86-64 wheel. This check covers the
+dependency closure. Qualify the packaged Khufu application separately.

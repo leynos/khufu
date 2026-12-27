@@ -1,6 +1,6 @@
 # 1.3.1. Install the Khufu runtime from locked wheels
 
-Status: APPROVED under the owner's marathon instructions.
+Status: COMPLETE.
 
 ## Purpose and context
 
@@ -58,8 +58,9 @@ new absolute path under the checkout's ignored build directory. Run the
 following before editing and expect a missing import.
 
 ```bash
-export UV_PROJECT_ENVIRONMENT="$PWD/build/runtime-red"
-export UV_CACHE_DIR="$PWD/build/runtime-wheel-cache"
+mkdir -p build/.venv
+export UV_PROJECT_ENVIRONMENT="$PWD/build/.venv/runtime-red"
+export UV_CACHE_DIR="$PWD/build/.venv/runtime-wheel-cache"
 uv sync --locked --no-dev --no-build --no-install-project --python 3.14
 for module in cyclopts cuprum femtologging espresso; do
   "$UV_PROJECT_ENVIRONMENT/bin/python" -I -c "import $module"
@@ -91,7 +92,7 @@ cluster, published version or consumer pin changes here.
 ## Progress
 
 - [x] 2026-12-27 11:19 UTC. Resolved all four wheels in a dry run.
-- [ ] EP-M1. Verify installation and record the result.
+- [x] 2026-12-27 11:21 UTC. EP-M1 passed cold and repeat installation.
 
 ## Surprises & discoveries
 
@@ -104,10 +105,26 @@ open major upgrade. Test the beta as an explicit pin.
 
 ## Outcomes & retrospective
 
-Installation evidence is pending. A dry run establishes resolution only.
+On Linux x86-64, CPython 3.14.7 and uv 0.13.2, all four imports raised
+`ModuleNotFoundError` on the planning commit. The new lock installed eleven
+registry wheels from a cold cache. Every import exited zero. A second sync
+checked eleven packages without installing any. Installed versions matched the
+lock, which records each wheel filename and SHA-256 digest.
+
+The
+[femtologging wheel](https://files.pythonhosted.org/packages/de/50/604a16c0d83219f8f0e8dff137248fdd2a636657e10a29460b1e2e66dd2d/femtologging-0.2.0b1-cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64.whl)
+uses `cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64`. Its SHA-256 is
+`ecffec727358aa37bce18579707a5636420e3b35d76d3cbf9cdf9872ad8677dc`.
 
 ## Revision note
 
 Peer review added isolated imports and a cold cache to exclude false passes.
 Record the PyPI URL and platform tag for the beta wheel. This check covers the
 dependency closure only. Khufu wheel and consumer tests remain separate.
+
+EP-M1 recorded cold and repeat installation. Consumer qualification remains
+separate.
+
+The first Markdown check found third-party licences in the probe directories.
+Use the existing excluded `.venv` directory name under `build` for both the
+environment and cache so the example leaves repository checks usable.

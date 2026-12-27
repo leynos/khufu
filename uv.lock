@@ -160,6 +160,15 @@ wheels = [
 ]
 
 [[package]]
+name = "cuprum"
+version = "0.1.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/41/2a/75534f4578a7437fab7d0075ea5955a1553bf4cf016ab0d9a6e5a24f6f7f/cuprum-0.1.0.tar.gz", hash = "sha256:bdc6ab92b1895613f7bfc35c762376f4830928add3d39061f7b3806d7aa422b4", size = 47214, upload-time = "2025-12-25T23:15:10.091Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/2f/2b/a5ada0f42e8e27c0ce8102256344db5adc339334293431319da06e33a80c/cuprum-0.1.0-py3-none-any.whl", hash = "sha256:b03e813bb56afe75f6cc38ec742091a0b1dc183480630abbaf8f205c984c3e72", size = 60578, upload-time = "2025-12-25T23:15:08.336Z" },
+]
+
+[[package]]
 name = "cyclonedx-python-lib"
 version = "11.12.0"
 source = { registry = "https://pypi.org/simple" }
@@ -208,12 +217,34 @@ wheels = [
 ]
 
 [[package]]
+name = "espressotui"
+version = "1.4.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/67/b8/a128b4bec5e4f144ab9d4470eb4f8668cdb8a1eddeda4f259013d901f15d/espressotui-1.4.0.tar.gz", hash = "sha256:04bfd04db0211a7e1a4d7e4f8af1a96c52430b8277cc972b9d36c5b1ab7c75b8", size = 225215, upload-time = "2026-11-05T09:54:36.295Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/14/95/2f4ca16f2830be282a04f1152fdb61077d9ef2a5620cfc53e21682ddff8d/espressotui-1.4.0-py3-none-any.whl", hash = "sha256:4c87ce312ee23b33916621028d94ef26da5d41ac0655249590967e1fae646247", size = 264061, upload-time = "2026-11-05T09:54:34.727Z" },
+]
+
+[[package]]
 name = "execnet"
 version = "2.1.2"
 source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/bf/89/780e11f9588d9e7128a3f87788354c7946a9cbb1401ad38a48c4db9a4f07/execnet-2.1.2.tar.gz", hash = "sha256:63d83bfdd9a23e35b9c6a3261412324f964c2ec8dcd8d3c6916ee9373e0befcd", size = 166622, upload-time = "2025-11-12T09:56:37.75Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/ab/84/02fc1827e8cdded4aa65baef11296a9bbe595c474f0d6d758af082d849fd/execnet-2.1.2-py3-none-any.whl", hash = "sha256:67fba928dd5a544b783f6056f449e5e3931a5c378b128bc18501f7ea79e296ec", size = 40708, upload-time = "2025-11-12T09:56:36.333Z" },
+]
+
+[[package]]
+name = "femtologging"
+version = "0.2.0b1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/53/9d/95d0dbde400838c63775bc71e5511654deba62a85756377117c88ce7ed93/femtologging-0.2.0b1.tar.gz", hash = "sha256:3d2faf5d1896f9be9a1522358e733ce1bee6684fb24e9d966593134c54a7fad0", size = 995809, upload-time = "2026-11-29T09:07:50.637Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/60/46/d94943382dca595862435f7300c24ae937d462d2bda2997d4d23745a17ad/femtologging-0.2.0b1-cp314-cp314-macosx_10_12_x86_64.whl", hash = "sha256:4c6e79a898ebe28fbbc9017fc297ec9cdc0f889a2a4eed11643005552463d991", size = 2682452, upload-time = "2026-11-28T17:59:16.957Z" },
+    { url = "https://files.pythonhosted.org/packages/64/1a/3564af12ac8faf4b34b27fd5e08f956c4820eb796a52b320b34d8ec9ac27/femtologging-0.2.0b1-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:a89b14d5996813de29cc9bb37fcbf908ef5f34adad3d28b5b7352d419da0a3dd", size = 2596687, upload-time = "2026-11-28T17:59:18.312Z" },
+    { url = "https://files.pythonhosted.org/packages/de/50/604a16c0d83219f8f0e8dff137248fdd2a636657e10a29460b1e2e66dd2d/femtologging-0.2.0b1-cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:ecffec727358aa37bce18579707a5636420e3b35d76d3cbf9cdf9872ad8677dc", size = 5074135, upload-time = "2026-11-28T17:59:19.962Z" },
+    { url = "https://files.pythonhosted.org/packages/c6/3c/babde5e14eb0545b38edf90e0e3098cfc32427c96ec6f616e7ba1d0ecb61/femtologging-0.2.0b1-cp314-cp314-manylinux_2_28_aarch64.whl", hash = "sha256:893f2e9bd83d31b2a6a613832508279342204d189bbd409e50f0a9c47c4fc7ac", size = 5355712, upload-time = "2026-11-28T17:59:21.415Z" },
+    { url = "https://files.pythonhosted.org/packages/39/16/3797917bc141cbe93e2a8aab3c08fea37de180105c407af9037fb9a6fccb/femtologging-0.2.0b1-cp314-cp314-win_amd64.whl", hash = "sha256:b48baeb3ab096a1c59faf94848c85d028c8baa9e102b8cf5e85448e35565f13a", size = 2439819, upload-time = "2026-11-28T17:59:23.171Z" },
 ]
 
 [[package]]
@@ -337,10 +368,15 @@ wheels = [
 name = "khufu-cli"
 version = "0.1.0"
 source = { editable = "." }
+dependencies = [
+    { name = "cuprum" },
+    { name = "cyclopts" },
+    { name = "espressotui" },
+    { name = "femtologging" },
+]
 
 [package.dev-dependencies]
 dev = [
-    { name = "cyclopts" },
     { name = "hypothesis" },
     { name = "interrogate" },
     { name = "pip-audit" },
@@ -356,10 +392,15 @@ dev = [
 ]
 
 [package.metadata]
+requires-dist = [
+    { name = "cuprum", specifier = "==0.1.0" },
+    { name = "cyclopts", specifier = "==4.25.2" },
+    { name = "espressotui", specifier = "==1.4.0" },
+    { name = "femtologging", specifier = "==0.2.0b1" },
+]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "cyclopts", specifier = "==4.25.2" },
     { name = "hypothesis", specifier = "==6.170.42" },
     { name = "interrogate" },
     { name = "pip-audit" },
