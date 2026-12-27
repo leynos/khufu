@@ -66,6 +66,48 @@ def _options(argv: tuple[str, ...]) -> tuple[str, ...]:
     return tuple(itertools.takewhile(lambda arg: arg != "--", argv))
 
 
+def _switch(argv: tuple[str, ...], flag: str) -> bool | None:
+    """Read one global switch using the same boolean grammar as the registry.
+
+    Returns
+    -------
+    bool | None
+        False when absent or disabled, True when enabled, and None for an
+        invalid assignment or duplicate, such as --json --json=false.
+    """
+    matches = [arg for arg in _options(argv) if arg.partition("=")[0] == flag]
+    if not matches:
+        return False
+    if len(matches) != 1:
+        return None
+    _, assigned, value = matches[0].partition("=")
+    if not assigned:
+        return True
+    try:
+        return cyclopts.convert(bool, [value])
+    except cyclopts.CycloptsError:
+        return None
+
+
+def _help_path(argv: tuple[str, ...]) -> tuple[str, ...] | None:
+    """Remove only validated global controls from a help request.
+
+    Returns
+    -------
+    tuple[str, ...] | None
+        For example, doctor --help --json=true selects doctor. Invalid
+        controls return None, distinct from an empty root command path.
+    """
+    controls = {"--json", "--no-input"}
+    if any(_switch(argv, flag) is None for flag in controls):
+        return None
+    return tuple(
+        arg
+        for arg in argv
+        if arg not in {"-h", "--help"} and arg.partition("=")[0] not in controls
+    )
+
+
 def _help(app: cyclopts.App, argv: tuple[str, ...]) -> Success | Failure:
     """Describe only known command paths, never echoing unknown input.
 
@@ -74,9 +116,9 @@ def _help(app: cyclopts.App, argv: tuple[str, ...]) -> Success | Failure:
     Success | Failure
         Public command vocabulary or a fixed input error.
     """
-    path = tuple(
-        token for token in argv if token not in {"--json", "--no-input", "-h", "--help"}
-    )
+    path = _help_path(argv)
+    if path is None:
+        return _INVALID
     names = [" ".join(item.path) for item in COMMANDS if item.path[: len(path)] == path]
     if not names:
         return _INVALID
@@ -182,9 +224,8 @@ def invoke(
         The shell classification, including 130 for client interruption.
     """
     tokens = tuple(argv)
-    machine = not stdout.isatty() or any(
-        token.partition("=")[0] == "--json" for token in _options(tokens)
-    )
+    # Invalid JSON switches still require a machine-readable input error.
+    machine = not stdout.isatty() or _switch(tokens, "--json") is not False
     try:
         status, message = _response(tokens, operation, machine=machine)
     except KeyboardInterrupt:

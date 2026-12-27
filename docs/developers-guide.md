@@ -519,10 +519,30 @@ and ownership before acting on a reference.
 
 Stage immutable, redacted plan and resource objects before appending their
 references. Name each private file with its lowercase SHA-256 hex digest in a
-dedicated local object directory. The storage adapter's
-`ledger_location.resolve` checks the permissions and digest before returning
-bytes. Refuse missing or mismatched objects. Resolving a record does not
-authorize cluster mutation.
+dedicated local object directory. Both state and object directories require
+absolute paths without parent traversal. The filesystem adapter checks every
+ancestor for symlinks and repository markers before it reads private bytes.
+
+At composition time bind the object directory to the filesystem reader. Use the
+same `ObjectReader` port for plans, inventory and evidence. A test may
+substitute a reader. The application always verifies the digest before it
+returns bytes. For example, with the job above and a configured directory,
+resolve the reviewed plan as follows.
+
+```python
+from functools import partial
+
+from khufu.adapters.ledger_location import read_object
+from khufu.application.ledger import resolve
+
+reader = partial(read_object, directory)
+reviewed = resolve(reader, job.plan)
+```
+
+Refuse missing or mismatched objects. Resolving a record does not authorize
+cluster mutation. If schema creation fails with
+`ledger migration v2 transaction failed`, preserve the database and sidecars.
+The diagnostic identifies the failed migration without exposing row contents.
 
 Both `Digest(identity)` and `Digest.of(identity)` hash their inputs, including
 32-byte inputs. Only the internal decoder restores stored bytes directly. This
@@ -552,12 +572,14 @@ Use `khufu.application.jobs.advance` for one transition and `recover` to read
 the state by job identity. A job starts queued. The service reserves the writer
 before replaying prior transitions. For an intent or an observation, it writes
 the existing ledger event and classified history row in the same transaction.
-The storage port verifies that the job owns the step and that the event belongs
-to that step with the corresponding intent or outcome kind. It rejects a
-mismatched reference before writing the classification. The history is the sole
-source of current state. Only after a successful commit may an executor start
-its effect. For example, with a registered step in a running job, the following
-records an observation.
+The service and storage adapter share `khufu.domain.jobs.effect_event`. The
+fingerprint hashes the job, step and attempt digests in that order, followed by
+one byte for the event kind. The adapter verifies step ownership, recomputes
+the fingerprint and requires the stored event to have the expected step and
+kind. It rejects a mismatch before classifying the event. The history is the
+sole source of current state. Only after a successful commit may an executor
+start its effect. For example, with a registered step in a running job, the
+following records an observation.
 
 ```python
 from khufu.application.jobs import advance

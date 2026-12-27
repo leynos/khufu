@@ -249,6 +249,12 @@ def test_observation_boundaries(tmp_path: Path) -> None:
         )
         success = observed(j.Result.SUCCESS)
         advance(store, JOB, success)
+        prefix = JOB.value + STEP.value + FIRST.attempt.value
+        fingerprints = [row.event for row in store.events(JOB)]
+        assert fingerprints == [
+            Digest.of(prefix + b"\x01"),
+            Digest.of(prefix + b"\x02"),
+        ], "Event identity changed"
         with pytest.raises(j.TransitionError, match="illegal_transition"):
             advance(store, JOB, observed(j.Result.FAILURE))
         assert store.history(JOB)[-1] == success, "Original outcome overwritten"
@@ -270,7 +276,9 @@ def test_ambiguous_sibling() -> None:
     assert sibling.outcome is None, "Unobserved outcome fabricated"
 
 
-@pytest.mark.parametrize("source", ["another job", "another step", "wrong kind"])
+@pytest.mark.parametrize(
+    "source", ["another job", "another step", "wrong kind", "wrong attempt"]
+)
 @pytest.mark.parametrize("change", [FIRST, observed(j.Result.SUCCESS)])
 def test_unrelated_event(
     tmp_path: Path, source: str, change: j.Intent | j.Observation
@@ -280,12 +288,20 @@ def test_unrelated_event(
     from khufu.domain import ledger as m
 
     other = Digest.of(b"other")
-    event = Digest.of(b"event")
     sibling = Digest.of(b"sibling")
-    sources = {"another job": other, "another step": sibling, "wrong kind": STEP}
+    sources = {
+        "another job": other,
+        "another step": sibling,
+        "wrong kind": STEP,
+        "wrong attempt": STEP,
+    }
     kinds = (EventKind.INTENT, EventKind.OUTCOME)
     if isinstance(change, j.Observation):
         kinds = (EventKind.OUTCOME, EventKind.INTENT)
+    # Keep the fingerprint valid for step and kind mutations so that the SQL
+    # association check must independently detect the substituted row.
+    attempt = other if source == "wrong attempt" else change.attempt
+    event = Digest.of(JOB.value + STEP.value + attempt.value + bytes([kinds[0]]))
     kind = kinds[1] if source == "wrong kind" else kinds[0]
     row = m.Event(event, sources[source], kind)
     with ledger(tmp_path) as store:

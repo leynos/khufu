@@ -53,6 +53,9 @@ def _check_path(path: Path) -> None:
     LedgerError
         If storage cannot safely be created here.
     """
+    if not path.is_absolute() or ".." in path.parts:
+        message = "invalid ledger path"
+        raise LedgerError(message)
     backing = Path(path.anchor)
     for parent in (*reversed(path.parents), path):
         if not parent.exists(follow_symlinks=False):
@@ -90,15 +93,7 @@ def prepare(directory: Path) -> Path:
     -------
     Path
         The validated database filename.
-
-    Raises
-    ------
-    LedgerError
-        For ambiguous directory paths.
     """
-    if not directory.is_absolute() or ".." in directory.parts:
-        message = "invalid ledger path"
-        raise LedgerError(message)
     _check_path(directory)
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     _private(directory, stat.S_IFDIR | 0o700)
@@ -112,29 +107,25 @@ def prepare(directory: Path) -> Path:
     return path
 
 
-def resolve(directory: Path, reference: Digest) -> bytes:
-    """Verify an immutable object, for example resolve(cache, plan.plan).
+def read_object(directory: Path, reference: Digest) -> bytes:
+    """Read private bytes, for example read_object(cache, plan.plan).
 
     Returns
     -------
     bytes
-        Canonical object bytes verified against their content address.
+        Unverified bytes for the application digest check.
 
     Raises
     ------
     LedgerError
-        If the object is unsafe, missing or different.
+        If the object path is unsafe or missing.
     """
     try:
         _check_path(directory)
         _private(directory, stat.S_IFDIR | 0o700)
         path = directory / reference.value.hex()
         _private(path, stat.S_IFREG | 0o600)
-        data = path.read_bytes()
+        return path.read_bytes()
     except OSError:
         message = "ledger object unavailable"
         raise LedgerError(message) from None
-    if Digest.of(data) != reference:
-        message = "ledger object mismatch"
-        raise LedgerError(message)
-    return data

@@ -4,7 +4,7 @@ import sqlite3
 
 from khufu.adapters.ledger_schema import bind_digest
 from khufu.domain import jobs as j
-from khufu.domain.ledger import Digest, EventKind, LedgerError
+from khufu.domain.ledger import Digest, Event, LedgerError
 
 HISTORY = (
     "CREATE TABLE job_history (sequence INTEGER PRIMARY KEY,"
@@ -62,10 +62,32 @@ def record(
             ids,
         )
         return
+    _record_effect(db, ids, change, _checked_event(job, change, event))
+
+
+def _checked_event(
+    job: Digest, change: j.Intent | j.Observation, event: Digest | None
+) -> Event:
+    """Check the attempt binding before looking up the stored event.
+
+    Returns
+    -------
+    Event
+        The expected fingerprint, step and kind.
+
+    Raises
+    ------
+    LedgerError
+        If no fingerprint matches the supplied attempt.
+    """
     if event is None:
         message = "missing ledger event"
         raise LedgerError(message)
-    _record_effect(db, ids, change, event)
+    expected = j.effect_event(job, change)
+    if event != expected.event:
+        message = "unrelated ledger event"
+        raise LedgerError(message)
+    return expected
 
 
 def _identity(
@@ -98,7 +120,7 @@ def _record_effect(
     db: sqlite3.Connection,
     ids: tuple[bytes, bytes, bytes],
     change: j.Intent | j.Observation,
-    event: Digest,
+    event: Event,
 ) -> None:
     """Bind the matching version 1 event to its classified history row.
 
@@ -107,11 +129,10 @@ def _record_effect(
     LedgerError
         If the event is absent, belongs to another step or has the wrong kind.
     """
-    fingerprint = bind_digest(event)
-    kind = EventKind.INTENT if isinstance(change, j.Intent) else EventKind.OUTCOME
+    fingerprint = bind_digest(event.event)
     if not db.execute(
         "SELECT 1 FROM events WHERE event=? AND step=? AND kind=?",
-        (fingerprint, ids[1], kind.value),
+        (fingerprint, ids[1], event.kind.value),
     ).fetchone():
         message = "unrelated ledger event"
         raise LedgerError(message)

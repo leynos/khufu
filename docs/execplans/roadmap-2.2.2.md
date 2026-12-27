@@ -377,3 +377,29 @@ version 1 job and two environment-specific references to shared content. The
 integrated checkout migrated to version 2, read back each scoped identity and
 the job, and confirmed an empty history (exit 0). The temporary directory was
 removed. Repeat all integrated gates before publication.
+
+### Assessment 8123621749 and attempt identity
+
+PR #74 at `e4dab8efceac3b82c6cceb0fc730908219c2ebf7` passed 578 local tests.
+The hosted
+[Act validation](https://github.com/leynos/khufu/actions/runs/52127762304) and
+[CI](https://github.com/leynos/khufu/actions/runs/52127762319) both succeeded
+on that exact head. The earlier runs 52125426209 and 52125426277 belong to
+`9e1870a`. These results precede the attempt identity repair.
+
+After integration with `a56a877d332cb5a30b1766c2915c1ce1dba2cbf8`, two
+same-step, same-kind cases reproduced incorrect classification of another
+attempt. Both injected migration failures also reported version 1 instead of
+version 2. The focused run failed four of ten cases (exit 1). The service and
+adapter now use one pure event constructor. An independent assertion pins both
+fingerprints to the original byte layout. For unrelated steps and swapped kinds
+the tests preserve a valid fingerprint so that the row association check must
+still reject the substitution.
+
+The migration transaction now reports the target schema version on both initial
+creation and upgrade failure. All ten cases passed (exit 0). Replacing the
+fingerprint check with unconditional acceptance in an isolated process failed
+both wrong-attempt cases while preserving the other six refusals (pytest exit
+1). The corrected version 1 integration command above passed 181 tests (exit
+0). All seven edited Python files scored 10.00 in CodeScene. Repeat the
+integrated gates and hosted checks before recording completion in the roadmap.

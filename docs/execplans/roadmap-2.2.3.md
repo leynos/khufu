@@ -273,13 +273,14 @@ replay.
 ### M2 and M3 evidence on 27 December 2026
 
 The state machine compares the persisted map and recovered states after every
-rule. It runs up to 15 examples of eight steps, with a separate required replay
-for every state. The independent database reader observed no extra job after a
-failed mapping insert. Reopening after losing a receipt preserved the job and
-complete history. The behaviour scenario repeats this through a fresh
-connection. Each run of the race suite used three matching rounds, three
-different-plan rounds and one independent-operation round. Both interpreters
-signalled readiness in every round. All seven rounds converged.
+rule. It runs up to 15 examples of eight steps. The initial separate state
+coverage test was superseded by the generated histories below. The independent
+database reader observed no extra job after a failed mapping insert. Reopening
+after losing a receipt preserved the job and complete history. The behaviour
+scenario repeats this through a fresh connection. Each run of the race suite
+used three matching rounds, three different-plan rounds and one
+independent-operation round. Both interpreters signalled readiness in every
+round. All seven rounds converged.
 
 An initial control patched a different module from the one pytest collected.
 Calling the test functions directly with fresh directories and in-memory
@@ -315,12 +316,13 @@ sha256sum khufu/{adapters/ledger,application/submission,domain/{ledger,submissio
 set -eo pipefail; b=build/submission-wheel
 uv build --wheel --out-dir "$b"
 sha256sum "$b"/*.whl
-uv venv --python 3.14 "$b/.venv"
+uv venv --clear --python 3.14 "$b/.venv"
 UV_PROJECT_ENVIRONMENT="$b/.venv" uv sync --locked --no-dev --no-build --no-install-project
 uv pip install --no-deps --python "$b/.venv/bin/python" "$b"/*.whl
 build/submission-wheel/.venv/bin/python -I - "$ep" "$ghillie" <<'PY'
 import dataclasses, json, shutil, sys, tempfile
 from pathlib import Path
+from khufu.cli.descriptors import COMMANDS
 from khufu.adapters.contract import Checkout
 from khufu.application.contract import discover
 from khufu.adapters.ledger import ledger
@@ -348,36 +350,44 @@ with tempfile.TemporaryDirectory() as td:
         assert model.environment[0].name == name and model.checks.functional == (check,)
         env = Digest.of(model.chart.path.encode())
         owner = Manager(env,1000)
-        req = Request(Plan(Digest.of(raw),env),("run","create"),Digest.of(b"smoke"))
-        assert req.scope == Digest.of(b"run.create")
+        paths = {item.path for item in COMMANDS if item.submits}
+        assert model.chart.values and model.chart.bindings.application_secret
+        frozen = Plan(Digest.of(raw),env)
         with ledger(state) as store:
-            append(store,Environment(env),req.plan)
-            receipt = submit(store,req,owner,owner)
-            assert isinstance(receipt,Receipt) and receipt.created
-            jobs.add(receipt.job.job)
-        with ledger(state) as reader:
-            replay = submit(reader,req,owner,owner)
-            assert replay == Receipt(receipt.job,created=False)
-            assert recover(reader,replay.job.job).state is State.QUEUED
-            changed = dataclasses.replace(req,plan=Plan(Digest.of(b"changed"),env))
-            refusal = submit(reader,changed,owner,owner)
-            assert isinstance(refusal,Failure) and refusal.exit is Exit.CONFLICT
-            assert refusal.code == "IDEMPOTENCY_CONFLICT"
-            for value in (acknowledgement(receipt),acknowledgement(replay),refusal):
-                doc = encode(value,command="run.create",request_id="probe")
-                assert len(doc) <= 65536
-                print(app,len(doc),json.loads(doc)["status"])
-    assert len(jobs)==2
+            append(store,Environment(env),frozen)
+        for operation in (("environment","create"),("run","create")):
+            assert operation in paths
+            command = ".".join(operation)
+            req = Request(frozen,operation,Digest.of(b"smoke"))
+            assert req.scope == Digest.of(command.encode())
+            with ledger(state) as store:
+                receipt = submit(store,req,owner,owner)
+                assert isinstance(receipt,Receipt) and receipt.created
+                jobs.add(receipt.job.job)
+            with ledger(state) as reader:
+                replay = submit(reader,req,owner,owner)
+                assert replay == Receipt(receipt.job,created=False)
+                assert recover(reader,replay.job.job).state is State.QUEUED
+                changed = dataclasses.replace(req,plan=Plan(Digest.of(b"changed"),env))
+                refusal = submit(reader,changed,owner,owner)
+                assert isinstance(refusal,Failure) and refusal.exit is Exit.CONFLICT
+                assert refusal.code == "IDEMPOTENCY_CONFLICT"
+                for value in (acknowledgement(receipt),acknowledgement(replay),refusal):
+                    doc = encode(value,command=command,request_id="probe")
+                    assert len(doc) <= 65536
+                    print(app,command,len(doc),json.loads(doc)["status"])
+    assert len(jobs)==4
 assert not Path(td).exists()
 PY
 ```
 
-Both consumers returned accepted envelopes of 348 and 349 bytes for creation
-and replay respectively, followed by a 214-byte conflict envelope. The private
-copies and database were removed. The contract bytes stand in for frozen plan
-inputs and chart paths distinguish test environments. Manager evidence was
-supplied directly. No application operation ran, and no image, cluster,
-platform lock, publication or pinned adoption was qualified here.
+For the initial `run.create` probe, both consumers returned accepted envelopes
+of 348 and 349 bytes for creation and replay respectively, followed by a
+214-byte conflict envelope. The private copies and database were removed. The
+contract bytes stand in for frozen plan inputs and chart paths distinguish test
+environments. Manager evidence was supplied directly. No application operation
+ran, and no image, cluster, platform lock, publication or pinned adoption was
+qualified here.
 
 The same installed wheel passed all 32 focused tests with development
 dependencies added. A first run attempted to write pytest's cache under `/dev`
@@ -443,3 +453,46 @@ All nine commands in the validation section exited 0 on staged tree
 lines (97.30%) outside the virtual environment. The instrumented run emitted
 one assertion rewriting warning. Audit excluded the unpublished local project.
 No worker was started.
+
+### PR 75 review follow-up
+
+Assessment `8123661331` identified two gaps on `2dc4a7e`. Every generated
+history now initializes with a Hypothesis permutation of all nine states. After
+the replay and changed-plan checks for each state, an independent recovery of
+every persisted job must yield the entire state set. Arbitrary interleavings
+continue against these jobs. Omitting `TIMED_OUT` in a control triggered
+`Generated history missed a job state`.
+
+The M4 commands above now reproduce the expanded probe. Both consumer fixtures
+supply chart values and a Secret binding for `environment.create` and a
+functional check for `run.create`. The requests share one caller key and the
+same frozen inputs within each environment. Their descriptor paths alone
+distinguish the operations. Removing the environment descriptor in a control
+triggered `Wrong scopes`. Contract and chart digests remain test inputs. These
+assertions establish reservation semantics only.
+
+Rebuilding the unchanged runtime tree
+`e0349860358c0263ade44a8cd27654f593bc53d9` reproduced the integrated wheel
+digest `09ecf41c32b37381b75c49ee03cea68bd2f914b4bde2bf1d56a5d0137b64ca87`. With
+the same pinned archives, the isolated probe observed four distinct queued
+jobs. Each operation replayed its original identity after reopening. For both
+consumers the creation and replay envelopes measured 356 and 357 bytes for
+`environment.create`, and 348 and 349 bytes for `run.create`. All four changed
+plans yielded 214-byte conflicts with exit 5. Temporary copies and the ledger
+were removed. All 23 installed tests passed. Replacing nine separate state
+examples with mandatory coverage inside every generated history accounts for
+the change in test count.
+
+### Qualification after integrating `ab19a22`
+
+The transaction adapter preserves version-specific migration diagnostics
+alongside separate busy and unique exception types. The integrated `khufu` tree
+was `7dc8df0256b530525345bd1e4802dfc9ddc20eb7`. Its four-file checksum was
+`6f63c9018ec7759ae16aeec2c8a7fe286f44b03424de0f016db73e8e4ff0bede`. Repeating
+M4 produced wheel SHA-256
+`de5cd47ab4836ea478f6fa9decdc75d90dcd0bdf2c0a30aa7ddab7fd4f122458`. Both pinned
+consumer archives reproduced all four creation, replay and conflict results
+above with identical envelope sizes. The temporary ledger and copies were
+removed. All 23 installed tests passed. Adding `tests/test_job_migration.py` to
+the integrated predecessor SlipCover command gave 204 passing tests with the
+same assertion rewrite warning.

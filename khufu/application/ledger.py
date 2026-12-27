@@ -4,9 +4,11 @@ import os
 import typing as typ
 from pathlib import Path
 
+from khufu.domain.ledger import Digest, LedgerError
+
 if typ.TYPE_CHECKING:
     from khufu.domain.ledger import Record
-    from khufu.ports.ledger import Ledger
+    from khufu.ports.ledger import Ledger, ObjectReader
 
 
 def ledger_directory() -> Path:
@@ -26,3 +28,23 @@ def append(store: Ledger, *records: Record) -> None:
     with store.transaction():
         for record in records:
             store.insert(record)
+
+
+def resolve(reader: ObjectReader, reference: Digest) -> bytes:
+    """Verify one recovered object, for example resolve(reader, job.plan).
+
+    Returns
+    -------
+    bytes
+        Object bytes matching the ledger identity.
+
+    Raises
+    ------
+    LedgerError
+        If storage cannot return matching private bytes.
+    """
+    data = reader(reference)
+    if Digest.of(data) != reference:
+        message = "ledger object mismatch"
+        raise LedgerError(message)
+    return data
