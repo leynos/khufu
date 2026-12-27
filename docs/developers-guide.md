@@ -377,10 +377,13 @@ Use `khufu.application.diagnostics.observe` with an application `Event`, the
 original command outcome and an explicitly owned `Diagnostics` sink. Pass known
 credentials separately for removal from text and keys. The serializer removes
 sensitive subtrees, URLs and known literal, percent-encoded and base64 forms
-before dispatch. Never include raw process output or unregistered secrets in
-free text. Unsupported values invalidate the observation.
+before dispatch. Percent escape hex digits can use either case. Credential
+fields include access keys, private keys, passphrases and password hashes.
+Never include raw process output or unregistered secrets in free text.
+Unsupported values invalidate the observation.
 
 Serialize access and call `close()` in a finally block. The adapter flushes,
 detaches and closes its own stderr handler. A successful enqueue cannot prove
-delivery. Health failures are diagnostic only. Keep the adapter disabled when
-stderr forms part of a machine contract.
+delivery. Ordinary diagnostic exceptions cannot replace command outcomes.
+Interrupts still reach the caller. Keep the adapter disabled when stderr forms
+part of a machine contract.

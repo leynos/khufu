@@ -5,6 +5,7 @@ boundary to recognize unknown secrets in arbitrary process output.
 """
 
 import base64
+import contextlib
 import dataclasses as dc
 import json
 import re
@@ -29,6 +30,12 @@ _SENSITIVE = (
     "clientkeydata",
     "certificateauthoritydata",
     "apikey",
+    "accesskey",
+    "privatekey",
+    "privatekeydata",
+    "passwordhash",
+    "passphrase",
+    "sessionkey",
     "databaseurl",
     "valkeyurl",
 )
@@ -83,6 +90,17 @@ def _forms(credentials: tuple[str, ...]) -> list[str]:
     return sorted(forms, key=len, reverse=True)
 
 
+def _normalize_escapes(text: str) -> str:
+    """Fold hex digits only, keeping credential characters case-sensitive.
+
+    Returns
+    -------
+    str
+        Text with uppercase percent escapes.
+    """
+    return re.sub(r"%[a-fA-F0-9]{2}", lambda match: match[0].upper(), text)
+
+
 def _text(value: str, forms: list[str]) -> str:
     """Mask URLs conservatively, including credentials in query strings.
 
@@ -94,6 +112,11 @@ def _text(value: str, forms: list[str]) -> str:
     result = _URL.sub(_MASK, value)
     for form in forms:
         result = result.replace(form, _MASK)
+        if "%" in form:
+            normalized = _normalize_escapes(result)
+            canonical = _normalize_escapes(form)
+            if canonical in normalized:
+                result = normalized.replace(canonical, _MASK)
     return result
 
 
@@ -187,8 +210,7 @@ def observe[T](
     >>> observe(False, Event("failed", {}), Offline())
     False
     """
-    try:
+    # Never stringify a diagnostic failure. Interrupts still reach the caller.
+    with contextlib.suppress(Exception):
         sink.emit(serialize(event, credentials))
-    except TypeError, ValueError, RuntimeError, OSError:
-        return outcome
     return outcome

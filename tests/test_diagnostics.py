@@ -16,20 +16,42 @@ from khufu.adapters import diagnostics as adapter
 from khufu.application.diagnostics import Event, observe, serialize
 
 
-def _check_safe(text: str, secret: str) -> None:
-    """Fail without including the diagnostic or canary in pytest output."""
-    forms = (
+def _variants(secret: str) -> tuple[str, ...]:
+    """Build the attack spellings independently of the serializer.
+
+    Returns
+    -------
+    tuple[str, ...]
+        Plain, quoted, mixed-case and base64 spellings.
+    """
+    return (
+        urls.quote(secret, safe="").replace("%2F", "%2f"),
+        urls.quote_plus(secret).replace("%2B", "%2b"),
         secret,
         urls.quote(secret, safe=""),
         urls.quote_plus(secret),
         base64.b64encode(secret.encode()).decode("ascii"),
     )
-    if any(item in text for item in forms):
+
+
+def _check_safe(text: str, secret: str) -> None:
+    """Fail without including the diagnostic or canary in pytest output."""
+    if any(item in text for item in _variants(secret)):
         pytest.fail("Credential reached diagnostic output")
 
 
 @pytest.mark.parametrize(
-    "binding", ["DATABASE_URL", "GHILLIE_DATABASE_URL", "VALKEY_URL"]
+    "binding",
+    [
+        "DATABASE_URL",
+        "GHILLIE_DATABASE_URL",
+        "VALKEY_URL",
+        "AWS_SECRET_ACCESS_KEY",
+        "private-key",
+        "accessKey",
+        "client_secret",
+        "passwordHash",
+    ],
 )
 def test_binding(binding: str) -> None:
     """Deployment bindings cannot expose a connection string."""
@@ -80,21 +102,45 @@ def test_unknown_url_credentials() -> None:
     assert "source" in result, "The entire event was discarded"
 
 
+def _worker_credentials() -> tuple[str, str]:
+    """Generate an independent canary and all its spellings.
+
+    Returns
+    -------
+    tuple[str, str]
+        The credential and the message payload.
+    """
+    secret = "X+/ " + secrets.token_hex(24)
+    return secret, " ".join(_variants(secret))
+
+
+def _safe_output(capfd: pytest.CaptureFixture[str], secret: str) -> tuple[str, str]:
+    """Check both streams before inspecting other assertions.
+
+    Returns
+    -------
+    tuple[str, str]
+        Sanitized stdout and stderr.
+    """
+    out, err = capfd.readouterr()
+    _check_safe(out, secret)
+    _check_safe(err, secret)
+    return out, err
+
+
 @pytest.mark.timeout(8)
 def test_independent_workers(capfd: pytest.CaptureFixture[str]) -> None:
     """Each real worker flushes its own records, including after a peer closes."""
     first = adapter.Diagnostics()
     second = adapter.Diagnostics()
-    secret = secrets.token_hex(24)
-    observe(1, Event("first " + secret, {}), first, credentials=(secret,))
+    secret, forms = _worker_credentials()
+    observe(1, Event("first " + forms, {forms: forms}), first, credentials=(secret,))
     assert first.close(), "First worker did not drain"
     assert first.close(), "Close changed its result"
     assert not first.emit("late"), "Closed worker accepted another event"
     assert second.emit("second"), "Peer was closed"
     assert second.close(), "Peer did not drain"
-    out, err = capfd.readouterr()
-    _check_safe(out, secret)
-    _check_safe(err, secret)
+    out, err = _safe_output(capfd, secret)
     assert not out, "Unexpected stdout"
     assert "first" in err, "Missing first message"
     assert "second" in err, "Missing second message"
@@ -114,11 +160,11 @@ class BrokenStream:
 
         Raises
         ------
-        OSError
+        KeyError
             Simulated stream failure.
         """
         self.received.append(message)
-        raise OSError
+        raise KeyError
 
     def flush(self) -> bool:
         """Return success despite the earlier failure.
@@ -136,7 +182,9 @@ class BrokenStream:
 
 @pytest.mark.timeout(8)
 @pytest.mark.parametrize("outcome", [0, 1])
-def test_failure_independence(monkeypatch: pytest.MonkeyPatch, outcome: int) -> None:
+def test_failure_independence(
+    monkeypatch: pytest.MonkeyPatch, outcome: int, capfd: pytest.CaptureFixture[str]
+) -> None:
     """A real asynchronous callback failure must preserve either exit status."""
     stream = BrokenStream()
     monkeypatch.setattr(
@@ -145,11 +193,18 @@ def test_failure_independence(monkeypatch: pytest.MonkeyPatch, outcome: int) -> 
         types.SimpleNamespace(stderr=lambda: stream),
     )
     diagnostics = adapter.Diagnostics()
-    secret = secrets.token_hex(24)
+    secret, forms = _worker_credentials()
     result = observe(
-        outcome, Event("marker " + secret, {}), diagnostics, credentials=(secret,)
+        outcome,
+        Event("marker " + forms, {forms: forms}),
+        diagnostics,
+        credentials=(secret,),
     )
-    assert not diagnostics.close(), "Handler failure ignored"
+    healthy = diagnostics.close()
+    out, err = _safe_output(capfd, secret)
+    assert not out, "Callback wrote to stdout"
+    assert not err, "Callback wrote to stderr"
+    assert not healthy, "Handler failure ignored"
     assert stream.closed, "Failed handler not closed"
     assert len(stream.received) == 1, "Never reached the handler"
     _check_safe(stream.received[0], secret)
@@ -162,10 +217,10 @@ def _fail(*_args: object) -> None:
 
     Raises
     ------
-    OSError
+    KeyError
         Simulated stream failure.
     """
-    raise OSError
+    raise KeyError
 
 
 @pytest.mark.parametrize("stage", ["create", "dispatch", "flush", "rejected", "close"])
@@ -184,7 +239,7 @@ def test_worker_failures(monkeypatch: pytest.MonkeyPatch, stage: str) -> None:
         monkeypatch.setattr(stream, "flush", lambda: False)
     if stage == "dispatch":
         logger = mock.Mock(wraps=adapter.femto.FemtoLogger("probe"))
-        logger.configure_mock(**{"info.side_effect": OSError})
+        logger.configure_mock(**{"info.side_effect": KeyError})
         monkeypatch.setattr(adapter.femto, "FemtoLogger", lambda _name: logger)
     diagnostics = adapter.Diagnostics()
     if stage == "dispatch":
@@ -253,10 +308,11 @@ def verify_failure(status: int, capfd: pytest.CaptureFixture[str]) -> None:
         pytest.fail("Missing safe observation")
 
 
-def test_unavailable_port() -> None:
+@pytest.mark.parametrize("error", [KeyError, OSError, RuntimeError])
+def test_unavailable_port(error: type[Exception]) -> None:
     """Preserve the application outcome when the port itself raises."""
     sink = mock.Mock()
-    sink.configure_mock(**{"emit.side_effect": OSError})
+    sink.configure_mock(**{"emit.side_effect": error})
     assert observe(7, Event("failed", {}), sink) == 7, "Port replaced failure"
     sink.emit.assert_called_once()
 
@@ -267,7 +323,7 @@ def test_logger_drain(monkeypatch: pytest.MonkeyPatch, *, raises: bool) -> None:
     logger = mock.Mock(wraps=adapter.femto.FemtoLogger("probe"))
     logger.configure_mock(**{"flush_handlers.return_value": False})
     if raises:
-        logger.configure_mock(**{"flush_handlers.side_effect": RuntimeError})
+        logger.configure_mock(**{"flush_handlers.side_effect": LookupError})
     stream = BrokenStream()
     monkeypatch.setattr(adapter.femto, "FemtoLogger", lambda _name: logger)
     monkeypatch.setattr(
@@ -292,3 +348,19 @@ def test_callback_failure_is_sticky(monkeypatch: pytest.MonkeyPatch) -> None:
     callback.handle("khufu", "INFO", "first")
     assert stream.received == ["first"], "No callback"
     assert not callback.flush(), "Write failure forgotten"
+
+
+def test_registered_spellings_in_keys() -> None:
+    """Mask mixed percent escape casing before emitting structured keys."""
+    secret, forms = _worker_credentials()
+    rendered = serialize(Event(forms, {forms: "safe"}), (secret,))
+    _check_safe(rendered, secret)
+    assert "safe" in rendered, "Non-sensitive field was discarded"
+
+
+def test_interruption_reaches_caller() -> None:
+    """Control flow exceptions remain observable by the command owner."""
+    sink = mock.Mock()
+    sink.configure_mock(**{"emit.side_effect": KeyboardInterrupt})
+    with pytest.raises(KeyboardInterrupt):
+        observe(7, Event("interrupt", {}), sink)

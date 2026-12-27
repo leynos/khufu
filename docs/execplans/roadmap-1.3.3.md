@@ -1,6 +1,6 @@
 # 1.3.3. Redact diagnostic events before handler dispatch
 
-Status: IMPLEMENTED locally. Parent integration and hosted gates pending.
+Status: PR #63 published. Review corrections under local verification.
 
 ## Purpose and conformance basis
 
@@ -131,8 +131,28 @@ A real Python callback exception printed a traceback even when the logger
 reported a successful flush. Contain stream failures within the callback and
 retain failure through close. Disabling key detection defeated all three
 binding tests. An unavailable port and a nested non-string key initially failed
-two tests. Both now preserve the outcome and reject unsafe delivery. All 19
-focused tests pass.
+two tests. Both now preserve the outcome and reject unsafe delivery. The
+original 19 focused tests passed before the callback regression test was added.
 
 Integrate the explicit process checks from #60 at da41a19 and verify the
 complete candidate against that parent before publication.
+
+## Review of the published candidate
+
+PR #63 at `24fc2197f4f4a7d25ea1dda5cbae2ce8c17f68d0` integrated the parent
+`da41a19d5d7619cd03774ed24555c91de430c4fa`. All 259 local tests and the other
+repository gates passed. Hosted runs 52112562034 and 52112562052 passed for
+that revision. Recheck both the parent and the candidate after these
+corrections.
+
+Review 8121032165 identified sensitive field suffixes, mixed-case percent
+escapes and ordinary worker exceptions. Allow up to 130 additional code and
+test lines for these corrections, including real handler and stream witnesses.
+Fourteen focused cases failed before repair. Require the exact command outcome
+on a throwing port, retained worker failure on close, and propagation of
+interrupts. Generate the credential inside the test and inspect every spelling
+at the handler and both output streams. Never log the canary.
+
+After repair, `uv run --locked pytest tests/test_diagnostics.py -q --tb=no`
+passed all 29 cases. Focused Ruff and ty checks passed. CodeScene scored each
+changed Python file 10.00. The review delta adds 104 net Python lines.
