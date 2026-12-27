@@ -1,0 +1,713 @@
+# 3.1.1 Package and fingerprint the platform lock
+
+This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
+`Progress`, `Surprises & discoveries`, `Decision log`,
+`Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
+current as work proceeds.
+
+Status: APPROVED (review findings incorporated; implementation not started;
+population and qualification remain blocked by roadmap 1.2.2 and 2.1.2)
+
+Branch: `roadmap-3.1.1`
+
+Roadmap item: `3.1.1` in `docs/roadmap.md`
+
+## Purpose / big picture
+
+Khufu needs one immutable platform lock in every installed release. The lock
+names the exact tool, operator, image, CRD-schema, and shared-fixture inputs
+that a validation environment uses. A maintainer can inspect its source
+revisions and digests, calculate the environment fingerprint without network
+discovery, and see which evidence qualifies the combination.
+
+The observable result is an installed Khufu candidate whose package contains
+one schema-valid `platform.lock.toml`, whose lock and platform fingerprints are
+reproducible, and whose preflight refuses an empty compatibility intersection
+or missing required CRD schema before deployment. For example, the locked
+Kubernetes version must satisfy the declared ranges of every selected
+application chart and platform operator. A lock with an absent CNPG `Cluster`
+schema, or with a Valkey chart constraint incompatible with the locked node
+version, must fail before any cluster command runs.
+
+The work is split at the actual dependency boundary. The parser, canonical
+fingerprint rules, package-resource access, and negative controls can be
+implemented independently. A real lock cannot be populated or called qualified
+until Corbusier's operator baseline (1.2.2), authenticated host qualification
+(2.1.2), and Nile Valley's ADR 0004 fixture artefact are available and
+verified. Do not replace these missing inputs with the older design inventory,
+synthetic operator pins, or the candidate readings recorded by 2.1.2. Do not
+claim cold-install or existing-environment reconciliation; downstream task
+3.1.2 owns those live operator-install gates. Do not make 3.1.2 a prerequisite
+for completing 3.1.1: that would reverse the roadmap dependency. Instead, 3.1.1
+records static qualification evidence and makes uncompleted live evidence
+classes explicit; the bundle is not described as supported until 3.1.2 supplies
+the live receipts.
+
+## Constraints
+
+- Preserve the fixed Linux, rootless Podman, kind, kubectl, and Helm substrate
+  in ADR 0002. The lock is data for the one engine; it does not select a
+  provider, container engine, operator implementation, or fallback.
+- Keep domain parsing, canonicalization, and compatibility decisions pure.
+  Use the existing application-service and adapter direction. Do not add a
+  second lock reader or execution path.
+- Package the lock and its referenced schemas and fixture specification with
+  Khufu. Ordinary use reads only packaged, pinned resources and never fetches a
+  moving source or resolves a version from the network.
+- The lock is not an application override layer. A consumer contract cannot
+  replace versions, digests, schemas, operator charts, or node configuration.
+- Use only exact immutable upstream source revisions, artefact digests, and
+  chart metadata in a populated lock. Labels such as `latest` or version text
+  without the corresponding verified digest do not qualify an input.
+- Preserve CPython 3.14 and locked wheel installation. Do not introduce a
+  build-time Rust toolchain or an unapproved dependency. If the existing
+  implementation cannot evaluate Helm's `kubeVersion` constraints correctly,
+  stop and record the smallest dependency or parser decision before changing
+  the approved dependency set.
+- Do not edit the accepted ADRs. If Nile Valley must adopt or publish a
+  source artefact, do that in a separate Nile Valley PR linked to this task; do
+  not hide that change in Khufu.
+- Do not mark roadmap 3.1.1 complete while either required predecessor or the
+  source-owned fixture artefact is absent. Do not claim live operator
+  qualification before the cold-install and existing-environment evidence in
+  3.1.2 exists.
+- Keep every changed Python file below the repository's 400-line limit.
+  Historical design and source snapshots are evidence, not current authority
+  for the lock values.
+
+## Tolerances (exception triggers)
+
+Compare implementation changes with base
+`1b30b62f206bdbbc0df8643a8fbca3b204c92c31`. Exclude this ExecPlan from every
+file and line budget. Count code, configuration, and documentation
+independently. Use
+`git diff --numstat 1b30b62f206bdbbc0df8643a8fbca3b204c92c31` and classify by
+purpose: Python production and tests are code; lock, schema, package data and
+CI/Make wiring are configuration; guides are documentation. Count net lines per
+category; no category can borrow another's unused budget.
+
+The surveyed lock-specific source and schema sizes are not yet available: the
+ADR leaves the upstream artefact layout open, and the Nile Valley owner has not
+published the source artefact. The following are planning ceilings, not a claim
+that the source inventory has been measured. Re-estimate before the first
+implementation milestone that vendors upstream schemas. If any proposed ceiling
+is too small for the exact upstream sources, revise this plan before
+implementation rather than trimming or weakening schemas.
+
+- Files: stop above 24 non-ExecPlan files.
+- Code: stop above 1,600 net lines across `khufu/platform/`, its callers, and
+  `tests/test_platform_lock*.py` and `tests/test_platform_compatibility.py`.
+- Configuration: stop above 8,000 net lines across the packaged lock, vendored
+  fixture JSON, required CRD schemas, package-data rules, and test/build
+  configuration. This budget includes imported schemas; there is no generated
+  schema exclusion.
+- Documentation: stop above 400 net lines across the design, developer and
+  user guides, and non-ExecPlan references.
+- Interface: stop if a consumer-facing flag, contract field, or new public
+  extension point is required.
+- Dependencies: stop if an additional runtime package or non-wheel build
+  requirement is required; record the exact constraint and options first.
+- Architecture: stop if the design needs a new adapter, a production
+  provider/engine abstraction, network discovery, or an alternate lock source.
+- Iterations: stop after three unsuccessful focused attempts at one
+  compatibility or digest fault; preserve the failing control and evidence.
+- Ambiguity: stop if upstream ownership, canonicalization, artefact identity,
+  or supported chart-set semantics remain ambiguous after the named owners'
+  evidence is available.
+
+The comparable plan `docs/execplans/roadmap-2.1.2.md` uses 2,100 net Python and
+test lines and 200 guide/fixture lines for a much broader authenticated
+environment-creation slice. `docs/execplans/roadmap-1.4.3.md` records 811 net
+code and test lines for bounded protocol work. Neither is a platform-lock
+estimate. No prior platform-lock budget revision is recorded in this tree. The
+lower code ceiling here reflects a focused lock contract; the larger
+configuration ceiling accounts for source-owned fixture and CRD schema data. No
+previous increase is treated as permission to exceed these ceilings.
+
+## Risks
+
+- Risk: Nile Valley has not adopted or published the ADR 0004 artefact.
+  Severity: high. Likelihood: high. Mitigation: implement only schema,
+  canonicalization, and packaging groundwork until a separate Nile Valley
+  change supplies an exact revision, bytes, digest, schema contract, and
+  immutable reference. Leave populated-lock acceptance blocked.
+- Risk: Corbusier's recorded source does not establish a current operator and
+  CRD tuple. Severity: high. Likelihood: medium. Mitigation: require the 1.2.2
+  baseline record and verify each immutable chart, image, and schema digest
+  against its source before writing a candidate lock.
+- Risk: a usable rootless host or the positive 2.1.2 result is unavailable.
+  Severity: high. Likelihood: medium. Mitigation: retain pure and installed
+  wheel checks; do not substitute mocks for real host evidence or mark live
+  qualification complete.
+- Risk: a nominal Kubernetes version is not accepted by one selected Helm
+  chart or operator requirement. Severity: high. Likelihood: medium.
+  Mitigation: evaluate exact locked input versions against each exact source
+  constraint, report each conflicting source, and include an empty-set negative
+  control.
+- Risk: schema coverage may silently omit a required resource or validate a
+  different CRD version. Severity: high. Likelihood: medium. Mitigation: map
+  every required GVK to one schema source and digest, fail on missing or
+  ambiguous mappings, and mutate a required mapping in a negative control.
+- Risk: evidence and lock references can become recursive if each hashes the
+  other. Severity: medium. Likelihood: medium. Mitigation: reference an
+  immutable evidence ID and packaged or release-pinned receipt; the receipt
+  records the canonical lock digest. Do not place a receipt digest inside the
+  lock if that digest includes a lock hash that includes the receipt digest.
+
+## Progress
+
+- [x] (2026-12-27 18:00Z) Read task 3.1.1, governing docs, ADR 0004, and the
+  2.1.2 plan; requested and received Nile Valley baseline status.
+- [x] (2026-12-27 18:00Z) Drafted dependency-aware plan. The fixture source
+  candidate remains unmerged; 1.2.2 and positive 2.1.2 host evidence remain
+  unverified.
+- [x] (2026-12-27 18:07Z) Applied the lead's expert-review constraints and
+  reconciled the 3.1.1/3.1.2 dependency.
+- [x] (2026-12-27 18:07Z) Updated the plan with OpenTofu source-baseline
+  receipts and the unmerged fixture-bundle candidate identity.
+- [x] (2026-12-27 18:07Z) Independent plan review findings were incorporated;
+  the plan is approved for implementation when its stated prerequisites land.
+- [ ] `EP-M1` Implement strict lock model, canonical digest/fingerprint,
+  resource loading, and deterministic refusal for missing or unqualified
+  packaged data.
+- [ ] `EP-M2` Integrate exact Nile Valley fixture bytes and the 1.2.2 source
+  baseline; package the populated lock, schema set, and immutable evidence
+  references.
+- [ ] `EP-M3` Verify chart/operator compatibility and CRD coverage, qualify
+  the installed artefact, and record the pending live 3.1.2 evidence classes.
+- [ ] Reconcile the 2.1.2 predecessor and required evidence; only then decide
+  whether 3.1.1 acceptance is complete.
+
+## Surprises & discoveries
+
+- Observation: an OpenTofu source render and candidate fixture bundle exist,
+  but they are not yet merged or promoted. Evidence: source revision
+  `305032db6c0380304f8503aef02ea41eb66f5a08`, two receipts listed in Context,
+  and the uncommitted `shared-fixtures.json` candidate digest. Impact: these
+  are exact source witnesses but not an approved Khufu lock or live
+  qualification; M2 must verify the merged source and schema.
+- Observation: 2.1.2 records candidate tool observations but explicitly says
+  no platform lock exists and leaves actual host qualification open. Evidence:
+  `docs/execplans/roadmap-2.1.2.md`, current base. Impact: candidate values may
+  guide schema tests but cannot be represented as qualified pins.
+- Observation: CodeGraph finds the installed-package wheel policy tests and
+  the `khufu.platform` package boundary, but no existing platform lock or
+  fingerprint implementation. Impact: implement the lock contract in the
+  existing platform package; do not create a parallel subsystem.
+
+## Decision log
+
+- D1. Decision: separate lock identity from environment fingerprint.
+  Rationale: the canonical lock digest identifies the validated lock model; the
+  platform fingerprint additionally includes the effective configuration
+  required to compare environments. This preserves the design's distinction
+  between a packaged lock and an environment's effective platform. Date/Author:
+  2026-12-27, planning agent.
+- D2. Decision: align the planned vendor contract on one canonical,
+  language-neutral JSON bundle, `fixtures/platform/shared-fixtures.json`, with
+  schema sidecar `fixtures/platform/shared-fixtures.schema.json` and `$id`
+  `urn:nile-valley:fixture-specifications:1.0.0`. Canonical bytes are UTF-8
+  without BOM, object keys sorted by Unicode code point, compact `,` and `:`
+  separators, `ensure_ascii=false`, no non-finite numbers or JSON floats, and
+  no trailing LF; fractional quantities are schema-defined strings. Rationale:
+  ADR 0004 permits one canonical JSON bundle or a sorted per-file digest
+  manifest; one bundle gives both repositories one exact SHA-256 input. The
+  selected implementation is one digest-addressed JSON bundle, not both
+  alternatives. Its source publication and later estate promotion are separate:
+  a source commit and verified digest identify bytes, while the estate manifest
+  moves only after a candidate release passes its regression matrix. This
+  format is coordinated with the separate Nile Valley plan. A source branch now
+  has candidate bytes, but no merged upstream revision or published baseline.
+  Khufu must not vendor unmerged data; reconcile against the exact source PR
+  before M2. Date/Author: 2026-12-27, planning agent.
+- D3. Decision: a lock's evidence reference names an immutable evidence ID
+  that maps to one packaged JSON receipt; the receipt records the canonical
+  lock digest. The release's wheel digest covers both resources. Do not put the
+  receipt digest inside the lock. Rationale: this binds the receipt to the
+  exact release without a self-referential hash. Date/Author: 2026-12-27,
+  planning agent.
+- D4. Decision: keep the actual populated lock and its qualification blocked
+  until the source artefact, 1.2.2, and 2.1.2 are verified. Rationale: a
+  plausible pin is not evidence that the estate owns or qualifies that tuple.
+  Independent model and packaging work remains eligible. Date/Author:
+  2026-12-27, planning agent.
+
+## Outcomes & retrospective
+
+The ExecPlan is approved after independent review and lead revisions. No
+runtime, configuration, or consumer files have changed. M1 can begin under the
+plan's limits; populated-lock work and qualification remain blocked until the
+named predecessors and source publication are verified. No Khufu qualification
+is claimed.
+
+## Context and orientation
+
+This plan is based on Khufu commit `1b30b62f206bdbbc0df8643a8fbca3b204c92c31`,
+branch `roadmap-3.1.1`. The roadmap names 1.2.2 and 2.1.2 as prerequisites.
+Both are still open in the ledger; neither is treated as satisfied by this
+draft.
+
+The design places `platform.lock.toml`, operator manifests, and CRD schemas in
+the existing `khufu/platform/` package (§5.1). `khufu-design.md` §7.1 says the
+lock must cover kind, the Kubernetes node image and digest, supported rootless
+Podman versions, exact Helm version and executable SHA-256, kubectl
+compatibility, storage provisioner, operator chart artefacts and digests,
+controller images, CRD schemas, PostgreSQL and Valkey images, and optional
+components. It must record the shared fixture specification revision and
+digest. Application contracts may not overlay it. The lock's qualification
+reference must point to evidence; a version label is not qualification.
+
+ADR 0004 names Nile Valley's `infra/modules/cnpg/manifests.tf` and
+`infra/modules/valkey/manifests.tf` as specification producers. It assigns
+fixture ownership and production operator pins to Nile Valley, and requires
+Khufu to vendor one pinned revision without network reads during ordinary
+validation. It deliberately leaves the artefact file layout to 3.1.1. Its
+example CNPG chart version and production defaults are historical examples, not
+approved local-validation pins.
+
+The initial baseline report found no current Nile Valley artefact, published
+revision, digest, publication route, active PR, or implementation receipt.
+Subsequent review produced an unmerged source candidate. At source revision
+`305032db6c0380304f8503aef02ea41eb66f5a08`, an OpenTofu 1.13.2 console render
+produced CNPG and Valkey receipts at the leased path
+`/home/leynos/.lody/repos/github---leynos---khufu/bare.git.scratch/active/marathon-bb12e9bc/nv311cg/`:
+`cnpg.json` SHA-256
+`88298e4c6d5a502aaafb4d8ae4c4333ca838a28538c5ce07b84d7e914d9f93d5` and
+`valkey.json` SHA-256
+`55b0039e66ed4808d3e975eec5bc1819ad9461beeaa431342f8eb7192f34fc82`. These are
+source-render receipts, not local operator or Khufu qualification. The observed
+chart defaults are CNPG `0.26.1` from `https://cloudnative-pg.github.io/charts`
+and Hyperspike Valkey operator `0.0.60` from `oci://ghcr.io/hyperspike/helm`.
+The observed resource identities are `postgresql.cnpg.io/v1` `Cluster` in
+`databases` named `nile-valley-pg-main` and `hyperspike.io/v1` `Valkey` in
+`valkey` named `valkey`. Their source is
+`infra/modules/{cnpg,valkey}/variables-core.tf` lines 63–104 and `manifests.tf`
+line 77 at that revision. Recheck the refs rather than treating these line
+numbers as durable.
+
+The separate Nile Valley plan proposes `fixtures/platform/shared-fixtures.json`
+and `fixtures/platform/shared-fixtures.schema.json` with schema ID
+`urn:nile-valley:fixture-specifications:1.0.0`. It proposes canonical UTF-8
+JSON without BOM or trailing LF, Unicode-code-point key ordering, compact
+separators, non-ASCII UTF-8, and rejection of floats and non-finite numbers. The
+`khufu-3.1.1-fixture-spec` branch has an uncommitted candidate at
+`fixtures/platform/shared-fixtures.json` with reported SHA-256
+`9f9838fcb5d4e722a463179e6e587ce7b3919065985eb509574163176341d25b`. This is not
+a merged upstream revision or published baseline, and its schema sidecar still
+needs review. The Nile Valley source PR must publish the exact commit,
+canonical bytes, schema, and SHA-256. Its publication identifies the source
+revision; the separate estate-manifest promotion remains pending until the
+candidate Khufu release passes the estate matrix. Reconcile the merged source
+commit and independently recompute the bytes and digest before vendoring.
+
+Before `EP-M2`, the Nile Valley owner must land the source-owned canonical
+bundle and sidecar schema in its own PR, publish the exact commit and computed
+SHA-256, and make its own CI validate the schema and render from those bytes.
+That source publication does not promote the artefact as the estate baseline.
+Promotion stays a separate `validation-estate.toml` change after a candidate
+Khufu release passes the estate matrix. The Corbusier baseline owner must land
+task 1.2.2, and the 2.1.2 owner must provide its positive installed-host
+receipt. Khufu's task can then consume those exact receipts; it cannot mark
+these owner-owned source changes done itself.
+
+The full selected chart inventory is all four current estate consumers. Every
+selected chart must be present at an immutable consumer revision with its
+`Chart.yaml` bytes and constraint recorded; a missing checkout or chart is a
+failure, never a skipped row or an implicit subset. The following consumer SHAs
+are source witnesses from prior CodeGraph reconnaissance only, not qualified
+chart or runtime receipts: Episodic `93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c`,
+Corbusier `063a499f1702e4cdcfc9f6a2bc4286df3e76d30c`, Ghillie
+`bbdfa6177783d620ec905c1f3171669bdb07c6a1`, and Wildside
+`7365676d65d9f83baf639b3cce6b666b6abc3544`. Refresh those exact refs and
+inspect each chart's current `kubeVersion` when implementation starts. The
+2.1.2 plan's observed kind, node, Podman, kubectl, and Helm values are
+candidate evidence only; it explicitly says no platform lock exists and
+positive host qualification remains open.
+
+The existing runtime-wheel policy tests in `tests/test_runtime_wheels.py`
+already require locked wheel installations and reject unhashable source or
+archive drift. Reuse those packaging conventions. Use the existing
+`khufu.platform` package, no new port, and only the repository's configured
+Python and Markdown gates. Applicable frameworks are pytest, pytest-bdd,
+Hypothesis and the installed-wheel checks included by repository tests. Syrupy
+snapshots are not required because lock and fingerprint behaviour has direct
+semantic assertions. The reference commands are `make check-fmt`,
+`make typecheck`, `make lint`, `make test`, `make audit`, `make markdownlint`,
+and `make nixie`.
+
+Budget survey: CodeGraph found no lock implementation to extend; source-owned
+fixture and CRD byte counts are unavailable until upstream publishes them. The
+nearby 2.1.2 plan budgeted 2,100 net Python/test lines and 200 guide or fixture
+lines; 1.4.3 records an 811-line code/test change. Neither is a comparable
+platform-lock implementation. Accordingly, budgets above include explicit
+configuration headroom but require a new measured source survey before
+vendoring any upstream schema.
+
+## Conformance basis
+
+The exact governing blobs at the planning base are:
+
+- Terms of reference, `docs/terms-of-reference.md`, blob
+  `d9714ae64f41c8a238356182aa697840261462b0`, especially §§5–8 and the
+  responsibilities in §8.
+- Design, `docs/khufu-design.md`, blob
+  `28c68eef6d695dca4b812497020f60db559aa550`, especially §§1.1, 4.2, 5.1, 7.1,
+  7.4, 8.2, 12.1, and 15.3.
+- Context, `docs/context.md`, blob
+  `6b841752c3ffac193960312cc40359d1d4fcc01f`, definitions of platform lock,
+  platform fingerprint, platform bundle, and workspace.
+- Roadmap, `docs/roadmap.md`, blob
+  `63885e9208415c722ca8ff66b3c9dd11a0346e35`, items 1.2.2, 2.1.2, 3.1.1, and
+  3.1.2.
+- ADR 0004, `docs/adrs/adr-0004-shared-fixture-specifications.md`, blob
+  `35fd3656ccf908bc664f1b904728176a4c279fa7`.
+- Developer guide, `docs/developers-guide.md`, blob
+  `d2ac6e18efa06b7892913659bfee6fdab081a63b`, especially installed wheel and
+  frozen platform fingerprint guidance.
+- 2.1.2 ExecPlan, `docs/execplans/roadmap-2.1.2.md`, at the base tree; use it
+  as pending predecessor evidence, not as proof that its host milestone passed.
+
+Requirements and gaps:
+
+- `REQ-LOCK-IMMUTABLE`: every environment uses the single release-packaged
+  lock and consumer contracts cannot override it (§§4.2, 7.1).
+- `REQ-LOCK-SOURCES`: every selected source is pinned by immutable revision
+  and digest, including ADR 0004's fixture specification.
+- `REQ-LOCK-SCHEMAS`: every resource required by the selected bundle has an
+  unambiguous exact CRD schema mapping; missing coverage fails closed.
+- `REQ-LOCK-COMPAT`: the locked Kubernetes node version satisfies all selected
+  consumer chart and operator constraints before deployment.
+- `REQ-LOCK-EVIDENCE`: the lock exposes stable qualification-evidence
+  references; a version string alone cannot claim support.
+- `REQ-LOCK-PACKAGE`: the built and installed wheel contains the exact lock,
+  fixture specification, schemas, and receipt references used by the runtime.
+- `GAP-ESTATE-SOURCE`: Nile Valley has no verified adopted fixture artefact,
+  source revision, digest, or publication route in current evidence.
+- `GAP-CORBUSIER-BASELINE`: task 1.2.2 remains unchecked, so operator resource
+  identities and fields lack their required current baseline record.
+- `GAP-HOST-QUALIFICATION`: 2.1.2 has not supplied positive installed host
+  qualification; candidate readings are not a qualified lock.
+- `GAP-CHART-SET`: four consumer source SHAs are witness pins only; their
+  current chart constraints and exact selected set must be refreshed before
+  compatibility evidence is recorded.
+
+Traceability: ToR §§7.1–7.2 and Design §§4.2, 5.1, and 7.1 map to
+`REQ-LOCK-IMMUTABLE` and `REQ-LOCK-PACKAGE`, discharged by `EP-M1`/`EP-M2` and
+the lock-schema, immutability, and installed-wheel tests. Design §§7.1 and 7.4
+map to `REQ-LOCK-SCHEMAS`, `REQ-LOCK-COMPAT`, and `REQ-LOCK-EVIDENCE`,
+discharged by `EP-M2`/`EP-M3` and the provenance, schema-coverage, and
+empty-intersection tests. ADR 0004 maps to `REQ-LOCK-SOURCES` and `EP-M2`'s
+exact vendor revision/digest assertion. Design §7.1's cold-install and
+existing-environment requirement is not discharged here; it maps to roadmap
+3.1.2's live installation and reconciliation evidence. That downstream work
+does not gate completion of 3.1.1, but it does gate describing the bundle as
+supported.
+
+## Verification plan
+
+### Abstract model
+
+Let `L` be a strictly parsed lock model, `A` the four selected estate charts
+for Episodic, Corbusier, Ghillie, and Wildside, `O` the operator charts, `K`
+the Kubernetes version represented by the locked node image, and `R` the
+required resource GVKs. Each source record contains an immutable revision and
+SHA-256 digest. `C(L)` is a deterministic canonical encoding of the validated
+model. `lock_digest = SHA256(C(L))`. The environment fingerprint is a versioned
+canonical encoding of the lock digest plus the effective platform configuration
+required by design §8.2; it is not the raw TOML file hash.
+
+For every selected chart or operator constraint `q`, compatibility is true only
+when the exact locked Kubernetes version `K` satisfies `q` under the constraint
+semantics of the exact Helm version in `L`. The compatibility intersection is
+therefore `{K}` if every selected constraint accepts `K`, and empty otherwise.
+The diagnostic must identify each rejecting artefact and constraint. Before any
+deployment adapter can run, the selected GVK set `R` must map one-to-one to
+schemas whose source revisions and digests match `L`.
+
+Preconditions are: all required upstream bytes are pinned; the strict lock
+schema accepts the exact artefact; each of the four chart inventory rows points
+to the pinned consumer revision and exact `Chart.yaml`; and the installed Helm
+executable matches the locked version and binary digest. A missing chart or
+ambiguous input is a refusal, never an omitted inventory row. An absent
+`kubeVersion` field is recorded explicitly as unconstrained under the exact
+locked Helm semantics; it does not make the chart optional. A malformed or
+unqualified input is a stable refusal with no command-catalogue dispatch.
+Candidate fixtures in unit tests satisfy parser preconditions but cannot
+satisfy real qualification.
+
+### Invariants and lemmas
+
+- `INV-LOCK-CLOSED`: unknown or missing lock fields, duplicate keys, invalid
+  revisions, malformed digests, and unpinned sources are refused. This
+  establishes `REQ-LOCK-SOURCES` and `REQ-LOCK-IMMUTABLE`.
+- `INV-LOCK-CANONICAL`: semantically identical valid lock data produces the
+  same canonical bytes and digest; changing any effective pin, digest, schema
+  mapping, or fixture revision changes the digest.
+- `INV-FINGERPRINT-COMPLETE`: changing the lock digest or an effective
+  environment configuration field changes the platform fingerprint; changing
+  irrelevant TOML formatting does not.
+- `INV-CHART-COMPAT`: preflight accepts exactly when every selected source
+  constraint accepts the locked Kubernetes version and refuses with an empty
+  intersection otherwise.
+- `INV-STATIC-NO-EFFECT`: missing lock data, a missing selected chart, an
+  unexpected Helm version or executable digest, an empty chart intersection, or
+  missing CRD coverage produces a refusal before any external command is
+  dispatched. The command sentinel remains untouched for every refusal path.
+- `INV-GVK-COVERAGE`: every required GVK resolves to exactly one schema with
+  matching provenance; removing or changing one required mapping refuses before
+  a cluster effect.
+- `INV-WHEEL-RESOURCE`: a wheel installed outside the checkout reads the
+  packaged bytes, whose canonical digest equals the lock's recorded digest; its
+  evidence ID maps to the exact receipt in that same wheel.
+- `L-EVIDENCE-NONRECURSIVE`: the lock can identify a qualification receipt
+  while the receipt records the canonical lock digest without a recursive
+  digest dependency. Verify the evidence-ID-to-resource mapping and wheel
+  digest from the built installed artefact.
+
+### Axioms (trusted, not verified here)
+
+- `AXIOM-HELM-CONSTRAINT`: the exact locked Helm version implements its
+  documented `kubeVersion` constraint semantics. Exercise this assumption by
+  running the real installed Helm binary against positive and negative chart
+  controls.
+- `AXIOM-ARTEFACT-HASH`: SHA-256 has the collision resistance and byte-input
+  behaviour expected by Python's standard `hashlib`; tests verify the
+  repository's canonical byte construction, not cryptographic internals.
+- `AXIOM-TOML-PARSER`: the Python 3.14 `tomllib` parser rejects malformed
+  TOML and duplicate keys as documented. Repository-owned validation after
+  parsing remains tested.
+- `AXIOM-UPSTREAM-IDENTITY`: an immutable repository revision and artefact
+  digest identify the stated upstream source. Verify the source bytes and
+  digest against the checkout or published artefact; do not infer identity from
+  a mutable tag.
+
+### Methods per obligation
+
+- Obligation: `INV-LOCK-CLOSED`.
+  Method: pytest parameterized cases and Hypothesis-generated lock mutations.
+  Domain: missing and extra fields, duplicate keys, malformed revision and
+  SHA-256 forms, relative or moving source references, duplicate GVKs, and
+  wrong field types. Artefact: `tests/test_platform_lock.py` and
+  `tests/test_platform_lock_properties.py`. Evidence: run
+  `uv run --locked pytest -q tests/test_platform_lock.py tests/test_platform_lock_properties.py`;
+  each injected fault must refuse with the expected stable code. Non-vacuity:
+  a complete valid lock is a positive control; a required-field deletion and
+  digest mutation must each fail for the intended reason.
+- Obligation: `INV-LOCK-CANONICAL` and `INV-FINGERPRINT-COMPLETE`.
+  Method: Hypothesis property tests plus named field-mutation cases. Domain:
+  all admitted nested records and supported effective configuration fields.
+  Artefact: `tests/test_platform_fingerprint.py`. Evidence: run
+  `uv run --locked pytest -q tests/test_platform_fingerprint.py`; key-order and
+  TOML-whitespace variations retain the digest while each semantically relevant
+  mutation changes it. Non-vacuity: prove at least one valid lock and one
+  environment configuration exist; mutate one pin and one effective environment
+  field independently.
+- Obligation: `INV-CHART-COMPAT`.
+  Method: property and BDD tests over the supported constraint evaluator,
+  cross-checked against the exact locked Helm executable on positive chart
+  inputs. Domain: all four pinned charts plus synthetic accepted and rejected
+  range controls. Artefact: `tests/test_platform_compatibility.py` and
+  `tests/features/platform_lock.feature`. Evidence: run
+  `uv run --locked pytest -q tests/test_platform_compatibility.py`; then
+  `uv run --locked pytest -q tests/test_platform_compatibility_bdd.py`. The
+  real locked node version must pass every pinned chart and a mutation that
+  makes one range disjoint must produce the empty-set diagnostic before any
+  external command. A positive control cross-checks the evaluator against the
+  exact offline Helm binary. Non-vacuity: require all four chart rows; removing
+  one row fails, and an independent range excluding the locked version fails
+  without reaching the command sentinel.
+- Obligation: `INV-STATIC-NO-EFFECT`.
+  Method: CmdMox assertions over each static refusal boundary. Domain: absent
+  production lock, missing one of the four selected charts, mismatched exact
+  Helm version or executable digest, empty compatibility intersection, and
+  absent required schema. Artefact: `tests/test_platform_preflight.py`.
+  Evidence: run `uv run --locked pytest -q tests/test_platform_preflight.py`;
+  every refusal returns its stable error and records zero calls to any external
+  command catalogue. Non-vacuity: include one valid all-four-chart case that
+  reaches the expected read-only Helm validation, and an untouched sentinel
+  command that would fail the test if dispatch occurred on a refusal.
+- Obligation: `INV-GVK-COVERAGE`.
+  Method: finite parameterized GVK matrix and schema-backed rendering tests.
+  Domain: every custom resource required by the lock and each missing,
+  mismatched-version, duplicate, or changed-digest mapping. Artefact:
+  `tests/test_platform_schemas.py`. Evidence: run
+  `uv run --locked pytest -q tests/test_platform_schemas.py`; the complete
+  source-derived matrix passes and removal of each required mapping fails.
+  Non-vacuity: include the CNPG `postgresql.cnpg.io/v1, Cluster` and Hyperspike
+  `hyperspike.io/v1, Valkey` identities from ADR 0004, then refresh exact
+  required resource identities from the 1.2.2 baseline.
+- Obligation: `INV-WHEEL-RESOURCE` and `L-EVIDENCE-NONRECURSIVE`.
+  Method: build, install, and execute a wheel probe outside the repository.
+  Artefact: `tests/test_platform_lock_wheel.py`. Evidence: run
+  `uv run --locked pytest -q tests/test_platform_lock_wheel.py`; the installed
+  process reports the lock digest, fingerprint, and evidence IDs from package
+  resources while the checkout is inaccessible. Alter a packaged resource in a
+  copied wheel or remove its package-data rule and require failure.
+  Non-vacuity: assert the probe loaded a real installed distribution and exact
+  nonempty resource bytes; an import from the checkout is a failed control.
+
+The real cold installation and existing-environment reconciliation are roadmap
+3.1.2 evidence. Keep those live host runs separate from the static
+compatibility proof here. Run them using the integrated Khufu services and
+exact lock through the authorized rootless-kind host; do not use synthetic
+results or direct Helm as a replacement for Khufu. Preserve exact consumer,
+Khufu candidate, lock digest, image identities, command, assertions, failed
+attempts, and teardown receipt. If the host or predecessor is unavailable, mark
+the corresponding evidence blocked rather than skipped or passed.
+
+### Exact command sequence
+
+For each implementation milestone, run commands one at a time:
+
+For each behavioural obligation, add the smallest focused failing test first.
+Run its named command and verify that it fails at the intended assertion, not
+at collection or setup. Implement only after that red result, rerun the focused
+command to green, then rerun the relevant matrix after refactoring. Keep the
+negative control in the passing suite. A command that cannot run is blocked
+evidence, never a skip.
+
+```sh
+uv run --locked pytest -q tests/test_platform_lock.py tests/test_platform_lock_properties.py
+uv run --locked pytest -q tests/test_platform_fingerprint.py
+uv run --locked pytest -q tests/test_platform_compatibility.py tests/test_platform_schemas.py
+uv run --locked pytest -q tests/test_platform_lock_wheel.py
+make fmt
+make check-fmt
+make typecheck
+make lint
+make test
+make audit
+make markdownlint
+make nixie
+uv build --wheel --sdist
+```
+
+Run only the focused tests that exist at the current milestone; a missing
+required command is blocked, not a skip counted as acceptance. The full gate
+sequence is mandatory before an implementation milestone is published. The
+wheel test must use the built artefact and an isolated environment, not an
+import from the source checkout. Cold and existing live qualification is
+recorded under 3.1.2 after its worker and operator-install prerequisites are
+integrated.
+
+### Failure, recovery, and rollback
+
+If the upstream artefact revision changes while a candidate lock is being
+assembled, discard only the uncommitted candidate values, record both source
+revisions, and regenerate the lock from the new immutable bytes. Never edit a
+digest to conceal changed contents. If a vendored schema or lock fails
+validation, preserve the fixture and failing assertion; do not soften schema
+coverage or skip the resource.
+
+If package installation or qualification fails after a wheel has been built,
+retain its exact artefact digest and logs in the leased evidence area, remove
+only the isolated virtual environment owned by this test, then rebuild from the
+same source revision after correction. Do not mutate a host cluster or delete
+resources to recover a packaging failure. A failed real host run must follow
+the 2.1.2 ownership and teardown rules; retain ambiguous resources for explicit
+reconciliation.
+
+Rollback a completed source change with a reviewed revert of the owning PR.
+Keep the previous released lock immutable and do not rewrite a published
+artefact or consumer pin. If evidence invalidates an already supported lock,
+mark the candidate unsupported through the normal release/lock process and
+prepare a new exact candidate; never retag or replace the old artefact.
+
+## Milestones
+
+### EP-M1 — Strict lock model and installed resource boundary
+
+Requirements: `REQ-LOCK-IMMUTABLE`, `REQ-LOCK-SOURCES`, and the independent
+portion of `REQ-LOCK-PACKAGE`.
+
+End state: `khufu/platform/` has a strict lock schema, pure canonical digest
+and fingerprint functions, and one resource loader with stable refusal for a
+missing or invalid packaged lock. The production wheel intentionally contains
+no default lock until exact source inputs and evidence are available. An
+unqualified lock fixture may appear only as an explicitly named test resource;
+it must not occupy the production resource path or qualify the normal loader.
+No cluster or network operation is added.
+
+Acceptance evidence: focused positive and malformed-lock tests pass, property
+controls distinguish formatting from semantic changes, and the installed
+test-only resource probe runs outside the checkout. The production wheel probe
+separately asserts that the default resource is absent and that the loader
+returns the stable unavailable result. Run the exact focused commands and full
+milestone gate sequence above. A missing default asset remains an explicit
+failure, never an implicit fallback.
+
+Conformance check: verify no caller bypasses the common loader, no domain
+dependency direction changes, and no claim of qualification is emitted from
+test data. Recovery: revert only the candidate model/packaging change if its
+API cannot preserve the design boundary.
+
+### EP-M2 — Populate from exact upstream sources and chart constraints
+
+Requirements: `REQ-LOCK-SOURCES`, `REQ-LOCK-SCHEMAS`, `REQ-LOCK-COMPAT`, and
+`REQ-LOCK-EVIDENCE`; closes `GAP-ESTATE-SOURCE`, `GAP-CORBUSIER-BASELINE`, and
+`GAP-CHART-SET` only when their evidence is real.
+
+Prerequisites: merged and verified Corbusier baseline task 1.2.2; a separate
+Nile Valley source change that exposes the ADR 0004 artefact at an immutable
+revision with exact canonical bytes and digest; refreshed exact consumer chart
+commits and chart metadata. A candidate from this worktree is not a substitute
+for any prerequisite.
+
+End state: one populated resource lock and its required schemas and fixture
+bundle are installed-wheel resources. Every input has a source revision and
+SHA-256 digest, every required GVK has exactly one schema, the lock contains an
+immutable qualification evidence ID, and every selected application and
+operator constraint accepts the exact lock's node Kubernetes version. Static
+qualification uses only the offline installed Helm executable whose version and
+binary digest match the lock; no chart or tool is downloaded during this check.
+An empty intersection or missing schema fails before cluster dispatch.
+
+Acceptance evidence: source-to-vendored byte and digest assertions, complete
+four-consumer chart and GVK matrices, positive compatibility, and negative
+source or range mutations. The installed-wheel probe executes outside the
+checkout. Preserve source revision, consumer revisions, artefact and image
+digests, lock digest, commands, assertions, and teardown state. Conformance
+check: compare every locked value with its authoritative source and prohibit
+historical examples from appearing as active pins without verification.
+
+### EP-M3 — Qualify static evidence references and hand off live operator gates
+
+Requirements: `REQ-LOCK-EVIDENCE` and the qualified subset of
+`REQ-LOCK-PACKAGE`; closes `GAP-HOST-QUALIFICATION` only after 2.1.2's actual
+positive host qualification. Live operator evidence remains downstream in 3.1.2.
+
+End state: the installed candidate identifies exact lock and evidence
+resources, reports their digest and evidence state, and refuses stale, missing,
+or inconsistent references. Static chart and schema evidence is complete. The
+lock lists cold-install and existing-environment evidence as required but
+pending; it cannot represent or report the bundle as supported until 3.1.2
+replaces those pending references with exact live receipts.
+
+Acceptance evidence: candidate wheel installed outside checkout; all reference
+and digest mutations fail; static chart/GVK qualification reports are immutable
+and tied to the exact candidate. Do not mark 3.1.1 complete if either 1.2.2 or
+2.1.2 is unverified. A missing 3.1.2 receipt prevents a supported-bundle claim,
+not completion of this prerequisite task. Conformance check: only evidence
+attached to the exact lock/candidate counts.
+
+## Revision history
+
+Revision 1, 2026-12-27 — Initial dependency-aware draft. Added the current Nile
+Valley no-artefact status, separated independent lock-model work from blocked
+population and host qualification, and defined the expected source, digest,
+compatibility, packaging, and evidence checks.
+
+Revision 2, 2026-12-27 — Applied lead review: make the four-consumer chart
+inventory explicit, fail on a missing chart, require exact offline Helm
+identity, and prove zero external command dispatch for static refusals.
+Separated test-only unqualified resources from the absent production default.
+Selected one canonical JSON bundle under the ADR 0004 choice, aligned its
+proposed canonical bytes and schema ID with the separate Nile Valley plan, and
+distinguished source publication from estate-manifest promotion. Kept 3.1.2
+downstream so it cannot form a completion cycle.
+
+Revision 3, 2026-12-27 — Incorporated the lead's approval decision and the
+OpenTofu source-render receipts for CNPG and Valkey, including exact source
+revision, chart defaults, resource identities, and receipt digests. Recorded
+the unmerged fixture-bundle candidate digest as pending evidence rather than a
+qualified pin. No implementation or gate result is claimed.
