@@ -4,7 +4,7 @@ import sqlite3
 
 from khufu.adapters.ledger_schema import bind_digest
 from khufu.domain import jobs as j
-from khufu.domain.ledger import Digest, LedgerError
+from khufu.domain.ledger import Digest, EventKind, LedgerError
 
 HISTORY = (
     "CREATE TABLE job_history (sequence INTEGER PRIMARY KEY,"
@@ -100,7 +100,21 @@ def _record_effect(
     change: j.Intent | j.Observation,
     event: Digest,
 ) -> None:
-    """Bind the matching version 1 event to its classified history row."""
+    """Bind the matching version 1 event to its classified history row.
+
+    Raises
+    ------
+    LedgerError
+        If the event is absent, belongs to another step or has the wrong kind.
+    """
+    fingerprint = bind_digest(event)
+    kind = EventKind.INTENT if isinstance(change, j.Intent) else EventKind.OUTCOME
+    if not db.execute(
+        "SELECT 1 FROM events WHERE event=? AND step=? AND kind=?",
+        (fingerprint, ids[1], kind.value),
+    ).fetchone():
+        message = "unrelated ledger event"
+        raise LedgerError(message)
     if isinstance(change, j.Intent):
         db.execute(
             "INSERT INTO job_history(job, step, attempt, event, action, effect, "
@@ -108,7 +122,7 @@ def _record_effect(
             "?, ?, ?, ?)",
             (
                 *ids,
-                bind_digest(event),
+                fingerprint,
                 change.effect.value,
                 bind_digest(change.inputs),
                 bind_digest(change.observer),
@@ -122,7 +136,7 @@ def _record_effect(
             "evidence) VALUES (?, ?, ?, ?, 'outcome', ?, ?)",
             (
                 *ids,
-                bind_digest(event),
+                fingerprint,
                 change.result.value,
                 bind_digest(change.evidence),
             ),

@@ -6,7 +6,15 @@ if typ.TYPE_CHECKING:
     import contextlib
 
     from khufu.domain.jobs import Change
-    from khufu.domain.ledger import Digest, Event, Inventory, Plan, Record
+    from khufu.domain.ledger import (
+        Artefact,
+        Digest,
+        Event,
+        Inventory,
+        Plan,
+        Record,
+        Step,
+    )
 
 
 class Ledger(typ.Protocol):
@@ -45,6 +53,26 @@ class Ledger(typ.Protocol):
         -------
         tuple[T, ...]
             Plans or resources in digest order.
+        """
+        ...
+
+    def steps(self, job: Digest) -> tuple[Step, ...]:
+        """Enumerate steps, for example store.steps(job_id).
+
+        Returns
+        -------
+        tuple[Step, ...]
+            All steps for this job in digest order.
+        """
+        ...
+
+    def artefacts(self, event: Digest) -> tuple[Artefact, ...]:
+        """Enumerate artefacts, for example store.artefacts(event_id).
+
+        Returns
+        -------
+        tuple[Artefact, ...]
+            All artefacts for this event in digest order.
         """
         ...
 

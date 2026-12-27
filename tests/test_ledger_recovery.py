@@ -35,6 +35,19 @@ def test_recover(tmp_path: Path) -> None:
         ], "Event order changed"
         assert store.lookup(m.Event, events[0].event) == events[0], "Typed event lost"
         assert not store.events(m.Digest.of(b"unknown")), "Unrelated events visible"
+        steps = store.steps(job.job)
+        assert {step.job for step in steps} == {job.job}, "Unrelated job visible"
+        pending = {step.step for step in steps} - {event.step for event in events}
+        assert pending == {m.Digest.of(b"waiting")}, "Unstarted step lost"
+        assert not store.artefacts(events[0].event), "Evidence leaked across events"
+        evidence = store.artefacts(events[1].event)
+        refs = [row.digest for row in evidence]
+        assert refs == sorted(refs, key=lambda ref: ref.value), (
+            "Unstable evidence order"
+        )
+        assert {row.event for row in evidence} == {events[1].event}, "Wrong event"
+        payloads = {resolve(objects, digest) for digest in refs}
+        assert payloads == {b"report", b"log"}, "Incomplete evidence"
 
 
 def test_corrupt_reference(tmp_path: Path) -> None:

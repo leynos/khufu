@@ -320,3 +320,60 @@ instrumented suites passed all 546 tests on ext4. The full run measured 4,750
 of 4,882 lines (97.30%) excluding the virtual environment. Formatting, type
 checks, lint, workflow contracts, audit and Mermaid checks passed. Markdown
 lint found a double blank line, corrected in this revision.
+
+### Assessment 8123151166 and independent transition evidence
+
+PR #74 at `9e1870a73a09bdc25eb525ed2fceb40e45d6948e` passed hosted runs
+[52125426209](https://github.com/leynos/khufu/actions/runs/52125426209) and
+[52125426277](https://github.com/leynos/khufu/actions/runs/52125426277). The
+546-test integrated results above precede this review repair.
+
+Four direct port cases initially accepted mismatched evidence (pytest exit 1).
+The adapter now validates the event digest, step and expected kind within the
+writer transaction, after establishing step ownership. Six cases cover both
+actions against another job, a sibling step and a swapped kind. Reopening must
+retain unclassified evidence and refuse replay for its original owner.
+
+The single-step oracle in `tests/job_oracle.py` uses the attempt table above
+and Figure 3. It reads immutable values without invoking the production
+transition, latest-attempt or permission helpers. Twenty groups compare 2,160
+step proposals across states, phases, policies, identities and outcomes.
+Separate sibling tests retain multi-step coverage. Every Hypothesis example
+starts with a generated permutation of terminal and reconciliation paths, using
+a generated fresh identity and an independent SQLite ledger per path. The
+machine checks the observed categories before exploring arbitrary histories. No
+random frequency threshold substitutes for a required category.
+
+A process-local mutation refusing every retry raised an unexpected transition
+error. Suppressing cancellation triggered the category assertion. The M2–M4
+focused command with `--tb=short` passed 151 tests (exit 0). The two-worker
+SlipCover command with `-q` and output `build/job-review.xml` passed 67 tests
+(exit 0). The history adapter, transition module and reference model each
+covered every measured line and branch.
+
+Reopening a job still cannot establish worker loss. A supervisor must establish
+interruption and require observation before any replay.
+
+### Corrected version 1 integration
+
+Merged the version 1 work from `3bddabbfea36f2f28d8f3192e1609b241ced63dd` into
+the review repair. The port retains both step and artefact enumeration and
+classified history. The first independent declaration check rejected the
+version 2 history table (exit 1). Its job, step and event digests are bounded
+through foreign keys. A separate declaration allowlist now checks the optional
+fields, strict typing, widths and the three referenced tables. The version 1
+checks continue to apply unchanged to all eight parent tables.
+
+The following focused run passed 176 tests (exit 0).
+
+```sh
+uv run --locked pytest -q tests/test_job*.py tests/test_step_intents.py \
+  tests/test_ledger*.py tests/test_import_boundaries*.py --tb=short
+```
+
+A separate source compatibility probe ran two isolated CPython interpreters
+against one private temporary directory. The clean parent checkout wrote a
+version 1 job and two environment-specific references to shared content. The
+integrated checkout migrated to version 2, read back each scoped identity and
+the job, and confirmed an empty history (exit 0). The temporary directory was
+removed. Repeat all integrated gates before publication.
