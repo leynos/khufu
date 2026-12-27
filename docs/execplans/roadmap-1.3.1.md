@@ -336,5 +336,19 @@ alphabet separately. Keep the example table alongside generated checks. Use
 scoped standard-library patches around the generated workflow runner so every
 substitution is released when the probe exits.
 
+### Revised EP-M3 tolerance and verification
+
+I reassessed the earlier 250-line limit retrospectively under the delegated
+planning authority. The new ceiling is 319 net executable lines against
+`bf4d5c3`, excluding the separately landed baseline in PR #72. The two test
+files account for 143 and 145 lines and the workflow for 31. The extra space
+keeps the malformed digest property, missing wheels diagnostic and scoped
+substitutions independently testable. The guide adds 38 lines and configuration
+shrinks by 62 net lines. All other limits stand.
+
+At `7545813` all nine local gates passed with 313 tests. Hosted runs
+52148198239 and 52148198218 passed and mutation run 52148234149 killed all
+three mutants. The planning revision changes documentation only.
+
 [^2]: <https://github.com/leynos/khufu/actions/runs/52139432024>
 [^3]: <https://github.com/leynos/khufu/actions/runs/52139431986>
