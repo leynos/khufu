@@ -15,7 +15,11 @@ _LABEL = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
 _REGISTRY = rf"{_LABEL}(?:\.{_LABEL})*(?::[0-9]+)?"
 _COMPONENT = r"[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*"
 _IMAGE = (
-    rf"(?:{_REGISTRY}/)?{_COMPONENT}(?:/{_COMPONENT})*"
+    # Registry names have a dot or port, or are localhost. Count only the
+    # ASCII path bytes before the tag or digest, including namespace slashes.
+    rf"(?:(?=localhost/|[^/]*[.:]){_REGISTRY}/)?"
+    r"(?=[a-z0-9._/-]{1,255}[:@])"
+    rf"{_COMPONENT}(?:/{_COMPONENT})*"
     r"(?::[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127})?@sha256:[0-9a-f]{64}"
 )
 

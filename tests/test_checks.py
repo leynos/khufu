@@ -278,3 +278,52 @@ def test_unreferenced_diagnostic(count: int, size: int) -> None:
     assert not failure.allowed, "Dynamic IDs exposed"
     wire = encode(failure, command="", request_id="") + "\n"
     assert len(wire.encode()) <= 512, "Unbounded diagnostic"
+
+
+@hypothesis.given(
+    unit=st.sampled_from(["a", "~/", "界", "🚀", '"', "\\"]),
+    size=st.integers(min_value=1, max_value=1000),
+    identifier_size=st.sampled_from([1, 128]),
+)
+@hypothesis.example(unit="a", size=1000, identifier_size=1)
+@hypothesis.example(unit="a", size=176, identifier_size=1)
+@hypothesis.example(unit="a", size=177, identifier_size=1)
+@hypothesis.example(unit="~/", size=2, identifier_size=1)
+@hypothesis.example(unit="🚀", size=30, identifier_size=128)
+def test_unknown_check_field(unit: str, size: int, identifier_size: int) -> None:
+    """Bound the escaped envelope without truncating valid pointer segments."""
+    name = "a" * identifier_size
+    key = unit * size
+    raw = GH.replace(b"deterministic-report", name.encode())
+    with pytest.raises(ContractError) as error:
+        decode(raw + f"'{key}' = 'canary'".encode())
+    failure = error.value.failure
+    parent = f"/checks/declarations/{name}"
+    pointer = parent + "/" + key.replace("~", "~0").replace("/", "~1")
+    exact = dc.replace(failure, field=pointer)
+    full = encode(exact, command="", request_id="") + "\n"
+    if len(full.encode()) <= 512:
+        assert failure.field == pointer, "Lost a safe pointer"
+    else:
+        assert failure.field == parent, "Partial or unrelated pointer"
+    wire = encode(failure, command="", request_id="") + "\n"
+    assert len(wire.encode()) <= 512, "Unbounded unknown field"
+    assert "canary" not in wire, "Reflected rejected value"
+
+
+@pytest.mark.parametrize("prefix", ["", "localhost:5000/", "registry.example:5000/"])
+@pytest.mark.parametrize("suffix", ["", ":v1"])
+@pytest.mark.parametrize("namespace", ["", "org/"])
+def test_repository_limit(prefix: str, suffix: str, namespace: str) -> None:
+    """Count the complete path without the registry, optional tag or digest."""
+    digest = "@sha256:" + "a" * 64
+    repo = namespace + "a" * (255 - len(namespace))
+    image = f"{prefix}{repo}{suffix}{digest}"
+    model = decode(GH + f'image = "{image}"'.encode())
+    assert model.checks.ordered[0].image == image, "Valid 255-byte path refused"
+    invalid = f"{prefix}{repo}a{suffix}{digest}"
+    with pytest.raises(ContractError) as error:
+        decode(GH + f'image = "{invalid}"'.encode())
+    assert (
+        error.value.failure.field == "/checks/declarations/deterministic-report/image"
+    ), "Missing path limit"

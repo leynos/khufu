@@ -1,8 +1,16 @@
 """Validate application discovery on disk without importing consumer code."""
 
+import importlib
+import sys
+import typing as typ
+from importlib import machinery
 from pathlib import Path
 
 import pytest
+
+if typ.TYPE_CHECKING:
+    import collections.abc as cabc
+    import types
 from pytest_bdd import given, scenario, then, when
 
 from khufu.adapters.contract import Checkout
@@ -145,6 +153,52 @@ def trapped(tmp_path: Path) -> Path:
     return root
 
 
+def _monitor_checkout(root: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Record imports by origin, including modules removed before discovery returns.
+
+    Returns
+    -------
+    list[str]
+        Names resolved from the checkout by the standard path finder.
+    """
+    observed: list[str] = []
+    find = machinery.PathFinder.find_spec
+
+    def watch(
+        fullname: str,
+        path: cabc.Sequence[str] | None = None,
+        target: types.ModuleType | None = None,
+    ) -> machinery.ModuleSpec | None:
+        """Observe the real lookup without changing its resolution.
+
+        Returns
+        -------
+        machinery.ModuleSpec | None
+            The original module specification.
+        """
+        spec = find(fullname, path, target)
+        if spec is not None:
+            locations = list(spec.submodule_search_locations or ())
+            if spec.origin:
+                locations.append(spec.origin)
+            if any(Path(item).resolve().is_relative_to(root) for item in locations):
+                observed.append(fullname)
+        return spec
+
+    monkeypatch.setattr(machinery.PathFinder, "find_spec", staticmethod(watch))
+    return observed
+
+
+def _prove_monitor(root: Path, observed: list[str]) -> None:
+    """Require the monitor and sentinel to detect an actual consumer import."""
+    try:
+        importlib.import_module("episodic")
+        assert "episodic" in observed, "Monitor missed a checkout import"
+        assert (root / "episodic.ran").is_file(), "Sentinel did not run"
+    finally:
+        sys.modules.pop("episodic", None)
+
+
 @when("the consumer is discovered twice", target_fixture="results")
 def inspect_twice(
     root: Path,
@@ -159,6 +213,8 @@ def inspect_twice(
         Both independent observations.
     """
     monkeypatch.syspath_prepend(str(root))
+    assert "episodic" not in sys.modules, "Consumer already imported"
+    observed = _monitor_checkout(root.resolve(), monkeypatch)
     other = tmp_path / "other"
     other.mkdir()
     observations = []
@@ -176,6 +232,8 @@ def inspect_twice(
         "Discovery changed the checkout"
     )
     assert not (root / "episodic.ran").exists(), "Imported the application"
+    assert not observed, "Discovery imported code from the checkout"
+    _prove_monitor(root, observed)
     return observations[0], observations[1]
 
 

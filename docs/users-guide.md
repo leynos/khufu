@@ -203,10 +203,11 @@ seconds and a Boolean required flag. Select `exit-v1` or `json-v1`. Job checks
 may specify a test image with a SHA-256 digest and environment Secret
 references. Image repository components must be non-empty and use lowercase
 letters or digits separated by dots, single or double underscores, or runs of
-hyphens. A registry port and tag may accompany the mandatory digest. Host
-checks instead require an opaque `entrypoint` ID. IDs use lowercase letters,
-digits, underscores and hyphens, start with a letter or digit and contain at
-most 128 characters.
+hyphens. The path limit is 255 ASCII bytes, including namespace separators and
+excluding the registry, optional tag and mandatory digest. Host checks instead
+require an opaque `entrypoint` ID. IDs use lowercase letters, digits,
+underscores and hyphens, start with a letter or digit and contain at most 128
+characters.
 
 The current service validates and plans these declarations only. Changing a
 host declaration or application revision requires fresh approval. A consumer

@@ -5,7 +5,7 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current.
 
-Status: IMPLEMENTED. Integrated gates passed at `9c9fbc1`.
+Status: IMPLEMENTED. Gates passed at `7358b35`. Further repairs await gates.
 
 Branch: `roadmap-1.5.3`
 
@@ -78,8 +78,8 @@ Reconnaissance found 1.5.1 contract code and tests in the schema, domain,
 application, ports, adapter, and test trees. The check contract should fit
 those boundaries. No comparable 1.5.3 budget revision history exists yet.
 
-- Files: stop above 13 changed non-ExecPlan files.
-- Code: stop above 550 net lines.
+- Files: stop above 14 changed non-ExecPlan files.
+- Code: stop above 650 net lines.
 - Configuration: stop above 80 net lines.
 - Documentation: stop above 100 net lines, excluding ExecPlans.
 - Interface: stop if consumer execution or infrastructure lifecycle APIs are
@@ -120,6 +120,10 @@ those boundaries. No comparable 1.5.3 budget revision history exists yet.
 - [x] Local gates passed after integration with `b910a10`, including 421 tests
       and six snapshots with one pytest worker. Hosted runs 52119925130 and
       52119925103 passed at `9c9fbc1b031c167f6b8b33fcfd4770a6ce387cd8`.
+- [x] Local gates with 463 tests and hosted runs 52121772140 and
+      52121772202 passed at `7358b35ce704e6f2685409b49f1d35b7bdba5ff1`.
+- [x] Address review 8122551885 and repeat installed discovery.
+- [ ] Verify full gates and hosted checks on the new repair.
 
 ## Surprises & discoveries
 
@@ -416,3 +420,94 @@ All 105 focused tests passed with two snapshots. CodeScene scored the updated
 property module 10.00. The installed probe above passed again with
 `build/check-parent-bc8382d` as the output directory. The wheel SHA-256 was
 `ca753ec66d66a45c8767d6256f0d401019140051ce563a7a5243db25e93e6aa5`.
+
+## Review 8122551885
+
+The lead approved 14 files and 650 Python lines for the shared field error path
+and regression controls. Against `bc8382d` this uses 14 files and 610 net
+Python lines. Seven initial regressions failed. The new generated check
+requires complete escaped pointers up to 512 encoded bytes including the
+newline. Oversized or non-printable keys fall back to their containing table.
+The repository grammar now limits the ASCII path, including any namespace, to
+255 bytes before the optional tag and required digest.
+
+The following focused command passed 118 tests with two snapshots. Ruff, ty and
+DF12 lint passed. CodeScene scored the three changed Python files 10.00.
+
+```sh
+uv run --locked pytest -q tests/test_checks.py tests/test_application_contract.py tests/test_contract_discovery.py
+```
+
+The isolated wheel SHA-256 was
+`6a96cc90126df07ebcbbafd781d4d0514be3d5135dc479249b3320c3f393fdae`. Run the
+following from the task checkout with the pinned local bare repositories.
+Overlay only the proposed contract on each fresh archive. Installed discovery,
+trust and generated canary checks exited zero. Escaped and oversized keys
+yielded 367 and 360 bytes for Episodic and 361 and 354 bytes for Ghillie. These
+are service checks with real checkout paths. Neither consumer has adopted this
+candidate.
+
+```sh
+set -euo pipefail
+out=build/check-68
+uv build --wheel --out-dir "$out"
+sha256sum "$out"/*.whl
+uv venv --python 3.14 "$out/.venv"
+uv pip install --no-deps --python "$out/.venv/bin/python" "$out"/*.whl
+"$out/.venv/bin/python" -I - <<'PY'
+import os, secrets, subprocess, sys, tarfile, tempfile
+from pathlib import Path
+from khufu.adapters.contract import Checkout
+from khufu.application.checks import HostApproval, PlannedChecks, plan_checks
+from khufu.application.contract import discover
+from khufu.schemas.contract import ContractError
+from khufu.schemas.envelope import Exit, Failure, encode
+
+assert Path(sys.prefix) in Path(discover.__code__.co_filename).parents
+pins = {
+    "episodic": "93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c",
+    "ghillie": "bbdfa6177783d620ec905c1f3171669bdb07c6a1",
+}
+for name, revision in pins.items():
+    repo = Path.home() / ".lody/repos" / f"github---leynos---{name}/bare.git"
+    with tempfile.TemporaryDirectory(dir="build") as directory:
+        root = Path(directory)
+        with tempfile.TemporaryFile(dir="build") as source:
+            subprocess.run(["/usr/bin/git", "-C", repo, "archive", revision], stdout=source, check=True)
+            source.seek(0)
+            with tarfile.open(fileobj=source) as archive:
+                archive.extractall(root, filter="data")
+        path = root / ".khufu.toml"
+        assert not path.exists() and not path.is_symlink()
+        data = Path(f"tests/fixtures/contracts/{name}.toml").read_bytes()
+        path.write_bytes(data)
+        checkout = Checkout(root)
+        model = discover(checkout)
+        assert model.application == name
+        plan = plan_checks(model, revision)
+        if name == "episodic":
+            assert isinstance(plan, Failure) and plan.exit == Exit.POLICY_REFUSAL
+            assert plan.field == "/checks/declarations/alembic-upgrade/entrypoint"
+            approval = HostApproval(name, revision, model.checks.ordered[0])
+            plan = plan_checks(model, revision, (approval,))
+            assert isinstance(plan, PlannedChecks) and plan.approvals == (approval,)
+            assert [c.identifier for c in plan.ordered] == ["alembic-upgrade", "series-profile-create-read"]
+        else:
+            assert isinstance(plan, PlannedChecks) and not plan.approvals
+            assert [c.identifier for c in plan.ordered] == ["deterministic-report"]
+            assert plan.ordered[0].secret_refs == ("GHILLIE_DATABASE_URL",)
+        parent = "/checks/declarations/" + model.checks.ordered[-1].identifier
+        canary = secrets.token_hex(24)
+        for key, expected in (("x~/y", parent + "/x~0~1y"), ("~/界" * 1000, parent)):
+            path.write_bytes(data + f"'{key}' = '{canary}'".encode())
+            try:
+                discover(checkout)
+            except ContractError as error:
+                assert error.failure.field == expected
+                wire = encode(error.failure, command="", request_id="") + "\n"
+                assert canary not in wire and len(wire.encode()) <= 512
+                print(name, len(wire.encode()))
+            else:
+                raise AssertionError("Invalid field accepted")
+PY
+```
