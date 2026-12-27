@@ -441,7 +441,7 @@ The new control cannot retroactively attest to its flush.
 
 The lead approved 760 test lines, up from 650, for public file verification,
 inactive command controls and the simulated delayed failure. The three modules
-total 680 lines. The development group now explicitly declares the already
+total 678 lines. The development group now explicitly declares the already
 locked tomli-w 1.2.0 for writing altered TOML files. No runtime dependency
 changed. Every altered record reaches `verify_preview(path)`. The pricing
 catalogue remains a deliberate manual gate by policy because it requires
@@ -467,3 +467,8 @@ recorded replay and its tests only, with no change to reporting jobs.
 The integrated review repair on `ad5efa7` passed the nine local gates,
 including 273 tests. The manual archive check passed separately. The live
 observer still requires a new authenticated preview after teardown.
+
+Hosted run 52132181487 reported five duplicate mutation pairs. The pinned Nose
+0.20.0 check reproduced all five locally. A shared field rejection helper now
+writes the altered record and checks the public diagnostic. The same
+duplication command and all 135 focused cases passed afterwards.

@@ -178,13 +178,19 @@ def _verify_record(record: dict[str, typ.Any]) -> None:
     assert teardown["cluster_absent"] is True, "Cluster still present"
 
 
+def _reject_field(directory: Path, field: str, changed: object, reason: str) -> None:
+    """Mutate one qualified field and check the public verifier's diagnostic."""
+    record = tomllib.loads(RECORD.read_text(encoding="utf-8"))
+    section, key = field.split(".")
+    record[section][key] = changed
+    with pytest.raises(AssertionError, match=reason):
+        verify_preview(_candidate(directory, record))
+
+
 def test_preview_record_contract(tmp_path: Path) -> None:
     """Check the saved witness and a file with create_status changed to 500."""
     verify_preview(RECORD)
-    record = tomllib.loads(RECORD.read_text(encoding="utf-8"))
-    record["operation"]["create_status"] = 500
-    with pytest.raises(AssertionError, match="Creation failed"):
-        verify_preview(_candidate(tmp_path, record))
+    _reject_field(tmp_path, "operation.create_status", 500, "Creation failed")
 
 
 @pytest.mark.parametrize(
@@ -304,11 +310,7 @@ def test_inconsistent_result(
     tmp_path: Path, field: str, changed: object, reason: str
 ) -> None:
     """Each individual observation must support the claimed result."""
-    record = tomllib.loads(RECORD.read_text(encoding="utf-8"))
-    section, key = field.split(".")
-    record[section][key] = changed
-    with pytest.raises(AssertionError, match=reason):
-        verify_preview(_candidate(tmp_path, record))
+    _reject_field(tmp_path, field, changed, reason)
 
 
 @pytest.mark.parametrize(
@@ -374,25 +376,21 @@ def test_complete_digest(property_dir: Path, digest: str) -> None:
 def test_malformed_digest(property_dir: Path, digest: str) -> None:
     """Reject wrong lengths, uppercase hex and non-hex characters."""
     assume(len(digest) != 64 or not set(digest) <= set(_HEX))
-    record = tomllib.loads(RECORD.read_text(encoding="utf-8"))
-    record["deployment"]["migration_sha256"] = digest
-    with pytest.raises(AssertionError, match="Missing digest"):
-        verify_preview(_candidate(property_dir, record))
+    _reject_field(property_dir, "deployment.migration_sha256", digest, "Missing digest")
 
 
 def test_failed_temporary_write(tmp_path: Path) -> None:
     """Profile persistence cannot compensate for a failed temporary write."""
-    record = tomllib.loads(RECORD.read_text(encoding="utf-8"))
-    record["operation"]["write_succeeded"] = False
-    with pytest.raises(AssertionError, match="Temporary write failed"):
-        verify_preview(_candidate(tmp_path, record))
+    _reject_field(
+        tmp_path,
+        "operation.write_succeeded",
+        changed=False,
+        reason="Temporary write failed",
+    )
 
 
 @given(st.permutations(list(INSTRUCTIONS)))
 def test_reordered_plan(property_dir: Path, order: list[str]) -> None:
     """Every non-identity permutation invalidates the run."""
     assume(order != list(INSTRUCTIONS))
-    record = tomllib.loads(RECORD.read_text(encoding="utf-8"))
-    record["run"]["order"] = order
-    with pytest.raises(AssertionError, match="Unsafe replay order"):
-        verify_preview(_candidate(property_dir, record))
+    _reject_field(property_dir, "run.order", order, "Unsafe replay order")
