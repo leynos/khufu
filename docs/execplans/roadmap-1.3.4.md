@@ -239,3 +239,9 @@ guard failed all three targeted tests. The unmodified suite passed all 35
 focused cases. Sharing the conflicting ambient config setup resolved the pinned
 duplication check. The revised code and test delta is 479 of 480 lines. The
 integrated parent remains a merge prerequisite.
+
+### Integration with the lockfile correction
+
+The combination of `23f94bd` and `d2ac7a2` passed all nine local gates,
+including 428 tests. The audit excluded the unpublished package. Hosted checks
+and predecessor review remain separate.
