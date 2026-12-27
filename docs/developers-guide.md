@@ -572,6 +572,14 @@ application settings as separate layers for future readers. Always reuse
 each winning value with its source. Unset budgets stay absent. The platform
 lock remains outside this map. Avoid storing secrets in names or settings.
 
+The installed inspector has no configured private diagnostic destination. Keep
+the optional observer unset until the roadmap 1.3.3 femtologging adapter can
+route redacted fields to a private handler and flush it on shutdown. A standard
+logger can fall back to stderr and corrupt the error envelope. For
+`skill-path`, missing files yield `SKILL_UNAVAILABLE`. Other filesystem
+exceptions remain internal errors because they do not prove absence and may
+contain private paths.
+
 ## Selecting bounded records
 
 Operations that expose a listing, log or pageable summary return

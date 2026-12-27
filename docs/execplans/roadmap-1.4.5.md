@@ -622,3 +622,24 @@ CodeScene comparison against `6b0625a` found no issues. All six revised Python
 files scored 10.00. The comparison adds 1,040 production and 1,363 test lines
 (2,403 total), using eight contingency lines for tests. Repeat local and hosted
 gates and reassess the landed parent before merge.
+
+## Hosted typecheck repair on the updated protocol
+
+Hosted run `52151523477` failed for `147cda6`. The branch alone passed
+`uvx ty@0.0.56 check tests/test_console_context.py --output-format concise`.
+Merging `origin/roadmap-1.4.4` at `545e660` with `--no-ff --no-commit`
+reproduced the missing keyword-only environment at line 174.
+
+The observer test initially passed because a dispatch argument error and the
+intended private filesystem fault both yield exit 70. Resetting the fault mock
+before the observed invocation and requiring exactly one call exposed zero
+calls. Binding an explicit empty environment to dispatch fixed the type error
+and reached the intended fault. The observer saw exactly one bounded event and
+the public error remained identical with and without observation.
+
+Repeating the focused command for `54da877` passed 299 tests and four
+snapshots. Both isolated installs from package tree
+`3b37712f039700b874ab23106e6596b31d602147` produced wheel SHA-256
+`2cd49efb9510ec3f93de298e1325c6df19d5292440c52324224630553d363a2a`. The
+comparison against `545e660` adds 1,040 production and 1,367 test lines (2,407
+total). Full local and hosted gates remain pending.

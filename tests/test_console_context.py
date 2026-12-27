@@ -5,14 +5,18 @@ Verify selector errors and missing khufu.skills.workflow resources without
 executing operations that this build does not provide.
 """
 
+import functools
+import io
 import json
 import sys
 import tempfile
 import typing as typ
+from unittest import mock
 
 import pytest
 
 from khufu import console
+from khufu.cli.protocol import Invocation, invoke
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
@@ -150,3 +154,32 @@ def test_skill_location(capsys: pytest.CaptureFixture[str]) -> None:
     assert json.loads(out)["result"]["path"] == str(path), "Unexpected resource"
     assert path.is_file(), "Missing skill"
     assert path.name == "SKILL.md", "Wrong file"
+
+
+def test_private_skill_fault(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Compare unconfigured console output with an explicitly observed dispatch."""
+    fault = mock.Mock(side_effect=PermissionError("private-path"))
+    monkeypatch.setattr(console.workflow, "skill_path", fault)
+    public = _invoke(capsys, 70, "skill-path", "--json")
+    fault.assert_called_once_with()
+    assert public.count("\n") == 1, "Additional diagnostics"
+    assert "private-path" not in public, "Leaked filesystem error"
+    error = json.loads(public)["error"]
+    assert error["code"] == "INTERNAL_ERROR", "Wrong failure classification"
+    assert error["message"] == "Could not produce a response.", "Unexpected detail"
+    fault.reset_mock()
+    reporter = mock.Mock()
+    operation = functools.partial(console.dispatch, env={})
+    binding = Invocation(operation, report_error=reporter)
+    out, err = io.StringIO(), io.StringIO()
+    status = invoke(["skill-path", "--json"], binding, stdout=out, stderr=err)
+    fault.assert_called_once_with()
+    reporter.assert_called_once_with("INTERNAL_ERROR", "skill-path", "operation")
+    assert status == 70, "Observer changed status"
+    assert not out.getvalue(), "Partial response"
+    assert err.getvalue() == public, "Observer changed the public diagnostic"
+    assert not caplog.records, "Private failure reached a standard logging handler"
