@@ -90,3 +90,24 @@ def test_hard_link(tmp_path: Path, suffix: str) -> None:
     assert alias.samefile(original), "Refusal replaced the alias"
     assert original.read_bytes() == b"untouched", "Linked inode was mutated"
     assert set(tmp_path.iterdir()) == {original, alias}, "Created extra files"
+
+
+def test_local_mount_under_overlay(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An unsupported ancestor cannot disqualify an independent local mount."""
+    from khufu.adapters import ledger_location
+    from khufu.adapters.ledger import ledger
+
+    mount = tmp_path / "mount"
+    mount.mkdir()
+    monkeypatch.setattr(
+        ledger_location, "_local", lambda path: path.is_relative_to(mount)
+    )
+    root = mount / "state"
+    with ledger(root):
+        assert (root / "ledger.db").is_file(), "Local mount rejected"
+    require_refusal(tmp_path / "unsupported", "unsupported")
+    assert not (tmp_path / "unsupported").exists(), "Created on unsupported mount"
+    (tmp_path / ".git").touch()
+    require_refusal(root, "repository")

@@ -1,6 +1,6 @@
 # 1.5.1. Discover versioned application contracts without executing code
 
-Status: PUBLISHED as PR #66. Shared key redaction passed focused checks.
+Status: PUBLISHED as PR #66. Fixed vocabulary correction under verification.
 
 ## Purpose / big picture
 
@@ -78,7 +78,8 @@ Model a valid input as a finite typed tree and a root directory. A JSON Pointer
 consists of slash-separated key or array-index components, escaping a tilde as
 `~0` and slash as `~1`. Every closed table checks its local allowed set before
 constructing values. A forbidden key added to a valid table must therefore fail
-at the known containing table without echoing the key. Only explicitly dynamic
+at the exact field pointer for the fixed infrastructure vocabulary. All other
+unknown names fail at the containing table without echoing the key. Dynamic
 mappings such as environment names may accept new names, and their children
 remain closed. Reject booleans as integers. Unknown versions report
 `/schema_version` and the supported set. Invalid UTF-8, duplicate keys and
@@ -230,11 +231,13 @@ with tempfile.TemporaryDirectory(dir=e.parent) as temp:
     text = contract.read_text()
     contract.write_text(text.replace(marker, marker + f'\nkey{canary} = true'))
     rejection(bad, "/services/postgres", ["database", "instances", "owner", "storage"], canary)
+    contract.write_text(text.replace(marker, marker + f'\noperator = "{canary}"'))
+    rejection(bad, "/services/postgres/operator", ["database", "instances", "owner", "storage"], canary)
     overlay = escape / episode.chart.values[0]
     overlay.unlink()
     overlay.symlink_to(g / report.chart.values[0])
     rejection(escape, "/chart/values/0", [], canary)
-print("episodic ghillie installed discovery and both rejection cases passed")
+print("episodic ghillie installed discovery and all rejection cases passed")
 PY
 ```
 
@@ -287,6 +290,9 @@ No consumer or cluster state needs reversal.
       gates. Hosted runs 52122336511 and 52122336588 passed on that revision.
 - [x] Reproduced the unknown-key disclosure and verified the corrected
       installed candidate against both consumers.
+- [x] Candidate `bfc5511` passed 475 tests and hosted runs 52124616248 and
+      52124616240. The earlier redaction evidence predates the fixed
+      infrastructure vocabulary below.
 
 ## Surprises & discoveries
 
@@ -354,9 +360,9 @@ CodeScene.
 The revised installed witness above ran in `build/contract-review` on fresh
 copies of both pinned consumers, with wheel SHA-256
 `820de8caf6262d597c0a244e69bea9d17916e1c728bb5e61ce3b68469c590047`. It printed
-`episodic ghillie installed discovery and both rejection cases passed` (exit
-0). Both extra copies were removed on exit. This evidence qualifies the
-discovery library only.
+`episodic ghillie installed discovery and all rejection cases passed` (exit 0).
+Both extra copies were removed on exit. This evidence qualifies the discovery
+library only.
 
 ### Integrated candidate and import control
 
@@ -407,3 +413,23 @@ copies with a generated unknown key in the Ghillie PostgreSQL table. The wheel
 in `build/key-wheel` had SHA-256
 `4843b198e8b14a8f31c7a511b423cd2241517df1c0d8f47ae1d7bfa0d864a9e7`. The
 historical operator pointer recorded above predates this correction.
+
+## Fixed infrastructure vocabulary
+
+Review 8123000981 distinguishes the §4.2 names from arbitrary input. The
+decoder supplies a fixed tuple to its closed tables. Other schemas default to
+no reportable forbidden names. The generated property and both mixed-key cases
+failed before correction. All 91 focused contract and discovery tests then
+passed, including a snapshot and serialized near-miss canaries. Ruff and ty
+passed. CodeScene scored the three changed Python files 10.00.
+
+The updated installed witness used base
+`bfc55112d3455d09bbabcbd814f96d6c0cee7fac` with the corrected `khufu/` package
+tree `104e4252401d3fc9cd1da25330250973b39a2703` and unchanged `pyproject.toml`
+blob `7984a5f4b5e89953a13c456c94abd13df400cff4`. Compare
+`git rev-parse HEAD:khufu HEAD:pyproject.toml` after committing. The wheel in
+`build/vocabulary-wheel` had SHA-256
+`bd39dd611905d66625787ac4ed4db23cc84b65f6797e88f88860b1457eaf2b7b`. The
+isolated interpreter passed both pinned consumer probes, the escaping overlay
+refusal and both PostgreSQL key cases. Only the exact fixed operator field
+extended the table pointer. This supersedes the earlier key-wheel witness.

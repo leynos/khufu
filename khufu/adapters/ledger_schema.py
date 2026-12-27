@@ -63,7 +63,7 @@ TABLES: dict[type[model.Record], _Table] = {
     model.Inventory: _Table(
         "inventories",
         "resource,environment",
-        "resource",
+        "resource,environment",
         ", FOREIGN KEY(environment) REFERENCES environments",
     ),
     model.Idempotency: _Table(
@@ -100,7 +100,7 @@ def verify(db: sqlite3.Connection) -> int:
         row[0]
         for row in db.execute("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL")
     }
-    expected = {table.ddl() for table in TABLES.values()} if version else set()
+    expected = set(map(_Table.ddl, TABLES.values())) if version else set()
     if version not in {0, 1} or actual != expected:
         message = "unsupported ledger schema"
         raise model.LedgerError(message)

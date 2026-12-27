@@ -35,7 +35,7 @@ def publish(path: Path) -> None:
     """Commit a graph with two events before closing the writer."""
     objects = path / "objects"
     objects.mkdir(mode=0o700)
-    for payload in (b"plan", b"resource"):
+    for payload in (b"plan", b"resource", b"report", b"log"):
         target = objects / m.Digest.of(payload).value.hex()
         target.touch(mode=0o600)
         target.write_bytes(payload)
@@ -51,11 +51,16 @@ def publish(path: Path) -> None:
             m.Inventory(resource, env),
             m.Job(job, plan, env),
             m.Step(step, job),
+            m.Step(m.Digest.of(b"waiting"), job),
             m.Event(m.Digest.of(b"first"), step, m.EventKind.INTENT),
             m.Event(m.Digest.of(b"second"), step, m.EventKind.OUTCOME),
+            m.Artefact(m.Digest.of(b"report"), m.Digest.of(b"second")),
+            m.Artefact(m.Digest.of(b"log"), m.Digest.of(b"second")),
             m.Environment(other),
             m.Inventory(other, other),
             m.Plan(other, other),
+            m.Job(other, other, other),
+            m.Step(other, other),
         )
 
 
