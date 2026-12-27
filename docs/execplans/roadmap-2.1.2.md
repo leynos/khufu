@@ -1,0 +1,362 @@
+# Create one authenticated rootless kind environment (2.1.2)
+
+Status — Approved for implementation after architecture and consumer review.
+The positive host qualification remains open.
+
+## Purpose / big picture
+
+An operator can submit `environment create`, disconnect, and inspect durable
+evidence that the worker created exactly the intended local cluster. A future
+worker can distinguish it from a namesake. A host that cannot run the fixed
+substrate gives an actionable refusal before any cluster effect.
+
+## Conformance basis
+
+Use branch `roadmap-2.1.2` at `52a45071144cf904c6e02ef4589202095326538f`
+(doctor PR 78, task 2.1.1) as the planning base. Read these documents at that
+revision and reconcile later changes before integration.
+
+- `docs/roadmap.md` §§2.1–2.2 and 3.1.1, blob
+  `63885e9208415c722ca8ff66b3c9dd11a0346e35`.
+- `docs/khufu-design.md` §§4.1, 5.1–5.3, 7.1, 8.1–8.3, 8.6, 9,
+  10.2–10.4, 11, 13.3, 14 and 15.1, blob
+  `28c68eef6d695dca4b812497020f60db559aa550`.
+- `docs/terms-of-reference.md` §§5–8, blob
+  `d9714ae64f41c8a238356182aa697840261462b0`, and `docs/context.md` definitions
+  of environment, marker and platform fingerprint.
+- Honour all four foundational ADRs, particularly
+  `docs/adrs/adr-0002-fixed-kind-rootless-substrate.md` and the delegation
+  experiment in `docs/adrs/adr-0003-systemd-user-service-supervision.md`. Follow
+  `AGENTS.md`, `docs/scripting-standards.md`, `docs/developers-guide.md` and
+  `docs/users-guide.md` for implementation and operator instructions.
+
+## Context and dependencies
+
+Task 1.2.1 landed through #72 at `bf4d5c35825d6f0ea357abf00ff3b38db3ac83be`. It
+is outside the planning base's ancestry. Read its immutable receipt now, then
+integrate the landed change with the lead before final qualification. Recheck
+the doctor branch’s exact head and gates. Its installed doctor observed 38
+checks, exit 3 and `IP_FORWARD_UNSUPPORTED` here. Recheck on the qualification
+host.
+
+For execution, reconcile the following branches through the lead. These
+observed heads identify work to inspect, without certifying readiness.
+
+- 2.2.1 #71 `084bfe9` owns the local SQLite ledger and inventory.
+- 2.2.2 #74 `141b749` owns intent, observation and outcome.
+- 2.2.3 #75 `ff682d2` owns scoped idempotency and frozen plan digests.
+- 2.2.4 #76 `bbfb362` owns service submission, claim and finalization.
+- 2.2.5 `dc9bd2d` supplies locks and independent waiting. Verify its
+  publication and interfaces before relying on them.
+
+Do EP-M1 independently. Run the delegation comparison as soon as the installed
+creation operation and a qualified host are available. A bounded host harness
+may launch the same operation inside a disposable user service before the full
+job stack lands. Record only the delegation result from that trial. It cannot
+certify worker disconnect, cancellation or durable readiness. The prerequisite
+for EP-M2 is interface integration, not completion of 2.2.4 or its delegation
+decision. Inspect actual contracts via CodeGraph, integrate the relevant job
+commits as explicit predecessors and update the base and dependency evidence.
+If a necessary inventory field is missing, coordinate the smallest typed
+migration with the ledger owner. Never introduce a parallel store, inline
+executor, polling loop or temporary job success.
+
+## Constraints
+
+Stay on Linux with local rootless Podman, kind, kubectl and Helm. Use the
+generated descriptor and one supervised worker. Keep policy pure in
+`khufu/domain`, expose narrow observations through `khufu/ports`, orchestrate in
+`khufu/application` and implement effects in `khufu/adapters`. Reuse typed
+Cuprum builders and the composition root. Keep fixture injection test-only.
+
+No application deployment, cluster adoption, automatic destructive recovery,
+general reuse, foreground execution or new public switches. Task 2.1.3 owns the
+general verification gate for subsequent mutations. Bootstrap must already
+protect its credentials, authenticate its target and fail closed.
+
+## Tolerances (exception triggers)
+
+Reassess and record the reason before exceeding 18 changed files besides this
+plan, 1,500 net Python and test lines or 200 guide and fixture lines. Keep each
+code file within 400 lines. Revisit scope for a new dependency, schema
+migration, new public contract or three unsuccessful attempts at one fault. The
+lead resolves implementation trade-offs under the mandate. Escalate changes to
+accepted policy or owner-controlled host settings to the owner.
+
+## Risks
+
+- A successful kind exit can hide a wrong endpoint or reused name. Require
+  independent observations and a fresh private destination before success.
+- A lost worker can leave an unrecorded node. Persist intent first, preserve
+  ambiguity and reconcile inventory before any retry or cleanup.
+- A delegated interactive baseline cannot establish service behaviour.
+  Measure the actual worker. Keep unsupported-host results distinct.
+- Task 3.1.1 depends on 2.1.2. Requiring a released platform lock here would
+  deadlock delivery. Keep pre-lock evidence explicitly candidate-scoped.
+
+## Plan of work
+
+### EP-M1 — Freeze creation inputs and command boundaries
+
+First write failing unit, property and CmdMox tests for foreign endpoints,
+unqualified images, malformed names, conflicting ambient variables and
+fingerprint drift. Model a creation request as an explicit environment ID,
+frozen platform identity and validated effective kind configuration. Derive the
+fingerprint by hashing a deterministic versioned encoding of platform digest
+and effective configuration including resolved defaults and digest pin. Record
+the normalized configuration itself. Preserve ordered lists, normalize mapping
+order and reject unknown or ambiguous values. Store dynamic node and endpoint
+observations separately. Test that equivalent inputs encode identically and
+changing each material input changes the encoded bytes.
+
+Use the 1.2.1 receipt's single control-plane `kind.x-k8s.io/v1alpha4` Cluster
+and this exact candidate node reference.
+
+```text
+docker.io/kindest/node:v1.36.1@sha256:3489c7674813ba5d8b1a9977baea8a6e553784dab7b84759d1014dbd78f7ebd5
+```
+
+Pin the exact kind version, platform and enforced tool compatibility. Pin the
+candidate input bytes, calculate their SHA-256 and identify their provenance
+separately from a released lock. Exercise the installed worker with this
+build-bound candidate through the same resolution path. No ambient override or
+caller-selected image. Refuse missing or inconsistent pins before submission.
+Task 3.1.1 supplies the complete lock and must requalify against its actual
+digest. Never present a fixture digest as the platform lock.
+
+Build one fixed command vector using `KIND_EXPERIMENTAL_PROVIDER=podman`, an
+allowlisted environment and validated configuration on stdin. Verify `--retain`
+semantics against the pinned kind before relying on it to prevent implicit
+deletion after partial failure. Test exact argv, stdin, cancellation, timeout,
+stderr redaction and a literal private path containing spaces.
+
+```sh
+kind create cluster --name "$cluster" --config - --wait 180s --image "$node" --kubeconfig "$private" --retain
+```
+
+### EP-M2 — Commit intent and authenticate the new environment
+
+Write failing scenarios in `tests/features/environment_create.feature` and
+`tests/test_environment_create_bdd.py`. For example, exercise these steps
+against observed effects and ledger rows.
+
+```gherkin
+Feature: Environment creation
+  Scenario: Forwarding is disabled
+    Given the host reports disabled IPv4 forwarding
+    When I submit environment creation
+    Then the exit is 3 with IP_FORWARD_UNSUPPORTED
+    And there is no queued job, unit or kind invocation
+
+  Scenario: A worker loses contact after creating a node
+    Given a committed creation intent and a new node without verified identity
+    When the worker disappears and the same request is submitted again
+    Then the outcome remains indeterminate
+    And no second cluster is created or deleted
+
+  Scenario: The caller disconnects
+    Given an admitted creation job with an independent waiting client
+    When the client is interrupted while kind is running
+    Then the client exits 130
+    And the service records one authenticated result for that job
+```
+
+Run the shared doctor before queueing. Disabled forwarding or an unavailable
+user manager refuses with exit 3. Missing lingering alone warns. Revalidate
+under the creation and environment locks just before mutation. Record changed
+conditions in the already committed job. Enforce one concurrent creation and
+scope replay to environment, operation, key and plan digest. Exercise races,
+identical retries and stale or conflicting plans. Persist intent before each
+effect, then observation and outcome through the jobs stack.
+
+Use a fresh, exclusively owned per-environment directory under private local
+state. Check ownership and reject symlinks, existing destinations and name
+collisions before kind starts. Set mode `0700` and child umask `0077` from the
+outset. Verify a fresh regular `0600` kubeconfig without following links.
+Observe permissions at creation in tests. Never read or alter
+`$HOME/.kube/config`. Remove inherited kubeconfig, provider and remote
+connection overrides. Supply explicit private path and context to every client,
+including Helm's `--kube-context` where applicable.
+
+Match the rootless Podman connection, new container ID, mapped loopback API
+port, observed image ID and repository digest to the frozen request. Verify the
+CA against the new node's public CA independently of the kubeconfig. Reject
+insecure TLS, remote references and executable credential plugins. Authenticate
+the API and read the UID of the newly provisioned `kube-system` namespace as
+the marker, following the baseline. Independently resolve the node-admin
+context through Podman by full container ID. Require its explicit kubeconfig
+and context to authenticate the same UID. Compare the local rootless UID,
+storage and connection identity, node ID, CA, port and UID again before
+recording readiness. Bind the pinned digest by membership in the observed
+repository digests for the matching image ID. Distinguish the OCI index,
+platform manifest and config ID. Do not select the first digest. Test
+replacement between reads, a foreign backend and a mismatched node-admin UID.
+Persist that UID, CA fingerprint, endpoint, container and platform observations
+with the environment ID, normalized configuration and successful outcome in one
+transaction before reporting readiness. Crash before commit and require
+recovery to observe an unresolved intent with no ready record. Never infer
+ownership from a name or label. Keep credentials, raw kubeconfigs and process
+streams out of ledger fields, plans, diagnostics and reports.
+
+Use existing exit mappings for invalid input (2), conflict (5), target mismatch
+(6), infrastructure or post-commit start failure (7), timeout (9) and uncertain
+effects (10). Exercise interrupted boundaries before and after kind and before
+outcome persistence. A successful process without matching observations cannot
+produce a ready environment.
+
+### EP-M3 — Qualify the installed service and delegation
+
+Run a deliberate host driver `tests/host/qualify_environment_create.py` from
+outside the checkout. It must invoke the installed CLI, validate the descriptor
+and command responses, and fail if any required prerequisite or assertion is
+missing. Keep it separate from ordinary pytest collection. Use the actual
+transient `systemd-run --user --service-type=exec --collect` worker with its
+locked interpreter, explicit safe environment and verified `InvocationID` for
+`khufu-job-<job-id>-a<attempt>.service`. No attached terminal, pipe, wait or
+independent interactive scope.
+
+Compare default delegation with `Delegate=yes` on fresh isolated environments
+under otherwise identical host, user, engine, tools, configuration and pin.
+Vary only the service property in the qualification setup. Record effective
+delegation, controllers, cgroup paths, invocation identities, readiness, marker
+and teardown for each trial. Verify Podman nodes have independent libpod scopes
+and remaining children stay supervised. Repeat a differential result to rule
+out cache warmth. Enable delegation only if demonstrated necessary. If a nested
+scope proves necessary, require lifecycle binding to the worker and prove
+cancellation before acceptance. An unsupported required configuration blocks
+qualification. Record the ADR 0003 finding in the developer guide without
+changing the ADR.
+
+Use Episodic `93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c` as the baseline
+witness. Compare topology, digest, authenticated marker and teardown, using
+fresh identities. Keep its separate migration receipt distinct. Recheck Ghillie
+`bbdfa6177783d620ec905c1f3171669bdb07c6a1` against its real chart and
+`tests/helm/fixtures/values_local.yaml` via the 1.5.1 witness (#66). Check
+`secrets.existingSecretName` and `GHILLIE_DATABASE_URL` reference
+`postgresql-asyncpg-uri` without resolving secret values. Prove neither
+application requires a provider branch or embeds a secret in cluster input.
+Record the asynchronous driver and deterministic report checks as separate
+application obligations. Neither witness establishes application parity here.
+
+## Verification plan
+
+Run from the branch root in a clean environment. Check the baseline SHA-256
+against `f00d84d6627027394054ca87c9d7219e48b8a4b1e7435205e284825f10a32eb2`. Add
+the named tests and driver during implementation. Run each focused suite red,
+green and after refactoring.
+
+```sh
+git branch --show-current
+git rev-parse HEAD
+git show bf4d5c3:tests/fixtures/baseline/episodic/preview.toml | sha256sum
+uv run --locked pytest -q tests/test_environment_create.py
+uv run --locked pytest -q tests/test_environment_create_bdd.py
+```
+
+In isolated scratch copies deliberately remove provider pinning, ignore a
+changed digest, accept a decoy UID and enqueue before preflight, one at a time.
+Require the corresponding substantive assertion to fail, restore and rerun. Use
+Hypothesis state transitions for crash and replay and syrupy for stable
+redacted response variants. Check non-TTY output parses as one JSON response
+within 65,536 bytes including LF, without prompts, ANSI or canaries.
+
+Have the designated gate runner execute these sequentially at each milestone
+with pipefail and separate bounded logs. Record statuses and repair failures.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+git diff --check
+```
+
+Set `out` to a fresh absolute directory in the active scratch lease. Stage the
+exact reviewed candidate and verify the tree before building.
+
+```sh
+git write-tree
+git checkout-index -a --prefix="$out/source/"
+cd "$out/source"
+uv build --wheel --out-dir "$out/dist"
+sha256sum "$out"/dist/*.whl
+uv venv --python 3.14 "$out/venv"
+UV_PROJECT_ENVIRONMENT="$out/venv" uv sync --locked --no-dev --no-build --no-install-project
+uv pip install --python "$out/venv/bin/python" --no-deps "$out"/dist/*.whl
+cd "$out"
+export PATH="$out/venv/bin:$PATH"
+status=0
+khufu doctor --json </dev/null || status=$?
+case "$status" in
+  0) python -I source/tests/host/qualify_environment_create.py ;;
+  3) python -I source/tests/host/qualify_environment_create.py --expect-forwarding-refusal ;;
+  *) exit "$status" ;;
+esac
+```
+
+For the refusal case require exit 3, empty stdout, one bounded stderr envelope
+naming the failed forwarding check and unchanged job, unit, image and cluster
+inventories. A different refusal cannot pass that check. Also change the
+observed network prerequisite after submission and verify a persisted job
+refusal before effect intent. Compare time-correlated forwarding observations
+with the real preview before concluding a host setting is necessary. The
+independent Episodic preview is not a Khufu qualification. Never change
+forwarding or bypass the doctor. Obtain a qualified host or owner-managed host
+correction for the positive experiment.
+
+## Acceptance, recovery and rollback
+
+Record source and tree, wheel hash, consumer SHAs, candidate or lock digest,
+tool versions, actual argv without secrets, observations, assertion counts,
+failures and verified teardown in leased evidence. Check cold and warm runs, a
+foreign ambient context and concurrent worktrees. Verify the decoy survives.
+Delete only inventoried test resources after independent identity rechecks and
+record cluster and node absence. On ambiguous ownership retain private state,
+report indeterminate and reconcile before retry. Never delete by name. Roll
+back through a reviewed revert after draining jobs and preserving ledger
+compatibility. Update guides and mark 2.1.2 complete only after real installed
+success, delegation evidence, negative controls and all required gates.
+
+## Progress
+
+- [x] 2026-12-27 16:56 UTC — Reconciled dependencies and baseline receipt.
+- [x] Architecture and consumer review, revision and approval.
+- [ ] Commit the gated planning checkpoint.
+- [ ] EP-M1 — Frozen inputs and typed commands.
+- [ ] EP-M2 — Durable authenticated creation.
+- [ ] EP-M3 — Installed host qualification and documentation.
+
+## Surprises & discoveries
+
+The local IPv4 forwarding value is zero. The historical successful interactive
+scope does not establish delegation requirements for the supervised service.
+
+## Decision log
+
+- 2026-12-27 — Use the baseline namespace UID as the marker to avoid an
+  unauthenticated first write. Require independent node-admin confirmation.
+- 2026-12-27 — Separate immutable candidate evidence from the later platform
+  lock to keep the roadmap dependency direction intact.
+
+- 2026-12-27 — A stable namespace UID on an arbitrary endpoint proves
+  nothing. Accept it only from a new cluster with a previously absent node,
+  independently verified creation provenance, and matching node-admin and
+  private client observations. The namespace is created during this cluster
+  bootstrap. Writing a separate marker before verifying the target would
+  introduce a first mutation without a recorded marker. Task 2.1.3 owns
+  subsequent target checks. Here the checks apply only to bootstrap.
+
+## Outcomes & retrospective
+
+Planning only. No cluster, installed candidate or delegation trial has been
+qualified for this task. Record results and remaining limitations here.
+
+Revision 1, 2026-12-27 — Initial draft for independent review.
+
+Revision 2, 2026-12-27 — Bind identity to two authenticated observations,
+require atomic readiness and distinguish refusal from positive qualification.
