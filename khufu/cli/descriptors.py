@@ -1,15 +1,7 @@
-"""Immutable CLI vocabulary shared by the parser and command introspection.
+"""Share ordered command signatures between parsing and agent context.
 
-Examples are argv tokens without the executable name. Schema references
-identify logical contracts for later schema generation. The Example and
-Bindings types and the aligned and example helpers come from khufu.cli.examples.
-
-The parser and khufu.cli.agent_context consume Command records with an Effect
-and ordered Parameter entries. During construction, _Inputs.parameters()
-resolves required arguments, leaf options, submission controls and common
-flags in signature order. The execution, network, local_write and cluster_write
-flags describe potential process execution, network access, local changes
-and cluster changes independently of the primary effect and dry-run mode.
+Examples omit the executable. Schema references name logical contracts.
+Capability flags describe possible effects independently of dry-run mode.
 """
 
 import dataclasses as dc
