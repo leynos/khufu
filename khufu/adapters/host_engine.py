@@ -130,6 +130,44 @@ def settings(roots: tuple[Path, ...]) -> tuple[object, object]:
     return logging, manager
 
 
+def _storage(store: Path) -> bool | None:
+    """Qualify the graph driver independently of the pause process.
+
+    Returns
+    -------
+    bool | None
+        Unavailable if the driver cannot be inspected.
+    """
+    try:
+        driver = graph_driver(store)
+    except OSError, ValueError, sqlite3.Error:
+        return None
+    try:
+        fs = backing(store, read(Path("/proc/self/mountinfo")) or "")
+    except OSError, IndexError:
+        fs = None
+    return preflight.storage(driver, fs)
+
+
+def _configured(roots: tuple[Path, ...], pid: str) -> preflight.Readings:
+    """Apply explicit settings even when a pause scope cannot be read.
+
+    Returns
+    -------
+    Readings
+        Unreadable settings prevent conclusions about either configured value.
+    """
+    try:
+        logging, manager = settings(roots)
+    except OSError, ValueError, AttributeError:
+        return {}
+    result: preflight.Readings = {"LOG_DRIVER": preflight.log_driver(logging)}
+    if pid.isdecimal():
+        group = read(Path("/proc") / pid / "cgroup") or ""
+        result["PODMAN_CGROUP"] = preflight.systemd_manager(manager, group)
+    return result
+
+
 def observe(
     home: Path, runtime: Path, env: cabc.Mapping[str, str], roots: tuple[Path, ...]
 ) -> preflight.Readings:
@@ -142,19 +180,8 @@ def observe(
     """
     store = Path(env.get("XDG_DATA_HOME", home / ".local/share")) / "containers/storage"
     user = Path(env.get("XDG_CONFIG_HOME", home / ".config")) / "containers"
-    try:
-        logging, manager = settings((*roots, user))
-        driver = graph_driver(store)
-        fs = backing(store, read(Path("/proc/self/mountinfo")) or "")
-        pid = read(runtime / "libpod/tmp/pause.pid") or ""
-        if not pid.isdecimal():
-            return {}
-        group = read(Path("/proc") / pid / "cgroup") or ""
-    except OSError, ValueError, AttributeError, sqlite3.Error, IndexError:
-        return {}
-    return {
-        "PODMAN_ROOTLESS": True,
-        "PODMAN_CGROUP": preflight.systemd_manager(manager, group),
-        "STORAGE": preflight.storage(driver, fs),
-        "LOG_DRIVER": preflight.log_driver(logging),
-    }
+    result: preflight.Readings = {"STORAGE": _storage(store)}
+    pid = read(runtime / "libpod/tmp/pause.pid") or ""
+    if pid.isdecimal():
+        result["PODMAN_ROOTLESS"] = True
+    return result | _configured((*roots, user), pid)

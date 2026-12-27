@@ -99,6 +99,9 @@ CONFIG_IP6_NF_IPTABLES=m
         "IP6TABLE_NAT_UNAVAILABLE",
     }
     assert required <= failures, "Incomplete packet filter diagnosis"
+    with mock.patch.object(files.Path, "stat", side_effect=PermissionError):
+        hidden = files.packet_filters(flags, tmp_path, tmp_path)
+    assert hidden["IP6_TABLES"] is None, "Inaccessible module reported unloaded"
     module.unlink()
     unknown = files.packet_filters(flags, tmp_path, tmp_path)
     assert unknown["IP6_TABLES"] is None, "Invented module"

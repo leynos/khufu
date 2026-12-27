@@ -7,6 +7,7 @@ import sys
 import typing as typ
 from pathlib import Path
 
+from khufu.adapters.host_metadata import directory, marker
 from khufu.domain import preflight
 
 if typ.TYPE_CHECKING:
@@ -86,35 +87,6 @@ def subordinate(data: str | None, owners: set[str]) -> str | bool | None:
         if _valid_range(start, count):
             return True
     return preflight.Unmet.INVALID
-
-
-def directory(path: Path, uid: int, *, private: bool) -> str | bool | None:
-    """Reject symlinks, wrong ownership and group or public write access.
-
-    Returns
-    -------
-    str | bool | None
-        True for writable directories or a fixed failure reason.
-    """
-    if not path.is_absolute():
-        return preflight.Unmet.MISSING
-    with contextlib.suppress(OSError):
-        if not path.exists():
-            return preflight.Unmet.MISSING
-        info = path.lstat()
-        unsafe = 0o077 if private else 0o022
-        if any((
-            not stat.S_ISDIR(info.st_mode),
-            info.st_uid != uid,
-            info.st_mode & unsafe,
-        )):
-            return preflight.Unmet.UNSAFE
-        return (
-            True
-            if os.access(path, os.W_OK | os.X_OK, effective_ids=True)
-            else preflight.Unmet.NOT_WRITABLE
-        )
-    return None
 
 
 def _space(path: Path) -> int | None:
@@ -304,7 +276,9 @@ def packet_filters(config: str, loaded: Path, modules: Path) -> Readings:
         result[key] = None
         if f"CONFIG_{option}=y" in lines:
             result[key] = "built-in"
-        elif (loaded / module).is_dir():
+        elif (active := marker(loaded / module, stat.S_IFDIR)) is None:
+            continue
+        elif active:
             result[key] = "loaded"
         elif f"# CONFIG_{option} is not set" in lines:
             result[key] = "missing"
@@ -369,14 +343,7 @@ def _accounts(uid: int) -> set[str]:
 def _record_lingering(result: Readings, names: set[str]) -> None:
     """Record marker evidence only for a unique local account."""
     if len(names) == 1:
-        marker = _LINGER / next(iter(names))
-        with contextlib.suppress(OSError):
-            try:
-                mode = marker.stat(follow_symlinks=False).st_mode
-            except FileNotFoundError:
-                result["LINGERING"] = False
-            else:
-                result["LINGERING"] = True if stat.S_ISREG(mode) else None
+        result["LINGERING"] = marker(_LINGER / next(iter(names)), stat.S_IFREG)
 
 
 def local(uid: int, home: Path, env: cabc.Mapping[str, str]) -> Readings:

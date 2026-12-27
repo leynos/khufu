@@ -354,3 +354,21 @@ def test_warm_selection() -> None:
     assert codes["KIND_VERSION_OBSERVED"] == "0.29.0", "Permitted observation lost"
     assert codes["PODMAN_VERSION_OBSERVED"] == "5.4.0", "Client version lost"
     assert codes["PODMAN_STORE_OK"] == "True", "Store observation lost"
+
+
+def test_hidden_parent(tmp_path: Path) -> None:
+    """Withhold XDG and store findings when the parent denies traversal."""
+    runtime = tmp_path / "runtime"
+    runtime.mkdir(mode=0o700)
+    uid = os.geteuid()
+    assert directory(runtime, uid, private=True) is True, "Invalid runtime fixture"
+    with (
+        mock.patch.object(os, "stat", side_effect=PermissionError),
+        mock.patch.object(os, "lstat", side_effect=PermissionError),
+    ):
+        observed = directory(runtime, uid, private=True)
+        store = host_storage.store_state(
+            tmp_path, runtime, uid, host_storage.PausePaths()
+        )
+    assert observed is None, "Inaccessible directory reported missing"
+    assert store is None, "Unreadable store reported inactive"

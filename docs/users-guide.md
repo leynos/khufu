@@ -86,7 +86,10 @@ summarizes the observations. Doctor does not apply the suggested fixes.
   not initialize a store merely to obtain a diagnostic.
 - A missing or unsafe XDG directory requires an existing directory owned by
   the invoking account with safe permissions. Doctor inspects the metadata and
-  available bytes without a test write.
+  available bytes without a test write. An unavailable directory observation
+  can mean a parent denies access. Check traversal permissions before creating
+  any directory. If storage inspection fails, independent logging findings
+  still apply.
 - Manager presence and user bus reachability are separate checks. Missing
   lingering warns that logout can interrupt jobs. An inaccessible linger marker
   produces `LINGERING_UNAVAILABLE`. A missing stop delay means the host did not

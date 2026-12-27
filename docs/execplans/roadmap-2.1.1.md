@@ -875,3 +875,29 @@ record once. The existing permission and absence tests remain intact.
 `cs delta --staged --error-on-warnings --output-format json --include-metadata`
 reported the finding fixed at 3.95 and file health 10.00. The focused run above
 passed 219 tests and one snapshot. Renew full gates on the new tree.
+
+### Assessment 8127665605 on cb640ea
+
+The first controls exposed a lost log setting after SQLite failure, a false
+unloaded module and a hidden directory reported missing. The directory control
+now models denial of both following and non-following metadata reads. Python
+3.14 boolean file probes suppress inspection errors. Use a single directory
+lookup and typed marker reads for store files, loaded modules and the manager
+socket. The text reader and session allowlist already withhold evidence or
+commands on either absence or error. Separate graph, configuration and pause
+observations. The reverse control also preserves storage when settings fail.
+The focused suite above passed 222 tests and one snapshot. Ruff and ty passed.
+CodeScene scored all eight edited Python files 10.00. The change against
+`82eb4b9` uses 25 non-plan files and 2,638 net code and fixture lines.
+
+Package tree `365ea9a38d8ad8c173c1ecea2219bdabb0703cca` produced wheel SHA-256
+`f3ebf9ca9a8a2d19af850c5d4bb2302c9c21129eec4c87615b912d22b2cfd539` under the
+earlier offline procedure. In lease `pr78-cb640ea`, run
+`.venv/bin/python -I warm.py` for the preceding warm trace and
+`.venv/bin/python -I passive.py` for temporary fixtures. Both exited zero. The
+warm installed CLI refused the host with exit 3 and empty stdout while
+preserving the verified store and version observations. The XDG state finding
+moved from missing to OK after creation, unavailable under a mode 000 parent,
+then OK after restoring mode 0700. A corrupt private database yielded
+`STORAGE_UNAVAILABLE` alongside `LOG_DRIVER_TAIL_RISK` for explicit journald.
+Fixture removal was verified. No host configuration was changed.

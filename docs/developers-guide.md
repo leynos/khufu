@@ -683,7 +683,13 @@ checks for journals and changed metadata around the query. The observation is
 advisory evidence for the instant sampled, never a transactional snapshot of a
 running engine. Match the filesystem device to mount information, inspect the
 pause scope, and use explicit log settings. A missing setting cannot be
-replaced with a distribution guess.
+replaced with a distribution guess. Isolate configuration, database and process
+reads so an unavailable graph driver leaves the logging diagnosis intact.
+
+Use `host_metadata.directory` for ownership checks and `host_metadata.marker`
+for typed Linux markers. Only a missing entry proves absence. A failed metadata
+read leaves the observation unavailable. Boolean path predicates remain
+suitable when either result withholds a command or a text reading.
 
 Use `khufu.adapters.host_storage` for passive Podman store admission. It
 recognizes the default rootless layout and the observed Rocky Linux
