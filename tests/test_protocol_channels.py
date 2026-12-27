@@ -1,10 +1,19 @@
-"""Verify terminal policy and client interruption."""
+"""Verify terminal policy, argument routing and client interruption.
+
+Exercise khufu.cli.protocol.invoke on simulated terminals and pipes. Check
+both streams and operation calls to detect accidental dispatch, redirected
+help or human output in a machine response.
+"""
 
 import io
 import json
 from unittest import mock
 
+import cyclopts
 import pytest
+from hypothesis import example, settings
+from hypothesis import given as generate
+from hypothesis import strategies as st
 from pytest_bdd import given, scenario, then, when
 
 from khufu.cli.protocol import Invocation, invoke
@@ -136,6 +145,22 @@ def test_command_help(*, machine: bool, capfd: pytest.CaptureFixture[str]) -> No
 @pytest.mark.parametrize("machine", [False, True])
 def test_literal_identifier(literal: str, *, machine: bool) -> None:
     """Only flags before the option boundary control rendering."""
+    _check_literal(literal, machine=machine)
+
+
+@settings(max_examples=35, deadline=None)
+@generate(st.text())
+@example("--help")
+@example("--json")
+@example("-h")
+@example("--")
+def test_delimited_text(value: str) -> None:
+    """Arbitrary identifiers cannot redirect output or trigger help."""
+    _check_literal(value, machine=False)
+
+
+def _check_literal(literal: str, *, machine: bool) -> None:
+    """Require one unchanged identifier and the selected output mode."""
     operation = mock.Mock(return_value=Success({}, summary="found"))
     out, err = Terminal(), io.StringIO()
     flags = ["--json"] if machine else []
@@ -257,19 +282,31 @@ def test_one_generated_parser() -> None:
     assert not err.getvalue(), "Unexpected error"
 
 
+def _help_response(args: list[str], *, terminal: bool) -> tuple[int, str, str]:
+    """Exercise help without permitting operation dispatch.
+
+    Returns
+    -------
+    tuple[int, str, str]
+        Exit status, result and diagnostics.
+    """
+    operation = mock.Mock()
+    out, err = Terminal() if terminal else io.StringIO(), io.StringIO()
+    status = invoke(["doctor", *args], operation, stdout=out, stderr=err)
+    operation.assert_not_called()
+    return status, out.getvalue(), err.getvalue()
+
+
 @pytest.mark.parametrize("terminal", [True, False])
 @pytest.mark.parametrize(
     "flag", ["--json=true", "--json=1", "--json=false", "--json=no"]
 )
 def test_assigned_help(flag: str, *, terminal: bool) -> None:
     """Respect boolean values on terminals and force JSON on pipes."""
-    operation = mock.Mock()
-    out, err = Terminal() if terminal else io.StringIO(), io.StringIO()
-    status = invoke(["doctor", "--help", flag], operation, stdout=out, stderr=err)
-    operation.assert_not_called()
+    status, out, err = _help_response(["--help", flag], terminal=terminal)
     assert status == 0, "Assigned flag blocked help"
-    assert not err.getvalue(), "Unexpected diagnostic"
-    text = out.getvalue()
+    assert not err, "Unexpected diagnostic"
+    text = out
     if not terminal or flag in {"--json=true", "--json=1"}:
         document = json.loads(text)
         assert document["command"] == "help", "Wrong command"
@@ -291,12 +328,64 @@ def test_assigned_help(flag: str, *, terminal: bool) -> None:
 )
 def test_invalid_help_flags(flags: list[str]) -> None:
     """Invalid assignments and repeated controls must not bypass validation."""
-    operation = mock.Mock()
-    out, err = Terminal(), io.StringIO()
-    status = invoke(["doctor", *flags, "--help"], operation, stdout=out, stderr=err)
-    operation.assert_not_called()
+    status, out, err = _help_response([*flags, "--help"], terminal=True)
     assert status == 2, "Bad help request accepted"
-    assert not out.getvalue(), "Help leaked on failure"
-    assert json.loads(err.getvalue())["error"]["code"] == "INVALID_ARGUMENTS", (
-        "Wrong failure"
+    assert not out, "Help leaked on failure"
+    assert json.loads(err)["error"]["code"] == "INVALID_ARGUMENTS", "Wrong failure"
+
+
+def _check_controls(flags: list[str], *, terminal: bool) -> None:
+    """Compare help routing with Cyclopts conversion and unique control names."""
+    status, out, err = _help_response([*flags, "--help"], terminal=terminal)
+    switches = {}
+    try:
+        for flag in flags:
+            name, assigned, value = flag.partition("=")
+            switches[name] = cyclopts.convert(bool, [value]) if assigned else True
+    except cyclopts.CycloptsError:
+        switches.clear()
+    if len(switches) != len(flags):
+        assert status == 2, "Invalid controls accepted"
+        assert not out, "Unexpected result"
+        code = json.loads(err)["error"]["code"]
+        assert code == "INVALID_ARGUMENTS", "Wrong control error"
+        return
+    assert status == 0, "Valid controls rejected"
+    assert not err, "Unexpected diagnostic"
+    if not terminal or switches.get("--json"):
+        assert json.loads(out)["command"] == "help", "Missing JSON"
+    else:
+        assert out.startswith("Usage:"), "Missing terminal help"
+
+
+@settings(max_examples=40, deadline=None)
+@generate(
+    st.lists(
+        st.builds(
+            "{}{}".format,
+            st.sampled_from(["--json", "--no-input"]),
+            st.one_of(
+                st.sampled_from(["", "=true", "=0"]), st.text().map("={}".format)
+            ),
+        ),
+        max_size=8,
     )
+)
+@example(["--no-input=1", "--json=no"])
+@example(["--no-input=1", "--json=no", "--no-input"])
+@example(["--no-input=bad"])
+def test_control_sequences(flags: list[str]) -> None:
+    """Reject duplicate or invalid controls regardless of order."""
+    _check_controls(flags, terminal=False)
+
+
+@settings(max_examples=35, deadline=None)
+@generate(st.text())
+@example("true")
+@example("false")
+@example("1")
+@example("no")
+@example("")
+def test_boolean_grammar(value: str) -> None:
+    """Terminal JSON selection follows the installed Cyclopts grammar."""
+    _check_controls([f"--json={value}"], terminal=True)

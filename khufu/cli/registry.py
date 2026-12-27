@@ -1,4 +1,9 @@
-"""Generate a Cyclopts parser without invoking application operations."""
+"""Generate a Cyclopts parser without invoking application operations.
+
+Build leaf signatures from descriptors.COMMANDS so help and argument
+binding share one inventory. The CLI protocol consumes the resulting
+Request and owns output routing and shell status.
+"""
 
 import dataclasses as dc
 import inspect
