@@ -430,6 +430,29 @@ only. Never use this argv technique for credentials. Both output streams are
 discarded. A zero status still requires authenticated observations. Treat
 interruption and timeout as uncertain effects and reconcile before retrying.
 
+### Admission and bootstrap identity
+
+Call `khufu.application.environment.admit` with fresh host readings before
+reserving any work and again under both locks before mutation. Treat a
+`Failure` as a refusal. Compare the second frozen request against the durable
+one. Unknown Boolean prerequisites cannot authorize creation even when doctor
+reports their raw values as observations. Missing lingering remains advisory.
+
+Use `khufu.domain.bootstrap.authenticate` only for fresh creation. Its typed
+inputs carry public observations. The adapter must independently prove prior
+absence, attribute a full container ID to the committed creation intent and
+authenticate both namespace reads. Verify the private kubeconfig and its
+credentials before connecting. Read the other marker through the full node ID
+and node administrator context. Never construct both views from one response.
+
+The policy checks both samples against the same local rootless owner, storage
+and connection fingerprints. It requires the pinned repository digest among
+those observed for the actual image config ID and separately retains the
+platform manifest. It also checks the loopback route, context, node CA and
+namespace UID. Only matching results yield an `Identity` for the readiness
+transaction. Treat `TargetMismatchError` as a refusal and leave uncertain
+effects for reconciliation. The policy itself performs no probes or writes.
+
 ### Application diagnostics
 
 Construct `khufu.adapters.diagnostics.Diagnostics()` at the composition
@@ -715,3 +738,21 @@ closed stdin on a previously active local engine and with an isolated cold
 home. Record service ownership, child activity, changes in monitored paths and
 both output channels. Engine discovery can open local runtime files. Read-only
 describes the requested operations and excludes intentional repairs.
+
+## Selecting private Kubernetes clients
+
+Under the environment lock, pass the recorded `ClusterTarget` and the submitted
+environment to `khufu.adapters.private_kubeconfig.select`. A conflicting
+explicit context, `KUBECONFIG` or `HELM_KUBECONTEXT` refuses selection before
+any file access. Use `selectors` to project the two pinned values into an
+independently sanitized child environment. Never merge the submitted
+environment into that child. The kubectl and Helm builders also require
+explicit arguments for both path and context.
+
+The private path ends in `kubeconfig` within the environment's owner-only
+directory. Select the original kind-generated file without rewriting it. For an
+already authenticated configuration supplied as bytes, `publish` uses an
+exclusive temporary file and a no-replacement link within the pinned directory.
+Reconcile any uncertain directory synchronization before retry. File checks
+establish privacy only. The caller must separately authenticate the node,
+endpoint, certificate authority and namespace marker before effects.

@@ -1,0 +1,199 @@
+"""Publish and select an environment-owned kubeconfig under the worker lock.
+
+The caller supplies the recorded absolute target and an already authenticated
+configuration. File privacy and selector checks never establish ownership of a
+cluster. The caller must still authenticate the target before each effect.
+"""
+
+import contextlib
+import os
+import secrets
+import stat
+import typing as typ
+from pathlib import Path
+
+from khufu.schemas.envelope import Exit, Failure
+
+if typ.TYPE_CHECKING:
+    import collections.abc as cabc
+
+    from khufu.adapters.commands import ClusterTarget
+
+_NAME = "kubeconfig"
+_DIRECTORY = os.O_DIRECTORY | os.O_NOFOLLOW
+_STAGE = os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_WRONLY
+_OWNER_DIR = 0o700
+_OWNER_FILE = 0o600
+_REFUSED = Failure(Exit.POLICY_REFUSAL, "UNSAFE_TARGET", "Private target refused.")
+
+
+def _permissions(info: os.stat_result, mode: int) -> bool:
+    """Check the opened object rather than trusting its pathname.
+
+    Returns
+    -------
+    bool
+        Whether the current effective user owns the specified mode.
+    """
+    return (info.st_uid, stat.S_IMODE(info.st_mode)) == (os.geteuid(), mode)
+
+
+@contextlib.contextmanager
+def _parent(target: ClusterTarget, *, create: bool) -> cabc.Generator[int]:
+    """Traverse without following links and pin the private directory.
+
+    Yields
+    ------
+    int
+        A directory descriptor valid only inside the context.
+
+    Raises
+    ------
+    ValueError
+        For an unexpected destination or unsafe parent.
+    """
+    path = Path(target.kubeconfig)
+    if path.name != _NAME or path.parent == Path("/"):
+        msg = "Expected an environment kubeconfig"
+        raise ValueError(msg)
+    with contextlib.ExitStack() as stack:
+        directory = os.open("/", _DIRECTORY)
+        stack.callback(os.close, directory)
+        for part in path.parts[1:-2]:
+            directory = os.open(part, _DIRECTORY, dir_fd=directory)
+            stack.callback(os.close, directory)
+        if create:
+            with contextlib.suppress(FileExistsError):
+                os.mkdir(path.parent.name, _OWNER_DIR, dir_fd=directory)
+        private = os.open(path.parent.name, _DIRECTORY, dir_fd=directory)
+        stack.callback(os.close, private)
+        if not _permissions(os.fstat(private), _OWNER_DIR):
+            msg = "Unsafe environment directory"
+            raise ValueError(msg)
+        yield private
+
+
+def _check(info: os.stat_result) -> None:
+    """Reject shared, empty or non-regular objects.
+
+    Raises
+    ------
+    ValueError
+        For any invalid file property.
+    """
+    safe = (
+        stat.S_ISREG(info.st_mode),
+        _permissions(info, _OWNER_FILE),
+        info.st_nlink == 1,
+        info.st_size > 0,
+    )
+    if not all(safe):
+        msg = "Unsafe private file"
+        raise ValueError(msg)
+
+
+def _verify(directory: int) -> None:
+    """Check metadata without reading credentials or opening a device."""
+    fd = os.open(_NAME, os.O_PATH | os.O_NOFOLLOW, dir_fd=directory)
+    try:
+        _check(os.fstat(fd))
+    finally:
+        os.close(fd)
+
+
+def _install(directory: int, payload: bytes) -> None:
+    """Link the complete file once and never replace an existing destination.
+
+    Raises
+    ------
+    ValueError
+        The staged inode changed before publication.
+    """
+    name = ".pending-" + secrets.token_hex(16)
+    fd = os.open(name, _STAGE, _OWNER_FILE, dir_fd=directory)
+    with os.fdopen(fd, "wb") as stream:
+        original = os.fstat(fd)
+        try:
+            stream.write(payload)
+            stream.flush()
+            os.fsync(fd)
+            _check(os.fstat(fd))
+            staged = os.stat(name, dir_fd=directory, follow_symlinks=False)
+            if not os.path.samestat(original, staged):
+                msg = "Staged file changed"
+                raise ValueError(msg)
+            os.link(
+                name,
+                _NAME,
+                src_dir_fd=directory,
+                dst_dir_fd=directory,
+                follow_symlinks=False,
+            )
+        finally:
+            with contextlib.suppress(FileNotFoundError):
+                current = os.stat(name, dir_fd=directory, follow_symlinks=False)
+                if os.path.samestat(original, current):
+                    os.unlink(name, dir_fd=directory)
+    os.fsync(directory)
+    _verify(directory)
+
+
+def publish(target: ClusterTarget, payload: bytes) -> Failure | None:
+    """Install an authenticated private file while holding the environment lock.
+
+    For example, publish(target, config) refuses an existing destination,
+    including an existing private file. Never retry by replacing a file.
+
+    Returns
+    -------
+    Failure | None
+        A bounded refusal or None after complete publication.
+    """
+    try:
+        with _parent(target, create=True) as directory:
+            _install(directory, payload)
+    except OSError, ValueError:
+        return _REFUSED
+    return None
+
+
+def select(
+    target: ClusterTarget,
+    inherited: cabc.Mapping[str, str],
+    *,
+    context: str | None = None,
+) -> ClusterTarget | Failure:
+    """Reject conflicting selectors before inspecting the recorded private file.
+
+    For example, select(target, {}) returns the recorded target only if its
+    file is private. Never pass the submitted environment to child commands.
+
+    Returns
+    -------
+    ClusterTarget | Failure
+        The explicit client target or a refusal without foreign selector text.
+    """
+    checks = (
+        context is None or context == target.context,
+        inherited.get("KUBECONFIG", "") in {"", target.kubeconfig},
+        inherited.get("HELM_KUBECONTEXT", "") in {"", target.context},
+    )
+    if not all(checks):
+        return _REFUSED
+    try:
+        with _parent(target, create=False) as directory:
+            _verify(directory)
+    except OSError, ValueError:
+        return _REFUSED
+    return target
+
+
+def selectors(target: ClusterTarget) -> dict[str, str]:
+    """Project only pinned selectors into an otherwise sanitized environment.
+
+    Returns
+    -------
+    dict[str, str]
+        For example, selectors(target)["KUBECONFIG"] is the recorded path.
+    """
+    return {"KUBECONFIG": target.kubeconfig, "HELM_KUBECONTEXT": target.context}

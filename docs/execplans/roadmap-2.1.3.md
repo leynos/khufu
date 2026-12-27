@@ -257,3 +257,20 @@ wheel digest, platform lock digest, consumer SHAs, Podman connection/node/image
 identities, CA and marker UID, kubeconfig permissions, every negative-control
 result, command assertions, failures, and teardown. Keep credentials and
 unbounded logs out of the plan.
+
+### Independent M2 and M3 file and selector evidence
+
+The initial file test failed at import before implementation. On the staged
+integration of `7f492db7c707d66ebdd6a4b4925926dade4a04ed`, the focused private
+kubeconfig command above passed 18 tests. Fixtures contained inert bytes only.
+File checks covered owner and modes, symbolic and hard links, a pipe,
+publication barriers, interruption and substituted staging files. The
+conflicting-selector property refused each foreign value before opening any
+file. CmdMox intercepted both read-only clients and checked explicit arguments
+and the selector projection for Episodic and Ghillie names.
+
+An in-memory control removed the hard-link check, bypassed selector rejection
+and changed the Helm context flag. Each corresponding test failed (exit 1). The
+restored tests passed. This does not qualify command execution against a
+cluster, validate the contents of a real configuration, prove the remaining
+mutation boundary or satisfy task 2.1.2. No live host was touched.
