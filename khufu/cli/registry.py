@@ -132,6 +132,8 @@ def parse_request(app: cyclopts.App, tokens: cabc.Sequence[str]) -> Request:
     """Parse ordinary command tokens without printing diagnostics or exiting.
 
     For example, parsing ["doctor", "--json"] records a JSON request.
+    Unknown options, missing values and repeated flags propagate
+    cyclopts.CycloptsError from the parser, including RepeatArgumentError.
 
     Returns
     -------
