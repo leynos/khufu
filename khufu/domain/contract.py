@@ -7,6 +7,15 @@ inspect service and chart requirements without accessing the checkout.
 import dataclasses as dc
 
 
+class UnavailableInputError(ValueError):
+    """Identify an inaccessible declaration or referenced checkout input."""
+
+    def __init__(self, field: tuple[str, ...] = ()) -> None:
+        """Use an empty location for the declaration and never retain its path."""
+        super().__init__("Unavailable application input")
+        self.field = field
+
+
 @dc.dataclass(frozen=True, slots=True)
 class Image:
     """Repository-relative build inputs."""
