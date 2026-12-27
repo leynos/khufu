@@ -205,7 +205,7 @@ dependency order. A matching typed host assertion cannot make malformed values
 planable. The assertion remains caller-trusted input; downstream plan review
 and exact revision binding are the caller's responsibility.
 
-The last fully gated revision was `cb4c029` with 708 local tests. The
+The last fully gated code revision was `8da3c6f` with 710 local tests. The
 integration with `51bd036` retains strict primitive rejection and checks the
 entire host declaration. The latest installed evidence appears under review
 8127048451 below.
@@ -499,6 +499,15 @@ DF12 lint passed. CodeScene scored the three changed Python files 10.00.
 uv run --locked pytest -q tests/test_checks.py tests/test_application_contract.py tests/test_contract_discovery.py
 ```
 
+### Historical installed probe at `45dbe68`
+
+The following record is reproduced from the ExecPlan at
+`45dbe683f86ce0001a180e3988a0608e6b6abd3f`, plan blob
+`b3f119740d6fdbd7214e42d49ea798a33b3910ec`. It documents the original `Failure`
+API and short-key projection. The original build tree and wheel digest have not
+been independently reverified. This probe predates orphan redaction and numeric
+approval checks.
+
 The isolated wheel SHA-256 was
 `6a96cc90126df07ebcbbafd781d4d0514be3d5135dc479249b3320c3f393fdae`. Run the
 following from the task checkout with the pinned local bare repositories.
@@ -507,6 +516,204 @@ trust and generated canary checks exited zero. Escaped and oversized keys
 yielded 367 and 360 bytes for Episodic and 361 and 354 bytes for Ghillie. These
 are service checks with real checkout paths. Neither consumer has adopted this
 candidate.
+
+```sh
+set -euo pipefail
+out=build/check-68
+uv build --wheel --out-dir "$out"
+sha256sum "$out"/*.whl
+uv venv --python 3.14 "$out/.venv"
+uv pip install --no-deps --python "$out/.venv/bin/python" "$out"/*.whl
+"$out/.venv/bin/python" -I - <<'PY'
+import os, secrets, subprocess, sys, tarfile, tempfile
+from pathlib import Path
+from khufu.adapters.contract import Checkout
+from khufu.application.checks import HostApproval, PlannedChecks, plan_checks
+from khufu.application.contract import discover
+from khufu.schemas.contract import ContractError
+from khufu.schemas.envelope import Exit, Failure, encode
+
+assert Path(sys.prefix) in Path(discover.__code__.co_filename).parents
+pins = {
+    "episodic": "93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c",
+    "ghillie": "bbdfa6177783d620ec905c1f3171669bdb07c6a1",
+}
+for name, revision in pins.items():
+    repo = Path.home() / ".lody/repos" / f"github---leynos---{name}/bare.git"
+    with tempfile.TemporaryDirectory(dir="build") as directory:
+        root = Path(directory)
+        with tempfile.TemporaryFile(dir="build") as source:
+            subprocess.run(["/usr/bin/git", "-C", repo, "archive", revision], stdout=source, check=True)
+            source.seek(0)
+            with tarfile.open(fileobj=source) as archive:
+                archive.extractall(root, filter="data")
+        path = root / ".khufu.toml"
+        assert not path.exists() and not path.is_symlink()
+        data = Path(f"tests/fixtures/contracts/{name}.toml").read_bytes()
+        path.write_bytes(data)
+        checkout = Checkout(root)
+        model = discover(checkout)
+        assert model.application == name
+        plan = plan_checks(model, revision)
+        if name == "episodic":
+            assert isinstance(plan, Failure) and plan.exit == Exit.POLICY_REFUSAL
+            assert plan.field == "/checks/declarations/alembic-upgrade/entrypoint"
+            approval = HostApproval(name, revision, model.checks.ordered[0])
+            plan = plan_checks(model, revision, (approval,))
+            assert isinstance(plan, PlannedChecks) and plan.approvals == (approval,)
+            assert [c.identifier for c in plan.ordered] == ["alembic-upgrade", "series-profile-create-read"]
+        else:
+            assert isinstance(plan, PlannedChecks) and not plan.approvals
+            assert [c.identifier for c in plan.ordered] == ["deterministic-report"]
+            assert plan.ordered[0].secret_refs == ("GHILLIE_DATABASE_URL",)
+        parent = "/checks/declarations/" + model.checks.ordered[-1].identifier
+        canary = secrets.token_hex(24)
+        for key, expected in (("x~/y", parent + "/x~0~1y"), ("~/界" * 1000, parent)):
+            path.write_bytes(data + f"'{key}' = '{canary}'".encode())
+            try:
+                discover(checkout)
+            except ContractError as error:
+                assert error.failure.field == expected
+                wire = encode(error.failure, command="", request_id="") + "\n"
+                assert canary not in wire and len(wire.encode()) <= 512
+                print(name, len(wire.encode()))
+            else:
+                raise AssertionError("Invalid field accepted")
+PY
+```
+
+## Review 8122885952
+
+Integrated parent `bfc55112d3455d09bbabcbd814f96d6c0cee7fac`. Resolve the
+shared table conflict in favour of the parent. Unknown keys now always report
+the containing table, even when short and printable. This supersedes the
+earlier conditional field projection. The revised check expects the parent
+pointer for both key lengths.
+
+The lead approved 760 net Python lines for executor and collection bounds. This
+candidate uses 719 against that parent across 14 non-plan files. Keep the
+limits local to check decoding in `khufu.schemas.check_limits`. Reuse the
+existing array reader after checking the count. The 128-entry limit matches the
+existing generated maximum per category and also caps each list of
+prerequisites, expected artefacts and Secret references. Three categories
+therefore retain at most 384 declarations. All IDs, including referenced
+environment names, have a 128-character limit.
+
+Use DNS presentation limits of 63 bytes per label and 253 per hostname, with a
+decimal port of one to five digits in the range 1 to 65535. The maximum
+complete ASCII reference is 716 bytes. This includes 253 for the host, six for
+the port and colon, one separator, 255 for the path, 129 for the tag and colon,
+and 72 for the digest including its prefix. Require the exact maximum to decode
+successfully as well as rejecting overflows.
+
+Twelve negative controls failed before the repair. All 136 focused tests passed
+afterwards with two snapshots. Ruff, ty and DF12 lint passed. CodeScene scored
+both schema modules and the test module 10.00. The revised probe passed using
+wheel SHA-256
+`dde279ff734a5832bd9a193fcf77046b7e150c7071f9b26db5e62e255930228f`. Both key
+lengths produced 360-byte Episodic and 354-byte Ghillie errors without the
+generated canary.
+
+## Review 8123103208
+
+Merged parent `ac96599dd84c57256b1692a40040e804f63b9721`. Its forbidden field
+constants keep their exact locations in referenced declaration tables. The lead
+approved 15 files to include the corrected design. This candidate uses 751 net
+Python lines relative to that parent.
+
+A generated lowercase hexadecimal key exposed the previous orphan pointer. Only
+referenced IDs can identify a declaration in diagnostics. All other declaration
+keys now fail at the table without alternatives. This supersedes the initial
+exact pointer for ID-shaped orphan keys. All eight fixed infrastructure fields
+retained their specific locations beside generated unknown keys in a referenced
+declaration.
+
+The focused command above passed 155 tests and two snapshots. Ruff, ty and Nose
+passed. CodeScene scored the three changed Python files 10.00. The installed
+probe for this revision included the orphan canary in `build/check-68-orphans`.
+Wheel SHA-256 was
+`903813751a35fb836e36b98edf52b629a78578690def188396dff19c8c7cb60b`. Both pinned
+consumer archives returned 217-byte orphan diagnostics without the generated
+key. Their unknown field errors remained 360 and 354 bytes.
+
+## Review 8123613004
+
+The first integrated test run at `04733b7` recorded 567 passes and one failure
+in `test_seeded_lint_boundary`. Its nested `test_generated_package_trees`
+example took 271.06 ms against a 200 ms Hypothesis deadline, then 6.27 ms on
+replay. The isolated full rerun with one pytest worker kept the 200 ms deadline
+and passed all 568 tests in 32.40 seconds. Formatting, format checks, type
+checking, lint, workflow contracts, audit, Markdown and Mermaid validation
+passed on the same candidate.
+
+The hosted
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52127449609) and
+[CI](https://github.com/leynos/khufu/actions/runs/52127449533) runs passed on
+that revision. Assessment 8123613004 reported no remaining implementation
+defect in the inspected scope. Formal review remains separate.
+
+The staged repair on `27aa28f+e1f246c` passed all nine local gates, including
+587 tests. Hosted checks and review remain separate.
+
+## Review 8125126974
+
+The lead approved 25 non-plan files, 1,500 net Python lines and 200 net
+documentation lines before repairs. Against `7d97453`, `3cd5d72` already
+changed 20 non-plan files and added 1,183 net Python lines. The additional
+budget covers shared domain rules, CLI refusal translation and graph controls.
+CodeScene identified complexity of 13 in `_valid_declaration`, 10 in
+`plan_checks` and 6.80 on average in the planning module. Separate validation
+from approval matching and verify the staged delta against the predecessor.
+
+The integrated candidate `3cd5d728d545708e85948c39d3a15d058ced7a4c` passed 592
+local tests. The hosted
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52137718828) and
+[CI](https://github.com/leynos/khufu/actions/runs/52137718719) runs succeeded
+on that exact head. These results precede this repair.
+
+Six regressions failed before the repair. They covered decoder name parity,
+stable priority and four 129-entry lists. The schema now chooses the earliest
+ready category reference after every selection. Typed validation uses shared
+domain rules. The planner returns a domain refusal and the CLI assigns its
+exit, pointer and diagnostic. The behaviour test checks the refusal and the
+snapshot pairs its reason with the independently asserted adapter mapping.
+
+Run the following focused tests and negative control. The first command passed
+155 tests and two snapshots. The second exited 1 with both properties failing
+when insertion order replaced sorting and cycle detection.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_checks.py tests/test_check_constraints.py \
+    tests/test_application_contract.py tests/test_contract_paths.py tests/test_contract_redaction.py
+.venv/bin/python - <<'PY'
+import importlib, pytest
+module = importlib.import_module("khufu.schemas.checks")
+module._order = lambda table, items: tuple(items.values())
+raise SystemExit(pytest.main([
+    "-q", "--tb=short",
+    "tests/test_checks.py::test_dependency_graph_orders_every_prerequisite_first",
+    "tests/test_checks.py::test_cycle_reports_a_participating_edge",
+]))
+PY
+```
+
+The staged candidate changes 23 non-plan files and adds 1,443 net Python lines
+against `7d97453`. All eight revised Python modules scored 10.00.
+`cs delta --staged origin/roadmap-1.5.1 --error-on-warnings` passed. The
+isolated probe below in `build/check-68-domain-final` passed on CPython 3.14.7
+with wheel SHA-256
+`8cf228223a54fbd37cb1343ac324e29e18337e569467c447422f5cf52f5a6179`. Episodic
+and Ghillie emitted bounded diagnostics of 360 and 354 bytes respectively and
+217 bytes for orphan declarations. This proves installed discovery and inert
+planning only. Full gates and fresh review remain open.
+
+### Installed probe for the revised domain model
+
+The following procedure uses the later refusal API, parent pointers for both
+key lengths and the orphan canary. Its output directory matches the domain
+repair above. For the numeric repair, apply the additional checks in review
+8127048451 below. The intermediate wheel results are historical reports. The
+exact invocation for each intermediate build has not been reverified.
 
 ```sh
 set -euo pipefail
@@ -584,131 +791,6 @@ for name, revision in pins.items():
             raise AssertionError("Orphan accepted")
 PY
 ```
-
-## Review 8122885952
-
-Integrated parent `bfc55112d3455d09bbabcbd814f96d6c0cee7fac`. Resolve the
-shared table conflict in favour of the parent. Unknown keys now always report
-the containing table, even when short and printable. This supersedes the
-earlier conditional field projection. The probe above now expects the parent
-pointer for both key lengths.
-
-The lead approved 760 net Python lines for executor and collection bounds. This
-candidate uses 719 against that parent across 14 non-plan files. Keep the
-limits local to check decoding in `khufu.schemas.check_limits`. Reuse the
-existing array reader after checking the count. The 128-entry limit matches the
-existing generated maximum per category and also caps each list of
-prerequisites, expected artefacts and Secret references. Three categories
-therefore retain at most 384 declarations. All IDs, including referenced
-environment names, have a 128-character limit.
-
-Use DNS presentation limits of 63 bytes per label and 253 per hostname, with a
-decimal port of one to five digits in the range 1 to 65535. The maximum
-complete ASCII reference is 716 bytes. This includes 253 for the host, six for
-the port and colon, one separator, 255 for the path, 129 for the tag and colon,
-and 72 for the digest including its prefix. Require the exact maximum to decode
-successfully as well as rejecting overflows.
-
-Twelve negative controls failed before the repair. All 136 focused tests passed
-afterwards with two snapshots. Ruff, ty and DF12 lint passed. CodeScene scored
-both schema modules and the test module 10.00. The installed probe above passed
-using wheel SHA-256
-`dde279ff734a5832bd9a193fcf77046b7e150c7071f9b26db5e62e255930228f`. Both key
-lengths produced 360-byte Episodic and 354-byte Ghillie errors without the
-generated canary.
-
-## Review 8123103208
-
-Merged parent `ac96599dd84c57256b1692a40040e804f63b9721`. Its forbidden field
-constants keep their exact locations in referenced declaration tables. The lead
-approved 15 files to include the corrected design. This candidate uses 751 net
-Python lines relative to that parent.
-
-A generated lowercase hexadecimal key exposed the previous orphan pointer. Only
-referenced IDs can identify a declaration in diagnostics. All other declaration
-keys now fail at the table without alternatives. This supersedes the initial
-exact pointer for ID-shaped orphan keys. All eight fixed infrastructure fields
-retained their specific locations beside generated unknown keys in a referenced
-declaration.
-
-The focused command above passed 155 tests and two snapshots. Ruff, ty and Nose
-passed. CodeScene scored the three changed Python files 10.00. The installed
-probe above now includes the orphan canary and uses `build/check-68-orphans`.
-Wheel SHA-256 was
-`903813751a35fb836e36b98edf52b629a78578690def188396dff19c8c7cb60b`. Both pinned
-consumer archives returned 217-byte orphan diagnostics without the generated
-key. Their unknown field errors remained 360 and 354 bytes.
-
-## Review 8123613004
-
-The first integrated test run at `04733b7` recorded 567 passes and one failure
-in `test_seeded_lint_boundary`. Its nested `test_generated_package_trees`
-example took 271.06 ms against a 200 ms Hypothesis deadline, then 6.27 ms on
-replay. The isolated full rerun with one pytest worker kept the 200 ms deadline
-and passed all 568 tests in 32.40 seconds. Formatting, format checks, type
-checking, lint, workflow contracts, audit, Markdown and Mermaid validation
-passed on the same candidate.
-
-The hosted
-[Act Validation](https://github.com/leynos/khufu/actions/runs/52127449609) and
-[CI](https://github.com/leynos/khufu/actions/runs/52127449533) runs passed on
-that revision. Assessment 8123613004 reported no remaining implementation
-defect in the inspected scope. Formal review remains separate.
-
-The staged repair on `27aa28f+e1f246c` passed all nine local gates, including
-587 tests. Hosted checks and review remain separate.
-
-## Review 8125126974
-
-The lead approved 25 non-plan files, 1,500 net Python lines and 200 net
-documentation lines before repairs. Against `7d97453`, `3cd5d72` already
-changed 20 non-plan files and added 1,183 net Python lines. The additional
-budget covers shared domain rules, CLI refusal translation and graph controls.
-CodeScene identified complexity of 13 in `_valid_declaration`, 10 in
-`plan_checks` and 6.80 on average in the planning module. Separate validation
-from approval matching and verify the staged delta against the predecessor.
-
-The integrated candidate `3cd5d728d545708e85948c39d3a15d058ced7a4c` passed 592
-local tests. The hosted
-[Act Validation](https://github.com/leynos/khufu/actions/runs/52137718828) and
-[CI](https://github.com/leynos/khufu/actions/runs/52137718719) runs succeeded
-on that exact head. These results precede this repair.
-
-Six regressions failed before the repair. They covered decoder name parity,
-stable priority and four 129-entry lists. The schema now chooses the earliest
-ready category reference after every selection. Typed validation uses shared
-domain rules. The planner returns a domain refusal and the CLI assigns its
-exit, pointer and diagnostic. The behaviour test checks the refusal and the
-snapshot pairs its reason with the independently asserted adapter mapping.
-
-Run the following focused tests and negative control. The first command passed
-155 tests and two snapshots. The second exited 1 with both properties failing
-when insertion order replaced sorting and cycle detection.
-
-```sh
-.venv/bin/python -m pytest -q tests/test_checks.py tests/test_check_constraints.py \
-    tests/test_application_contract.py tests/test_contract_paths.py tests/test_contract_redaction.py
-.venv/bin/python - <<'PY'
-import importlib, pytest
-module = importlib.import_module("khufu.schemas.checks")
-module._order = lambda table, items: tuple(items.values())
-raise SystemExit(pytest.main([
-    "-q", "--tb=short",
-    "tests/test_checks.py::test_dependency_graph_orders_every_prerequisite_first",
-    "tests/test_checks.py::test_cycle_reports_a_participating_edge",
-]))
-PY
-```
-
-The staged candidate changes 23 non-plan files and adds 1,443 net Python lines
-against `7d97453`. All eight revised Python modules scored 10.00.
-`cs delta --staged origin/roadmap-1.5.1 --error-on-warnings` passed. The
-isolated probe above in `build/check-68-domain-final` passed on CPython 3.14.7
-with wheel SHA-256
-`8cf228223a54fbd37cb1343ac324e29e18337e569467c447422f5cf52f5a6179`. Episodic
-and Ghillie emitted bounded diagnostics of 360 and 354 bytes respectively and
-217 bytes for orphan declarations. This proves installed discovery and inert
-planning only. Full gates and fresh review remain open.
 
 ## Integration with 4158b7b
 
@@ -891,3 +973,15 @@ passed 710 tests. Both checked out `945f87f33e76d7aac48dc56ac27e2a03cf1e56a7`,
 a merge into `0d875fd7f3a547b6c03edda46225a6ac2db03eee`. The assessed base
 `51bd036df8ae960def75a2450b64f9941491a7a7` differs from that hosted base only
 in the 1.5.1 ExecPlan. Refresh checks and review for any new revision.
+
+### Hosted verification of the evidence update
+
+The plan-only revision `739e6e2d65672d39d29f19cb04dc11d01cf788c1` retained the
+numeric repair package tree. GitHub tested merge
+`419c811350be9d7d6950990627dc45cfa5481f2a` into
+`0d875fd7f3a547b6c03edda46225a6ac2db03eee`.
+[CI](https://github.com/leynos/khufu/actions/runs/52152593616) passed 710 tests
+with six snapshots, one warning and 97.77% coverage.
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52152593798)
+passed 710 tests and six snapshots. The local 710-test receipt belongs to
+`8da3c6f`. Formal review and landing checks remain open.
