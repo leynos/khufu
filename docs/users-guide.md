@@ -47,6 +47,21 @@ or switches to rootful containers. When a prerequisite fails, `doctor` reports
 the supported value and a specific remediation that the maintainer applies
 explicitly.
 
+### Rootless networking and logging
+
+Doctor checks IPv4 and IPv6 tables and network address translation (NAT)
+support. Built-in and loaded support pass. An installed module that is absent
+from the running kernel gives an `_UNLOADED` failure. A disabled kernel option
+gives `_MISSING`. A lack of evidence gives `_UNAVAILABLE`. Ask the
+administrator to check these prerequisites. Doctor never loads modules. An
+unreadable link state can also leave routing unavailable.
+
+The `LOG_DRIVER_TAIL_RISK` warning means kind may miss startup messages with
+journald. If affected, use `k8s-file` for the invocation. Doctor never changes
+the host configuration. Empty remote selectors still select remote mode. Unset
+them before checking a local engine. A customized store or unrecognized pause
+process can leave Podman observations unavailable.
+
 ### Reading a doctor report
 
 If you used a development build where `doctor` returned `COMMAND_UNAVAILABLE`,

@@ -112,7 +112,8 @@ logging frameworks.
 - [ ] Qualify versions and capacity against the actual platform lock.
 - [x] Preserve profile and context routing when adding doctor dispatch.
 - [x] Repeat installed warm and cold host observations on the integrated tree.
-- [ ] Renew integrated gates and project coverage after the host failure tests.
+- [x] Renew integrated gates and coverage on `060b956` after the host tests.
+- [ ] Repeat integrated gates and coverage after assessment 8126257352.
 - [ ] Establish strict host isolation separately from shared-host observations.
 
 ## Surprises & discoveries
@@ -634,3 +635,53 @@ before publication.
 ```sh
 uv run --locked pytest -q tests/test_doctor*.py tests/test_console_context.py tests/test_command_builders*.py
 ```
+
+### Assessment 8126257352
+
+The lead approved 2,100 net code and test lines and 21 non-plan files to cover
+effective storage, pause-process identity, selector presence and the documented
+kernel and logging hazards. Retain the earlier documentation budget. The
+previous head `060b956` passed the nine local gates and 882 tests according to
+the integration report. Hosted runs 52144575918 and 52144575948 both passed on
+that exact head. Requalify all changed behaviour.
+
+The earlier integrated coverage report recorded 7,034 of 7,232 tracked lines
+and eight snapshots in 882 tests. This supersedes the earlier 6,963 of 7,197
+result. It predates the following five repairs.
+
+1. [Podman 5.8.2 remote selection][remote-selection] uses variable presence.
+   Both empty selectors now block even an otherwise admissible warm store.
+2. Reject an unrecognized pause executable, argument list or UID mapping.
+   Withhold Podman for ambiguous storage configuration, overrides and
+   redirected data roots. The observed installed binary uses
+   `/usr/libexec/catatonit/catatonit` with `-P`. Other layouts require
+   independent qualification. A same-user Python process failed the new
+   recycled-PID control. Passive evidence cannot guarantee process liveness
+   between observation and launch.
+3. [kind rootless guidance][rootless-observations] identifies a log-tailing
+   hazard. Warn for journald and recommend per-invocation file logging.
+   Recognize `k8s-file` and its Podman alias `json-file`.
+4. An unreadable link state leaves the route unavailable unless another
+   usable default route proves reachability.
+5. Check the four documented packet-filter modules. Distinguish built-in,
+   loaded, present on disk but unloaded, explicitly disabled and unknown
+   support. Never load a module or infer absence from the loaded list.
+
+The first focused run failed 13 controls. The final instrumented run of
+`tests/test_doctor*.py` passed 87 cases and one snapshot. The updated code and
+tests use 2,092 net lines against `82eb4b9` across 19 non-plan files.
+
+The wheel built from package tree `20c157ff0632a6b4a336d167b65cc4dc09091e48`
+has SHA-256 `4b0cfc451caa095c01727c48f0e247e5945ee196f3fbcb11ba9774f3327e1266`.
+Run the installed `khufu doctor --json` with closed stdin, temporary empty home
+and only PATH and HOME, then with each empty selector separately. Each exit was
+3 with empty stdout and 42 checks. The cold response was 5,854 bytes and both
+selector cases were 5,874 bytes. All three homes stayed empty. Forwarding was
+disabled and all four modules were installed but unloaded. Warm metadata
+collection alone recognized the existing store. No live warm engine query or
+activation experiment was attempted on this revision. EP-M3 remains open for
+isolated-host qualification. The earlier shared-host trace and wheel
+measurements apply only to their recorded revisions.
+
+[remote-selection]: https://github.com/containers/podman/blob/v5.8.2/cmd/podman/registry/remote.go
+[rootless-observations]: https://kind.sigs.k8s.io/docs/user/rootless/

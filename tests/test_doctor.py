@@ -255,7 +255,7 @@ def test_overrides(key: str, tmp_path: Path) -> None:
 
 def test_store(tmp_path: Path) -> None:
     """A cold home stays empty and uninitialized."""
-    state_seen = doctor._active_store(tmp_path, tmp_path, os.geteuid(), os.environ)
+    state_seen = doctor.active_store(tmp_path, tmp_path, os.geteuid(), os.environ)
     assert state_seen is False, "Uninitialized engine probed"
     assert not list(tmp_path.iterdir()), "Created runtime state"
 
@@ -359,10 +359,10 @@ def test_stale_pause(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     (store / "db.sql").touch()
     pid = state / "pause.pid"
     pid.write_text(str(os.getpid()), encoding="ascii")
-    state_seen = doctor._active_store(tmp_path, tmp_path, os.geteuid(), os.environ)
-    assert state_seen is True, "Live fixture rejected"
+    state_seen = doctor.active_store(tmp_path, tmp_path, os.geteuid(), os.environ)
+    assert state_seen is False, "Recycled PID accepted"
     pid.write_text("999999999", encoding="ascii")
-    state_seen = doctor._active_store(tmp_path, tmp_path, os.geteuid(), os.environ)
+    state_seen = doctor.active_store(tmp_path, tmp_path, os.geteuid(), os.environ)
     assert state_seen is None, "Dead pause process accepted"
 
 

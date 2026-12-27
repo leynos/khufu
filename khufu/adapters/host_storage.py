@@ -1,0 +1,160 @@
+"""Observe rootless storage and pause-process identity without joining namespaces."""
+
+import tomllib
+import typing as typ
+from pathlib import Path
+
+from khufu.adapters.host_files import read
+
+if typ.TYPE_CHECKING:
+    import collections.abc as cabc
+
+
+_ROOTS = (Path("/usr/share/containers"), Path("/etc/containers"))
+
+
+def present(path: Path) -> bool:
+    """Distinguish missing configuration from a failed metadata read.
+
+    Returns
+    -------
+    bool
+        True even for symlinks, including dangling links.
+    """
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return False
+    return True
+
+
+def _standard_paths(path: Path) -> bool:
+    """Check vendor configuration for relocated or additional stores.
+
+    Returns
+    -------
+    bool
+        True only for default overlay paths without alternate stores.
+    """
+    storage = tomllib.loads(read(path) or "")["storage"]
+    expected = {
+        "driver": "overlay",
+        "graphroot": "/var/lib/containers/storage",
+        "runroot": "/run/containers/storage",
+    }
+    if any(storage.get(k, v) != v for k, v in expected.items()):
+        return False
+    options = storage.get("options", {})
+    return not any((
+        storage.get("rootless_storage_path"),
+        storage.get("imagestore"),
+        storage.get("transient_store"),
+        options.get("additionalimagestores"),
+    ))
+
+
+_STORE_SELECTORS = frozenset({
+    "CONTAINERS_STORAGE_CONF",
+    "STORAGE_DRIVER",
+    "STORAGE_OPTS",
+    "_CONTAINERS_ROOTLESS_UID",
+})
+
+
+def default_storage(
+    home: Path, env: cabc.Mapping[str, str], roots: tuple[Path, ...] = _ROOTS
+) -> bool:
+    """Admit only the default rootless store layout.
+
+    Returns
+    -------
+    bool
+        False for an override, unknown path or ambiguous configuration.
+    """
+    if _STORE_SELECTORS.intersection(env):
+        return False
+    user = (
+        Path(env.get("XDG_CONFIG_HOME", home / ".config")) / "containers/storage.conf"
+    )
+    try:
+        if present(user):
+            return False
+        return all(
+            _standard_paths(p) for root in roots if present(p := root / "storage.conf")
+        )
+    except OSError, ValueError, KeyError, AttributeError, TypeError:
+        return False
+
+
+def _same_process(proc: Path, uid: int, executable: Path) -> bool:
+    """Check process ownership and executable inode before reading arguments.
+
+    Returns
+    -------
+    bool
+        True for the invoking user's expected binary.
+    """
+    return proc.stat().st_uid == uid and (proc / "exe").samefile(executable)
+
+
+def pause_identity(proc: Path, uid: int, executable: Path) -> bool:
+    """Match the observed rootless pause command and namespace mapping.
+
+    Returns
+    -------
+    bool
+        False for a recycled PID pointing at an unrelated same-user process.
+    """
+    if not _same_process(proc, uid, executable):
+        return False
+    mapping = (read(proc / "uid_map") or "").split()
+    if mapping[:3] != ["0", str(uid), "1"]:
+        return False
+    return read(proc / "cmdline") == "catatonit\0-P\0"
+
+
+def _store_path(home: Path, env: cabc.Mapping[str, str]) -> Path | None:
+    """Resolve the default data root without following a redirected store.
+
+    Returns
+    -------
+    Path | None
+        Relative roots are ambiguous and cannot support admission.
+    """
+    if not all((home.is_absolute(), default_storage(home, env))):
+        return None
+    store = Path(env.get("XDG_DATA_HOME", home / ".local/share")) / "containers/storage"
+    if not store.is_absolute() or store.resolve() != store:
+        return None
+    return store
+
+
+def active_store(
+    home: Path, runtime: Path, uid: int, env: cabc.Mapping[str, str]
+) -> bool | None:
+    """Avoid initializing a store or starting the rootless pause process.
+
+    Returns
+    -------
+    bool
+        True for an active default rootless store.
+    """
+    try:
+        store = _store_path(home, env)
+    except OSError:
+        return None
+    if store is None:
+        return None
+    state = runtime / "libpod/tmp"
+    pid = read(state / "pause.pid") or ""
+    if not pid.isdecimal() or not (state / "alive").is_file():
+        return False
+    proc = Path("/proc") / pid
+    try:
+        return all((
+            (store / "db.sql").is_file(),
+            (runtime / "containers").is_dir(),
+            pause_identity(proc, uid, Path("/usr/libexec/catatonit/catatonit")),
+        ))
+    except OSError:
+        return None

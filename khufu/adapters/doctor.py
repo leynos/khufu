@@ -11,26 +11,12 @@ from pathlib import Path
 from khufu.adapters.commands import probes
 from khufu.adapters.commands.host import query
 from khufu.adapters.host_files import local, read
+from khufu.adapters.host_storage import active_store, present
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
     from khufu.domain.preflight import Readings
-
-
-def _present(path: Path) -> bool:
-    """Distinguish missing configuration from a failed metadata read.
-
-    Returns
-    -------
-    bool
-        True even for symlinks, including dangling links.
-    """
-    try:
-        path.lstat()
-    except FileNotFoundError:
-        return False
-    return True
 
 
 def _local_config(path: Path) -> bool | None:
@@ -41,13 +27,15 @@ def _local_config(path: Path) -> bool | None:
     bool
         True for an absent file or an inspectable local engine configuration.
     """
-    if not _present(path):
+    if not present(path):
         return True
     content = read(path)
     if content is None:
         return None
     data = tomllib.loads(content)
     engine = data.get("engine", {})
+    if any((engine.get("env"), engine.get("tmp_dir"))):
+        return None
     return not any(
         engine.get(key) for key in ("remote", "active_service", "service_destinations")
     )
@@ -61,7 +49,7 @@ def _root_settings(root: Path) -> bool | None:
     bool | None
         None if local execution is uncertain.
     """
-    if any(_present(root / d) for d in ("containers.conf.d", "containers.rootless.d")):
+    if any(present(root / d) for d in ("containers.conf.d", "containers.rootless.d")):
         return None
     general = _local_config(root / "containers.conf")
     if general is not True:
@@ -90,11 +78,11 @@ def local_engine(
         "PODMAN_CONNECTIONS_CONF",
         "CONTAINERS_CONF_MODULES",
     )
-    if any(env.get(key) for key in overrides):
+    if not env.keys().isdisjoint(overrides):
         return False
     config = Path(env.get("XDG_CONFIG_HOME", home / ".config")) / "containers"
     try:
-        if _present(config / "podman-connections.json"):
+        if present(config / "podman-connections.json"):
             return None
         for root in (*roots, config):
             decision = _root_settings(root)
@@ -145,32 +133,6 @@ def _existing_session(uid: int, runtime: Path, env: cabc.Mapping[str, str]) -> s
     return allowed
 
 
-def _active_store(
-    home: Path, runtime: Path, uid: int, env: cabc.Mapping[str, str]
-) -> bool | None:
-    """Avoid initializing a store or starting the rootless pause process.
-
-    Returns
-    -------
-    bool
-        True for an active default rootless store.
-    """
-    store = Path(env.get("XDG_DATA_HOME", home / ".local/share")) / "containers/storage"
-    state = runtime / "libpod/tmp"
-    pid = read(state / "pause.pid") or ""
-    if not pid.isdecimal() or not (state / "alive").is_file():
-        return False
-    proc = Path("/proc") / pid
-    try:
-        return all((
-            (store / "db.sql").is_file(),
-            (runtime / "containers").is_dir(),
-            proc.stat().st_uid == uid,
-        ))
-    except OSError:
-        return None
-
-
 @dc.dataclass(frozen=True, slots=True)
 class Evidence:
     """Linux readings and process admission facts for one doctor invocation."""
@@ -219,7 +181,7 @@ def collect(uid: int, env: cabc.Mapping[str, str]) -> Evidence:
     active = None
     if result["XDG_RUNTIME"] is True:
         session = _existing_session(uid, runtime, env)
-        active = _active_store(home, runtime, uid, env)
+        active = active_store(home, runtime, uid, env)
     available = _available(uid, env, result)
     return Evidence(uid, result, session, active, available)
 
