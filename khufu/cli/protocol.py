@@ -2,13 +2,14 @@
 
 import contextlib
 import io
+import itertools
 import secrets
 import typing as typ
 
 import cyclopts
 
 from khufu.cli.descriptors import COMMANDS
-from khufu.cli.registry import Request, build_app, parse_request
+from khufu.cli.registry import NoOperationError, Request, build_app, parse_request
 from khufu.schemas.bounds import TOO_LARGE, WIRE_LIMIT, Page, select_page, wire_size
 from khufu.schemas.envelope import Exit, Failure, Success, encode
 
@@ -27,6 +28,17 @@ _INTERNAL = Failure(Exit.INTERNAL, "INTERNAL_ERROR", "Could not produce a respon
 _INTERRUPTED = Failure(
     Exit.CLIENT_INTERRUPTED, "CLIENT_INTERRUPTED", "Client interrupted."
 )
+
+
+def _options(argv: tuple[str, ...]) -> tuple[str, ...]:
+    """Return possible flags, excluding literal identifiers after the delimiter.
+
+    Returns
+    -------
+    tuple[str, ...]
+        For example, ("app", "get", "--", "-h") yields ("app", "get").
+    """
+    return tuple(itertools.takewhile(lambda arg: arg != "--", argv))
 
 
 def _help(argv: tuple[str, ...]) -> Success | Failure:
@@ -65,12 +77,12 @@ def _dispatch(
     tuple[str, Success | Failure]
         The canonical operation name and public result.
     """
-    if "-h" in argv or "--help" in argv:
+    if {"-h", "--help"}.intersection(_options(argv)):
         return "help", _help(argv)
     app = build_app()
     try:
         request = parse_request(app, argv)
-    except cyclopts.CycloptsError, ValueError:
+    except cyclopts.CycloptsError, NoOperationError:
         return "", _INVALID
     command = ".".join(request.command.path)
     outcome = operation(request)
@@ -136,6 +148,20 @@ def _response(
     return _render("", _INTERNAL, machine=machine)
 
 
+def _write(destination: typ.TextIO, message: str, *, machine: bool) -> None:
+    """Frame machine bytes independently of text encoding and newline policy.
+
+    Text-only sinks such as StringIO receive the same document and one LF.
+    """
+    framed = message + "\n"
+    buffer = getattr(destination, "buffer", None) if machine else None
+    if buffer is None:
+        destination.write(framed)
+    else:
+        buffer.write(framed.encode("utf-8"))
+        buffer.flush()
+
+
 def invoke(
     argv: cabc.Sequence[str],
     operation: Operation,
@@ -156,12 +182,12 @@ def invoke(
     """
     tokens = tuple(argv)
     machine = not stdout.isatty() or any(
-        token.partition("=")[0] == "--json" for token in tokens
+        token.partition("=")[0] == "--json" for token in _options(tokens)
     )
     try:
         status, message = _response(tokens, operation, machine=machine)
     except KeyboardInterrupt:
         status, message = _render("", _INTERRUPTED, machine=machine)
     destination = stdout if status == Exit.SUCCESS else stderr
-    destination.write(message + "\n")
+    _write(destination, message, machine=machine)
     return int(status)

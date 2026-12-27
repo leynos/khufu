@@ -1,6 +1,6 @@
 # 1.4.3. Bound complete responses and resume ordered results
 
-Status: IMPLEMENTED locally. Integrated gates and hosted review pending.
+Status: IMPLEMENTED. Integrated local gates passed. See PR #65 for review.
 
 ## Purpose and conformance basis
 
@@ -14,7 +14,7 @@ principle 5, and retain ADR 0002's substrate.
 ## Context and orientation
 
 Start on roadmap-1.4.3 at parent roadmap-1.4.2,
-`fd8dc487d5ff0884977f04ea08e9eb28a5c0643b`. Read AGENTS.md, docs/contents.md,
+`53ff379448f69494047a4cf6f2db5cba75598e47`. Read AGENTS.md, docs/contents.md,
 docs/repository-layout.md, docs/developers-guide.md, docs/users-guide.md and
 the 1.4.2 ExecPlan. In khufu/cli/descriptors.py the shared page parameters are
 limit and cursor. The registry produces a Request. In khufu/cli/protocol.py
@@ -179,7 +179,15 @@ dependency order if needed. No persistent state requires rollback.
 - [x] Implement EP-M1 and verify the installed candidate.
 - [x] Verify the integrated protocol with 84 focused tests, four snapshots
       and a fresh installed wheel on parent `fd8dc48`.
-- [ ] Complete integrated repository gates and PR verification.
+- [x] Integrated repository gates passed with 390 tests at
+      `e8ad3f0a0565c299b8fe3fdffba77c3b1ca90921` on parent `fd8dc48`.
+      Hosted Actions 52118406828 and 52118406813 passed on that head.
+- [x] Local gates passed with 397 tests after review 8121989170, before
+      integration with the revised protocol parent.
+- [x] Verified the installed wheel and 99 focused tests against `53ff379`.
+- [x] Local gates passed after integration with `53ff379`, including 405 tests
+      and five snapshots. Track hosted results on the PR.
+- [ ] Complete PR verification after the predecessor lands.
 
 ## Surprises & discoveries
 
@@ -235,3 +243,34 @@ byte returned a 205-byte `RESPONSE_TOO_LARGE` error with exit 70. A
 bytes. An integer truncation flag and an operation assertion each returned a
 198-byte `INTERNAL_ERROR` with exit 70. All opposite streams remained empty.
 This evidence qualifies the installed library only.
+
+Review 8121989170 demonstrated a gap between measured and delivered bytes. All
+six new wrapper cases failed before repair. The machine writer now uses the
+binary buffer when available to preserve UTF-8 and a single LF. Text-only sinks
+retain the framed string contract. The mixed-size property alternates large
+escaped Unicode records with short strings. Each input fits the record count
+limit but needs several pages by byte size. It checks every encoded page,
+replay, forward progress, ordered recovery and final cursor removal.
+
+After repair 91 focused tests and four snapshots passed. Ruff, ty, the pinned
+DF12 checks and duplication passed. CodeScene scored both files 10.00. The
+wheel in `build/bounds-wrapper-e8ad3f0` had SHA-256
+`f5842c527a0db071fb588d42712f6f6c3f7577c879d32b28aa0a432a590509af`. The
+isolated harness passed both consumer bindings, continuation and invalid input
+rejection. With CRLF translation and either UTF-8 or UTF-16 configured, the
+underlying byte buffers received exactly 65,535 and 65,536 bytes on success. A
+65,537-byte response instead produced a 205-byte error with exit 70. The
+opposite stream remained empty in all six runs.
+
+Integration with `53ff379` combines the two-page listing and real child pipe
+checks. Both smoke bindings and listing pages now reuse a single successful
+response decoder. The harness rejected a combined three-condition guard at lint
+time. Splitting the checks and sharing the decoder restored the focused Ruff,
+ty and duplication checks and CodeScene 10.00. The integrated bounds and
+protocol tests passed 99 cases and four snapshots.
+
+The wheel in `build/bounds-merged-53ff379` had SHA-256
+`842152dd060a9b6f3f3155f7501ef79aaac7fc06da32ee8b682b383a1b9fbce7`. The
+isolated harness passed both smoke bindings, paged reconstruction, generated
+help and safe malformed input rejection with closed stdin. The six physical
+buffer cases repeated the exact byte counts recorded above.

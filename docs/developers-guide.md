@@ -451,6 +451,12 @@ including separators. No separate log byte limit is specified in design table
 make it fit. The renderer checks the whole machine document, including the
 newline, before choosing a destination.
 
+Machine output uses the destination's binary buffer when available. It writes
+UTF-8 and one LF, bypassing text encodings and newline translation on stdout
+and stderr. A text-only sink such as `StringIO` receives the framed string. If
+forwarding that string to a transport, preserve UTF-8 and LF unchanged. Human
+summaries use the text stream directly.
+
 The cursor binds the offset, source revision, command, collection key, resource
 filters and effective limit. Its public checksum detects accidental changes. It
 cannot authenticate a caller. Always authorize access before returning records,
