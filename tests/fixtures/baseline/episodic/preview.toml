@@ -144,7 +144,7 @@ deploy = """
 helm --kube-context "kind-$cluster" upgrade --install episodic charts/episodic --namespace episodic \\
   --values charts/episodic/values.local.yaml --wait --timeout 5m --set-string "image.tag=$tag"
 """
-write = """kubectl -n episodic exec "$pod" -- python -c 'import tempfile; tempfile.TemporaryFile(dir="/tmp").write(b"x")'"""
+write = """kubectl -n episodic exec "$pod" -- python -c 'import tempfile; f=tempfile.TemporaryFile(dir="/tmp"); f.write(b"x"); f.close()'"""
 health = """
 kubectl -n episodic port-forward --address 127.0.0.1 svc/episodic :80
 GET /health/live and /health/ready on the allocated loopback port. Disable proxies and redirects.

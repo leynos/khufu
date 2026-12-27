@@ -443,3 +443,31 @@ integration gates exited zero. The sequence was `make fmt`, `make check-fmt`,
 `make nixie`. Hosted runs 52131059851 and 52131059862 both passed. This
 qualifies the register against that baseline revision. It leaves all eight
 behavioural cases pending.
+
+The bounded logs for `c04bec5` are listed in gate order below. Audit excluded
+the unpublished local project. Local actionlint left ShellCheck to CI.
+
+```text
+/tmp/fmt-khufu123-ad5efa7.out
+/tmp/check-fmt-khufu123-ad5efa7.out
+/tmp/typecheck-khufu123-ad5efa7.out
+/tmp/lint-khufu123-ad5efa7.out
+/tmp/test-khufu123-ad5efa7.out
+/tmp/test-workflow-contracts-khufu123-ad5efa7.out
+/tmp/audit-khufu123-ad5efa7.out
+/tmp/markdownlint-khufu123-ad5efa7.out
+/tmp/nixie-khufu123-ad5efa7.out
+```
+
+### Predecessor reconciliation after review 8124142762
+
+The merge with `45b1943423d86744595ddae926bb76363d65092e` retains both the
+temporary file close check and the hazard guidance. The design blob remains
+`d88b5e9b1694709dc2168628e8289190a3fa3c6e`. The final merge used
+`ee7b06a9b941b4be9742e609c8dbfbbe3a26fcad`. All nine gates above exited zero,
+including 286 tests. Each literal Make target has a corresponding log at
+`/tmp/<target>-khufu123-ee7b06a.out`. Earlier hosted runs covered the previous
+baseline only.
+
+The focused command above passed 148 tests on this integration (exit 0,
+`/tmp/khufu-123-45b1943-focused.out`).

@@ -11,6 +11,7 @@ import typing as typ
 from pathlib import Path
 
 import pytest
+import tomli_w
 from hypothesis import assume, given
 from hypothesis import strategies as st
 
@@ -58,12 +59,15 @@ INSTRUCTIONS = {
         "row at deployment.head and"
     ),
     "deploy": (
-        "--values charts/episodic/values.local.yaml --wait --timeout 5m "
+        'helm --kube-context "kind-$cluster" upgrade --install episodic '
+        "charts/episodic --namespace episodic " + chr(92) + "\n"
+        "  --values charts/episodic/values.local.yaml --wait --timeout 5m "
         '--set-string "image.tag=$tag"'
     ),
     "write": (
         'kubectl -n episodic exec "$pod" -- python -c '
-        """'import tempfile; tempfile.TemporaryFile(dir="/tmp").write(b"x")'"""
+        """'import tempfile; f=tempfile.TemporaryFile(dir="/tmp"); """
+        """f.write(b"x"); f.close()'"""
     ),
     "health": (
         "kubectl -n episodic port-forward --address 127.0.0.1 svc/episodic :80\n"
@@ -104,29 +108,22 @@ def verify_preview(path: Path) -> None:
     path : Path
         TOML file containing the observed preview and teardown.
     """
-    _verify_record(_read(path))
+    with path.open("rb") as stream:
+        _verify_record(tomllib.load(stream))
 
 
 def _verify_instructions(run: dict[str, typ.Any]) -> None:
     """Keep instructions in execution order and reject unsafe shell guards."""
-    instructions = INSTRUCTIONS
-    assert run["order"] == list(instructions), "Unsafe replay order"
-    for step, marker in instructions.items():
+    line_steps = {"preflight", "create", "load", "bootstrap", "database", "migrate"}
+    assert run["order"] == list(INSTRUCTIONS), "Unsafe replay order"
+    for step, marker in INSTRUCTIONS.items():
         recipe = run[step].strip()
-        if step in {
-            "preflight",
-            "create",
-            "load",
-            "bootstrap",
-            "database",
-            "migrate",
-            "deploy",
-        }:
-            lines = [line.strip() for line in recipe.splitlines()]
+        if step in line_steps or step == "deploy":
             assert "|| true" not in recipe, f"Masked failure for {step}"
-            assert marker in lines, f"Wrong instructions for {step}"
-        else:
-            assert recipe == marker, f"Wrong instructions for {step}"
+        lines = [recipe]
+        if step in line_steps:
+            lines = [line.strip() for line in recipe.splitlines()]
+        assert marker in lines, f"Wrong instructions for {step}"
 
 
 def _verify_record(record: dict[str, typ.Any]) -> None:
@@ -181,16 +178,19 @@ def _verify_record(record: dict[str, typ.Any]) -> None:
     assert teardown["cluster_absent"] is True, "Cluster still present"
 
 
+def _reject_field(directory: Path, field: str, changed: object, reason: str) -> None:
+    """Mutate one qualified field and check the public verifier's diagnostic."""
+    record = tomllib.loads(RECORD.read_text(encoding="utf-8"))
+    section, key = field.split(".")
+    record[section][key] = changed
+    with pytest.raises(AssertionError, match=reason):
+        verify_preview(_candidate(directory, record))
+
+
 def test_preview_record_contract(tmp_path: Path) -> None:
     """Check the saved witness and a file with create_status changed to 500."""
     verify_preview(RECORD)
-    candidate = tmp_path / "preview.toml"
-    source = RECORD.read_text(encoding="utf-8")
-    candidate.write_text(
-        source.replace("create_status = 201", "create_status = 500"), encoding="utf-8"
-    )
-    with pytest.raises(AssertionError, match="Creation failed"):
-        verify_preview(candidate)
+    _reject_field(tmp_path, "operation.create_status", 500, "Creation failed")
 
 
 @pytest.mark.parametrize(
@@ -215,15 +215,17 @@ def test_preview_record_contract(tmp_path: Path) -> None:
         ("cluster_absent = true", "cluster_absent = false", "Cluster still present"),
     ],
 )
-def test_incomplete_witness_is_rejected(before: str, after: str, reason: str) -> None:
+def test_incomplete_witness_is_rejected(
+    tmp_path: Path, before: str, after: str, reason: str
+) -> None:
     """Prove that a healthy preview cannot mask missing evidence."""
     source = RECORD.read_text(encoding="utf-8")
     assert source.count(before) == 1, "Negative control not unique"
     with pytest.raises(AssertionError, match=reason):
-        _verify_record(tomllib.loads(source.replace(before, after)))
+        verify_preview(_candidate(tmp_path, source.replace(before, after)))
 
 
-def test_swapped_instructions_are_rejected() -> None:
+def test_swapped_instructions_are_rejected(tmp_path: Path) -> None:
     """Keep ordered labels intact while swapping their executable recipes."""
     source = RECORD.read_text(encoding="utf-8")
     swapped = (
@@ -233,10 +235,10 @@ def test_swapped_instructions_are_rejected() -> None:
         .replace("placeholder =", "deploy =")
     )
     with pytest.raises(AssertionError, match="Wrong instructions for migrate"):
-        _verify_record(tomllib.loads(swapped))
+        verify_preview(_candidate(tmp_path, swapped))
 
 
-def test_record_rejects_different_manifest_fields() -> None:
+def test_record_rejects_different_manifest_fields(tmp_path: Path) -> None:
     """Check recorded identifiers only, without contacting the running pod."""
     source = RECORD.read_text(encoding="utf-8")
     other = "0" * 64
@@ -244,89 +246,97 @@ def test_record_rejects_different_manifest_fields() -> None:
         r'running_manifest = "[0-9a-f]{64}"', f'running_manifest = "{other}"', source
     )
     with pytest.raises(AssertionError, match="Running manifest changed"):
-        _verify_record(tomllib.loads(changed))
+        verify_preview(_candidate(tmp_path, changed))
 
 
 @pytest.mark.parametrize("step", ["pull", "verify_node"])
 @pytest.mark.parametrize("replacement", ["", " || true", " || exit 1 || true"])
-def test_failed_node_command_must_stop(step: str, replacement: str) -> None:
+def test_failed_node_command_must_stop(
+    tmp_path: Path, step: str, replacement: str
+) -> None:
     """A missing or masked failure guard must prevent replay."""
     source = RECORD.read_text(encoding="utf-8")
     recipe = tomllib.loads(source)["run"][step]
     broken = recipe.replace(" || exit 1", replacement)
     with pytest.raises(AssertionError, match=f"Wrong instructions for {step}"):
-        _verify_record(tomllib.loads(source.replace(recipe, broken)))
+        verify_preview(_candidate(tmp_path, source.replace(recipe, broken)))
 
 
-def _read(path: Path = RECORD) -> dict[str, typ.Any]:
-    """Load a fresh witness.
+def _candidate(directory: Path, source: str | dict[str, typ.Any]) -> Path:
+    """Save a mutated record for validation through the public file API.
 
     Returns
     -------
-    dict[str, Any]
-        Parsed replay evidence.
+    Path
+        Candidate TOML file.
     """
-    with path.open("rb") as stream:
-        return tomllib.load(stream)
+    path = directory / "preview.toml"
+    content = source if isinstance(source, str) else tomli_w.dumps(source)
+    path.write_text(content, encoding="utf-8")
+    return path
+
+
+@pytest.fixture(scope="module")
+def property_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Reuse a worker-private file overwritten for each Hypothesis example.
+
+    Returns
+    -------
+    Path
+        Private directory for generated witnesses.
+    """
+    return tmp_path_factory.mktemp("preview")
 
 
 @pytest.mark.parametrize(
-    ("section", "key", "changed", "reason"),
+    ("field", "changed", "reason"),
     [
-        ("operation", "live_status", 500, "Health failed"),
-        ("operation", "ready_status", 503, "Health failed"),
-        ("operation", "create_status", 500, "Creation failed"),
-        ("operation", "list_status", 500, "Listing failed"),
-        ("operation", "repeat_list_status", 500, "Listing failed"),
-        ("teardown", "delete_exit", False, "Invalid deletion status"),
-        ("teardown", "container_exists_exit", True, "Invalid absence status"),
-        ("teardown", "delete_exit", 1, "Deletion failed"),
-        ("teardown", "container_exists_exit", 0, "Unexpected node status"),
-        ("build", "config", "0" * 64, "Image changed"),
-        ("build", "archive_config", "0" * 64, "Image changed"),
-        ("build", "loaded_config", "0" * 64, "Image changed"),
-        ("build", "loaded_manifest", "0" * 64, "Running manifest changed"),
+        ("operation.live_status", 500, "Health failed"),
+        ("operation.ready_status", 503, "Health failed"),
+        ("operation.create_status", 500, "Creation failed"),
+        ("operation.list_status", 500, "Listing failed"),
+        ("operation.repeat_list_status", 500, "Listing failed"),
+        ("teardown.delete_exit", False, "Invalid deletion status"),
+        ("teardown.container_exists_exit", True, "Invalid absence status"),
+        ("teardown.delete_exit", 1, "Deletion failed"),
+        ("teardown.container_exists_exit", 0, "Unexpected node status"),
+        ("build.config", "0" * 64, "Image changed"),
+        ("build.archive_config", "0" * 64, "Image changed"),
+        ("build.loaded_config", "0" * 64, "Image changed"),
+        ("build.loaded_manifest", "0" * 64, "Running manifest changed"),
     ],
 )
 def test_inconsistent_result(
-    section: str, key: str, changed: object, reason: str
+    tmp_path: Path, field: str, changed: object, reason: str
 ) -> None:
     """Each individual observation must support the claimed result."""
-    record = _read()
-    record[section][key] = changed
-    with pytest.raises(AssertionError, match=reason):
-        _verify_record(record)
+    _reject_field(tmp_path, field, changed, reason)
 
 
 @pytest.mark.parametrize(
     "key", ["application", "comparison", "khufu", "migration_revision"]
 )
-def test_missing_revision(key: str) -> None:
+def test_missing_revision(tmp_path: Path, key: str) -> None:
     """A short revision cannot uniquely establish the input."""
-    record = _read()
+    record = tomllib.loads(RECORD.read_text(encoding="utf-8"))
     target = record["deployment"] if key == "migration_revision" else record
     target[key] = target[key][:7]
     with pytest.raises(AssertionError, match="Missing revision"):
-        _verify_record(record)
+        verify_preview(_candidate(tmp_path, record))
 
 
 @pytest.mark.parametrize(
     ("section", "key"),
     [
-        *[
-            ("build", name)
-            for name in (
-                "runtime_base_digest",
-                "dockerfile",
-                "lock",
-                "project",
-                "config",
-                "archive_config",
-                "loaded_config",
-                "loaded_manifest",
-                "running_manifest",
-            )
-        ],
+        ("build", "runtime_base_digest"),
+        ("build", "dockerfile"),
+        ("build", "lock"),
+        ("build", "project"),
+        ("build", "config"),
+        ("build", "archive_config"),
+        ("build", "loaded_config"),
+        ("build", "loaded_manifest"),
+        ("build", "running_manifest"),
         ("cluster", "container"),
         ("cluster", "node"),
         ("deployment", "values"),
@@ -334,27 +344,27 @@ def test_missing_revision(key: str) -> None:
         ("deployment", "migration_sha256"),
     ],
 )
-def test_missing_digest(section: str, key: str) -> None:
+def test_missing_digest(tmp_path: Path, section: str, key: str) -> None:
     """Require the digest for each independent artefact, including aliases."""
-    record = _read()
+    record = tomllib.loads(RECORD.read_text(encoding="utf-8"))
     record[section][key] = record[section][key][:-1]
     with pytest.raises(AssertionError, match="Missing digest"):
-        _verify_record(record)
+        verify_preview(_candidate(tmp_path, record))
 
 
 _HEX = "0123456789abcdef"
 
 
 @given(st.text(alphabet=_HEX, min_size=64, max_size=64))
-def test_complete_digest(digest: str) -> None:
+def test_complete_digest(property_dir: Path, digest: str) -> None:
     """The node reference must include the digest algorithm."""
-    record = _read()
+    record = tomllib.loads(RECORD.read_text(encoding="utf-8"))
     node = record["cluster"]["node"].split("@")[0]
     record["cluster"]["node"] = f"{node}@sha256:{digest}"
-    _verify_record(record)
+    verify_preview(_candidate(property_dir, record))
     record["cluster"]["node"] = f"{node}@{digest}"
     with pytest.raises(AssertionError, match="Missing digest"):
-        _verify_record(record)
+        verify_preview(_candidate(property_dir, record))
 
 
 @given(
@@ -363,28 +373,24 @@ def test_complete_digest(digest: str) -> None:
         st.text(alphabet=_HEX + "ABCDEF", min_size=64, max_size=64),
     )
 )
-def test_malformed_digest(digest: str) -> None:
+def test_malformed_digest(property_dir: Path, digest: str) -> None:
     """Reject wrong lengths, uppercase hex and non-hex characters."""
     assume(len(digest) != 64 or not set(digest) <= set(_HEX))
-    record = _read()
-    record["deployment"]["migration_sha256"] = digest
-    with pytest.raises(AssertionError, match="Missing digest"):
-        _verify_record(record)
+    _reject_field(property_dir, "deployment.migration_sha256", digest, "Missing digest")
 
 
-def test_failed_temporary_write() -> None:
+def test_failed_temporary_write(tmp_path: Path) -> None:
     """Profile persistence cannot compensate for a failed temporary write."""
-    record = _read()
-    record["operation"]["write_succeeded"] = False
-    with pytest.raises(AssertionError, match="Temporary write failed"):
-        _verify_record(record)
+    _reject_field(
+        tmp_path,
+        "operation.write_succeeded",
+        changed=False,
+        reason="Temporary write failed",
+    )
 
 
 @given(st.permutations(list(INSTRUCTIONS)))
-def test_reordered_plan(order: list[str]) -> None:
+def test_reordered_plan(property_dir: Path, order: list[str]) -> None:
     """Every non-identity permutation invalidates the run."""
     assume(order != list(INSTRUCTIONS))
-    record = _read()
-    record["run"]["order"] = order
-    with pytest.raises(AssertionError, match="Unsafe replay order"):
-        _verify_record(record)
+    _reject_field(property_dir, "run.order", order, "Unsafe replay order")

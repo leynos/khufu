@@ -323,6 +323,11 @@ and equality results. Never save tokens or response bodies. Record teardown
 separately. The temporary file check proved a successful write only. The
 profile list demonstrated readback and persistence across migration.
 
+For a replay, require the temporary file to close successfully. A buffered
+write can report success before a flush fails. The record tests use the
+development dependency tomli-w to write altered witnesses and pass them to
+`verify_preview(path)`. Keep this helper confined to evidence tests.
+
 ## Tracking source hazards
 
 The [source register](../tests/fixtures/baseline/hazards/register.toml) indexes
