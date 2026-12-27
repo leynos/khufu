@@ -207,3 +207,9 @@ Expert review clarified ADR 0002, the shared operation signature, optional
 identities, schema version separation and the distinction between accepted data
 and job execution. It also broadened the parser, terminal, redaction and
 serialization failure controls.
+
+The initial 310 tests and local gates passed. The integrated spelling check
+then flagged the wire key in the tracked serializer and two snapshots. Preserve
+the exact section 10.2 spelling with two line-specific exceptions. Allow these
+configuration changes and the generated spelling configuration without changing
+the vocabulary or the dependency set.
