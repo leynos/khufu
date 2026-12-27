@@ -316,7 +316,7 @@ checkout, cluster or external release needs modification.
       and [CI](https://github.com/leynos/khufu/actions/runs/52129638254)
       passed on that head.
 - [x] Repeated the installed witness for the domain repair.
-- [ ] Repeat integrated gates on the repaired candidate.
+- [x] Repeat integrated gates on the repaired candidate at `be2ae5a`.
 
 ## Surprises & discoveries
 
@@ -570,3 +570,10 @@ requirements SHA-256
 
 The staged repair on `b1fb4e2+e1f246c` passed all nine local gates, including
 578 tests. Hosted checks and review remain separate.
+
+The integration of `7d97453` into `e5ebc92` produced `be2ae5a`. All nine Make
+targets passed, including 583 tests. The local logs for `fmt`, `check-fmt`,
+`typecheck`, `lint`, `test`, `audit`, `markdownlint` and `nixie` are at
+`/tmp/<target>-khufu-roadmap-1.5.2-2.out`. The workflow contract log is
+`/tmp/test-workflow-contracts-khufu-roadmap-1.5.2.out`. The audit excluded the
+unpublished local package.
