@@ -441,7 +441,7 @@ The new control cannot retroactively attest to its flush.
 
 The lead approved 760 test lines, up from 650, for public file verification,
 inactive command controls and the simulated delayed failure. The three modules
-total 678 lines. The development group now explicitly declares the already
+total 682 lines. The development group now explicitly declares the already
 locked tomli-w 1.2.0 for writing altered TOML files. No runtime dependency
 changed. Every altered record reaches `verify_preview(path)`. The pricing
 catalogue remains a deliberate manual gate by policy because it requires
@@ -472,3 +472,9 @@ Hosted run 52132181487 reported five duplicate mutation pairs. The pinned Nose
 0.20.0 check reproduced all five locally. A shared field rejection helper now
 writes the altered record and checks the public diagnostic. The same
 duplication command and all 135 focused cases passed afterwards.
+
+Hosted run 52132819096 failed while importing runpy under SlipCover 1.1.0. Four
+xdist workers reproduced the collection error locally. The close failure test
+now loads the verified probe using a source module specification. The same
+four-worker run with branch instrumentation and XML reporting passed 135 tests,
+including the close failure control. No exclusions were added.
