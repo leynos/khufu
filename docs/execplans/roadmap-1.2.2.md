@@ -1,6 +1,6 @@
 # 1.2.2. Capture Corbusier operator hosting
 
-Status: IMPLEMENTED. Review correction awaiting repository gates.
+Status: IMPLEMENTED. Local and hosted gates passed on `5c516c2`.
 
 ## Purpose and conformance basis
 
@@ -95,6 +95,14 @@ one unit if a transcription error invalidates the record. No cluster resources
 are created or destroyed.
 
 ## Progress
+
+- [x] 27 December 2026. EP-M2 verified on clean `5c516c2`. The sequential
+      `make fmt`, `make check-fmt`, `make typecheck`, `make lint`, `make test`
+      (143 passed), `make test-workflow-contracts`, `make audit`,
+      `make markdownlint`, `make nixie`, pinned `make test-corbusier-render`
+      (one passed) and `git diff --check` all exited zero. Audit excluded the
+      unpublished local package. Hosted runs 52106734141 and 52106734149
+      passed. Renew hosted checks for this status update before merge.
 
 - [x] 2026-12-27 11:37 UTC. Compared sources and rendered the real chart.
 - [x] 2026-12-27 11:40 UTC. EP-M1 verified the record and negative controls.
@@ -217,7 +225,7 @@ assertion rejects both an absent and a non-empty username.
   and `cs check tests/corbusier_render.py` scored 10.00.
 
 Revision note: the helper keeps Secret selection independent of resource
-discovery. The corrected candidate needs a fresh repository gate run.
+discovery. The gate results appear under Progress.
 
 - [x] 2026-12-27 12:11 UTC. Verified the required manual prerequisite
   gate on `896362a`. An empty setting, relative path, absent absolute directory
