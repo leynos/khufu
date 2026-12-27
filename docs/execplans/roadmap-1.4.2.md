@@ -1,6 +1,6 @@
 # 1.4.2. Deliver a single machine response per request
 
-Status: APPROVED after expert review under the marathon mandate.
+Status: IMPLEMENTED locally. Integration and hosted review pending.
 
 ## Purpose and conformance basis
 
@@ -13,8 +13,8 @@ Follow Khufu design sections 5.1–5.3 and 10.1–10.4, especially table 4, ADR
 
 ## Context and orientation
 
-Start on roadmap-1.4.2 from roadmap-1.4.1 at
-`762528385e475d83a153e350cf35bc13eefd766f`. Recheck the parent before
+Base roadmap-1.4.2 on roadmap-1.4.1 at
+`eb9badedfc7e02fc79561023271a3f44400add8d`. Recheck the parent before
 publication. Read AGENTS.md, docs/contents.md, docs/repository-layout.md,
 docs/developers-guide.md, docs/users-guide.md and the 1.4.1 ExecPlan. In
 khufu/cli/registry.py, build_app constructs Cyclopts commands from
@@ -164,7 +164,16 @@ or cluster state needs reversal.
 - [x] Review and revise the plan under the marathon mandate.
 - [x] Commit the approved checkpoint at ee0314a.
 - [x] Implement EP-M1 and verify the installed parser boundary.
-- [ ] Complete repository gates and PR review.
+- [x] Complete repository gates with 310 tests on the initial registry.
+- [x] Verified the integrated registry with 332 tests and full local gates at
+      `30e89bac5b69ddc8d7eb67e4c278c537b13bccea` against `6a36275`.
+      Hosted Actions 52114893789 and 52114893782 passed.
+- [x] Repaired four review findings and verified the isolated wheel.
+- [x] Local gates passed with 349 tests on the repaired protocol at
+      `80ac8ccfd089f8d2665e3c3df1ebea14feb86964`.
+- [x] Verified the installed wheel after integrating the registry signature
+      repair from `eb9bade`.
+- [ ] Repeat local and hosted checks against the integrated parent.
 
 ## Surprises & discoveries
 
@@ -213,3 +222,40 @@ then flagged the wire key in the tracked serializer and two snapshots. Preserve
 the exact section 10.2 spelling with three line-specific exceptions. Allow
 these configuration changes and the generated spelling configuration without
 changing the vocabulary or the dependency set.
+
+Integrate the revised example and package validation from #62 at 6a36275.
+Measure the scoped changes against that parent. Recheck the parser bindings and
+closed-input child against a fresh installation before publication.
+
+The integrated wheel in `build/protocol-integrated` has SHA-256
+`77347d8aca49911fd2eef1a34e5092f87343c5d19416a298ffc26b56e96d9cf4`. After a
+locked runtime sync and reinstall, the isolated harness with closed stdin
+reported both smoke bindings and invalid input rejection (exit 0).
+
+Review 8121426579 requires ordinary exception containment, generated leaf help,
+strict outer record validation and independent schema controls for successful
+and accepted responses. The revised total of 882 code and test lines fits the
+original 900. Extend the spelling exceptions with five exact lines for the wire
+fields and the console keyword. Keep the guide budget unchanged. Validate
+before serialization, including the human path. Preserve the operation API and
+the separate interrupt classification.
+
+Before repair 15 new cases failed. All 44 focused cases and three snapshots
+then passed. The two success witnesses compare each field including JSON types.
+Deleting any field, changing the status, adding an extra field or substituting
+zero for false was detected. Ruff, ty and pinned duplication passed. CodeScene
+scored all four changed Python files 10.00.
+
+The isolated wheel under `build/protocol-match` has SHA-256
+`e7ab091758aec78b1a078042755609361a59b6c1301714ce4009367f4d84561b`. With closed
+stdin the installed harness confirmed both consumer bindings and invalid input
+rejection. A second isolated child requested `plan create --help` and returned
+one JSON document with the suite option and smoke choice, no escape sequence
+and empty stderr.
+
+The integrated wheel in `build/protocol-parent-80ac8cc` has SHA-256
+`329f3df49548ce0299e5d1654277c283a57deea33c60863adc4abffc651c78f8`. With the
+signature repair from `eb9bade`, the locked runtime installation passed the
+closed-input probe for Episodic and Ghillie smoke bindings and invalid input
+rejection. The separate help child returned JSON with the suite option and
+smoke choice, no terminal decoration and empty stderr.

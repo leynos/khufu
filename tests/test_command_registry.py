@@ -9,6 +9,7 @@ from hypothesis import given as generate
 from hypothesis import strategies as st
 from pytest_bdd import given, parsers, scenarios, then, when
 
+from khufu.cli import registry
 from khufu.cli.descriptors import COMMANDS, Effect
 from khufu.cli.registry import Request, build_app, parse_request
 
@@ -299,8 +300,16 @@ def check_alias(parser: App, capsys: pytest.CaptureFixture[str]) -> None:
 
 
 @then("root and nested help are available without dispatch")
-def check_help(parser: App, capsys: pytest.CaptureFixture[str]) -> None:
+def check_help(
+    parser: App, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Only invoke the parser's selected help routine."""
+
+    def unexpected_request(*_args: object) -> None:
+        """Fail if a generated leaf runs during help."""
+        pytest.fail("Help dispatched a command")
+
+    monkeypatch.setattr(registry, "Request", unexpected_request)
     for prefix, term in [([], "doctor"), (["plan", "create"], "--suite")]:
         fn, bound, _ = parser.parse_args([*prefix, "--help"])
         assert fn == parser.help_print, "Expected help handler"

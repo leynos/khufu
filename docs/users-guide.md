@@ -281,6 +281,10 @@ invalid command or option returns exit 2. In machine mode the error code is
 `INVALID_ARGUMENTS` and the response omits the original argument text. A piped
 stdout selects machine mode even when stderr is a terminal.
 
+Requesting help for a command such as `plan create --help` shows the generated
+options and choices without starting an operation. In machine mode, read the
+text from `result.help` and the matching paths from `result.commands`.
+
 Non-interactive use is the default: ordinary commands do not prompt, and
 missing inputs fail before side effects. JSON is the non-TTY default and is
 always available through `--json`. Successful stdout contains exactly one JSON

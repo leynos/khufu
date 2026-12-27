@@ -266,6 +266,16 @@ isolated interpreter on CPython 3.14.7 printed
 checkout copies (exit 0). The witness is inline so it cannot import test
 helpers. Neither pinned application was run or changed.
 
+The staged integration of `93f57e6` and `fd8dc48` had tree
+`74ff7a3d79a1ecfba0e1e5d3e3a51135edf6db48` before this evidence update. All 47
+focused tests and one snapshot passed. CodeScene again scored seven files 10.00
+and returned no score for the domain records. Repeating the wheel commands
+above with `build/contract-integrated` as the output directory gave SHA-256
+`ca7de4ca50c4e88918de9ef63ecb3c5c097fca65a4e0f62e1a3fa8070b177fb9`. On CPython
+3.14.7 the isolated interpreter printed
+`episodic ghillie installed discovery passed` (exit 0) using fresh private
+copies of both pinned revisions. This proves installed discovery only.
+
 ## Revision note
 
 Initial draft incorporates Wyvern findings and the two pinned source trees.

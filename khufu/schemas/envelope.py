@@ -79,6 +79,65 @@ def _identity(**items: str | None) -> dict[str, str]:
     return {key: value for key, value in items.items() if value is not None}
 
 
+def _strings(*groups: tuple[str, ...]) -> bool:
+    """Check immutable sequences before JSON can coerce their contents.
+
+    Returns
+    -------
+    bool
+        True for tuples containing only strings.
+    """
+    return all(
+        isinstance(group, tuple) and all(isinstance(value, str) for value in group)
+        for group in groups
+    )
+
+
+def _optional(*values: str | None) -> bool:
+    """Check nullable text values such as a cursor or job identifier.
+
+    Returns
+    -------
+    bool
+        True for strings and absent values.
+    """
+    return all(value is None or isinstance(value, str) for value in values)
+
+
+def _valid(outcome: Success | Failure) -> bool:
+    """Validate the outer response without interpreting the payload.
+
+    Returns
+    -------
+    bool
+        True when all fields conform to the public wire types.
+    """
+    match outcome:
+        case Failure():
+            return all((
+                _strings(
+                    (outcome.code, outcome.message),
+                    outcome.allowed,
+                    outcome.suggested_argv,
+                ),
+                isinstance(outcome.retryable, bool),
+                _optional(
+                    outcome.field, outcome.received, outcome.job_id, outcome.step
+                ),
+            ))
+        case Success(result=dict()):
+            return all((
+                outcome.status in {"succeeded", "accepted"},
+                isinstance(outcome.truncated, bool),
+                isinstance(outcome.summary, str),
+                all(isinstance(key, str) for key in outcome.result),
+                _strings(outcome.artifacts, outcome.warnings),
+                _optional(outcome.job_id, outcome.environment_id, outcome.next_cursor),
+            ))
+        case _:
+            return False
+
+
 def encode(outcome: Success | Failure, *, command: str, request_id: str) -> str:
     """Encode a complete record before committing a single byte to a stream.
 
@@ -89,7 +148,15 @@ def encode(outcome: Success | Failure, *, command: str, request_id: str) -> str:
     -------
     str
         Compact ASCII-safe JSON without a line terminator.
+
+    Raises
+    ------
+    ValueError
+        If an outer field has an invalid value or type.
     """
+    if not _valid(outcome) or not _strings((command, request_id)):
+        msg = "Invalid response envelope"
+        raise ValueError(msg)
     record: dict[str, object] = {"schema_version": "1.0"}
     if isinstance(outcome, Failure):
         record["status"] = "error"
