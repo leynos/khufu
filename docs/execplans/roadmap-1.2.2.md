@@ -1,0 +1,125 @@
+# 1.2.2. Capture Corbusier operator hosting
+
+Status: APPROVED under the owner's marathon instructions.
+
+## Purpose and conformance basis
+
+Before replacing Corbusier's local infrastructure, preserve its database, cache
+and chart contracts. A reviewer can trace both application environment
+variables to operator-managed Secret keys and distinguish the Valkey resource
+that Corbusier emits from the upstream example.
+
+At Khufu `568e19d79cd89776ad07c6241718c335a3df4f5e`, the terms of reference,
+design sections 3.1, 3.2 and 7.1, accepted ADR 0002 (1.1.2) and roadmap 1.2.2
+govern EP-M1. ADR 0004 reserves shared specifications for Nile Valley. This
+baseline is historical evidence only.
+
+## Context and orientation
+
+Compare Corbusier `613f23b309366302c1a04e9201fc5189c05dad4e` with
+`063a499f1702e4cdcfc9f6a2bc4286df3e76d30c`. Read the orchestration, config,
+cnpg, valkey, deployment and k8s modules under `scripts/local_k8s/` and the
+local values and Deployment template in `charts/corbusier/`. The eight files
+match byte for byte. The earlier Khufu foundation tests use pytest over
+repository records. No comparable baseline budget was found.
+
+## Constraints
+
+Keep the source discrepancy visible. No credential values, live installation,
+alternative provider, new renderer, consumer edits or platform qualification.
+Do not infer ownership of existing resources from names.
+
+## Tolerances (exception triggers)
+
+Measure net additions with `git diff --numstat 568e19d` after staging. Exclude
+ExecPlans. Allow 150 lines of test code for decoding and exercising the record,
+160 lines of configuration for one TOML fixture covering both services and the
+chart, and 40 lines of documentation for roadmap and provenance. Reassess
+before exceeding any category or altering contracts.
+
+## Risks
+
+Resource names may conceal wrong key mappings. Render with a distinct
+non-secret name. Upstream examples may move, so compare exact blob IDs. The
+source helper installs unpinned charts. Do not invent operator versions or list
+controller-generated objects as direct creations.
+
+## Verification plan
+
+Model the data as operator releases, namespaced instances, credential
+references and a map from environment names to application Secret keys. A
+binding is complete if its key comes from the right instance in the same
+namespace and the rendered Deployment selects it. Verify the two independent
+paths and the unequal API groups explicitly. Trust the pinned Git objects and
+Helm rendering. These finite observations warrant named pytest cases and a real
+render, with no algorithmic proof or new end-user behaviour.
+
+## Plan of work and acceptance
+
+EP-M1 starts with `uv sync --locked --python 3.14` at the Khufu root. Add
+`tests/test_corbusier_baseline.py`. Run
+`uv run --locked pytest -q tests/test_corbusier_baseline.py` and require a
+missing record failure. Populate
+`tests/fixtures/baseline/corbusier/hosting.toml` from the identified sources.
+Record namespace responsibilities, resources, selectors, waits, bootstrap,
+requests, operator Secret lookups, URI handling and chart bindings. Compare the
+emitted Valkey identity with the two objects cited by design footnotes 15 and
+16. Repeat the focused command, then temporarily swap the two key mappings.
+Require a binding failure and restore the original fixture.
+
+In the Corbusier checkout at the second revision run the following command.
+
+```bash
+helm template corbusier charts/corbusier --namespace corbusier \
+  --values charts/corbusier/values.local.yaml --set existingSecretName=probe-name \
+  --set image.repository=corbusier --set image.tag=local
+```
+
+Compare every rendered kind and name with the fixture. Verify both
+`secretKeyRef` names equal `probe-name` and their keys match the intended
+variables. Replace `existingSecretName` with `secrets.existingSecretName` and
+require schema rejection. This distinguishes Ghillie's nested binding. The
+ordinary tests must work without the consumer checkout.
+
+Mark 1.2.2 after these observations agree. Run `make fmt`, `make check-fmt`,
+`make typecheck`, `make lint`, `make test`, `make test-workflow-contracts`,
+`make audit`, `make markdownlint`, `make nixie` and `git diff --check`
+sequentially with `UV_PYTHON=3.14`. Require zero exits and confirm that the
+result retains the design hazard without adopting the legacy substrate.
+
+## Recovery
+
+Render locally again from clean sources if the chart changes. Preserve any
+different result against its own revision. Revert the implementation commit as
+one unit if a transcription error invalidates the record. No cluster resources
+are created or destroyed.
+
+## Progress
+
+- [x] 2026-12-27 11:37 UTC. Compared sources and rendered the real chart.
+- [ ] EP-M1. Verify the baseline and negative controls.
+
+## Surprises & discoveries
+
+The local Deployment marks both Secret references optional. Rendering the right
+names alone cannot prove application connectivity.
+
+## Decision log
+
+Keep the record in tests. It must never become a second source of runtime
+fixture specifications.
+
+## Outcomes & retrospective
+
+Source evidence is available. The executable record remains pending.
+
+## Revision note
+
+Initial scope separates the historical API mismatch from later qualification.
+
+Peer review requires exact Valkey identities (`valkey.io/v1alpha1` and
+`hyperspike.io/v1`, both kind `Valkey`) and both upstream blob IDs. Separate
+example identity from the Go type's topology semantics. Confirm both rendered
+references are optional and the negative control explicitly names the rejected
+`secrets` property. Bind the render to the second revision and record the chart
+tree identity to cover schema and helper changes.
