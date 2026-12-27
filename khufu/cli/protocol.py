@@ -1,12 +1,15 @@
 """Render one application outcome through the generated CLI parser."""
 
+import contextlib
+import io
+import itertools
 import secrets
 import typing as typ
 
 import cyclopts
 
 from khufu.cli.descriptors import COMMANDS
-from khufu.cli.registry import Request, build_app, parse_request
+from khufu.cli.registry import NoOperationError, Request, build_app, parse_request
 from khufu.schemas.envelope import Exit, Failure, Success, encode
 
 if typ.TYPE_CHECKING:
@@ -26,6 +29,17 @@ _INTERRUPTED = Failure(
 )
 
 
+def _options(argv: tuple[str, ...]) -> tuple[str, ...]:
+    """Return possible flags, excluding literal identifiers after the delimiter.
+
+    Returns
+    -------
+    tuple[str, ...]
+        For example, ("app", "get", "--", "-h") yields ("app", "get").
+    """
+    return tuple(itertools.takewhile(lambda arg: arg != "--", argv))
+
+
 def _help(argv: tuple[str, ...]) -> Success | Failure:
     """Describe only known command paths, never echoing unknown input.
 
@@ -40,7 +54,16 @@ def _help(argv: tuple[str, ...]) -> Success | Failure:
     names = [" ".join(item.path) for item in COMMANDS if item.path[: len(path)] == path]
     if not names:
         return _INVALID
-    return Success({"commands": names}, summary="Commands\n" + "\n".join(names))
+    if not any(item.path == path for item in COMMANDS):
+        return Success({"commands": names}, summary="Commands\n" + "\n".join(names))
+    app = build_app()
+    stream = io.StringIO()
+    console = type(app.console)(
+        file=stream, force_terminal=False, color_system=None, width=100
+    )
+    app.help_print(path, console=console)
+    help_text = stream.getvalue().rstrip()
+    return Success({"commands": names, "help": help_text}, summary=help_text)
 
 
 def _dispatch(
@@ -53,12 +76,12 @@ def _dispatch(
     tuple[str, Success | Failure]
         The canonical operation name and public result.
     """
-    if "-h" in argv or "--help" in argv:
+    if {"-h", "--help"}.intersection(_options(argv)):
         return "help", _help(argv)
     app = build_app()
     try:
         request = parse_request(app, argv)
-    except cyclopts.CycloptsError, ValueError:
+    except cyclopts.CycloptsError, NoOperationError:
         return "", _INVALID
     return ".".join(request.command.path), operation(request)
 
@@ -81,6 +104,21 @@ def _render(
     return Exit.SUCCESS, document if machine else summary
 
 
+def _response(
+    tokens: tuple[str, ...], operation: Operation, *, machine: bool
+) -> tuple[Exit, str]:
+    """Contain ordinary application faults without exposing exception text.
+
+    Returns
+    -------
+    tuple[Exit, str]
+        A complete response, falling back to a fixed internal error.
+    """
+    with contextlib.suppress(Exception):
+        return _render(*_dispatch(tokens, operation), machine=machine)
+    return _render("", _INTERNAL, machine=machine)
+
+
 def invoke(
     argv: cabc.Sequence[str],
     operation: Operation,
@@ -101,22 +139,12 @@ def invoke(
     """
     tokens = tuple(argv)
     machine = not stdout.isatty() or any(
-        token.partition("=")[0] == "--json" for token in tokens
+        token.partition("=")[0] == "--json" for token in _options(tokens)
     )
     try:
-        status, message = _render(*_dispatch(tokens, operation), machine=machine)
+        status, message = _response(tokens, operation, machine=machine)
     except KeyboardInterrupt:
         status, message = _render("", _INTERRUPTED, machine=machine)
-    except (
-        TypeError,
-        ValueError,
-        RuntimeError,
-        LookupError,
-        AttributeError,
-        OSError,
-        ArithmeticError,
-    ):
-        status, message = _render("", _INTERNAL, machine=machine)
     destination = stdout if status == Exit.SUCCESS else stderr
     destination.write(message + "\n")
     return int(status)

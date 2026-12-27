@@ -1,6 +1,6 @@
 # 2.2.1. Implement the durable SQLite ledger
 
-Status: APPROVED. This task adds the durable storage boundary needed by job
+Status: IMPLEMENTED. This task adds the durable storage boundary needed by job
 submission, recovery, inventory cleanup, and independent observers. Success is
 observable when a private local ledger survives process restart, enforces its
 relational constraints, rejects unsafe storage locations, and contains only
@@ -228,3 +228,78 @@ version, exact commands and exit statuses, test counts, artefact or wheel
 identities where applicable, and remaining limitations. Link any consumer
 witnesses and record failed or blocked evidence. Keep credentials and raw
 unbounded logs out of the plan.
+
+### Implementation evidence on 27 December 2026
+
+The planning checkpoint is `c8ac36d` on task 1.5.1 at `93f57e6`. The CodeGraph
+survey found no existing Khufu ledger. The schema inventory is in
+`khufu/adapters/ledger_schema.py` and independently asserted in
+`tests/test_ledger_schema.py`. The developer guide maps the eight record types,
+key scopes and private state policy. Version 1 accepts only typed SHA-256
+identities as 32-byte blobs. It has no generic text, credential field,
+arbitrary metadata or command arguments. No check on these bytes can establish
+that a caller has not forged a digest. The adapter assumes trusted ancestors
+that remain stable during verification and open.
+
+The initial schema test failed at collection because the adapter was absent. A
+later behavioural run exposed an unavailable runtime annotation in the observer
+fixture. After correction, the following commands succeeded with CPython 3.14.
+
+- `uv run --locked pytest -q tests/test_ledger*.py` passed 19 cases,
+  including the behavioural scenario, generated identities, an actual worker
+  exit inside an open write and an observer opening during a transaction.
+- `uv run --locked pytest -q tests/test_import_boundaries*.py` passed 74 cases.
+- Ruff 0.17.8, ty 0.0.56 and the pinned DF12 Pylint checks passed on the
+  changed Python files. CodeScene scored the three adapter modules 10.00.
+
+An in-memory replacement of the environment column list with
+`environment,credential` failed the independent allowlist assertion. Removing
+the step foreign key made the orphan insertion succeed and failed the expected
+refusal. Neither mutation was persisted. A separate injected second-statement
+failure left no table and version zero. The test restored an empty backup and
+verified that migration could subsequently complete. The schema checks also
+reject a foreign database claiming version one.
+
+All local gates passed after integration with `b910a10`, including 418 tests
+and five snapshots with a single pytest worker. See the PR for hosted results.
+This storage increment does not establish consumer deployment or release
+qualification. A platform lock and consumer images are unnecessary for these
+local database checks.
+
+### Reviewed recovery correction before publication
+
+The first adapter could verify individual digests but a recovering observer
+could not find the unknown rows from a known environment or job. Under §11.1
+extend the unpublished version 1 schema with an ordered event sequence and a
+closed event kind, and provide environment and job queries on the existing
+port. Resolve plan and inventory references against a protected immutable
+object directory and verify their content before returning it. No arbitrary
+payload enters SQLite. Hash direct constructor inputs even for exactly 32
+bytes, and reserve binary digest reconstruction for the storage decoder.
+Exercise a new observer after process exit, unrelated scopes, ordering, missing
+and altered files, and a 32-byte generated canary. Record changed line counts,
+lint repairs and focused results before full gates. Keep event transition rules
+and worker execution deferred to 2.2.2 and later tasks.
+
+The reviewed correction adds 138 net production lines and 88 net test lines
+against the previously staged tree, including the new recovery fixture. It
+keeps the existing storage port. The new `owned` query scopes plans and
+resources by environment. The `events` query orders typed intent and outcome
+records by SQLite integer primary key. Both public digest constructors hash
+their inputs. The canary test now exercises an exactly 32-byte input.
+
+The recovery case first failed to import the absent resolver. The initial
+schema change then broke the artefact foreign key by changing the default event
+primary key to the sequence. Referencing the unique event digest explicitly
+restored the original relationship. A spawned writer now publishes two
+immutable objects and commits the graph before exiting. A new reader starts
+with the job identity, obtains its environment and verifies both objects and
+the ordered events. Missing and altered objects fail closed.
+
+The integrated focused command
+`uv run --locked pytest -q tests/test_ledger*.py tests/test_import_boundaries*.py`
+passed 105 tests, including 21 ledger cases. Ruff, ty and DF12 passed.
+Documenting the nested mount fixture restored 100% focused interrogate
+coverage. CodeScene scored the three adapter modules 10.00 after factoring the
+two enumeration paths into one typed query. The 418-test run above includes
+these recovery changes.

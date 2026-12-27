@@ -396,6 +396,12 @@ and vocabulary before returning a Cyclopts app. A submitted job has separate
 execution and observation timeouts. Neither a parsed force flag nor a
 descriptor grants authority to act.
 
+Declare the expected typed values alongside each example in the descriptor. For
+instance, `example("--limit 100 --json", limit=100, json=True)` supplies the
+option tokens and their separate expectations. Include only explicitly supplied
+values. The registry checks command ownership, key sets, values and exact
+Python types. Consumers continue to read token tuples from `Command.examples`.
+
 Add each command to the independent effect and submission expectations in
 `tests/test_command_registry.py`. Run
 `uv run --locked pytest -q tests/test_command_registry.py`. Keep the syrupy
@@ -443,3 +449,59 @@ input-error taxonomy. Pass that failure to the existing renderer without
 including raw parser exceptions or rejected values. Exercise the installed
 witness in the [ExecPlan](execplans/roadmap-1.5.1.md) separately from live
 application qualification.
+
+## Local ledger storage
+
+Resolve the directory with `khufu.application.ledger.ledger_directory()`. Open
+`khufu.adapters.ledger.ledger(directory)` as a context manager at the
+composition boundary. Pass the resulting `Ledger` port to application code. Use
+`append(store, *records)` for a related batch, in parent-first order. For
+example, the following transaction creates an environment and plan.
+
+```python
+from khufu.application.ledger import append
+from khufu.domain.ledger import Digest, Environment, Plan
+
+owner = Digest.of(b"preview")
+plan = Digest.of(b"canonical plan")
+append(store, Environment(owner), Plan(plan, owner))
+assert store.lookup(Plan, plan, owner) == Plan(plan, owner)
+```
+
+Version 1 uses SHA-256 references, event sequence numbers and typed event
+kinds. Supply canonical non-secret identities to `Digest.of`. Never manufacture
+digests from credentials. A hash of a low-entropy secret can still identify it.
+The adapter verifies exact schema definitions and typed, 32-byte values. It
+cannot distinguish a forged 32-byte value from a genuine digest. An allowlist
+and generated canary tests verify the supported write paths.
+
+Each environment has plans and inventory entries. A job references both its
+environment and plan. Steps belong to jobs. Events belong to steps and link to
+content-addressed artefacts. A key is unique per environment and operation
+scope, and must point to a job in that environment. Relationships restrict
+parent deletion. Use a forward migration to add new state fields, never an
+unbounded text or JSON payload. Transition logic belongs to roadmap 2.2.2 and
+submission to 2.2.3.
+
+To recover a job, use `store.lookup(Job, job_id)` and `store.events(job_id)`.
+The latter returns intents and outcomes in insertion order across steps. Use
+`store.owned(Plan, environment)` or `store.owned(Inventory, environment)` to
+enumerate each scope. Stage immutable, redacted plan and resource objects
+before appending their references. Name each private file with its lowercase
+SHA-256 hex digest in a dedicated local object directory. The storage adapter's
+`ledger_location.resolve` checks the permissions and digest before returning
+bytes. Refuse missing or mismatched objects. Resolving a record does not
+authorize cluster mutation.
+
+Both `Digest(identity)` and `Digest.of(identity)` hash their inputs, including
+32-byte inputs. Only the internal decoder restores stored bytes directly. This
+boundary cannot defend against a process modifying its own Python objects or
+making unsupported direct writes to the database.
+
+State requires a private 0700 directory and 0600 files. The Linux adapter uses
+mount IDs from procfs and accepts ext4, XFS, Btrfs, F2FS and ZFS. Unknown
+mounts, links and Git repositories are refused. Keep the parent directory
+hierarchy trusted and stable during use. Path checks cannot protect against
+concurrent replacement by another process with the same permissions. Do not
+repair a failed migration by deleting the database. Preserve all SQLite
+sidecars and restore from a verified backup if needed.

@@ -1,0 +1,70 @@
+"""Refuse unsafe local state before creating ledger files."""
+
+from pathlib import Path
+
+import pytest
+
+from khufu.application.ledger import ledger_directory
+from tests.ledger_refusal import require_refusal
+
+
+def test_state_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify fallback, configured path and repository refusal."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("XDG_STATE_HOME", raising=False)
+    assert ledger_directory() == tmp_path / ".local/state/khufu", (
+        "Fallback path changed"
+    )
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    assert ledger_directory() == tmp_path / "khufu", "XDG path ignored"
+    (tmp_path / ".git").touch()
+    require_refusal(ledger_directory(), "repository")
+    assert not ledger_directory().exists(), "Created directory inside repository"
+
+
+def test_link_and_permissions(tmp_path: Path) -> None:
+    """Do not follow aliases or repair unsafe directories silently."""
+    link = tmp_path / "link"
+    link.symlink_to(tmp_path)
+    require_refusal(link, "unsupported")
+    tmp_path.chmod(0o755)
+    require_refusal(tmp_path, "permissions")
+    assert not (tmp_path / "ledger.db").exists(), "Unsafe directory mutated"
+
+
+def test_network(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Present real mount IDs but classify the mount as NFS."""
+    original = Path.read_text
+
+    def network(path: Path, *, encoding: str) -> str:
+        """Return synthetic NFS classification.
+
+        Returns
+        -------
+        str
+            Host metadata with synthetic mount types.
+        """
+        data = original(path, encoding=encoding)
+        if path.name == "mountinfo":
+            return "\n".join(
+                line.partition(" - ")[0] + " - nfs server rw"
+                for line in data.splitlines()
+            )
+        return data
+
+    monkeypatch.setattr(Path, "read_text", network)
+    require_refusal(tmp_path, "unsupported")
+    assert not (tmp_path / "ledger.db").exists(), "Network path mutated"
+
+
+@pytest.mark.parametrize("suffix", ["", "-shm", "-wal", "-journal"])
+def test_sidecar_alias(tmp_path: Path, suffix: str) -> None:
+    """Reject SQLite file symlinks before creating the main file."""
+    victim = tmp_path / "other"
+    victim.write_bytes(b"untouched")
+    (tmp_path / ("ledger.db" + suffix)).symlink_to(victim)
+    require_refusal(tmp_path, "permissions")
+    assert victim.read_bytes() == b"untouched", "Symlink target mutated"
+    assert not suffix or not (tmp_path / "ledger.db").exists(), (
+        "Unsafe sidecar accepted"
+    )

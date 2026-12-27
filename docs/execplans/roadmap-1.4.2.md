@@ -1,6 +1,6 @@
 # 1.4.2. Deliver a single machine response per request
 
-Status: APPROVED after expert review under the marathon mandate.
+Status: IMPLEMENTED. Local integration passed. See PR #64 for hosted review.
 
 ## Purpose and conformance basis
 
@@ -13,8 +13,8 @@ Follow Khufu design sections 5.1–5.3 and 10.1–10.4, especially table 4, ADR
 
 ## Context and orientation
 
-Start on roadmap-1.4.2 from roadmap-1.4.1 at
-`762528385e475d83a153e350cf35bc13eefd766f`. Recheck the parent before
+Base roadmap-1.4.2 on roadmap-1.4.1 at
+`eb9badedfc7e02fc79561023271a3f44400add8d`. Recheck the parent before
 publication. Read AGENTS.md, docs/contents.md, docs/repository-layout.md,
 docs/developers-guide.md, docs/users-guide.md and the 1.4.1 ExecPlan. In
 khufu/cli/registry.py, build_app constructs Cyclopts commands from
@@ -147,9 +147,9 @@ the plan and evidence in a PR targeting roadmap-1.4.1.
 ## Tolerances, risks and recovery
 
 Measure with `git diff --numstat origin/roadmap-1.4.1` after staging. The
-registry precedent uses two implementation modules and a test module. Allow 900
-net code and test lines including the wheel harness and fixtures, 90 guide and
-roadmap lines excluding this plan, no configuration changes and at most 400
+registry precedent uses two implementation modules and a test module. Allow
+1050 net code and test lines including the wheel harness and fixtures, 90 guide
+and roadmap lines excluding this plan, no configuration changes and at most 400
 lines per code file. Reassess before expanding. A schema validator dependency
 requires checking the lock and recording a separate rationale. If a parser
 exception escapes, minimize the input without preserving sensitive values and
@@ -164,7 +164,18 @@ or cluster state needs reversal.
 - [x] Review and revise the plan under the marathon mandate.
 - [x] Commit the approved checkpoint at ee0314a.
 - [x] Implement EP-M1 and verify the installed parser boundary.
-- [ ] Complete repository gates and PR review.
+- [x] Complete repository gates with 310 tests on the initial registry.
+- [x] Verified the integrated registry with 332 tests and full local gates at
+      `30e89bac5b69ddc8d7eb67e4c278c537b13bccea` against `6a36275`.
+      Hosted Actions 52114893789 and 52114893782 passed.
+- [x] Repaired four review findings and verified the isolated wheel.
+- [x] Local gates passed with 349 tests on the repaired protocol at
+      `80ac8ccfd089f8d2665e3c3df1ebea14feb86964`.
+- [x] Verified the installed wheel after integrating the registry signature
+      repair from `eb9bade`.
+- [x] Local gates with 350 tests and hosted runs 52117874987 and 52117874964
+      passed at `fd8dc487d5ff0884977f04ea08e9eb28a5c0643b` against `eb9bade`.
+- [x] Reproduced review 8121944982 and verified the corrected installed wheel.
 
 ## Surprises & discoveries
 
@@ -213,3 +224,65 @@ then flagged the wire key in the tracked serializer and two snapshots. Preserve
 the exact section 10.2 spelling with three line-specific exceptions. Allow
 these configuration changes and the generated spelling configuration without
 changing the vocabulary or the dependency set.
+
+Integrate the revised example and package validation from #62 at 6a36275.
+Measure the scoped changes against that parent. Recheck the parser bindings and
+closed-input child against a fresh installation before publication.
+
+The integrated wheel in `build/protocol-integrated` has SHA-256
+`77347d8aca49911fd2eef1a34e5092f87343c5d19416a298ffc26b56e96d9cf4`. After a
+locked runtime sync and reinstall, the isolated harness with closed stdin
+reported both smoke bindings and invalid input rejection (exit 0).
+
+Review 8121426579 requires ordinary exception containment, generated leaf help,
+strict outer record validation and independent schema controls for successful
+and accepted responses. The revised total of 882 code and test lines fits the
+original 900. Extend the spelling exceptions with five exact lines for the wire
+fields and the console keyword. Keep the guide budget unchanged. Validate
+before serialization, including the human path. Preserve the operation API and
+the separate interrupt classification.
+
+Before repair 15 new cases failed. All 44 focused cases and three snapshots
+then passed. The two success witnesses compare each field including JSON types.
+Deleting any field, changing the status, adding an extra field or substituting
+zero for false was detected. Ruff, ty and pinned duplication passed. CodeScene
+scored all four changed Python files 10.00.
+
+The isolated wheel under `build/protocol-match` has SHA-256
+`e7ab091758aec78b1a078042755609361a59b6c1301714ce4009367f4d84561b`. With closed
+stdin the installed harness confirmed both consumer bindings and invalid input
+rejection. A second isolated child requested `plan create --help` and returned
+one JSON document with the suite option and smoke choice, no escape sequence
+and empty stderr.
+
+The integrated wheel in `build/protocol-parent-80ac8cc` has SHA-256
+`329f3df49548ce0299e5d1654277c283a57deea33c60863adc4abffc651c78f8`. With the
+signature repair from `eb9bade`, the locked runtime installation passed the
+closed-input probe for Episodic and Ghillie smoke bindings and invalid input
+rejection. The separate help child returned JSON with the suite option and
+smoke choice, no terminal decoration and empty stderr.
+
+Review 8121944982 requires repeatable real pipe checks, malformed vectors
+starting with complete commands, and direct inspection of the record reaching
+JSON serialization. Increase the code and test allowance from 900 to 1050 lines
+to include the isolated child, input controls and parser regressions. The delta
+against `eb9bade` is 965 net Python lines and 61 fixture lines. The registry
+now signals missing operations with a specific subtype so that unexpected
+binding faults remain internal errors. Only the prefix before the first `--`
+selects flags. The parser receives the complete vector.
+
+Six regressions failed before the repair. All 52 focused tests and three
+snapshots then passed. Ruff and ty passed and CodeScene scored all five changed
+Python files 10.00. The wheel built using the commands above under
+`build/protocol-delimiter` has SHA-256
+`155c3f2f5c1ea2f79f168ceb79335b67c66e79f0c66e2c1a9aa9806c349987dc`. The
+isolated harness verified both smoke bindings and launched two children with
+closed stdin and ten-second deadlines. The invalid option returned 2 with one
+safe diagnostic on stderr. Leaf help returned 0 with generated suite choices on
+stdout. Neither child invoked an operation.
+
+The integrated repair passed the full local gates with 358 tests and four
+snapshots. The first run exceeded a Hypothesis deadline while creating a
+temporary import tree. A private runtime temporary directory and
+`make test PYTEST_XDIST_WORKERS=1` passed with unchanged assertions and
+deadlines.

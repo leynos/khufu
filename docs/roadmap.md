@@ -163,7 +163,7 @@ is the headless contract every later command inherits. See khufu-design.md
   - See khufu-design.md §5.3 and §10.1.
   - Success: CI fails when a descriptor introduces a banned alias or an
     inconsistent flag name.
-- [ ] 1.4.2. Implement the success and error envelopes, exit taxonomy, and
+- [x] 1.4.2. Implement the success and error envelopes, exit taxonomy, and
   output-channel rules.
   - Requires 1.4.1.
   - Emit exactly one JSON document on stdout in machine mode, one structured
@@ -282,7 +282,7 @@ This step answers whether submission, supervision, and reconciliation are safe
 enough to own multi-minute cluster work. Its outcome lets every later mutation
 run as a job. See khufu-design.md §11.
 
-- [ ] 2.2.1. Implement the SQLite ledger under `$XDG_STATE_HOME/khufu`.
+- [x] 2.2.1. Implement the SQLite ledger under `$XDG_STATE_HOME/khufu`.
   - Requires 1.5.1.
   - Use transactions, foreign keys, and WAL; store environments, plans, jobs,
     steps, inventories, idempotency keys, events, and artefact references.

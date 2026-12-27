@@ -429,15 +429,19 @@ source from a declared service and a compatible codec. PostgreSQL accepts
 `postgresql-uri` and `postgresql-asyncpg-uri`. Cache accepts `redis-uri`. No
 Secret value belongs in a contract.
 
-Optional `health.live` and `health.ready` declare absolute endpoint paths.
-Optional `checks.migrations`, `checks.fixtures` and `checks.functional` contain
-ordered check IDs. They grant no execution authority. Optional
-`storage.writable_paths` contains absolute container paths, while
-`storage.persistence_required` defaults to false. Arrays contain distinct
-entries and default to empty. Parent traversal is invalid in all paths.
-Discovery validates checkout-relative paths against the canonical consumer
-root, including symlinks, and checks file and directory kinds. This is a
-snapshot of the checkout. Execution must revalidate inputs before use.
+Optional `health.live` and `health.ready` declare absolute HTTP paths. Require
+a single leading slash, HTTP path characters and complete hexadecimal percent
+escapes. Reject raw spaces, query or fragment delimiters, and parent segments
+even when percent-encoded. Keep the original spelling of valid escapes.
+Container mount names follow filesystem rules independently. Optional
+`checks.migrations`, `checks.fixtures` and `checks.functional` contain ordered
+check IDs. They grant no execution authority. Optional `storage.writable_paths`
+contains absolute container paths, while `storage.persistence_required`
+defaults to false. Arrays contain distinct entries and default to empty. Parent
+traversal is invalid in all paths. Discovery validates checkout-relative paths
+against the canonical consumer root, including symlinks, and checks file and
+directory kinds. This is a snapshot of the checkout. Execution must revalidate
+inputs before use.
 
 ### 6.3. Checks and trust
 
@@ -816,6 +820,16 @@ The ledger stores environments, plans, jobs, steps, resource inventories,
 idempotency keys, events, and artefact references. It never stores secret
 values or credential-bearing command input. Large bounded logs and reports live
 in protected files, not unbounded rows.
+
+The [local ledger adapter](developers-guide.md#local-ledger-storage) checks the
+schema before enabling WAL. Each write reserves the writer at transaction start
+with a 500 ms busy timeout. A reader can open an initialized ledger without
+reserving the writer. Schema version 1 accepts only typed digests for
+identities and relationships. A sequence number orders immutable intent and
+outcome events. A reader can enumerate per-environment plan and inventory
+references and resolve their immutable objects by verified content digest. This
+excludes general payload columns. The schema alone cannot certify the
+provenance of arbitrary digest bytes.
 
 ### 11.2. Submission and idempotency
 

@@ -6,12 +6,8 @@ import typing as typ
 
 import cyclopts
 
-from khufu.cli.descriptors import (
-    COMMANDS,
-    Command,
-    Parameter,
-    validate,
-)
+from khufu.cli.descriptors import COMMANDS, Command, Parameter, validate
+from khufu.cli.examples import matches
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -64,8 +60,19 @@ def _leaf(item: Command) -> cabc.Callable[..., Request]:
     -------
     Callable
         A constructor bound to this descriptor alone.
+
+    Raises
+    ------
+    ValueError
+        If the parameters cannot form a valid signature.
     """
-    signature = inspect.Signature([_binding(p, item.required) for p in item.parameters])
+    try:
+        signature = inspect.Signature([
+            _binding(p, item.required) for p in item.parameters
+        ])
+    except ValueError as exc:
+        msg = f"Invalid parameter order: {item.path}"
+        raise ValueError(msg) from exc
 
     def construct(*args: object, **kwargs: object) -> Request:
         """Bind only the arguments supplied by the caller.
@@ -81,6 +88,24 @@ def _leaf(item: Command) -> cabc.Callable[..., Request]:
     return construct
 
 
+def _preflight(items: tuple[Command, ...]) -> None:
+    """Validate all definitions and path collisions before parser allocation.
+
+    Raises
+    ------
+    ValueError
+        If descriptors conflict or an example declaration is missing.
+    """
+    paths = set()
+    groups = {item.path[:-1] for item in items}
+    for item in items:
+        validate(item)
+        if item.path in paths or item.path in groups:
+            msg = f"Duplicate command: {item.path}"
+            raise ValueError(msg)
+        paths.add(item.path)
+
+
 def _register(items: tuple[Command, ...]) -> cyclopts.App:
     """Register validated paths beneath one root.
 
@@ -88,31 +113,23 @@ def _register(items: tuple[Command, ...]) -> cyclopts.App:
     -------
     cyclopts.App
         An application whose leaves only construct requests.
-
-    Raises
-    ------
-    ValueError
-        If a leaf collides with another leaf or group.
     """
+    # Materialize every signature before Cyclopts receives any command.
+    leaves = [(item, _leaf(item)) for item in items]
     app = cyclopts.App(name="khufu", version_flags=())
     groups = {(): app}
-    seen = set()
-    for item in items:
-        validate(item)
-        if item.path in seen or item.path in groups:
-            msg = f"Duplicate command: {item.path}"
-            raise ValueError(msg)
+    for item, leaf in leaves:
         parent = item.path[:-1]
-        if parent in seen:
-            msg = f"Duplicate command: {parent}"
-            raise ValueError(msg)
         if parent not in groups:
             group = cyclopts.App(name=parent[0], version_flags=())
             app.command(group)
             groups[parent] = group
-        groups[parent].command(_leaf(item), name=item.path[-1])
-        seen.add(item.path)
+        groups[parent].command(leaf, name=item.path[-1])
     return app
+
+
+class NoOperationError(ValueError):
+    """The parser selected help in place of a command."""
 
 
 def parse_request(app: cyclopts.App, tokens: cabc.Sequence[str]) -> Request:
@@ -127,13 +144,13 @@ def parse_request(app: cyclopts.App, tokens: cabc.Sequence[str]) -> Request:
 
     Raises
     ------
-    ValueError
+    NoOperationError
         If help was requested instead of a command.
     """
     function, bound, _ = app.parse_args(tokens, print_error=False, exit_on_error=False)
     if function == app.help_print:
         msg = "Expected an operation, not help"
-        raise ValueError(msg)
+        raise NoOperationError(msg)
     return function(*bound.args, **bound.kwargs)
 
 
@@ -146,17 +163,27 @@ def build_app(items: tuple[Command, ...] = COMMANDS) -> cyclopts.App:
     -------
     cyclopts.App
         The generated parser.
+    """
+    _preflight(items)
+    app = _register(items)
+    for item in items:
+        _check_examples(app, item)
+    return app
+
+
+def _check_examples(app: cyclopts.App, item: Command) -> None:
+    """Check exact bindings, distinguishing booleans from integers.
 
     Raises
     ------
     ValueError
-        If an example is absent or belongs to a different command.
+        If the parser rejects an example or returns unexpected arguments.
     """
-    app = _register(items)
-    for item in items:
-        if not item.examples or any(
-            parse_request(app, tokens).command is not item for tokens in item.examples
-        ):
-            msg = f"Invalid command example: {item.path}"
+    msg = f"Invalid command example: {item.path}"
+    for tokens, expected in zip(item.examples, item.expected, strict=True):
+        try:
+            request = parse_request(app, tokens)
+        except (cyclopts.CycloptsError, ValueError) as exc:
+            raise ValueError(msg) from exc
+        if request.command is not item or not matches(request.values, expected):
             raise ValueError(msg)
-    return app
