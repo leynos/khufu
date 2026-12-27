@@ -1,0 +1,56 @@
+# serializer version: 1
+# name: test_expanded_plan
+  dict({
+    'applications': list([
+    ]),
+    'commands': list([
+      dict({
+        'cluster_write': False,
+        'destructive': False,
+        'effect': 'local-write',
+        'enums': dict({
+          '--suite': list([
+            'contract',
+            'smoke',
+            'integration',
+          ]),
+        }),
+        'examples': list([
+          list([
+            'plan',
+            'create',
+            '--app',
+            'ghillie',
+            '--suite',
+            'smoke',
+            '--json',
+          ]),
+          list([
+            'plan',
+            'create',
+            '--app',
+            'episodic',
+            '--suite',
+            'smoke',
+            '--json',
+          ]),
+        ]),
+        'execution': True,
+        'idempotency': None,
+        'local_write': True,
+        'name': 'plan create',
+        'network': False,
+        'schemas': list([
+          'plan.create.request',
+          'plan.create.result',
+        ]),
+        'submits': False,
+      }),
+    ]),
+    'profiles': list([
+    ]),
+    'schema_versions': dict({
+      'agent-context': '1.0',
+    }),
+  })
+# ---

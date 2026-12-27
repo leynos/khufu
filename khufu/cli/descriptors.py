@@ -40,6 +40,8 @@ class Command:
     submits: bool
     examples: tuple[tuple[str, ...], ...]
     aliases: tuple[str, ...] = ()
+    execution: bool = False
+    network: bool = False
 
     @property
     def schemas(self) -> tuple[str, str]:
@@ -111,6 +113,8 @@ class _Inputs:
     required: tuple[str, ...] = ()
     options: tuple[str, ...] = ()
     examples: tuple[str, ...] = ("",)
+    execution: bool = False
+    network: bool = False
 
 
 _EMPTY = _Inputs()
@@ -140,6 +144,8 @@ def _command(
         frozenset(inputs.required),
         submits,
         tuple((*tokens, *shlex.split(example)) for example in inputs.examples),
+        execution=inputs.execution or submits,
+        network=inputs.network or submits,
     )
 
 
@@ -166,13 +172,14 @@ def _identified(
 
 
 COMMANDS = (
-    _command("doctor"),
+    _command("doctor", inputs=_Inputs(execution=True)),
     _command("app list", inputs=_Inputs(options=_PAGE)),
     _identified("app get", "episodic"),
     _command(
         "plan create",
         Effect.LOCAL,
         inputs=_Inputs(
+            execution=True,
             required=("app", "suite"),
             options=("dry_run",),
             examples=(

@@ -402,3 +402,23 @@ Add each command to the independent effect and submission expectations in
 snapshot focused on stable metadata. Review snapshot changes alongside the
 semantic assertions. The machine envelope and execution services are separate
 roadmap tasks.
+
+## Command metadata and packaged instructions
+
+Use `khufu.cli.agent_context.agent_context` with a parsed request and an
+`Inventory` containing only public application and profile IDs. No deployment
+settings or Secret paths belong in this input. The projection deduplicates and
+sorts IDs. Its version describes the index. Descriptor schema names are logical
+references. Keep encoded response limits in the shared writer.
+
+Use the same descriptors for the compact index and expanded contracts. Record
+process and network requirements when declaring inputs. Submission implies
+execution and network access. The reported effects describe potential
+operations before dry-run handling. The workflow path resolves beside the
+installed package. Do not extract it into a temporary directory that vanishes
+when the CLI exits.
+
+Keep each command in `khufu/skills/SKILL.md` on its own line inside a shell
+fence marked `sh`. Run `uv run --locked pytest -q tests/test_agent_context.py`
+after any change. The behavioural test parses every invocation with Cyclopts
+and checks both smoke plans independently.

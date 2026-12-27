@@ -1,6 +1,6 @@
 # 1.4.4. Expose command metadata and the installed workflow skill
 
-Status: APPROVED after expert review under the marathon mandate.
+Status: IN PROGRESS after expert review under the marathon mandate.
 
 ## Purpose
 
@@ -142,11 +142,11 @@ git branch --show-current
 git status --short
 uv run --locked pytest -q tests/test_agent_context.py
 uv build --wheel --out-dir build/context-wheel
-uv venv --python 3.14 build/context-env
-UV_PROJECT_ENVIRONMENT=build/context-env uv sync --locked --no-dev --no-build --no-install-project
-uv pip install --no-deps --python build/context-env/bin/python build/context-wheel/*.whl
+uv venv --python 3.14 build/context/.venv
+UV_PROJECT_ENVIRONMENT=build/context/.venv uv sync --locked --no-dev --no-build --no-install-project
+uv pip install --no-deps --python build/context/.venv/bin/python build/context-wheel/*.whl
 sha256sum build/context-wheel/*.whl
-KHUFU_BIN="$PWD/build/context-env/bin/khufu" uv run --locked pytest -q tests/test_installed_context.py
+KHUFU_BIN="$PWD/build/context/.venv/bin/khufu" uv run --locked pytest -q tests/test_installed_context.py
 make fmt
 make check-fmt
 make typecheck
@@ -183,7 +183,8 @@ packaging regresses. Preserve predecessor work and unrelated changes.
 
 - [x] Inspect the generated registry and reconcile the sibling dependency.
 - [x] Review the plan with the expert team.
-- [ ] Commit the plan before implementation.
+- [x] Commit the plan before implementation.
+- [x] Verify the independent projection and packaged workflow.
 - [ ] Complete EP-M1, verify the installed wheel and publish the evidence.
 
 ## Surprises & discoveries
@@ -198,7 +199,8 @@ only. Reuse the sibling response path for terminal behaviour.
 
 ## Outcomes & retrospective
 
-Awaiting the initial failing tests and implementation evidence.
+The independent projection passed the focused controls recorded below.
+Executable integration remains pending.
 
 ## Revision note
 
@@ -208,3 +210,30 @@ validation and a deliberately broken example.
 Expert review clarified byte limits, hostile selector combinations, installed
 path lifetime and pinned consumer semantics. Keep final CLI integration on the
 shared dispatcher and writer supplied by 1.4.2.
+
+## Independent projection evidence
+
+The plan checkpoint is be9adbf on registry parent 7625283. The first focused
+run failed at the absent agent context module. Adding an unknown option to the
+actual skill caused the behavioural scenario to fail with Cyclopts
+UnknownOptionError. Restoring the resource yielded 29 passing tests including
+one snapshot. This exercises the parser only.
+
+Wheel SHA-256
+`28944b4c1aadc772fd0f9bed0541c0fd0b21695950b875028309dcce885f1307` was built
+from the uncommitted projection against that parent. After locked installation,
+one isolated interpreter printed the resource path. A second opened it after
+the first exited, from the filesystem root with PYTHONPATH unset. Both smoke
+plans bound the requested application and JSON mode. The default and expanded
+payloads encoded to 1,647 and 10,916 bytes respectively using the standard JSON
+encoder. These exclude the outer envelope. Repeat qualification after
+dispatcher integration. No release or live deployment was attempted.
+
+The implementation separates pure projection from resource lookup. Remaining
+work includes the shared response path, full wire limits, terminal examples and
+all publication gates. Leave the roadmap item open.
+
+Use the excluded virtual environment name under build/context so Markdown
+checks avoid third-party licence text. Recreate it for fresh qualification
+because existing script launchers may retain the prior absolute location. Read
+the packaged Markdown explicitly as UTF-8.

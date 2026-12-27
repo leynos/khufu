@@ -607,3 +607,17 @@ suite runs unchanged.
 Run `make clean` to remove local build and cache outputs, including `.venv`,
 `.uv-cache`, `.uv-tools`, Python cache directories, coverage outputs, and Rust
 `target` output when the Rust extension is enabled.
+
+## Inspecting workflow instructions
+
+The candidate wheel includes a workflow skill. Its examples bind
+`plan create --app episodic --suite smoke --json` and
+`plan create --app ghillie --suite smoke --json`. Parsing those examples does
+not run either application. The intended smoke checks exercise a series profile
+in Episodic and deterministic report generation in Ghillie.
+
+The command index describes potential effects before any dry run. Empty profile
+and application lists mean no IDs were supplied to the index. They are not a
+claim that the host has no configured applications. The command metadata and
+packaged instructions are available to the Python client. Terminal dispatch
+still needs integration with the shared response writer.
