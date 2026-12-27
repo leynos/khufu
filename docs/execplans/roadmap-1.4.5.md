@@ -46,9 +46,9 @@ activity, application discovery or release claims.
 
 Measure staged additions minus deletions with
 `git diff --cached --numstat 57c3717`, excluding ExecPlans and adjusting the
-comparison for integrated predecessors. Allow 1250 code lines for domain and
-services (250), storage (240), CLI and composition (160), tests and installed
-probes (500) and 100 contingency. Allow 60 configuration lines for packaging,
+comparison for integrated predecessors. Allow 1600 code lines for domain and
+services (275), storage (325), CLI and composition (250), tests and installed
+probes (650) and 100 contingency. Allow 60 configuration lines for packaging,
 lock metadata and fixtures, including 15 contingency, and 130 documentation
 lines for both guides, design and roadmap, including 20 contingency. Keep each
 module within 400 lines. Reassess before expanding a category.
@@ -223,7 +223,8 @@ domain and storage work and record the precise integration dependency.
 ## Progress
 
 - [x] 27 December 2026. Inspected parent metadata, protocol and design.
-- [ ] EP-M1. Implement and verify the resolver and storage boundary.
+- [x] EP-M1. Implement the resolver and storage boundary. Pass focused tests.
+- [ ] EP-M1. Run integrated gates and qualify the checkpoint.
 - [ ] EP-M2. Integrate and verify installed commands and examples.
 
 ## Surprises & discoveries
@@ -239,7 +240,26 @@ lower-layer inputs without taking over future application discovery.
 
 ## Outcomes & retrospective
 
-Approved for EP-M1. No implementation or gate evidence yet.
+At the EP-M1 checkpoint on 1c3eb50, the initial focused test exited 2 on the
+missing module. The restored suite passed 51 tests. Ruff 0.17.8 and ty 0.0.56
+passed on all six new modules. CodeScene reported 9.38 for the storage adapter
+due to overall complexity and 10 for each other module. No individual method
+was flagged. Full candidate gates remain pending.
+
+Two isolated Python processes compiled mutated copies of the resolver in memory
+and ran the corresponding tests with pytest. Overwriting the first winner
+failed test_provenance on the explicit choice. Removing the credential prefix
+check failed the sk-canary case of test_name_refusal. Both exited 1. The
+on-disk implementation was unchanged.
+
+EP-M1 uses 965 lines. The 262 domain, service and port lines and 325 storage
+lines used 97 lines of the original contingency. Separating JSON validation
+into profile_codec.py keeps duplicate detection and shape checks independent of
+descriptor handling. The 378 test lines include concurrent writes, injected
+write, sync and replacement failures, interrupted publication and lost
+temporary ownership. The original 1250-line budget left only 285 lines for
+EP-M2. The revised allowance of 1600 covers those measured storage costs, CLI
+composition, parsed-request checks, behavioural tests and installed probes.
 
 ## Revision note
 
@@ -248,3 +268,20 @@ Initial draft from Wyvern findings and the actual parent command descriptors.
 Peer review separated inspection from selection and made pagination and
 composition prerequisites explicit. Added exact byte boundaries, ownership
 controls and recovery checks for a failed directory sync.
+
+The first lint run flagged a constant comparison chain in failure injection.
+Replaced it with a match and extracted repeated test operations after the
+duplication detector identified four families. Focused DF12 Pylint, Nose
+0.20.0, Ruff and all 51 tests passed after repair.
+
+Skylos could not trace the concrete storage operations through the port. A
+direct adapter test now changes a record transactionally, mutates a detached
+snapshot and reopens the store through the environment to verify isolation. All
+52 focused tests, Skylos 4.33.2, Vulture 2.16, Nose 0.20.0, Ruff and ty passed
+without suppressions.
+
+Separated snapshot opening from bounded reading and kept regular-file and
+link-count checks beside the read. The common permission check compares the
+owner and mode together. CodeScene now reports 10 for the adapter. All 52
+focused tests passed. Reallocated five lines from services to storage within
+the revised total.
