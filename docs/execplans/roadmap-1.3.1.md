@@ -311,3 +311,17 @@ check and 27 focused runtime tests also passed.
 
 This local run covers the pinned mutation baseline. It does not exercise hosted
 change detection, publication or scheduled failure reporting.
+
+### Registry and digest drift controls
+
+Hosted mutation run 52141133760 passed on `27f286a` with three killed mutants.
+The pre-merge review identified separate policy diagnostics needing explicit
+controls. Decode an isolated lock and alter only the Cuprum entry, preserving
+the other packages. Cover a directory source, absent or empty wheels, an
+archive URL, a changed hash algorithm and a truncated digest. Check stderr as
+well as the exit status when the site-disabled probe unexpectedly passes.
+
+The absent list exposed a raw `KeyError` before the intended diagnostic (one
+failed, 31 passed). Checking for wheels with `get` gives the same diagnostic
+for a missing list and an empty one. All 32 cases passed with
+`uv run --locked pytest -q tests/test_runtime_{wheels,workflow}.py`.

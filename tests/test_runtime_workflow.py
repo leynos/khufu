@@ -126,6 +126,9 @@ def test_bad_install(tmp_path: Path, target: str, fault: str, diagnostic: str) -
 @pytest.mark.parametrize("fault", ["unexpected-pass", "unrelated"])
 def test_site_control(tmp_path: Path, fault: str) -> None:
     """Only the expected missing import qualifies the site-disabled control."""
-    assert _run_step(tmp_path, EXPLICIT, fault).returncode == 1, (
-        "Invalid control accepted"
-    )
+    result = _run_step(tmp_path, EXPLICIT, fault)
+    assert result.returncode == 1, "Invalid control accepted"
+    if fault == "unexpected-pass":
+        assert "Probe unexpectedly passed without site packages" in result.stderr, (
+            "Wrong site-disabled diagnostic"
+        )

@@ -10,6 +10,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
+import tomli_w
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME = ("cyclopts", "cuprum", "femtologging", "espressotui")
@@ -31,7 +32,7 @@ def _check_policy(root: Path, distribution: str) -> None:
     assert package["source"] == {"registry": "https://pypi.org/simple"}, (
         "Wrong registry"
     )
-    assert package["wheels"], f"No wheels for {distribution}"
+    assert package.get("wheels"), f"No wheels for {distribution}"
     for wheel in package["wheels"]:
         assert wheel["url"].endswith(".whl"), "Non-wheel entry"
         algorithm, digest = wheel["hash"].split(":")
@@ -51,18 +52,49 @@ def test_runtime_pin_has_locked_wheel(distribution: str) -> None:
         ("cuprum==", "cuprum==9", "Missing direct pin"),
         ('no-build-package = ["femtologging"]', "", "Reject local Rust builds"),
         (">=3.14,<3.15", ">=3.14", "Keep the qualified Python range"),
-        (".whl", ".zip", "Non-wheel entry"),
     ],
 )
 def test_reject_policy_drift(tmp_path: Path, old: str, new: str, reason: str) -> None:
-    """Verify each fault reaches its own policy diagnostic in an isolated copy."""
-    for name in ("pyproject.toml", "uv.lock"):
-        source = (ROOT / name).read_text(encoding="utf-8")
-        if name == "pyproject.toml" and old != ".whl":
-            source = source.replace(old, new, 1)
-        if name == "uv.lock" and old == ".whl":
-            prefix, marker, tail = source.partition('name = "cuprum"')
-            source = prefix + marker + tail.replace(old, new, 1)
-        (tmp_path / name).write_text(source, encoding="utf-8")
+    """Verify each manifest fault reaches its own policy diagnostic."""
+    source = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    (tmp_path / "pyproject.toml").write_text(
+        source.replace(old, new, 1), encoding="utf-8"
+    )
+    (tmp_path / "uv.lock").write_bytes((ROOT / "uv.lock").read_bytes())
+    with pytest.raises(AssertionError, match=reason):
+        _check_policy(tmp_path, "cuprum")
+
+
+@pytest.mark.parametrize(
+    ("fault", "reason"),
+    [
+        ("source", "Wrong registry"),
+        ("missing", "No wheels for cuprum"),
+        ("empty", "No wheels for cuprum"),
+        ("archive", "Non-wheel entry"),
+        ("algorithm", "Wrong digest algorithm"),
+        ("length", "Invalid SHA-256 length"),
+    ],
+)
+def test_reject_lock_drift(tmp_path: Path, fault: str, reason: str) -> None:
+    """Change one resolved package without depending on lockfile formatting."""
+    (tmp_path / "pyproject.toml").write_bytes((ROOT / "pyproject.toml").read_bytes())
+    lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+    (package,) = (item for item in lock["package"] if item["name"] == "cuprum")
+    wheel = package["wheels"][0]
+    match fault:
+        case "source":
+            package["source"] = {"directory": "local"}
+        case "missing":
+            del package["wheels"]
+        case "empty":
+            package["wheels"] = []
+        case "archive":
+            wheel["url"] = wheel["url"].removesuffix(".whl") + ".zip"
+        case "algorithm":
+            wheel["hash"] = wheel["hash"].replace("sha256:", "md5:", 1)
+        case "length":
+            wheel["hash"] = wheel["hash"][:-2]
+    (tmp_path / "uv.lock").write_text(tomli_w.dumps(lock), encoding="utf-8")
     with pytest.raises(AssertionError, match=reason):
         _check_policy(tmp_path, "cuprum")
