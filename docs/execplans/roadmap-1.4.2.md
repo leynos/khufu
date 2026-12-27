@@ -59,7 +59,7 @@ suffice. No solver or Rust packaging change is justified.
 First add failing tests under tests/ for a missing boundary and record the
 failure. Add version 1.0 envelope definitions in khufu/schemas and a pure
 classification and serialization path. Success records command, request and
-applicable job and environment identities, result, artifacts, warnings,
+applicable job and environment identities, result, artefacts, warnings,
 truncated and next_cursor. Distinguish accepted from succeeded. Errors carry
 code, field, safe received value, allowed set, retryable and message, with
 applicable job, step and safe suggested argv. Reject non-finite numbers. Cover
@@ -162,8 +162,9 @@ or cluster state needs reversal.
 
 - [x] 27 December 2026. Reconciled the registry and Wyvern findings.
 - [x] Review and revise the plan under the marathon mandate.
-- [ ] Commit the approved checkpoint.
-- [ ] Complete EP-M1, installed verification and PR review.
+- [x] Commit the approved checkpoint at ee0314a.
+- [x] Implement EP-M1 and verify the installed parser boundary.
+- [ ] Complete repository gates and PR review.
 
 ## Surprises & discoveries
 
@@ -177,7 +178,25 @@ generated parser with test operations and never manufacture a production plan.
 
 ## Outcomes & retrospective
 
-Awaiting implementation and verification.
+The initial focused run failed to import khufu.cli.protocol. Enabling Cyclopts
+printing defeated four cases with unsolicited terminal output. Removing
+schema_version defeated all seven input cases. After restoring both edits, 27
+focused tests and three snapshots passed. Focused Ruff and ty checks passed.
+The CPython 3.14.7 candidate from the working tree above ee0314a produced wheel
+SHA-256 `e0bd6dda6778b701fab122e44471ad0a9619cc84e98b2b949032abd54b16db1d`. The
+isolated harness printed both consumer smoke bindings and confirmed invalid
+input rejection. This checks parser bindings only.
+
+A second child process exercised real streams with closed stdin. It exited 2,
+wrote zero stdout bytes and returned one INVALID_ARGUMENTS error on stderr.
+
+```sh
+timeout 10 build/protocol-wheel/.venv/bin/python -I -c '
+import sys
+from khufu.cli.protocol import invoke
+sys.exit(invoke(["plan", "create", "--unknown"], lambda r: None, stdout=sys.stdout, stderr=sys.stderr))
+' </dev/null
+```
 
 ## Revision note
 

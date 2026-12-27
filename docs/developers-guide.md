@@ -402,3 +402,25 @@ Add each command to the independent effect and submission expectations in
 snapshot focused on stable metadata. Review snapshot changes alongside the
 semantic assertions. The machine envelope and execution services are separate
 roadmap tasks.
+
+## Rendering operation outcomes
+
+Call `khufu.cli.protocol.invoke(argv, operation, stdout=out, stderr=err)` at
+the client boundary. Pass tokens without the program name. The operation
+receives a generated `Request` and returns a `Success` or `Failure` from
+`khufu.schemas.envelope`. Return only public data. Never print child output,
+write progress directly to the result streams or include credentials in
+received values. The parser drops untrusted argument text before constructing
+an input error. It cannot sanitize a service's own payload.
+
+The boundary selects a stream after encoding the complete record. An invalid
+result, including a non-finite number, therefore produces an internal error
+without a partial success. An operating system write failure may interrupt
+delivery. Do not retry by appending another document. The outer schema version
+is independent of the operation's result schema. Leave absent resource
+identifiers unset. Use the accepted status only for an acknowledged submission.
+
+Run `uv run --locked pytest -q tests/test_protocol*.py` after protocol changes.
+Review the stable snapshots and the independent classifications in those tests.
+The isolated wheel probe in `tests/protocol_wheel.py` checks both consumer
+bindings without running a job.
