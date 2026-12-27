@@ -461,6 +461,12 @@ The isolated wheel probe in `tests/protocol_wheel.py` checks both consumer
 bindings, two-page listing and report reconstruction, terminal cursors,
 generated help and rejection of invalid input without running a job.
 
+Paging classifies an invalid limit or cursor as `INVALID_PAGE` (exit 2), a
+changed source revision as `STALE_PAGE` (exit 5), an indivisible oversized
+response as `RESPONSE_TOO_LARGE` (exit 70), and an unavailable continuation as
+`CONTINUATION_UNAVAILABLE` (exit 70). The revision remains producer-owned; a
+cursor checksum detects accidental changes but does not authorize a read.
+
 The pytest case in `tests/test_protocol_wheel.py` runs this probe as part of
 `make test`. It builds a wheel in a temporary directory under `build`, installs
 the locked runtime dependencies and checks installed dispatch in fresh child

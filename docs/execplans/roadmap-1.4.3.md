@@ -594,6 +594,24 @@ follow in execution order.
 The later documentation checks used
 `/tmp/<target>-khufu-roadmap-1.4.3-evidence.out`.
 
+### Developer documentation review on PR #65
+
+At head `6ad1a2f7cd13da51b5b234561f46c5f3cda2f39f` against `roadmap-1.4.2`,
+hosted CI run 52145302884 (`lint-test`) and Act Validation run 52145302913
+passed. CodeRabbit's first issue comment, ID 8121913559, was updated at
+`2026-12-27T17:39:33Z`. Its Developer Documentation row remains the sole
+warning. The design text still called exit 70 only an internal defect, omitted
+the pagination and cursor contract, and did not state the machine stream
+framing rule or the shared log and response byte budget.
+
+This documentation repair records the existing protocol in §10.2–10.4 and
+clarifies that the complete UTF-8 JSON document, including its LF, is measured
+against the same 65,536-byte budget used for aggregate log records. The
+developer and user guides must retain matching classifications. Reconcile this
+warning against the updated design before changing readiness; the hosted checks
+above cover the pre-repair head and must be refreshed after the documentation
+changes.
+
 ### Hosted verification at `097867c`
 
 The assessed head was `097867c832981bb1881d7b39e820d3faff96e773` against
