@@ -475,3 +475,10 @@ The focused command above passed 148 tests on this integration (exit 0,
 The subsequent integration of `51b88aa` with `e7a9558` also passed all nine
 gates with 286 tests. Logs are at `/tmp/<target>-khufu123-e7a9558.out`. The
 latter predecessor carries the instrumented-loader correction.
+
+The pricing evidence correction in `f6a83ae` merged with `942fe73` as
+`ffe3e1f`. It changes the baseline checks and leaves all eight hazards open.
+The Make targets `fmt`, `check-fmt`, `typecheck`, `lint`, `test`,
+`test-workflow-contracts`, `audit`, `markdownlint` and `nixie` each passed. The
+suite passed 293 tests. The audit excluded the unpublished local package. The
+local logs are at `/tmp/<target>-khufu123-merged-f6a83ae.out`.
