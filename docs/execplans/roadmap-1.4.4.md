@@ -1,7 +1,8 @@
 # 1.4.4. Expose command metadata and the installed workflow skill
 
-Status: Local and hosted gates passed at `94dc4c9` on parent `58d8854`. Renew
-verification and formal review for the module documentation revision.
+Status: Hosted checks passed at `f3d287a` with parent `b6677b9`. The descriptor
+and installed skill repairs passed focused verification. Integrated gates and
+formal review remain outstanding.
 
 ## Purpose
 
@@ -289,8 +290,10 @@ packaging regresses. Preserve predecessor work and unrelated changes.
 - [x] 27 December 2026. Head `94dc4c9` integrated those controls alongside
       installed console discovery. Local and hosted checks passed with 629
       tests, six snapshots and 97.09% project coverage.
-- [ ] Renew integrated gates and obtain formal review for the documentation
-      revision before merging after the predecessor lands.
+- [x] 27 December 2026. Head `f3d287a` passed hosted checks. The review
+      repair verified the installed bytes and bindings as recorded below.
+- [ ] Renew integrated gates and obtain formal review for the repaired
+      candidate before merging after the predecessor lands.
 
 ## Surprises & discoveries
 
@@ -614,3 +617,37 @@ implementation lines, 868 test and fixture lines and 115 skill and guide lines.
 ```sh
 uv run --locked pytest -q tests/test_{agent_context,console_context,context_pages,installed_context,protocol_wheel}.py
 ```
+
+## Descriptor documentation and installed skill qualification
+
+[Hosted CI](https://github.com/leynos/khufu/actions/runs/52137702225) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52137702182)
+passed at `f3d287a4d06e30c8430eeb3de55fcd93444117fe`. Assessment 8125115496
+identified that the installed check still accepted a changed file and a lost
+JSON binding. Both defects were reproduced independently. The probe now
+compares bytes after command exit and verifies all four parsed command paths
+and complete argument maps. The descriptor module documents its consumers,
+examples, controls and independent effect flags. Moving the two unchanged smoke
+examples into `khufu.cli.examples` keeps the descriptor file at 397 lines.
+Against `b6677b9`, production adds 443 lines and tests and fixtures add 875
+lines.
+
+Adding `tests/test_command_registry.py` to the focused command above passed 191
+tests and two snapshots. Ruff, ty, Pylint, DF12 and Nose passed. The isolated
+installation used staged tree `848dc7c759999e925aecee8d42e440f508f93f98` with
+package subtree `84760298ba1f95aa06280772f3092fc46e6bd6e2` before this evidence
+update. The wheel SHA-256 was
+`cb8499153f46d06e3dfea9b816e4f527cef411795b84580e9a0a193feb02335e`. The source
+and installed skill shared SHA-256
+`ba2f6d6d78df08752cf810f70d6b6e121d9ebec87c1e9cf33e29d11a47716623`.
+
+From outside the checkout with PYTHONPATH unset, the installed probe rejected
+an extra newline in the installed copy. Removing `--json` from both smoke
+examples in both temporary copies preserved byte equality and still failed the
+binding check. Restoring both originals returned the check to green. These
+parser witnesses execute neither consumer.
+
+The integration of `04995fa` with `f3d287a` passed all nine local gates,
+including 629 tests and six snapshots. The installed skill probe now compares
+the bytes with the packaged source and verifies all four command bindings. The
+altered content and missing binding controls failed as expected.
