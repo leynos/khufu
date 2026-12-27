@@ -792,3 +792,49 @@ suite passed 84 cases.
 [Act Validation](https://github.com/leynos/khufu/actions/runs/52152303548) also
 passed 786 tests and six snapshots. Refresh the observability warning and
 repeat integration checks against the landed PR #65 revision.
+
+### Review of the discovery and observability boundaries
+
+Against parent `6ad1a2f`, the lead approved 630 production and 1,120 test
+lines, including one private context paging module. Keep the public page shape
+and the existing cursor revision. Use explicit collection names for record
+costs and rendering. Inject the locator, retain the real symlink failure, and
+prove that the two inspections do not write, contact a network or read a clock.
+Repeat the installed, paging and console suites.
+
+Production fault reporting depends on roadmap 1.3.3 and a configured private
+handler. Until then the installed process has no approved diagnostic sink. Keep
+that part of the observability review open. A test observer can prove the
+bounded classification and channel isolation but cannot establish production
+delivery.
+
+The revision reuses the labelled entry and context page from PR #79 `f66980a`
+without its later application details. The console still exposes the existing
+context callable. Explicit locators let tests exercise a real symbolic link
+loop and an injected permission failure. Both calls reach the locator. The test
+observer receives exactly `INTERNAL_ERROR`, `skill-path` and `operation`.
+Byte-identical stderr and empty stdout demonstrate channel isolation. Neither
+fault class nor private paths go to a new destination. Recording separate
+private categories remains dependent on 1.3.3.
+
+Six new or revised controls failed before injection and passed afterwards. In a
+separate process, injecting each of `os.write`, `socket.getaddrinfo` and
+`time.monotonic` at dispatch triggered the guard for both commands. The guards
+cover Python filesystem, socket and clock calls during the two queries. They do
+not restrict the protocol's own stream writes.
+
+```sh
+.venv/bin/python -m pytest -q -s tests/test_{agent_context,context_pages,console_context,protocol_channels}.py \
+    tests/test_{installed_context,import_boundaries}.py --tb=short
+cs delta --staged 6ad1a2f
+```
+
+The focused suite passed 270 tests and one snapshot. A repeat isolated
+installation from staged tree `e53f2c91abbca811c0d49a8360779a6a69f6bfa3` passed
+the standalone protocol probe with wheel SHA-256
+`bf28277e11b3aa2b78b511ef0804ca11c5d18e28fd965502332731870d2bf425`. The
+corresponding logs are `/tmp/r67-focused.out`, `/tmp/r67-installed.out` and
+`/tmp/r67-mutations.out`. Ruff, ty, Interrogate, Pylint, DF12, Nose, Ambrleaks,
+Skylos and Vulture passed. CodeScene found no issues and scored the four
+changed Python files 10.00. The delta totals 506 production Python lines, 27
+packaged Markdown lines and 999 test and fixture lines.
