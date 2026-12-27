@@ -327,6 +327,10 @@ dependency closure. Qualify the packaged Khufu application separately.
 The CI job runs this cold installation before setting up Rust. It checks the
 interpreter, imports and installed versions. The policy tests in
 `tests/test_runtime_wheels.py` independently check the Python constraint, the
-source-build restriction and the four direct pins against hashed wheels. Run
-`uv run --locked pytest -q tests/test_runtime_wheels.py` to diagnose a failure
-without downloading the runtime again.
+source-build restriction and the four direct pins against hashed wheels. With
+an existing development environment from `make build`, run
+`.venv/bin/python -m pytest -q tests/test_runtime_wheels.py` to diagnose a
+failure without downloading the runtime again.
+
+CI also repeats the cold installation in a separate environment with
+`UV_PYTHON` unset to check default selection on the runner.

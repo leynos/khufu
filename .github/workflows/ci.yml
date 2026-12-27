@@ -64,6 +64,11 @@ jobs:
           grep -Fq "ModuleNotFoundError: No module named 'cyclopts'" "$root/error"
           "$root/venv/bin/python" -I "$root/probe.py"
 
+          unset UV_PYTHON
+          export UV_CACHE_DIR="$root/default-cache" UV_PROJECT_ENVIRONMENT="$root/default-venv"
+          uv sync --locked --no-dev --no-build --no-install-project
+          "$root/default-venv/bin/python" -I "$root/probe.py"
+
       - name: Set up Rust
         uses: leynos/shared-actions/.github/actions/setup-rust@18bed1ca49a6de3d8882bd72635a32ae3f023d57
         with:

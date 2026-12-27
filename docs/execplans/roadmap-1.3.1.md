@@ -220,3 +220,10 @@ and checks installed versions programmatically.
 Revision note: move the negative controls into repeatable tests. Within the
 100-line ceiling, shift six lines from the pytest estimate to the CI step for
 the missing-import check. Renew the hosted result before merging.
+
+Review correction: the explicit probe alone cannot test default selection.
+Repeat the isolated installation with a second empty cache and environment
+after unsetting UV_PYTHON. Run the same interpreter, import and version checks
+there. This uses five more workflow lines within the 100-line total. CI's
+installed interpreters still bound the evidence. The two scheduled reporting
+jobs remain outside the verified comparison with main.
