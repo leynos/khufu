@@ -235,7 +235,17 @@ REVERSALS = [
 @hp.example(swap=("KH-HZ-URI-SCHEME", "corbusier", "ghillie"))
 def test_reversed_observation(swap: tuple[str, str, str]) -> None:
     """Swapping distinct observations must fail even with all roles present."""
-    case_id, left, right = swap
+    _require_rejection(*swap)
+
+
+@pytest.mark.parametrize(("case_id", "left", "right"), REVERSALS)
+def test_every_reversal(case_id: str, left: str, right: str) -> None:
+    """Exercise every unequal pair independently of Hypothesis settings."""
+    _require_rejection(case_id, left, right)
+
+
+def _require_rejection(case_id: str, left: str, right: str) -> None:
+    """Swap two recorded roles and require the specific drift diagnostic."""
     (row,) = [item for item in _register() if item["case_id"] == case_id]
     facts = row["observed"].copy()
     facts[left], facts[right] = facts[right], facts[left]

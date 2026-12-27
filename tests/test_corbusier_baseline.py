@@ -10,6 +10,7 @@ import urllib.parse
 from pathlib import Path
 
 import pytest
+import tomli_w
 from hypothesis import example, given
 from hypothesis import strategies as st
 
@@ -62,14 +63,28 @@ def test_trace_secret_binding(
     variable: str, service: str, suffix: str, field: str
 ) -> None:
     """Trace a rendered variable through the application to its operator Secret."""
-    record = tomllib.loads(RECORD.read_text(encoding="utf-8"))
+    original = RECORD.read_text(encoding="utf-8")
+    expected = (service, suffix, field)
+    _trace_binding(original, variable, expected)
+    redirected = tomllib.loads(original)
+    bindings = redirected["application"]["bindings"]
+    other = "VALKEY_URL" if variable == "DATABASE_URL" else "DATABASE_URL"
+    bindings[variable]["key"] = bindings[other]["key"]
+    with pytest.raises(AssertionError, match="Wrong key mapping"):
+        _trace_binding(tomli_w.dumps(redirected), variable, expected)
+
+
+def _trace_binding(
+    document: str, variable: str, expected: tuple[str, str, str]
+) -> None:
+    """Follow one binding from the supplied TOML to its operator field."""
+    service, suffix, field = expected
+    record = tomllib.loads(document)
     app = record["application"]
     instance = record[service]
     binding = app["bindings"][variable]
     assert binding["optional"] is True, "Optional flag changed"
-    _check_key(variable, binding["key"])
-    with pytest.raises(AssertionError, match="Wrong key mapping"):
-        _check_key(variable, f"wrong-{binding['key']}")
+    assert binding["key"] == variable, "Wrong key mapping"
     assert app["existingSecretName"] == app["secret"]["name"], (
         "Chart selects wrong Secret"
     )
@@ -79,11 +94,6 @@ def test_trace_secret_binding(
     )
     assert source["name"] == instance["name"] + suffix, "Wrong source Secret"
     assert source["field"] == field, "Wrong source key"
-
-
-def _check_key(variable: str, key: str) -> None:
-    """Reject a chart key that redirects an application variable."""
-    assert key == variable, "Wrong key mapping"
 
 
 @given(component=st.text())

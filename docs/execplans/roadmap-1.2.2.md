@@ -1,6 +1,8 @@
 # 1.2.2. Capture Corbusier operator hosting
 
-Status: IMPLEMENTED. Preflight review repairs await repository gates.
+Status: IMPLEMENTED. The binding repair at `dc9275b` passed all nine gates,
+including 290 tests. Hosted Act validation 52145114322 and lint-test
+52145114377 passed. Formal review remains open.
 
 ## Purpose and conformance basis
 
@@ -32,7 +34,7 @@ Do not infer ownership of existing resources from names.
 ## Tolerances (exception triggers)
 
 Measure net additions with `git diff --numstat 568e19d` after staging. Exclude
-ExecPlans. Allow 320 lines of test and Make code for decoding and exercising
+ExecPlans. Allow 350 lines of test and Make code for decoding and exercising
 the record, 160 lines of configuration for one TOML fixture covering both
 services and the chart, and 50 lines of documentation for roadmap and
 provenance. Reassess before exceeding any category or altering contracts.
@@ -273,3 +275,41 @@ Pylint, DF12 lint and Nose passed. CodeScene scored the new test 10.00.
 All nine Make gates passed on the preflight repair (tree `ff9808b2` before
 formatting), including 290 tests. Logs are at
 `/tmp/<target>-khufu-roadmap-1.2.2-preflight-guard.out`.
+
+### Helm arguments and caller tool lookup
+
+Review 8125827154 identified that the test discarded the caller's tool path.
+The pre-merge checks also found gaps in the Helm argument assertions. The
+existing 308 test and Make lines leave 12 of 320. Allow 350 in total to check
+all ordered arguments and prove a prerequisite on the caller's path runs while
+the local Helm recorder retains precedence.
+
+The caller-provided tar recorder failed to run before preserving `PATH`. All
+ten focused tests passed after the repair. In isolated copies of the Makefile,
+dropping `--set existingSecretName=probe-name`, `--namespace corbusier` or
+`--values` independently failed the ordered argument assertion. The binding
+test now checks the loaded record without testing its assertion helper in
+isolation. Ruff and ty passed. Test and Make code totals 338 lines against the
+integrated base.
+
+### Binding key controls
+
+The nine local gate logs for `7a45373` are at
+`/tmp/<target>-khufu-roadmap-1.2.2-helm-arguments.out`. The test log records
+290 passes. Review 8126122740 identified that removing the isolated assertion
+test left the planned negative binding cases without automated coverage.
+
+Each case now traces the original TOML, redirects just its variable to the
+other recorded key in a fresh copy, and passes the serialized record through
+the same full trace. Both redirected records must fail with the key mapping
+diagnostic. Removing the key comparison in a disposable checkout caused both
+cases to fail because the later source Secret error did not match. All ten
+focused tests passed on the intact candidate. Ruff, ty and Pylint passed. The
+test and Make code totals 350 lines, matching the allowance.
+
+The repair's tested tree `b0fc29ad92422e0422b2cb8901a58499e39445d5` matches the
+published commit. The nine gate logs at
+`/tmp/<target>-roadmap122-r0913-repair.out` record the validation after the
+Pylint argument-count repair. The comparison with `origin/main` also passed
+`git diff --check`. The two negative cases use the same validator as the
+original record.

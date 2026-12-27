@@ -1,12 +1,13 @@
 """Exercise the Corbusier Make preflight without a consumer checkout.
 
 Run the real guards and archive extraction against a disposable Git tree.
-The Helm recorder and pipe reader prove reachability only. The separate
+The recorder checks Helm arguments and the pipe reader checks the archive. The separate
 test-corbusier-render gate still requires the pinned repository and Helm.
 """
 
 import asyncio
 import os
+import shutil
 import tomllib
 from pathlib import Path
 
@@ -32,7 +33,7 @@ async def _run(root: Path, *argv: str) -> tuple[int, str, str]:
         env={
             "HOME": str(root),
             "LC_ALL": "C",
-            "PATH": os.pathsep.join((str(root), os.defpath)),
+            "PATH": os.pathsep.join((str(root), os.environ.get("PATH", os.defpath))),
             "GIT_CONFIG_NOSYSTEM": "1",
         },
         stdin=asyncio.subprocess.DEVNULL,
@@ -73,7 +74,7 @@ def _prepare(root: Path, *, wrong_tree: bool) -> None:
     (root / "Makefile").write_text(recipe, encoding="utf-8")
     helm = root / "helm"
     helm.write_text(
-        '#!/bin/sh\necho "$1 $2" > invoked\ncat "$3/values.local.yaml"\n',
+        '#!/bin/sh\nprintf "%s\\n" "$@" > invoked\ncat "$3/values.local.yaml"\n',
         encoding="utf-8",
     )
     helm.chmod(0o700)
@@ -115,12 +116,43 @@ def test_reject_before_helm(tmp_path: Path, case: str, diagnostic: str) -> None:
     assert not (tmp_path / "build").exists(), "Preflight reached archive setup"
 
 
-def test_reach_helm_with_pinned_tree(tmp_path: Path) -> None:
+def test_reach_helm_with_pinned_tree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Require the probe to see archived values instead of working edits."""
     _prepare(tmp_path, wrong_tree=False)
+    tools = tmp_path / "caller-bin"
+    tools.mkdir()
+    tar = shutil.which("tar")
+    assert tar is not None, "Missing tar prerequisite"
+    (tools / "real-tar").symlink_to(tar)
+    wrapper = tools / "tar"
+    wrapper.write_text(
+        '#!/bin/sh\ntouch extracted\nexec real-tar "$@"\n', encoding="utf-8"
+    )
+    wrapper.chmod(0o700)
+    monkeypatch.setenv("PATH", str(tools), prepend=os.pathsep)
     status, _, err = _make(tmp_path, str(tmp_path))
     assert status == 0, err
+    assert (tmp_path / "extracted").exists(), "Caller tool path discarded"
     invocation = (tmp_path / "invoked").read_text(encoding="utf-8")
-    assert invocation == "template corbusier\n", "Wrong Helm operation"
+    arguments = invocation.splitlines()
+    chart = arguments[2]
+    assert Path(chart).parent == Path("build"), "Wrong archive directory"
+    assert arguments[:3] == ["template", "corbusier", chart], "Wrong Helm target"
+    assert arguments[3:7] == [
+        "--namespace",
+        "corbusier",
+        "--values",
+        f"{chart}/values.local.yaml",
+    ], "Wrong local values or namespace"
+    assert arguments[7:] == [
+        "--set",
+        "existingSecretName=probe-name",
+        "--set",
+        "image.repository=corbusier",
+        "--set",
+        "image.tag=local",
+    ], "Wrong Helm arguments"
     received = (tmp_path / "received").read_text(encoding="utf-8")
     assert received == "pinned\n", "Chart archive bypassed"

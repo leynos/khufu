@@ -5,8 +5,9 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current.
 
-Status: Local and hosted gates passed for the 2e15d3c increment. Formal review
-and integration after PR #59 lands remain open.
+Status: Local and hosted gates passed for the `2add85f` increment. Renew gates
+and review on the integrated candidate with deterministic reversals. Verify the
+landed base after PR #59 merges.
 
 Branch: `roadmap-1.2.3`
 
@@ -115,7 +116,7 @@ roadmap/provenance updates. This task adds only the hazard register and
 regression indexing, so use a tighter budget.
 
 - Files: stop above 5 changed non-ExecPlan files.
-- Code: stop above 250 net lines.
+- Code: stop above 260 net lines.
 - Configuration: stop above 180 net lines.
 - Documentation: stop above 100 net lines, excluding ExecPlans.
 - Dependencies: stop if a new dependency is required.
@@ -564,3 +565,25 @@ alone in the disposable copy produced one failure and nine passes. The reported
 counterexample swapped `driver` and `group`. Logs are `/tmp/73-property.out` and
 `/tmp/73-driver-mutation.out`. Ruff, ty and Pylint passed. The revised module
 uses 243 lines.
+
+### Predecessor integration and deterministic reversal coverage
+
+At `2add85fdeaf3b1e3a89fc608f7e57f6809b60a90`, the local gates passed in order.
+The logs are `/tmp/<target>-khufu123-pr73.out` for `fmt`, `check-fmt`,
+`typecheck`, `lint`, `test` (300 passed), `test-workflow-contracts`, `audit`,
+`markdownlint` and `nixie`. Hosted Act validation 52148595539 and CI
+52148595492 passed. Assessment 8127058891 reports the hosted checkout merged
+that head into `510c2ac`, whereas the assessment comparison used `8aacad2`.
+
+Integrate `510c2ac9a614b676b1f554e8489b016a52bf47da` from PR #59 without
+rewriting either branch. The previous 243 lines leave seven of 250. Allow 260
+lines to share one rejection check between the four explicit examples, the
+generated cases and deterministic enumeration. Sampling can exhaust the finite
+input space but cannot guarantee that every pair runs every time.
+
+The integrated focused run passed 46 tests across hazards and Corbusier. All 26
+named pairs ran, and Hypothesis generated 26 passing examples. In a disposable
+copy, bypassing only the Ghillie driver case failed exactly its three
+deterministic pairs. The other 23 passed. See `/tmp/73-all-pairs.out` and
+`/tmp/73-all-driver-red.out`. Ruff, ty, Nose and Pylint passed. The module uses
+253 lines. These focused results precede the integrated gates.
