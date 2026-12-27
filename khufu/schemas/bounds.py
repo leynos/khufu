@@ -1,4 +1,4 @@
-"""Select complete records from an authorized immutable revision.
+"""Select complete records for the bounded version 1.0 wire response.
 
 The CLI protocol passes Page outcomes to select_page, which uses the envelope
 encoder to budget items and bind continuation cursors to the same revision.
@@ -22,7 +22,7 @@ _ID_WIDTH = len(json.dumps("req_" + "0" * 16))
 _LIST_MAX = 200
 _TOKEN = re.compile(r"v1\.([0-9a-f]{16})\.([0-9a-f]{64})\.[0-9a-f]{64}")
 _INVALID = Failure(Exit.INVALID_INPUT, "INVALID_PAGE", "Invalid limit or cursor.")
-_STALE = Failure(Exit.CONFLICT, "STALE_PAGE", "Source changed. Restart the query.")
+_STALE = Failure(Exit.CONFLICT, "STALE_PAGE", "Revision mismatch. Restart the query.")
 TOO_LARGE = Failure(
     Exit.INTERNAL, "RESPONSE_TOO_LARGE", "Response exceeds the byte limit."
 )
@@ -30,7 +30,7 @@ TOO_LARGE = Failure(
 
 @dc.dataclass(frozen=True, slots=True)
 class Page:
-    """Supply complete records and a revision that also covers metadata.
+    """Supply complete records and a producer-owned revision covering metadata.
 
     For example, Page(("episodic", "ghillie"), "apps-1") exposes two items.
     """
@@ -166,7 +166,7 @@ def _cost(record: object, *, logs: bool) -> int:
     ValueError
         If a log item is not a single line.
     """
-    is_line = isinstance(record, str) and "\n" not in record
+    is_line = isinstance(record, str) and "\n" not in record and "\r" not in record
     if logs and not is_line:
         msg = "Expected complete log lines without terminators"
         raise ValueError(msg)
@@ -226,6 +226,10 @@ def select_page(
 
     Notes
     -----
+    The producer must authorize access before constructing the page and
+    change the revision whenever records, ordering or metadata change.
+    Cursor checks establish continuity only. Limits and exit classifications
+    belong to this wire projection, outside the domain model.
     Producer errors propagate to the protocol before writing either stream.
     The encoder raises TypeError for a non-serializable record or metadata
     and ValueError for non-finite numbers or circular references. Invalid

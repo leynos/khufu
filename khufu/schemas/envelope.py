@@ -1,4 +1,9 @@
-"""Version 1.0 outer records for public, already sanitized operation data."""
+"""Define the version 1.0 outer wire contract and shell exit classifications.
+
+The CLI protocol uses encode to validate and serialize public Success and
+Failure outcomes before writing a response. Protocol tests exercise these
+records independently of command dispatch to catch schema and exit drift.
+"""
 
 import dataclasses as dc
 import enum

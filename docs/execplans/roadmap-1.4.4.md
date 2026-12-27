@@ -1,7 +1,7 @@
 # 1.4.4. Expose command metadata and the installed workflow skill
 
-Status: IMPLEMENTED. Local and hosted gates passed at `d5ce180`. The
-documentation update awaits verification and formal review.
+Status: Awaiting integrated verification. Local and hosted gates passed at
+`9c6d539`. Renew gates and formal review after integrating `3721f17`.
 
 ## Purpose
 
@@ -277,8 +277,14 @@ packaging regresses. Preserve predecessor work and unrelated changes.
       Integrated into the page accounting repair at `d5ce180`.
 - [x] 27 December 2026. Head `d5ce180` measured emitted records. All local
       gates and both hosted runs passed. See the candidate evidence below.
-- [ ] Verify the documentation revision and obtain formal review before
-      merging after the predecessor lands.
+- [x] 27 December 2026. Head `9c6d539` recorded the paged index results.
+      Local gates passed with 602 tests. Hosted CI 52129474242 and Act
+      Validation 52129474280 passed. Assessment 8123865329 confirmed the
+      documentation repair and found no remaining in-scope omission.
+- [x] 27 December 2026. Integrated parent `3721f17` and repeated the focused
+      suite, installed executable checks and in-memory boundary probes.
+- [ ] Renew integrated gates and obtain formal review before merging after
+      the predecessor lands.
 
 ## Surprises & discoveries
 
@@ -522,3 +528,34 @@ confirmed the accounting, boundary tests and skill instructions. The
 reported nine passes, including all testing checks. The sole warning concerned
 stale developer documentation. This revision records the missing progress and
 gate evidence. Recheck that warning on the next head.
+
+## Integration with 3721f17
+
+Against `3721f17207433de1e0d7ef531eb7fc9ff9cf81a7`, keep the shared child
+process capture and ten-second deadline for both the installed console and
+isolated protocol fixtures. The focused run below passed 291 tests and five
+snapshots. Ruff, ty, DF12 Pylint, Nose and Skylos passed. CodeScene scored the
+three wheel test modules 10.00.
+
+```sh
+uv run --locked pytest tests/test_{agent_context,console_context,context_pages,installed_context}.py \
+  tests/test_{bounds,page_identity,protocol,protocol_channels,protocol_wheel}.py -q --tb=short
+```
+
+The wheel in `build/context-3721f17.e28lAL` had SHA-256
+`cddec6118c3760834708e137a0b6773383e8624d0436289e1723858dfe017bb4`. Both
+installed probes above passed. Outside the checkout, follow the returned cursor
+once for each console view, check a null terminal cursor and compare all 33
+names with the installed descriptors. Both views returned 20 and 13 commands.
+The first index and detail pages measured 1,287 and 15,368 bytes respectively.
+The earlier 1,692-byte figure described the unpaged index. Both installed
+handler probes with in-memory streams accepted 65,535 and 65,536 bytes. At
+65,537 each returned exit 70, empty stdout and 205 bytes on stderr. The skill
+matched the source and retained both consumer smoke plans.
+
+The change against this parent uses 406 net Python implementation lines, 851
+test and fixture lines and 115 skill and guide lines.
+
+Integrating `0269781` into `9c6d539` passed the nine local gates with 619 tests
+and six snapshots after sharing the terminal success fixture. The repeated
+format check, type check, lint and test commands all exited zero.

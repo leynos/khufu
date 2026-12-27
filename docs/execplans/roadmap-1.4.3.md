@@ -1,8 +1,7 @@
 # 1.4.3. Bound complete responses and resume ordered results
 
-Status: IMPLEMENTED. PR #65 at `a03bd1b` passed local and hosted checks. Review
-8123099352 has focused evidence. Renew gates and PR verification on the new
-integration.
+Status: Awaiting integrated verification. PR #65 at `4269b5d` passed local and
+hosted checks. Renew these for the repair and after #64 lands.
 
 ## Purpose and conformance basis
 
@@ -135,7 +134,7 @@ worktree root.
 
 ```sh
 export UV_PYTHON=3.14
-uv run --locked pytest -q tests/test_bounds*.py tests/test_protocol*.py
+uv run --locked pytest -q tests/test_bounds*.py tests/test_page_identity.py tests/test_protocol*.py
 make fmt
 make check-fmt
 make typecheck
@@ -197,6 +196,10 @@ dependency order if needed. No persistent state requires rollback.
 - [x] Verify `a03bd1b` against `8e02c93` with 448 tests, five snapshots and
       both hosted workflows.
 - [x] Integrate `68cfecc` and enforce a stable encoded replay budget.
+- [x] Local gates at `4269b5d2174a6c2e10936d5a2f31e6be7f0a4639` passed with
+      470 tests and five snapshots. Hosted Act Validation 52126609272 passed
+      on attempt one and
+      CI 52126609310 passed on attempt two after a dictionary bootstrap issue.
 - [ ] Renew integrated gates and complete PR verification after the
       predecessor lands.
 
@@ -382,5 +385,77 @@ all four checked modules 10.00. The installed isolated wheel under
 `58ed893ce83aca3c2c3ef3511ca52286dcd474b7cf9781d023b6fa9384db4625`. The probe
 verified both smoke bindings, continued listings and reports, help and invalid
 input handling. The integration uses 890 net code and fixture lines and 72
-guide and roadmap lines. Repository gates, hosted checks and review remain
-pending for this repair.
+guide and roadmap lines. See the completed entry for `4269b5d` above.
+
+## Review 8123497605 and pre-merge findings
+
+Integrate `d0d87c9e60b5dd8016550b0f3c481e9f5ec28997`. The selector and CLI
+regressions for an embedded carriage return both failed before repair. The
+focused command with the replay suite then passed 157 tests and four snapshots.
+
+Reassess to 1130 net code and fixture lines and 120 guide and roadmap lines
+before adding automated wheel installation and child-process coverage, the
+revision mismatch control and private observer checks. Keep configuration and
+dependencies unchanged. The installed protocol is this increment's executable
+boundary. [PR #67](https://github.com/leynos/khufu/pull/67) owns the console
+entry point. Preserve the version 1.0 error record, which omits command and
+request ID. Retain the canonical command on the private observer instead.
+
+The revision mismatch assertion and all three private observer assertions
+failed before repair. With an unchanged revision the selector accepted the
+producer's changed records. A mismatched revision returned `STALE_PAGE` and
+exit 5. The observer received each fixed paging fault even when it raised,
+without changing either public stream.
+
+The automated wheel test failed against the earlier probe. It now builds and
+installs the candidate, then exercises listing and report continuations across
+child processes with real pipes, closed input and isolated imports. A
+65,536-byte success passed. One extra byte yielded a bounded error. A large
+conflict retained exit 5. The same probe verified the Episodic and Ghillie
+parser bindings. No consumer workloads ran.
+
+The revised focused command passed 161 tests and four snapshots. Ruff, ty, DF12
+Pylint, Nose and Skylos passed. CodeScene scored all five checked modules
+10.00. The separate installed probe under `build/bounds-premerge.36FCS0` passed
+with wheel SHA-256
+`fa3951d14c2778cde32d9946ef9fd246d432e4f6acd6d9c54cb557fb94e778a1`. Against
+`d0d87c9` the task uses 1068 net code and fixture lines and 93 guide and
+roadmap lines. Renew repository gates, hosted checks and pre-merge review
+before landing.
+
+## Continuation reservation and terminal review
+
+All nine local gates passed on the integration of `4f0f1c6`, with 479 tests.
+The audit excluded the unpublished local project. Reassess the 1130-line
+ceiling before adding exact reservation, page recovery and human output checks.
+Allow 1180 net Python and fixture lines against `4f0f1c6`. The starting 1067
+lines leave 113 lines for these checks and clarification of the wire contract.
+Keep the 120-line guide and roadmap allowance.
+
+Design section 10.1 defines response caps, list limits and log defaults as CLI
+protocol rules. Page describes a wire projection for that boundary. It does not
+participate in domain transitions. Command descriptors declare options and
+examples. The wire selector owns the effective limits and measures the actual
+envelope including its identity and cursor. Retain one source of byte
+accounting and keep domain objects independent of it. Producers authorize reads
+and supply revisions. The selector checks continuity only.
+
+Two identical log records of 65,197 ASCII characters require a continuation
+after the first. Its envelope fills 65,536 bytes including LF. One character
+less leaves one spare byte. One character more fits only as a terminal line, so
+the selector must refuse the pair before the overflow fallback can mask a bad
+reservation. A short leading item provides an earlier continuation point for
+the separate recovery check. Accounting for its three bytes shifts the
+threshold to 65,194. At 65,195 the first page contains one fewer item, and
+replay still recovers all three in order.
+
+Vary the measured initial token length in memory by one byte while keeping the
+emitted token unchanged. Both directions failed two targeted assertions. The
+restored candidate passed 14 focused checks, including the terminal summary and
+the failure message for a command without continuation support. The existing
+machine test checks the corresponding stable error code. Ruff, ty, Pylint, DF12
+lint and Nose passed. CodeScene scored the four modules 10.00. The total
+including fixtures is 1147 of 1180 lines.
+
+On the integration of `4f0f1c6` into `3721f17`, all nine local gates passed
+with 487 tests and five snapshots, including the cursor reservation controls.
