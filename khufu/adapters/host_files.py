@@ -7,6 +7,8 @@ import sys
 import typing as typ
 from pathlib import Path
 
+from khufu.domain import preflight
+
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
@@ -77,12 +79,12 @@ def subordinate(data: str | None, owners: set[str]) -> str | bool | None:
         if line.partition(":")[0] in owners
     ]
     if not ranges:
-        return "missing"
+        return preflight.Unmet.MISSING
     for entry in ranges:
         start, _, count = entry.partition(":")
         if _valid_range(start, count):
             return True
-    return "invalid"
+    return preflight.Unmet.INVALID
 
 
 def directory(path: Path, uid: int, *, private: bool) -> str | bool | None:
@@ -94,10 +96,10 @@ def directory(path: Path, uid: int, *, private: bool) -> str | bool | None:
         True for writable directories or a fixed failure reason.
     """
     if not path.is_absolute():
-        return "missing"
+        return preflight.Unmet.MISSING
     with contextlib.suppress(OSError):
         if not path.exists():
-            return "missing"
+            return preflight.Unmet.MISSING
         info = path.lstat()
         unsafe = 0o077 if private else 0o022
         if any((
@@ -105,11 +107,11 @@ def directory(path: Path, uid: int, *, private: bool) -> str | bool | None:
             info.st_uid != uid,
             info.st_mode & unsafe,
         )):
-            return "unsafe"
+            return preflight.Unmet.UNSAFE
         return (
             True
             if os.access(path, os.W_OK | os.X_OK, effective_ids=True)
-            else "not_writable"
+            else preflight.Unmet.NOT_WRITABLE
         )
     return None
 
@@ -249,9 +251,7 @@ def _cgroups(uid: int) -> Readings:
     user = _BASE / "user.slice" / f"user-{uid}.slice" / f"user@{uid}.service"
     controllers = read(user / "cgroup.controllers")
     if controllers is not None:
-        result["DELEGATED_CONTROLLERS"] = {"cpu", "memory", "pids"} <= set(
-            controllers.split()
-        )
+        result["DELEGATED_CONTROLLERS"] = preflight.controllers(controllers)
         result["DELEGATION"] = os.access(
             user / "cgroup.subtree_control", os.W_OK, effective_ids=True
         )

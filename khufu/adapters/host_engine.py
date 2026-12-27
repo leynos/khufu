@@ -1,0 +1,129 @@
+"""Observe active rootless Podman metadata without opening the engine.
+
+Treat incomplete or changing information as unavailable. Only the version flag
+can be launched after the configuration, process and store checks succeed.
+"""
+
+import os
+import sqlite3
+import tomllib
+import typing as typ
+from pathlib import Path
+
+from khufu.adapters.host_files import read
+from khufu.adapters.host_storage import present
+from khufu.domain import preflight
+
+if typ.TYPE_CHECKING:
+    import collections.abc as cabc
+
+
+def _snapshot(database: Path) -> os.stat_result | None:
+    """Check that the database has no journal requiring recovery.
+
+    Returns
+    -------
+    os.stat_result | None
+        None when an immutable read cannot be trusted.
+    """
+    if any(
+        present(database.with_name(database.name + s))
+        for s in ("-wal", "-journal", "-shm")
+    ):
+        return None
+    if database.resolve() != database:
+        return None
+    return database.stat()
+
+
+def graph_driver(store: Path) -> str | None:
+    """Read only the stable graph configuration from a quiescent store.
+
+    Returns
+    -------
+    str | None
+        None when the database changes or belongs to a different root.
+    """
+    database = store / "db.sql"
+    before = _snapshot(database)
+    if before is None:
+        return None
+    connection = sqlite3.connect(database.as_uri() + "?mode=ro&immutable=1", uri=True)
+    try:
+        connection.execute("PRAGMA trusted_schema = OFF")
+        row = connection.execute(
+            "SELECT GraphDriver FROM DBConfig WHERE SchemaVersion=1 "
+            "AND GraphRoot=? LIMIT 1",
+            (str(store),),
+        ).fetchone()
+    finally:
+        connection.close()
+    if not row or _snapshot(database) != before:
+        return None
+    return row[0]
+
+
+def backing(store: Path, mounts: str) -> str | None:
+    """Match the store device to the current process's kernel mount table.
+
+    Returns
+    -------
+    str | None
+        An unambiguous filesystem type such as ext4.
+    """
+    device = store.stat().st_dev
+    pair = f"{os.major(device)}:{os.minor(device)}"
+    types = {
+        line.partition(" - ")[2].split()[0]
+        for line in mounts.splitlines()
+        if line.split()[2:3] == [pair] and " - " in line
+    }
+    return types.pop() if len(types) == 1 else None
+
+
+def settings(roots: tuple[Path, ...]) -> tuple[object, object]:
+    """Resolve explicit containers.conf settings in system to user order.
+
+    Returns
+    -------
+    tuple[object,object]
+        Absent logging and cgroup settings remain unknown.
+    """
+    logging = manager = None
+    for root in roots:
+        path = root / "containers.conf"
+        if present(path):
+            data = tomllib.loads(read(path) or "")
+            logging = data.get("containers", {}).get("log_driver", logging)
+            manager = data.get("engine", {}).get("cgroup_manager", manager)
+    return logging, manager
+
+
+def observe(
+    home: Path, runtime: Path, env: cabc.Mapping[str, str], roots: tuple[Path, ...]
+) -> preflight.Readings:
+    """Read the selected engine's existing metadata after passive admission.
+
+    Returns
+    -------
+    Readings
+        A verified pause scope witnesses systemd use without guessing defaults.
+    """
+    store = Path(env.get("XDG_DATA_HOME", home / ".local/share")) / "containers/storage"
+    user = Path(env.get("XDG_CONFIG_HOME", home / ".config")) / "containers"
+    try:
+        logging, manager = settings((*roots, user))
+        driver = graph_driver(store)
+        fs = backing(store, read(Path("/proc/self/mountinfo")) or "")
+        pid = read(runtime / "libpod/tmp/pause.pid") or ""
+        if not pid.isdecimal():
+            return {}
+        group = read(Path("/proc") / pid / "cgroup") or ""
+    except OSError, ValueError, AttributeError, sqlite3.Error, IndexError:
+        return {}
+    return {
+        "PODMAN_ROOTLESS": True,
+        "PODMAN_CGROUP": preflight.systemd_manager(manager, group),
+        "STORAGE": preflight.storage(driver, fs),
+        "LOG_DRIVER": preflight.log_driver(logging),
+    }

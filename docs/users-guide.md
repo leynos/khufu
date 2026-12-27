@@ -60,7 +60,11 @@ The `LOG_DRIVER_TAIL_RISK` warning means kind may miss startup messages with
 journald. If affected, use `k8s-file` for the invocation. Doctor never changes
 the host configuration. Empty remote selectors still select remote mode. Unset
 them before checking a local engine. A customized store or unrecognized pause
-process can leave Podman observations unavailable.
+process can leave Podman observations unavailable. Doctor requires a verified
+existing store before querying the client version. It obtains engine details
+from local configuration and metadata. If the selected store changes during
+inspection or a setting cannot be established, the corresponding check can
+remain unavailable. Doctor never initializes a store to fill in missing data.
 
 ### Reading a doctor report
 

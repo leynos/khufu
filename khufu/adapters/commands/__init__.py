@@ -224,8 +224,7 @@ def probes(uid: int) -> tuple[cuprum.SafeCmd, ...]:
         msg = "Expected a numeric user identifier"
         raise ValueError(msg)
     return (
-        _podman("version", "--format", "json"),
-        podman_info(),
+        _podman("--version"),
         kind_version(),
         _kubectl("version", "--client"),
         _helm("version", "--short"),

@@ -1,17 +1,18 @@
 """Collect host evidence without creating a runtime or activating a manager."""
 
 import asyncio
-import dataclasses as dc
 import os
 import shutil
 import tomllib
 import typing as typ
 from pathlib import Path
 
+from khufu.adapters import host_engine, host_session
 from khufu.adapters.commands import probes
 from khufu.adapters.commands.host import query
 from khufu.adapters.host_files import local, read
 from khufu.adapters.host_storage import active_store, present
+from khufu.domain.preflight import Evidence, permitted
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -93,57 +94,6 @@ def local_engine(
     return True
 
 
-def _login_manager() -> bool:
-    """Require an existing logind service process before asking loginctl.
-
-    Returns
-    -------
-    bool
-        True only if systemd-logind is already in its service cgroup.
-    """
-    path = Path("/sys/fs/cgroup/system.slice/systemd-logind.service/cgroup.procs")
-    pids = (read(path) or "").split()
-    return any(
-        read(Path("/proc") / pid / "comm") == "systemd-logind"
-        for pid in pids
-        if pid.isdecimal()
-    )
-
-
-def _existing_session(uid: int, runtime: Path, env: cabc.Mapping[str, str]) -> set[str]:
-    """Only address an existing local manager on the invoking user's bus.
-
-    Returns
-    -------
-    set[str]
-        Commands safe for this session.
-    """
-    allowed: set[str] = set()
-    bus = runtime / "bus"
-    if env.get("DBUS_SESSION_BUS_ADDRESS") not in {None, f"unix:path={bus}"}:
-        return allowed
-    if runtime != Path(f"/run/user/{uid}"):
-        return allowed
-    if not bus.is_socket():
-        return allowed
-    if (runtime / "systemd/private").is_socket():
-        allowed.add("systemctl")
-    if "DBUS_SYSTEM_BUS_ADDRESS" not in env and _login_manager():
-        allowed.update(("loginctl", "busctl"))
-    return allowed
-
-
-@dc.dataclass(frozen=True, slots=True)
-class Evidence:
-    """Linux readings and process admission facts for one doctor invocation."""
-
-    uid: int
-    readings: Readings
-    session: set[str]
-    active_store: bool | None
-    available: set[str]
-
-
 def _available(uid: int, env: cabc.Mapping[str, str], result: Readings) -> set[str]:
     """Record tool presence separately from admission to execute.
 
@@ -180,30 +130,12 @@ def collect(uid: int, env: cabc.Mapping[str, str]) -> Evidence:
     session: set[str] = set()
     active = None
     if result["XDG_RUNTIME"] is True:
-        session = _existing_session(uid, runtime, env)
+        session = host_session.existing_session(uid, runtime, env)
         active = active_store(home, runtime, uid, env)
+        if all((uid, active, result["PODMAN_LOCAL"] is True)):
+            result.update(host_engine.observe(home, runtime, env, _ROOTS))
     available = _available(uid, env, result)
     return Evidence(uid, result, session, active, available)
-
-
-def permitted(source: Evidence) -> set[str]:
-    """Restrict selection to existing sessions and unambiguous local engines.
-
-    Returns
-    -------
-    set[str]
-        For example, a remote connection excludes both Podman probes.
-    """
-    allowed = {"kind", "kubectl", "helm"}
-    if source.readings["XDG_RUNTIME"] is True:
-        allowed.update(source.session)
-        if all((
-            source.uid,
-            source.readings["PODMAN_LOCAL"] is True,
-            source.active_store,
-        )):
-            allowed.add("podman")
-    return allowed & source.available
 
 
 def inspect_host(source: Evidence) -> Readings:
@@ -216,4 +148,8 @@ def inspect_host(source: Evidence) -> Readings:
     """
     allowed = permitted(source)
     selected = tuple(c for c in probes(source.uid) if c.program in allowed)
-    return source.readings | asyncio.run(query(selected))
+    return (
+        source.readings
+        | {"PODMAN_STORE": source.active_store}
+        | asyncio.run(query(selected))
+    )

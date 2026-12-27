@@ -1,0 +1,93 @@
+"""Prove the passive store evidence path against a private SQLite fixture."""
+
+import os
+import sqlite3
+import typing as typ
+from unittest import mock
+
+import pytest
+
+from khufu.adapters import host_engine as engine
+from khufu.domain.preflight import systemd_manager
+
+if typ.TYPE_CHECKING:
+    from pathlib import Path
+
+
+def test_existing_store(tmp_path: Path) -> None:
+    """Require the matching root and schema without initializing runtime files."""
+    db = tmp_path / "db.sql"
+    conn = sqlite3.connect(db)
+    try:
+        conn.execute("CREATE TABLE DBConfig(SchemaVersion,GraphRoot,GraphDriver)")
+        conn.execute("INSERT INTO DBConfig VALUES(1,'/other','overlay')")
+        conn.commit()
+        assert engine.graph_driver(tmp_path) is None, "Wrong database root accepted"
+        conn.execute("INSERT INTO DBConfig VALUES(1,?,'overlay')", (str(tmp_path),))
+        conn.commit()
+    finally:
+        conn.close()
+    assert engine.graph_driver(tmp_path) == "overlay", "Lost driver"
+    assert list(tmp_path.iterdir()) == [db], "Unexpected metadata write"
+    (tmp_path / "db.sql-wal").touch()
+    assert engine.graph_driver(tmp_path) is None, "Concurrent update accepted"
+
+
+def test_device(tmp_path: Path) -> None:
+    """Ignore foreign mounts and withhold contradictory filesystem evidence."""
+    dev = tmp_path.stat().st_dev
+    pair = f"{os.major(dev)}:{os.minor(dev)}"
+    row = f"1 0 {pair} / / rw - ext4 disk rw"
+    assert engine.backing(tmp_path, row) == "ext4", "Device missed"
+    multiple = row + "\n" + row.replace("ext4", "nfs")
+    assert engine.backing(tmp_path, multiple) is None, "Ambiguous mount accepted"
+
+
+def test_settings(tmp_path: Path) -> None:
+    """Prefer explicit user settings over vendor configuration."""
+    vendor = tmp_path / "vendor"
+    vendor.mkdir()
+    (vendor / "containers.conf").write_text(
+        '[engine]\ncgroup_manager="systemd"\n[containers]\nlog_driver="journald"',
+        encoding="utf-8",
+    )
+    (tmp_path / "containers.conf").write_text(
+        '[containers]\nlog_driver="k8s-file"', encoding="utf-8"
+    )
+    assert engine.settings((vendor, tmp_path)) == ("k8s-file", "systemd"), (
+        "Wrong defaults"
+    )
+
+
+@pytest.mark.parametrize(
+    ("setting", "group", "expected"),
+    [
+        (None, "/podman-pause-123.scope", True),
+        ("cgroupfs", "/podman-pause-123.scope", False),
+        ("systemd", "/unrelated", None),
+    ],
+)
+def test_manager(setting: str | None, group: str, *, expected: bool | None) -> None:
+    """A configuration default does not establish a running scope."""
+    assert systemd_manager(setting, group) is expected, "Wrong manager evidence"
+
+
+def test_observation(tmp_path: Path) -> None:
+    """Only verified engine facts reach the public scalar projection."""
+    with (
+        mock.patch.object(engine, "settings", return_value=("k8s-file", None)),
+        mock.patch.object(engine, "graph_driver", return_value="overlay"),
+        mock.patch.object(engine, "backing", return_value="ext4"),
+        mock.patch.object(
+            engine,
+            "read",
+            side_effect=["mounts", "invalid", "mounts", "123", "/podman-pause-1.scope"],
+        ),
+    ):
+        assert not engine.observe(tmp_path, tmp_path, {}, ()), "Bad PID accepted"
+        result = engine.observe(tmp_path, tmp_path, {}, ())
+    assert result["PODMAN_ROOTLESS"] is True, "Missing rootless evidence"
+    assert result["PODMAN_CGROUP"] is True, "Missing scope evidence"
+    assert result["STORAGE"] is True, "Missing storage"
+    assert result["LOG_DRIVER"] == "k8s-file", "Log driver lost"
+    assert not engine.observe(tmp_path, tmp_path, {}, ()), "Absent store accepted"

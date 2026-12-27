@@ -18,9 +18,10 @@ from khufu.domain.preflight import assess
 def test_empty_selector(tmp_path: Path, selector: str) -> None:
     """An empty but present remote selector blocks even a warm store."""
     locality = doctor.local_engine(tmp_path, {selector: ""}, ())
+    assert locality is False, "Empty selector admitted"
     source = doctor.Evidence(
         1000,
-        {"XDG_RUNTIME": True, "PODMAN_LOCAL": locality},
+        {"XDG_RUNTIME": True, "PODMAN_LOCAL": locality, "STORAGE": True},
         set(),
         active_store=True,
         available={"podman", "kind"},
@@ -157,3 +158,12 @@ def test_engine_injected_settings(tmp_path: Path) -> None:
     assert doctor.local_engine(tmp_path, {}, (tmp_path,)) is None, (
         "Injected environment"
     )
+
+
+def test_store(tmp_path: Path) -> None:
+    """A cold home stays empty and uninitialized."""
+    state_seen = host_storage.store_state(
+        tmp_path, tmp_path, os.geteuid(), host_storage.PausePaths()
+    )
+    assert state_seen is False, "Uninitialized engine probed"
+    assert not list(tmp_path.iterdir()), "Created runtime state"

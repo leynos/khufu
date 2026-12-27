@@ -1,10 +1,11 @@
 """Observe rootless storage and pause-process identity without joining namespaces."""
 
+import dataclasses as dc
 import tomllib
 import typing as typ
 from pathlib import Path
 
-from khufu.adapters.host_files import read
+from khufu.adapters.host_files import directory, read
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -129,6 +130,14 @@ def _store_path(home: Path, env: cabc.Mapping[str, str]) -> Path | None:
     return store
 
 
+@dc.dataclass(frozen=True, slots=True)
+class PausePaths:
+    """Linux process metadata and trusted executable for an observed store."""
+
+    processes: Path = Path("/proc")
+    executable: Path = Path("/usr/libexec/catatonit/catatonit")
+
+
 def active_store(
     home: Path, runtime: Path, uid: int, env: cabc.Mapping[str, str]
 ) -> bool | None:
@@ -145,16 +154,30 @@ def active_store(
         return None
     if store is None:
         return None
-    state = runtime / "libpod/tmp"
+    return store_state(store, runtime, uid, PausePaths())
+
+
+def store_state(store: Path, runtime: Path, uid: int, paths: PausePaths) -> bool | None:
+    """Observe the selected store and verify the referenced process.
+
+    Returns
+    -------
+    bool | None
+        A vanished process yields unknown evidence, a wrong executable false.
+    """
+    root = runtime / "libpod"
+    if root.is_symlink() or directory(root, uid, private=True) is not True:
+        return False
+    state = root / "tmp"
     pid = read(state / "pause.pid") or ""
     if not pid.isdecimal() or not (state / "alive").is_file():
         return False
-    proc = Path("/proc") / pid
+    proc = paths.processes / pid
     try:
         return all((
             (store / "db.sql").is_file(),
             (runtime / "containers").is_dir(),
-            pause_identity(proc, uid, Path("/usr/libexec/catatonit/catatonit")),
+            pause_identity(proc, uid, paths.executable),
         ))
     except OSError:
         return None
