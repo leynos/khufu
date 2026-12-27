@@ -1,10 +1,12 @@
 # 2.1.3. Verify private kubeconfig and mutation target
 
-Status: Approved for execution under the roadmap mandate. This task binds every
-Kubernetes mutation to the exact fresh rootless kind environment recorded by
-Khufu. Success means a correct target works through an installed candidate,
-while each wrong or stale identity is refused with exit `6` before a mutation
-command runs.
+Status: M2 selection and controlled command checks are implemented. M1 and
+M3–M5 remain pending, including real dispatch and host qualification.
+
+This task binds every Kubernetes mutation to the exact fresh rootless kind
+environment recorded by Khufu. Success means a correct target works through an
+installed candidate, while each wrong or stale identity is refused with exit
+`6` before a mutation command runs.
 
 ## Governing contracts and dependency
 
@@ -333,3 +335,43 @@ observations issued exactly one bound command and changed both histories.
 Discarding the guard refusal in memory caused the environment ID property to
 fail on unexpected dispatch (exit 1). These histories are test models. Durable
 recording, real mutation and host qualification remain open.
+
+### PR 81 assessment 8127482412
+
+The nine local gates passed for `49b9af2e92f2f8900fc9425e49bb6af860114531`
+against `e35f9e9aeff8733caebaea3d4170f9d1b4db5c17`, including 1,070 tests. Logs
+are `/tmp/<target>-khufu-pr76-roadmap-2.1.3-e35f9e9.out`. Hosted Act validation
+52152077766 and CI 52152077746 passed.
+
+An injected `EIO` opening a valid private file initially returned exit 6.
+Selection now separates policy failures from unrelated operating system errors,
+which return a bounded `SELECTION_FAILED` with exit 7. Check the same private
+file again after removing the fault.
+
+Exercise all twelve independently variable recorded fields and 21 live fields.
+A recorded request's platform digest, node and configuration are fixed by the
+creation constructor. Its fingerprint is derived. Exercise changed effective
+fingerprints on the live side. The command scenarios intercept both clients
+with CmdMox. Read the marker UID from each kubectl response, then require zero
+Helm invocations and unchanged model effect history on first or second drift.
+Matching reads must reach exactly one intercepted Helm dry run. The remaining
+observation fields are fixtures. No production mutation wiring, durable ledger
+or cluster is exercised.
+
+The focused run passed 82 tests in the existing project environment.
+
+```bash
+.venv/bin/pytest -q --tb=line tests/test_target_dispatch.py tests/test_private_kubeconfig.py \
+  tests/test_target_verification*.py
+```
+
+This includes rejection of a foreign ancestor on both paths, preservation of an
+observer failure and the selector test dispatching through the command port.
+Ruff, ty, Pylint, DF12 lint and Nose passed. The behaviour scenarios assert
+exact read counts. A single ordered CmdMox handler supplies each successive
+UID, avoiding overlapping expectations on identical arguments.
+
+In a disposable copy, ignoring the guard refusal failed both marker drift
+scenarios and the recorded endpoint control. The matching scenario still
+passed. See `/tmp/81-bypass-bdd.out`, `/tmp/81-selection-red.out` and
+`/tmp/81-target-focused-bdd.out`. Rerun the full gates on the final revision.

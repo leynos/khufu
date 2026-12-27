@@ -8,7 +8,7 @@ import pytest
 
 from khufu.adapters.commands import ClusterTarget, namespace_query, release_status
 from khufu.adapters.private_kubeconfig import publish, select
-from khufu.application.target import Live, Recorded, guard
+from khufu.application.target import Live, Recorded, dispatch, guard
 from khufu.domain import bootstrap as b
 from khufu.schemas.envelope import Exit, Failure
 from tests.test_bootstrap import _ORIGIN, _SAMPLE, _both_views
@@ -139,9 +139,12 @@ def test_select_each_time(tmp_path: Path, conflict: str) -> None:
         events.append("observed")
         return dc.replace(_LIVE, kubeconfig=selected.kubeconfig)
 
-    result = guard(stored, observe)
-    if result is None:
+    def issue(record: Recorded) -> None:
+        """Check that the only admitted effect receives the selected target."""
+        assert record == stored, "Different client dispatched"
         events.append("controlled effect")
+
+    result = dispatch(stored, observe, issue)
     expected = ["select", "observed", "select"]
     if conflict:
         assert isinstance(result, Failure), "Conflicting selector accepted"

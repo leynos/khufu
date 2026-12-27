@@ -9,7 +9,8 @@ from hypothesis import strategies as st
 
 from khufu.application.target import Live, Recorded, dispatch
 from khufu.domain import bootstrap as b
-from khufu.schemas.envelope import Failure
+from khufu.domain.environment import Creation
+from khufu.schemas.envelope import Exit, Failure
 from tests.test_target_verification import _LIVE, _RECORDED
 
 _PATHS = (
@@ -37,8 +38,33 @@ _PATHS = (
 )
 
 
+_RECORDED_PATHS = (
+    "kubeconfig",
+    "identity.request.environment_id",
+    "identity.backend.uid",
+    "identity.backend.storage",
+    "identity.backend.connection",
+    "identity.backend.local_rootless",
+    "identity.container",
+    "identity.image_id",
+    "identity.manifest",
+    "identity.marker.ca",
+    "identity.marker.uid",
+    "identity.endpoint",
+)
+
+
 type _Evidence = (
-    Live | b.Observation | b.Backend | b.Image | b.Client | b.Administrator | b.Marker
+    Recorded
+    | b.Identity
+    | Creation
+    | Live
+    | b.Observation
+    | b.Backend
+    | b.Image
+    | b.Client
+    | b.Administrator
+    | b.Marker
 )
 
 
@@ -74,15 +100,31 @@ def test_disagreement(path: str, suffix: str) -> None:
     changed: Live = _change(_LIVE, path, suffix)
     assert changed != _LIVE, "Control did not change target"
     for samples in ([changed], [_LIVE, changed]):
-        observe = mock.Mock(side_effect=samples)
-        port = _CommandPort()
-        result = dispatch(_RECORDED, observe, port.issue)
-        assert not port.commands, "Unexpected dispatch"
-        assert port.ledger == ["created"], "Unexpected ledger entry"
-        assert port.inventory == {_RECORDED.kubeconfig: 1}, "Changed inventory"
-        assert isinstance(result, Failure), "Target mismatch ignored"
-        assert result.exit == 6, "Wrong exit"
-        assert observe.call_count == len(samples), "Wrong sample order"
+        _require_refusal(_RECORDED, samples)
+
+
+@pytest.mark.parametrize("path", _RECORDED_PATHS)
+@given(
+    st.text(alphabet="abcdefghijklmnopqrstuvwxyz0123456789", min_size=1, max_size=14)
+)
+def test_changed_record(path: str, suffix: str) -> None:
+    """A changed readiness record must fail against unchanged live evidence."""
+    changed = _change(_RECORDED, path, suffix)
+    assert changed != _RECORDED, "Record did not change"
+    _require_refusal(changed, [_LIVE])
+
+
+def _require_refusal(recorded: Recorded, samples: list[Live]) -> None:
+    """Require a classified stop at the first discrepancy and unchanged history."""
+    observe = mock.Mock(side_effect=samples)
+    port = _CommandPort()
+    result = dispatch(recorded, observe, port.issue)
+    assert not port.commands, "Unexpected dispatch"
+    assert port.ledger == ["created"], "Unexpected ledger entry"
+    assert port.inventory == {_RECORDED.kubeconfig: 1}, "Changed inventory"
+    assert isinstance(result, Failure), "Target mismatch ignored"
+    assert result.exit == 6, "Wrong exit"
+    assert observe.call_count == len(samples), "Wrong sample order"
 
 
 class _CommandPort:
@@ -110,3 +152,12 @@ def test_admitted_command() -> None:
     assert port.commands == [_RECORDED], "Wrong target or command count"
     assert port.ledger == ["created", "applied"], "Lost ledger change"
     assert port.inventory == {_RECORDED.kubeconfig: 2}, "Lost inventory change"
+
+
+def test_observation_failure() -> None:
+    """Preserve the adapter failure and stop before the effect callback."""
+    error = Failure(Exit.EXECUTION_FAILURE, "SELECTION_FAILED", "Unavailable.")
+    port = _CommandPort()
+    observe = mock.Mock(side_effect=[_LIVE, error])
+    assert dispatch(_RECORDED, observe, port.issue) is error, "Failure replaced"
+    assert not port.commands, "Command issued after observation failed"

@@ -1,6 +1,7 @@
 """Verify private file publication and explicit client selection."""
 
 import asyncio
+import errno
 import os
 import stat
 from pathlib import Path
@@ -267,3 +268,60 @@ def test_directory_sync(target: ClusterTarget, monkeypatch: pytest.MonkeyPatch) 
     assert result.exit == 10, "Uncertain outcome reported as refusal"
     _refused(publish(target, b"replacement"))
     assert Path(target.kubeconfig).read_bytes() == b"fixture", "Retry replaced file"
+
+
+def test_selection_io_failure(installed: ClusterTarget) -> None:
+    """Preserve infrastructure failure when opening a valid private file."""
+    original = os.open
+
+    def fault(path: str, flags: int, *, dir_fd: int | None = None) -> int:
+        """Fail only the descriptor-relative probe of the final component.
+
+        Returns
+        -------
+        int
+            An actual descriptor for each ancestor.
+
+        Raises
+        ------
+        OSError
+            On the kubeconfig open.
+        """
+        if path == "kubeconfig":
+            raise OSError(errno.EIO, "foreign")
+        return original(path, flags, dir_fd=dir_fd)
+
+    with mock.patch("os.open", side_effect=fault):
+        result = select(installed, {})
+    assert isinstance(result, Failure), "I/O failure ignored"
+    assert result.exit == 7, "I/O failure misclassified"
+    assert result.code == "SELECTION_FAILED", "Selection failure lost"
+    assert "foreign" not in repr(result), "Raw failure leaked"
+    assert select(installed, {}) == installed, "Fault altered the target"
+
+
+def test_foreign_ancestor(tmp_path: Path, installed: ClusterTarget) -> None:
+    """Refuse an otherwise safe ancestor owned by an unrelated user."""
+    ancestor = tmp_path.stat()
+    original = os.fstat
+
+    def foreign_owner(fd: int) -> os.stat_result:
+        """Change only the owner of the test directory.
+
+        Returns
+        -------
+        os.stat_result
+            Real metadata except for the simulated foreign owner.
+        """
+        info = original(fd)
+        if not os.path.samestat(info, ancestor):
+            return info
+        fields = list(info)
+        fields[stat.ST_UID] = os.geteuid() + 1
+        return os.stat_result(fields)
+
+    other = ClusterTarget(str(tmp_path / "other" / "kubeconfig"), installed.context)
+    with mock.patch("os.fstat", side_effect=foreign_owner):
+        _refused(select(installed, {}))
+        _refused(publish(other, b"fixture"))
+    assert not Path(other.kubeconfig).parent.exists(), "Published under foreign owner"

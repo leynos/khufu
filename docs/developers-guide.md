@@ -825,7 +825,9 @@ explicit context, `KUBECONFIG` or `HELM_KUBECONTEXT` refuses selection before
 any file access. Use `selectors` to project the two pinned values into an
 independently sanitized child environment. Never merge the submitted
 environment into that child. The kubectl and Helm builders also require
-explicit arguments for both path and context.
+explicit arguments for both path and context. Missing or unsafe paths return
+exit 6. An unrelated I/O error while opening or inspecting the private
+configuration returns `SELECTION_FAILED` with exit 7.
 
 The private path ends in `kubeconfig` within the environment's owner-only
 directory. Every ancestor must belong to root or the effective user. Shared
@@ -844,10 +846,11 @@ marker before effects.
 
 Use `khufu.application.target.dispatch` under the caller's environment lock. It
 calls `guard` immediately before invoking the bound command once. Supply the
-creation identity and private path from the same authenticated readiness
-record. Each observer call must independently check the selected private file,
-inspect the pinned local backend, obtain authenticated client and node-admin
-views, and report the current effective input fingerprint. The domain function
+creation identity and private path as `Recorded` from the same authenticated
+readiness record. The observer returns `Live | Failure | None`. Each call must
+independently check the selected private file, inspect the pinned local
+backend, obtain authenticated client and node-admin views, and report the
+current effective input fingerprint. The domain function
 `khufu.domain.bootstrap.recheck` shares creation checks without manufacturing a
 second claim of initial absence.
 

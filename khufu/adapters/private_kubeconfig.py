@@ -241,8 +241,16 @@ def select(
     try:
         with _parent(target, create=False) as directory:
             _verify(directory)
-    except OSError, ValueError:
+    except ValueError, FileNotFoundError, NotADirectoryError, PermissionError:
         return _REFUSED
+    except OSError as error:
+        if error.errno in {errno.ELOOP, errno.ENAMETOOLONG}:
+            return _REFUSED
+        return Failure(
+            Exit.EXECUTION_FAILURE,
+            "SELECTION_FAILED",
+            "Private configuration could not be inspected.",
+        )
     return target
 
 
