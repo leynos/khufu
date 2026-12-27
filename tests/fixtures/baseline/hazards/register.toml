@@ -7,7 +7,12 @@ design_blob = "d88b5e9b1694709dc2168628e8289190a3fa3c6e"
 case_id = "KH-HZ-VALKEY-GVK"
 paragraph_id = "HZ-P1"
 hazard = "Valkey resource identity and topology"
-observed = { helpers = "valkey.io/v1alpha1", upstream = "hyperspike.io/v1", kind = "Valkey", nodes = "primary shards" }
+observed.helpers = "valkey.io/v1alpha1"
+observed.upstream = "hyperspike.io/v1"
+observed.kind = "Valkey"
+observed.nodes = "primary shards"
+observed.replicas = "creates extra primary nodes"
+observed.replicas_one = "does not establish high availability"
 evidence_class = "source observation"
 sources = [
   "leynos/corbusier@613f23b309366302c1a04e9201fc5189c05dad4e:scripts/local_k8s/valkey.py",

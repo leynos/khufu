@@ -366,3 +366,36 @@ unbounded logs.
   and Ghillie URI sources. Added negative controls against health-only or
   status-only closure, pending-only initial data, verification of both baseline
   candidates, and reconciliation after PR #72 repairs. Approved.
+
+## Replica qualification and gate reconciliation
+
+Review 8123314385 identified the missing replica caveat. Reading the upstream
+`api/v1/valkey_types.go` blob `351d70f5b8a0fe70d2082a572dc480fe9a66e501` via
+the GitHub Git blobs API confirmed that the pinned implementation creates extra
+primaries for the replica field. Record this separately from the design
+conclusion that `replicas = 1` cannot establish high availability.
+Qualification of the actual locked topology remains pending in the named
+closure tasks.
+
+At `50b5ebee73e788d3ef7e17f07e734d77e0681d70` against `80fde81`, all nine
+commands listed under Concrete steps exited 0 in sequence. The logs are
+`/tmp/<target>-khufu123-polarity.out`, using each literal Make target. The
+local test log records 162 passes, including 12 hazard tests and 12 Episodic
+tests. Hosted runs 52126398495 and 52126398545 passed. The earlier assessment
+request's count of 156 was incorrect. There was no selection difference to
+explain. Nine hazard tests was the count before the three reversal controls.
+
+At `70c686072fb81a74923e97307e2ecabeb5189c08` after integrating PR #72 at
+`d41bd847c92f446e286b2b04b80b8eb6db71c5ce`, the same nine commands each exited
+0. Logs are `/tmp/<target>-khufu123-pr72-integrated.out`. The test log records
+230 passes. The Episodic module grew from 12 to 80 tests. All 12 hazard tests
+still ran. Both audits excluded the unpublished local project.
+
+After those runs, the focused hazard command failed twice against the old
+fixture (exit 1, `/tmp/khufu-123-replicas-red.out`). The updated record passed
+13 tests (exit 0, `/tmp/khufu-123-replicas-green.out`), including a new
+reversal of the nodes and replicas roles. Independently claiming that replicas
+create secondaries or that one establishes high availability failed the
+observation check (`/tmp/khufu-123-replicas-mutations.out`). The 232 Python
+lines and 129 TOML lines fit the current allowances. Ruff, ty and CodeScene
+passed. The two full gate records above predate this change.

@@ -111,6 +111,8 @@ FACTS = {
         "upstream": "hyperspike.io/v1",
         "kind": "Valkey",
         "nodes": "primary shards",
+        "replicas": "creates extra primary nodes",
+        "replicas_one": "does not establish high availability",
     },
     "KH-HZ-GHILLIE-HEALTH": {
         "without_database": "health only",
@@ -216,6 +218,7 @@ def _check_observation(case_id: str, observed: dict[str, str]) -> None:
     ("case_id", "left", "right"),
     [
         ("KH-HZ-VALKEY-GVK", "helpers", "upstream"),
+        ("KH-HZ-VALKEY-GVK", "nodes", "replicas"),
         ("KH-HZ-GHILLIE-ENV", "helper", "runtime"),
         ("KH-HZ-URI-SCHEME", "corbusier", "ghillie"),
     ],
