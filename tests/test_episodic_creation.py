@@ -216,3 +216,28 @@ def test_temporary_close_failure(tmp_path: Path) -> None:
         with pytest.raises(OSError, match="delayed write failure"):
             spec.loader.exec_module(probe)
         temporary.return_value.write.assert_called_once_with(b"x")
+
+
+def test_swapped_instructions_are_rejected(tmp_path: Path) -> None:
+    """Keep ordered labels intact while swapping their executable recipes."""
+    source = RECORD.read_text(encoding="utf-8")
+    swapped = (
+        source
+        .replace("migrate =", "placeholder =")
+        .replace("deploy =", "migrate =")
+        .replace("placeholder =", "deploy =")
+    )
+    path = tmp_path / "preview.toml"
+    path.write_text(swapped, encoding="utf-8")
+    with pytest.raises(AssertionError, match="Wrong instructions for migrate"):
+        verify_preview(path)
+
+
+@pytest.mark.parametrize("step", ["pull", "verify_node"])
+@pytest.mark.parametrize("replacement", ["", " || true", " || exit 1 || true"])
+def test_failed_node_command_must_stop(
+    tmp_path: Path, step: str, replacement: str
+) -> None:
+    """A missing or masked failure guard must prevent replay."""
+    recipe = tomllib.loads(RECORD.read_text(encoding="utf-8"))["run"][step]
+    _reject(tmp_path, step, recipe.replace(" || exit 1", replacement))

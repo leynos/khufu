@@ -478,3 +478,26 @@ xdist workers reproduced the collection error locally. The close failure test
 now loads the verified probe using a source module specification. The same
 four-worker run with branch instrumentation and XML reporting passed 135 tests,
 including the close failure control. No exclusions were added.
+
+## Pricing record controls after assessment 8124531646
+
+On `e7a9558`, seven new mutations reached `verify_preview(path)` and failed to
+trigger rejection under SlipCover (seven failures, 135 passes, exit 1,
+`/tmp/khufu-121-pricing-red.out`). The verifier now checks the pinned
+inventory, integer schema versions and recorded compatibility findings.
+Controls cover renamed and missing cards, a different version, a Boolean
+substituted for integer one, and changes to the legacy rejection, field name
+and service kind. The independent manual catalogue probe remains separate.
+
+The node command and recipe swap controls moved to the creation module. The
+three modules total 707 lines within the 760-line allowance. Both the ordinary
+focused command above and the following instrumented command passed 142 tests,
+including the simulated close failure. SlipCover emitted the already-imported
+plugin warning and produced branch XML. Both commands exited zero
+(`/tmp/khufu-121-pricing-plain.out` and `/tmp/khufu-121-pricing-final.out`).
+
+```sh
+uv run --locked --with slipcover==1.1.0 python -m slipcover --branch --xml \
+  --out /tmp/khufu-121-pricing-final.xml -m pytest -n 4 -q \
+  tests/test_episodic_baseline.py tests/test_episodic_creation.py --tb=short
+```
