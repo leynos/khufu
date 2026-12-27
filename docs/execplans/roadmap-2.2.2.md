@@ -579,3 +579,29 @@ uv run --locked pytest -q tests/test_job*.py tests/test_step_intents.py \
 
 All 218 focused cases passed after repair (exit 0). Full gates and hosted
 checks remain pending on this change.
+
+### Integration with the indexed version 1 predecessor
+
+Integrated `d7d31c9146ec04a9878c907ead0fecd7c44f16e4` into
+`1e58e73c2a97887c9b717b51d56e1666cdb930a2`. Both versions 1 and 2 require
+`artefacts_by_event(event,digest)`. Only a new database creates that index. A
+version 1 upgrade verifies it before adding history. Readers and writers reject
+an incomplete predecessor. Version 2 remains the transaction target even when
+the version 1 index fails during initial creation.
+
+Omitting bootstrap index creation failed four artefact tests (exit 1).
+Restoring it passed all 224 focused tests with the preceding job, ledger, step
+intent and import boundary command. Weave flagged the repeated schema refusal
+assertion. It separately protects a missing version 1 artefact index and a
+missing version 2 history index. Focused Ruff, ty, DF12, Pylint and Nose
+passed. CodeScene checked 18 files against `d7d31c9` without findings.
+
+The leased `upgrade74.py` probe used two isolated CPython 3.14.7 processes. The
+first attempt correctly refused an inherited setgid directory. Set the new
+temporary parent to exactly 0700 with `os.chmod` and repeat in a fresh
+directory. The exported predecessor wrote a job and two event references to one
+digest. Package tree `a9a44f562d04952d9585208beaf4eb761087af95` upgraded that
+same database. Both read-only connections returned the original job and the two
+separate references. Raw SQLite checks confirmed versions 1 then 2 and the
+exact index column order. Both processes exited zero and the probe directories
+were removed. Full gates remain pending on this integration.
