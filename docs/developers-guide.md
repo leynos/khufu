@@ -748,20 +748,27 @@ then root `.containerignore` and `.dockerignore`, in that order. Use the first
 existing file. Root-relative slash patterns support shell globs, recursive
 double stars and ordered exceptions. An excluded directory is traversed when an
 exception names it as a literal parent. For example, after `cache/`,
-`!cache/keep.txt` restores the file and its parent. The pattern `!**/keep.txt`
+`!cache/keep.txt` and `!./cache/keep.txt` restore the file and its parent.
+Normalize dot segments before deciding to descend. The pattern `!**/keep.txt`
 alone does not reopen `cache/`. Backslash escapes and parent traversal are
 unsupported. Nested ignore files are ordinary inputs. Explicitly exclude `.git`
 and nested caches when appropriate. Keep the recipe and effective rules in the
 permitted set. The stage must reproduce both.
 
-Call `khufu.application.images.execute(store, job, step, frozen)` on a running
-job with its registered step. It verifies source and stage before recording
-intent. The adapter verifies again immediately before and after Podman. The
-worker owns the stage exclusively. Linux change times detect edits that restore
-the original bytes during the command. A changed stage invalidates the result.
-This check provides no isolation against another process with the same UID.
-Hold the environment lock during execution. Create a fresh plan after drift and
-reconcile any unconfirmed effects before proceeding.
+Use `khufu.application.images.ImageWorker(owner, locks, timeout)` to bind the
+claimed worker, the ledger directory's `EnvironmentLocks` and the lock wait in
+seconds. Pass this context to
+`khufu.application.images.execute(store, worker, step, frozen)`. The service
+enters `job_controls.mutation`, checks ownership on both sides of acquisition
+and uses the persisted job identity for the registered step. Contention or a
+stale claim prevents reservation. The lock covers verification, intent,
+dispatch and the final transaction. Never acquire the same lock outside this
+call. The service verifies source and stage before recording intent. The
+adapter verifies again immediately before and after Podman. The worker owns the
+stage exclusively. Linux change times detect edits that restore the original
+bytes during the command. A changed stage invalidates the result. This check
+provides no isolation against another process with the same UID. Create a fresh
+plan after drift and reconcile any unconfirmed effects before proceeding.
 
 The ledger links intent to the fingerprint and attempt-specific image name. The
 outcome references the independently confirmed image ID. Keep the reservation
@@ -782,10 +789,13 @@ test controls at the command boundary.
 Back up the ledger before migrating to version 5. Existing rows survive. A
 missing receipt for an older job cannot rule out a previous build. Read
 `store.image_receipt(job, step, attempt)` to check the tag, nonce, fingerprint,
-recipe, platform, argument digest and outcome. Match the private reservation by
-nonce and fingerprint. The writer commits `reserved` with intent and records
-`dispatching` before the command. That phase cannot tell whether a process
-started or is still running. Reconcile before any retry.
+recipe, platform, argument digest and outcome. Keep the public `Inputs` in the
+reviewed build plan. Use `receipt.matches_arguments(inputs)` to compare the
+complete sorted argument pairs on reopening. Compare the platform, recipe and
+fingerprint separately. The ledger cannot reconstruct argument values. Match
+the private reservation by nonce and fingerprint. The writer commits `reserved`
+with intent and records `dispatching` before the command. That phase cannot
+tell whether a process started or is still running. Reconcile before any retry.
 
 A `succeeded` receipt carries the verified image ID. A `failed` receipt for a
 normal Podman exit carries its non-zero status. Use that bounded code and the

@@ -17,11 +17,11 @@ from hypothesis.stateful import RuleBasedStateMachine, rule
 from khufu.adapters import image_ignore, image_snapshot
 from khufu.adapters.frozen import Frozen, freeze
 from khufu.adapters.ledger import ledger
-from khufu.application.images import execute
-from khufu.application.jobs import advance, recover
-from khufu.domain import images, jobs
+from khufu.application.jobs import recover
+from khufu.domain import images
 from khufu.domain.images import Entry, Inputs, StaleBuildError, fingerprint
-from tests.job_fixture import JOB, STEP, enqueue
+from tests.image_fixture import run_build, start_worker
+from tests.job_fixture import JOB
 
 PARAMS = Inputs("linux/amd64", "Dockerfile")
 
@@ -60,6 +60,7 @@ def reservation(tmp_path: Path) -> Frozen:
 @pytest.mark.parametrize(
     ("exception", "retained"),
     [
+        ("!./cache/keep.txt", {"keep.txt"}),
         ("!cache/keep.txt", {"keep.txt"}),
         ("!cache/*.txt", {"keep.txt", "drop.txt"}),
         ("!cache/sub/keep", {"sub/keep"}),
@@ -94,8 +95,7 @@ def test_late_drift(tmp_path: Path, reservation: Frozen) -> None:
         (item.source / "late").touch()
 
     with ledger(tmp_path / "state") as store, CmdMox() as mox:
-        enqueue(store)
-        advance(store, JOB, jobs.State.RUNNING)
+        start_worker(store)
         seen = []
         mox.stub("podman").runs(lambda call: (seen.append(call) or "", "", 1))
         mox.replay()
@@ -103,7 +103,7 @@ def test_late_drift(tmp_path: Path, reservation: Frozen) -> None:
             mock.patch.object(Frozen, "verify", change_after_check),
             pytest.raises(StaleBuildError),
         ):
-            execute(store, JOB, STEP, reservation)
+            run_build(store, tmp_path / "state", reservation)
         assert not seen, "Podman invoked after drift"
         assert recover(store, JOB).attempts[0].outcome is None, "Claimed an outcome"
 
@@ -146,13 +146,12 @@ def test_command_interruption(
         response = mock.Mock(return_value=mock.Mock(exit_code=status))
         expected = pytest.raises(ValueError, match="Unconfirmed build exit")
     with ledger(tmp_path / "state") as store:
-        enqueue(store)
-        advance(store, JOB, jobs.State.RUNNING)
+        start_worker(store)
         with (
             mock.patch.object(cuprum.SafeCmd, "run_sync", response) as run,
             expected,
         ):
-            execute(store, JOB, STEP, reservation)
+            run_build(store, tmp_path / "state", reservation)
         run.assert_called_once_with(capture=False)
         assert recover(store, JOB).attempts[0].outcome is None, "Claimed success"
 

@@ -67,8 +67,9 @@ images into kind. Archive transport and cleanup belong to 2.3.2.
   before Podman is called. Never silently restage or update the plan hash.
 - Persist durable build intent before invoking Podman and record the outcome
   and image identity after completion using the 2.2.2 job/step intent and
-  outcome boundary. Recovery must distinguish not-started, running, failed, and
-  successful outcomes without guessing from a mutable tag.
+  outcome boundary. Recover a pre-dispatch reservation, uncertain dispatch,
+  definite failure or verified success. Never infer process liveness or replay
+  from an uncertain dispatch. A mutable tag cannot establish an outcome.
 - Use rootless Podman only, through the private 1.3.4 Cuprum catalogue and
   typed builders. Do not add Docker, k3d, rootful fallback, or a public command
   injection surface.
@@ -99,7 +100,7 @@ build qualification. Reuse those boundaries and keep archive handling out of
 scope.
 
 - Files: review the revised scope below before adding unrelated files.
-- Code: stop above the revised 2,200 net Python lines.
+- Code: stop above the revised 2,300 net Python lines.
 - Configuration: stop above 100 net lines.
 - Documentation: stop above 140 net lines, excluding ExecPlans.
 - Interface: stop if a second build engine or production extension point is
@@ -141,7 +142,8 @@ scope.
 - [x] Verify concurrent isolation and recoverability.
 - [x] Integrate the combined catalogue and submission predecessor locally.
 - [x] Pass full local and hosted gates on `3c66552`.
-- [ ] Repeat acceptance after integrating `dc9bd2d` and review repairs.
+- [x] Repeat acceptance after integrating `dc9bd2d` through `1595600`.
+- [ ] Repeat full gates and hosted assessment after review 8126269112.
 
 ## Surprises & discoveries
 
@@ -313,8 +315,9 @@ parallelism. Do not overlap uncontrolled compiler or container builds.
 - Qualified image names/tags are unique and the image ID or OCI digest is
   recorded independently from the content fingerprint.
 - Concurrent jobs do not share staging or future archive reservations.
-- Pinned Episodic and Ghillie images build using rootless Podman and their real
-  application contexts.
+- Build pinned Episodic and corrected Ghillie `2a11d89` using rootless Podman
+  and their real application contexts. Preserve pristine Ghillie `bbdfa61` as a
+  failure control. Record warm builds separately from cold qualification.
 - This task performs no image archive export, archive transport, kind import,
   or deployment. Those are 2.3.2 and later.
 - Repository gates pass, and host-only build evidence is recorded separately.
@@ -858,5 +861,115 @@ lines out of 9,092 across Khufu, tests and scripts (96.67%). Five additional
 cases exercise a same-content foreign reservation, a FIFO, failed directory
 enumeration and two unconfirmed process statuses. All 24 boundary tests passed
 under SlipCover. The focused report covers seven previously unexecuted lines in
-the image adapters and domain. Repeat the project coverage measurement after
-integrating the separate 2.2.5 control tests.
+the image adapters and domain. At `1595600`, after integrating the 2.2.5
+controls, all nine local gates passed with 837 tests. Hosted run `52144556216`
+job `161241005599` passed 837 tests and reported 97.03% project coverage. Act
+run `52144556107` passed. These results precede the next repair.
+
+### Review 8126269112
+
+The lead approved 2,300 net Python lines for the worker and audit controls. The
+staged change uses 2,246 against `2605339`. Under the implementation authority
+for §8.4, retain the public build inputs in the reviewed plan. Store their
+canonical argument digest in the receipt. Reopening verifies a candidate with
+`matches_arguments`, which compares sorted names and values. This supports
+audit against a supplied plan without reconstructing values from the ledger.
+Secrets remain forbidden as arguments. Neither the digest nor a mutable tag
+authorizes replay.
+
+A committed reservation proves dispatch has not begun. Once the dispatch
+transaction commits, the observer cannot distinguish pre-launch interruption, a
+running process and a lost outcome. Preserve that uncertainty until
+authoritative evidence arrives. Never claim that a process is running from a
+dispatch marker. This clarifies the earlier plan's stronger wording without
+adding an unsupported process observation mechanism.
+
+The installed rootless builder comparison above with `cache/` then
+`!./cache/keep.txt` copied only the retained child. Removed the scratch image
+by verified ID. The staging control failed before normalization. The competing
+lock test likewise failed before the service entered `job_controls.mutation`.
+The claimed worker now acquires the environment lock before verification and
+holds it through recording the outcome. Tests check a contender during
+dispatch, stale invocation refusal, changed argument rejection and reordered
+argument acceptance after reopening.
+
+```sh
+uv run --locked pytest -q tests/test_frozen_images.py tests/test_image_boundaries.py \
+    tests/test_image_receipts.py tests/test_job_controls.py tests/test_environment_mutation_lock.py
+cs delta --staged 2605339 --error-on-warnings --output-format json --include-metadata
+```
+
+All 103 tests passed. Focused Ruff, ty, DF12 and Pylint passed. CodeScene
+checked all 20 eligible files without findings.
+
+### Installed verified worker on the repaired candidate
+
+Package tree `4e40f2b575997ed4ee6e4ad855beb0a86ae7cbd3` produced wheel SHA-256
+`ee8782944fe4da424043fea0e87f22bb472744f6df2d7d0b97576dd3d4faf28e` with the
+offline commands above in leased `wheel77-4e40f2b`. The source lock and four
+base digests matched the earlier receipts. Resolve the local Rust base by
+digest because its tag was absent. All 57 installed Python files matched the
+package on CPython 3.14.7.
+
+Use fresh Git archives of the three exact revisions above. The updated
+`refresh.py` and `repaired/restored.py` harnesses claim the invoking transient
+user unit against its actual manager observation and pass
+`ImageWorker(owner, EnvironmentLocks(directory), timeout=0)` to `execute`. Each
+uses a fresh ledger. On reopening, verify all earlier receipt fields, accept
+the planned empty arguments and reject an added public argument. The corrected
+Ghillie harness retains the socket restriction above.
+
+```sh
+bash run.sh episodic-93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c 0
+bash run.sh ghillie-bbdfa6177783d620ec905c1f3171669bdb07c6a1 7
+bash run.sh ghillie-2a11d890b2d257edf3108777a4333a5e214ae3ea 0
+```
+
+All three fingerprints matched the previous pinned witnesses. Each tag uses the
+prefix `localhost/khufu/build:`.
+
+- Episodic `6c152b14e3a24320837498a90015ac01` reproduced the pristine image
+  and manifest above.
+- Pristine Ghillie `84fca3ad4e55440fa8b286e0f08947c2` recorded exit 1 without
+  an image. The harness exited 7 as expected.
+- Corrected Ghillie `1b09008b88f248139d5578d8218b46d7` produced image ID
+  `sha256:c97b83370882be320f5967970f8fa677c74819282f1b31264667df6ac4a793c1` and
+  manifest
+  `sha256:06700bdb6cf36d5e69cf886e1217298e816a8e7e8e6fd36ac0f77b21f68fc9d7`.
+  Its ID changed despite identical inputs. The isolated runtime verified UID
+  1000, Ghillie 1.0.0, the previous native digest, absent build tools and HTTP
+  200 on loopback. It still lacked `asyncpg`. This warm build establishes
+  neither a cold build nor report parity.
+
+All three stages were removed. The runtime container and all three tags were
+verified absent after identity checks and scoped cleanup with `--no-prune`. No
+platform lock, cluster or publication participated.
+
+### Duplication repair and repeated installed checks
+
+Nose flagged the type imports, fixture setup and redundant failure sentinel.
+Qualify port and fixture names by module and let `pytest.raises` enforce the
+competing lock refusal. Nose passed without suppressions. The revised 2,243 net
+Python lines passed the focused commands above, adding
+`tests/test_import_boundaries.py::test_production_dependencies` for 104 tests.
+
+Repeat the same three installed commands in `wheel77-7d2c676`. Package tree
+`7d2c676ba96b92d406846eac3159e53748c9f994` produced wheel SHA-256
+`46790fcdac2ad923d38dbcdc76071b7f122999519db0863f6f1d00ce89c1ee22`. All 57
+installed Python files, the source lock, the four local base digests and all
+three input fingerprints matched. Each claimed worker reopened its receipt and
+checked its outcome and public inputs as above.
+
+- Episodic `fcdba81208004aa48628ca73c85e22ee` reproduced the pristine ID and
+  manifest.
+- Pristine Ghillie `009d2bc01cda41e9a6a9bc9576b1c3d6` failed with exit 1 and
+  no image. The harness exited 7.
+- Corrected Ghillie `f2a23c601a614e498ffa442150a5084d` produced ID
+  `sha256:1c33e4ba98a8637f2389e1924bab8df0e73bd12d44665b868228bbb78299af28` and
+  manifest
+  `sha256:54b738d62bc3c0d9f48dd352bcbdc1b4df4c8d436c669414e47fd96723578a22`.
+  The isolated warm runtime checks reproduced the native digest, UID, absent
+  build tools, absent driver and HTTP 200 result.
+
+All stages were removed. The container and three tags were verified absent
+after the same scoped cleanup.

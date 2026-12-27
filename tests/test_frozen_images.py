@@ -12,11 +12,11 @@ from cmd_mox import CmdMox, Invocation
 from khufu.adapters.commands import images as commands
 from khufu.adapters.frozen import Frozen, freeze
 from khufu.adapters.ledger import ledger
-from khufu.application.images import execute
-from khufu.application.jobs import advance, recover
+from khufu.application.jobs import recover
 from khufu.domain import jobs
 from khufu.domain.images import Inputs, StaleBuildError
-from tests.job_fixture import JOB, STEP, enqueue
+from tests.image_fixture import run_build, start_worker
+from tests.job_fixture import JOB, STEP
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
@@ -105,10 +105,9 @@ def test_prebuild(tmp_path: Path, source: Path, *, stage: bool) -> None:
             type(frozen), "build", side_effect=AssertionError("Premature build")
         ) as sentinel,
     ):
-        enqueue(store)
-        advance(store, JOB, jobs.State.RUNNING)
+        start_worker(store)
         with pytest.raises(StaleBuildError):
-            execute(store, JOB, STEP, frozen)
+            run_build(store, tmp_path / "state", frozen)
         sentinel.assert_not_called()
         assert not recover(store, JOB).attempts, "Unexpected intent"
 
@@ -205,11 +204,10 @@ def test_command(tmp_path: Path, source: Path, exit_code: int) -> None:
         return IID[7:] + "\n", "", 0
 
     with ledger(state) as store, CmdMox() as mox:
-        enqueue(store)
-        advance(store, JOB, jobs.State.RUNNING)
+        start_worker(store)
         mox.mock("podman").with_stdin("").times(1 if exit_code else 2).runs(intercept)
         mox.replay()
-        identity = execute(store, JOB, STEP, frozen)
+        identity = run_build(store, state, frozen)
     assert seen == ([args] if exit_code else [args, inspect]), "Build vectors changed"
     assert identity == (None if exit_code else IID), "Image identity drift"
     if not exit_code:
@@ -231,16 +229,15 @@ def test_interrupted(tmp_path: Path, source: Path) -> None:
     """A lost response must not be interpreted as a known failure."""
     frozen = freeze(source, tmp_path, PARAMS)
     with ledger(tmp_path / "state") as store:
-        enqueue(store)
-        advance(store, JOB, jobs.State.RUNNING)
+        start_worker(store)
         with (
             mock.patch.object(type(frozen), "build", side_effect=KeyboardInterrupt),
             pytest.raises(KeyboardInterrupt),
         ):
-            execute(store, JOB, STEP, frozen)
+            run_build(store, tmp_path / "state", frozen)
         assert recover(store, JOB).attempts[0].outcome is None, "Invented observation"
         with pytest.raises(jobs.TransitionError):
-            execute(store, JOB, STEP, frozen)
+            run_build(store, tmp_path / "state", frozen)
 
 
 def test_simultaneous(tmp_path: Path, source: Path) -> None:
@@ -277,9 +274,8 @@ def test_simultaneous(tmp_path: Path, source: Path) -> None:
             Verified image identifier.
         """
         with ledger(build.stage.parent / "state") as store:
-            enqueue(store)
-            advance(store, JOB, jobs.State.RUNNING)
-            return execute(store, JOB, STEP, build)
+            start_worker(store)
+            return run_build(store, build.stage.parent / "state", build)
 
     with CmdMox() as mox, ThreadPoolExecutor(max_workers=2) as pool:
         mox.mock("podman").times(4).runs(intercept)

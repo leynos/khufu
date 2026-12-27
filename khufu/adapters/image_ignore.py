@@ -7,6 +7,7 @@ excluded directory when an exception explicitly names that parent.
 import glob
 import re
 import typing as typ
+from pathlib import PurePosixPath
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -69,6 +70,7 @@ def patterns(content: bytes) -> list[tuple[bool, str, re.Pattern[str]]]:
         if any((not pattern, "\\" in pattern, ".." in pattern.split("/"))):
             msg = "Unsupported ignore rule"
             raise ValueError(msg)
+        pattern = str(PurePosixPath(pattern))
         regex = glob.translate(pattern, recursive=True, include_hidden=True)
         compiled.append((line.startswith("!"), pattern, re.compile(regex)))
     return compiled

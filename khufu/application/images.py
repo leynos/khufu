@@ -3,18 +3,45 @@
 import dataclasses as dc
 import typing as typ
 
+from khufu.application.job_controls import mutation
 from khufu.application.jobs import record_change
 from khufu.domain.image_receipts import ImageReceipt, Phase
 from khufu.domain.images import BuildFailedError
 
 if typ.TYPE_CHECKING:
     from khufu.domain.ledger import Digest
-    from khufu.ports.images import FrozenBuild
-    from khufu.ports.ledger import Ledger
+    from khufu.domain.supervision import Worker
+    from khufu.ports import images, ledger, mutation_lock, supervision
+
+
+@dc.dataclass(frozen=True, slots=True)
+class ImageWorker:
+    """Bind the durable claimant to the ledger's mutation locks and wait limit."""
+
+    owner: Worker
+    locks: mutation_lock.MutationLocks
+    timeout: float
 
 
 def execute(
-    store: Ledger, job: Digest, step: Digest, frozen: FrozenBuild
+    store: supervision.ControlStore,
+    worker: ImageWorker,
+    step: Digest,
+    frozen: images.FrozenBuild,
+) -> str | None:
+    """Build under the verified worker's exclusive environment lock.
+
+    Returns
+    -------
+    str | None
+        A confirmed ID or definite failure, for example a non-zero Podman exit.
+    """
+    with mutation(store, worker.locks, worker.owner, timeout=worker.timeout) as job:
+        return _dispatch(store, job.job, step, frozen)
+
+
+def _dispatch(
+    store: ledger.Ledger, job: Digest, step: Digest, frozen: images.FrozenBuild
 ) -> str | None:
     """Record intent, then the actual image ID reference or definite failure.
 

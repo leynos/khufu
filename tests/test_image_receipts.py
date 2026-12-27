@@ -11,13 +11,16 @@ import pytest
 from khufu.adapters import frozen
 from khufu.adapters.image_records import ImageRecords
 from khufu.adapters.ledger import ledger
+from khufu.adapters.mutation_lock import EnvironmentLocks
 from khufu.application import jobs as job_service
-from khufu.application.images import execute
+from khufu.application.images import ImageWorker, execute
 from khufu.domain import jobs
 from khufu.domain.image_receipts import ImageReceipt, Phase
 from khufu.domain.images import BuildFailedError, Inputs
 from khufu.domain.ledger import Digest, LedgerError
+from khufu.ports.mutation_lock import LockBusyError
 from tests import job_fixture as graph
+from tests.image_fixture import OWNER, run_build, start_worker
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
@@ -39,10 +42,13 @@ def staged(tmp_path: Path) -> frozen.Frozen:
     source.mkdir()
     (source / "Dockerfile").write_bytes(b"FROM scratch\n")
     with ledger(tmp_path / "db") as store:
-        graph.enqueue(store)
-        job_service.advance(store, graph.JOB, jobs.State.RUNNING)
+        start_worker(store)
     return frozen.freeze(
-        source, tmp_path, Inputs("linux/amd64", "Dockerfile", (("BUILD_ID", _CANARY),))
+        source,
+        tmp_path,
+        Inputs(
+            "linux/amd64", "Dockerfile", (("TARGET", "preview"), ("BUILD_ID", _CANARY))
+        ),
     )
 
 
@@ -55,7 +61,7 @@ def test_reopen(tmp_path: Path, staged: frozen.Frozen, identity: str | None) -> 
         ledger(directory) as store,
         mock.patch.object(frozen.Frozen, "build", return_value=identity),
     ):
-        built = execute(store, graph.JOB, graph.STEP, staged)
+        built = run_build(store, tmp_path / "db", staged)
         assert built == identity, "Wrong return value"
     with ledger(directory) as reader:
         attempt = job_service.recover(reader, graph.JOB).latest(graph.STEP)
@@ -69,8 +75,20 @@ def test_reopen(tmp_path: Path, staged: frozen.Frozen, identity: str | None) -> 
         assert receipt.nonce == staged.stage.parent.name, "Wrong reservation"
         assert receipt.platform == "linux/amd64", "Wrong platform"
         assert receipt.recipe == "Dockerfile", "Wrong recipe"
-        expected_args = Digest(f'[["BUILD_ID","{_CANARY}"]]'.encode())
+        expected_args = Digest(
+            f'[["BUILD_ID","{_CANARY}"],["TARGET","preview"]]'.encode()
+        )
         assert receipt.arguments == expected_args, "Wrong parameter digest"
+        assert receipt.matches_arguments(plan.parameters), "Reviewed arguments lost"
+        reordered = dc.replace(
+            plan.parameters, arguments=tuple(sorted(plan.parameters.arguments))
+        )
+        assert receipt.matches_arguments(reordered), "Rejected reordered public options"
+        changed = dc.replace(
+            plan.parameters,
+            arguments=(("TARGET", "preview"), ("BUILD_ID", "different")),
+        )
+        assert not receipt.matches_arguments(changed), "Substituted arguments accepted"
         expected = "succeeded" if identity else "failed"
         assert receipt.phase.value == expected, "Wrong terminal phase"
         foreign = reader.image_receipt(graph.JOB, graph.STEP, Digest(b"other"))
@@ -110,7 +128,7 @@ def test_interrupted_write(tmp_path: Path, staged: frozen.Frozen, cut: Phase) ->
             mock.patch.object(frozen.Frozen, "build", return_value=result) as build,
             pytest.raises(InterruptedError),
         ):
-            execute(store, graph.JOB, graph.STEP, staged)
+            run_build(store, tmp_path / "db", staged)
         assert build.called == (expected is Phase.DISPATCHING), "Unsafe dispatch"
     with ledger(directory) as reopened:
         current = reopened.image_receipt(graph.JOB, graph.STEP, staged.plan.attempt)
@@ -126,7 +144,7 @@ def test_interrupted_write(tmp_path: Path, staged: frozen.Frozen, cut: Phase) ->
                 mock.patch.object(frozen.Frozen, "build") as build,
                 pytest.raises(jobs.TransitionError),
             ):
-                execute(reopened, graph.JOB, graph.STEP, staged)
+                run_build(reopened, directory, staged)
             build.assert_not_called()
 
 
@@ -142,6 +160,9 @@ def test_interrupted_command(tmp_path: Path, staged: frozen.Frozen) -> None:
         InterruptedError
             Simulate losing the command response.
         """
+        competing = EnvironmentLocks(directory)
+        with pytest.raises(LockBusyError), competing.hold(Digest.of(b"environment"), 0):
+            pass
         with ledger(directory) as reader:
             current = reader.image_receipt(graph.JOB, graph.STEP, staged.plan.attempt)
             assert current, "Missing committed reservation"
@@ -153,7 +174,7 @@ def test_interrupted_command(tmp_path: Path, staged: frozen.Frozen) -> None:
         mock.patch.object(frozen.Frozen, "build", side_effect=interrupt),
         pytest.raises(InterruptedError),
     ):
-        execute(store, graph.JOB, graph.STEP, staged)
+        run_build(store, tmp_path / "db", staged)
     with ledger(directory) as reopened:
         receipt = reopened.image_receipt(graph.JOB, graph.STEP, staged.plan.attempt)
         assert receipt, "Lost interrupted attempt"
@@ -205,7 +226,7 @@ def test_evidence_tamper(
         ledger(directory) as store,
         mock.patch.object(frozen.Frozen, "build", return_value=_ID),
     ):
-        built = execute(store, graph.JOB, graph.STEP, staged)
+        built = run_build(store, tmp_path / "db", staged)
         assert built == _ID, "Failed before the tamper control"
         receipt = store.image_receipt(graph.JOB, graph.STEP, staged.plan.attempt)
         assert receipt, "Missing outcome"
@@ -239,7 +260,7 @@ def test_command_failure(tmp_path: Path, staged: frozen.Frozen) -> None:
         ledger(tmp_path / "db") as store,
         mock.patch.object(frozen.Frozen, "build", side_effect=BuildFailedError(125)),
     ):
-        result = execute(store, graph.JOB, graph.STEP, staged)
+        result = run_build(store, tmp_path / "db", staged)
         assert result is None, "Failure returned an ID"
         attempt = job_service.recover(store, graph.JOB).latest(graph.STEP)
         assert attempt, "Missing failed attempt"
@@ -275,3 +296,34 @@ def test_invalid_status(staged: frozen.Frozen, status: int) -> None:
     reserved = ImageReceipt.reserve(staged.plan)
     with pytest.raises(LedgerError, match="invalid image receipt"):
         dc.replace(reserved, phase=Phase.FAILED, exit_code=status)
+
+
+def test_locked_build(tmp_path: Path, staged: frozen.Frozen) -> None:
+    """A competing mutation prevents intent and command dispatch."""
+    directory = tmp_path / "db"
+    with (
+        ledger(directory) as store,
+        EnvironmentLocks(directory).hold(Digest.of(b"environment"), 0),
+        mock.patch.object(frozen.Frozen, "build", return_value=_ID) as build,
+    ):
+        with pytest.raises(LockBusyError):
+            run_build(store, tmp_path / "db", staged)
+        build.assert_not_called()
+        assert not job_service.recover(store, graph.JOB).attempts, "Reserved while busy"
+
+
+def test_stale_worker(tmp_path: Path, staged: frozen.Frozen) -> None:
+    """A different invocation may neither reserve nor start a build."""
+    directory = tmp_path / "db"
+    stale = dc.replace(OWNER, invocation="b" * 32)
+    worker = ImageWorker(stale, EnvironmentLocks(directory), timeout=0)
+    with (
+        ledger(directory) as store,
+        mock.patch.object(frozen.Frozen, "build", return_value=_ID) as build,
+    ):
+        with pytest.raises(jobs.TransitionError):
+            execute(store, worker, graph.STEP, staged)
+        build.assert_not_called()
+        assert not job_service.recover(store, graph.JOB).attempts, (
+            "Reserved while stale"
+        )

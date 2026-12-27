@@ -46,15 +46,24 @@ class ImageReceipt:
             The public plan fields and a deterministic parameter digest.
         """
         inputs = plan.parameters
-        options = json.dumps(sorted(inputs.arguments), separators=(",", ":"))
         return cls(
             plan.fingerprint,
             plan.nonce,
             plan.name,
             inputs.platform,
             inputs.recipe,
-            Digest.of(options.encode()),
+            _argument_digest(inputs),
         )
+
+    def matches_arguments(self, inputs: Inputs) -> bool:
+        """Compare a reviewed public argument set without storing the values.
+
+        Returns
+        -------
+        bool
+            True if the names and values match, regardless of declaration order.
+        """
+        return self.arguments == _argument_digest(inputs)
 
     def __post_init__(self) -> None:
         """Reject invalid declarations and inconsistent terminal results.
@@ -139,3 +148,15 @@ class ImageReceipt:
         result = jobs.Result.SUCCESS if self.identity else jobs.Result.FAILURE
         evidence = Digest.of((self.identity or "failed").encode())
         return jobs.Observation(step, self.attempt, result, evidence)
+
+
+def _argument_digest(inputs: Inputs) -> Digest:
+    """Bind the public build options to their canonical representation.
+
+    Returns
+    -------
+    Digest
+        Hash of sorted pairs, for example an empty list for no arguments.
+    """
+    options = json.dumps(sorted(inputs.arguments), separators=(",", ":"))
+    return Digest.of(options.encode())
