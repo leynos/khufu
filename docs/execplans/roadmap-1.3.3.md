@@ -1,7 +1,7 @@
 # 1.3.3. Redact diagnostic events before handler dispatch
 
-Status: Integrated local gates passed with 460 tests. Hosted checks on the
-combination and formal review remain open.
+Status: Local and hosted gates passed for the f5581cb increment. Formal review
+and integration after PR #60 lands remain open.
 
 ## Purpose and conformance basis
 
@@ -31,8 +31,8 @@ output. The serializer cannot infer arbitrary secrets from untrusted prose.
 
 ## Tolerances
 
-Measure staged net lines against 529931e with
-`git diff --cached --numstat 529931e`. Allow 1100 code lines including tests
+Measure staged net lines against `d2ac7a2` with
+`git diff --cached --numstat d2ac7a2`. Allow 1100 code lines including tests
 and features, 70 documentation lines excluding this plan, no configuration
 changes. Reassess before expanding scope or budget. Keep each file below 400
 lines.
@@ -394,3 +394,14 @@ fixture lines and 29 documentation lines outside this plan.
 The candidate at `fbf3daa` with predecessor `d2ac7a2` passed all nine local
 Make gates, including 460 tests. The audit excluded the unpublished local
 package.
+
+### Hosted verification at `f5581cb`
+
+The assessed head was `f5581cbdab17c2c12a55c8680efaf98e690ef0bd` against
+`d2ac7a214064dac583ff5890de0b99d4f6a4581c`. The local suite passed 460 tests.
+Hosted
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52143715311) and
+[CI](https://github.com/leynos/khufu/actions/runs/52143715296) passed on that
+head. PR #60 has since advanced. Require its merge first, then verify the
+landed base, integrated head, local gates, required hosted checks and formal
+review before merging this increment.
