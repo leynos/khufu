@@ -1,10 +1,11 @@
 # 2.3.2. Export and import the qualified image into kind
 
-Status: DRAFT. This task transports the exact image built by 2.3.1 into every
-kind node that can schedule the application. Success is observable when the
-imported OCI image identity is verified on every node, the deployed Pod reports
-the corresponding image ID, and the private archive is independently removed
-after success, failure, and cancellation.
+Status — Reviewed for independent identity work. Live qualification remains
+blocked. This task transports the exact image built by 2.3.1 into every kind
+node that can schedule the application. Success is observable when the imported
+OCI image identity is verified on every node, the deployed Pod reports the
+corresponding image ID, and the private archive is independently removed after
+success, failure, and cancellation.
 
 ## Conformance basis and dependency state
 
@@ -287,3 +288,114 @@ digest, consumer revisions, frozen image fingerprint and ID, archive digest,
 platform manifest/config IDs, per-node import results, Pod image IDs, all
 commands and assertions, cleanup receipts for every path, host blockers, and
 test-owned teardown. Keep secrets and unbounded logs out of the plan.
+
+### Independent identity checkpoint, 27 December 2026
+
+- [x] Reconcile the available predecessor contracts and replay build receipts.
+- [x] Exercise pure archive identity, per-node import and Pod checks from
+  source and the isolated wheel.
+- [ ] Qualify the exact mapping on a live runtime to complete M1.
+- [ ] Complete command effects and archive ownership controls in M2–M4.
+- [ ] Run the installed host witness, final documentation and gates in M5–M6.
+
+Planning checkpoint `fb2ffc6d1d08a44c0ed683ada9a8f57404fa8326` builds on
+[PR 77](https://github.com/leynos/khufu/pull/77) head
+`cc488e4aecd13de9df1a1d428e3a65b5f731022f`, base
+`2605339f97a7b9d7dce0a26b45fb79b3622d8cfc`. At review it was draft with
+`lint-test` failed and `act-validation` passed. The build returns a verified
+config ID on success. Its typed receipt retains phase, attempt, platform,
+fingerprint, name and ID. The reserved path is `image.tar` under the private
+stage parent. It has no export ownership receipt yet.
+
+[PR 81](https://github.com/leynos/khufu/pull/81) head
+`d067aa83bae9c518a940497f5960ff5231c59aef`, base
+`633c013da2ff4101a05ea5d42b866263e9e4c299`, was draft with both hosted checks
+passed. Neither draft had a formal approval decision. Its
+`khufu.application.target.guard` compares a recorded identity with two fresh
+observations immediately before one effect. It does not supply a schedulable
+node list. Integrate that boundary before actual dispatch. Never turn a
+successful comparison into a reusable permission.
+
+The representation relation for this checkpoint is deliberately narrow.
+
+| Evidence    | Required comparison                                                                                     |
+| ----------- | ------------------------------------------------------------------------------------------------------- |
+| Local build | Terminal success, full unique tag and matching config ID                                                |
+| Archive     | Fresh digest equals recorded digest and exactly one matching platform descriptor names the built config |
+| Node        | Unique full container ID, name and matching platform in both snapshots                                  |
+| Runtime     | Successful import, matching tag, CRI config ID and selected repository digest on the same row           |
+| Pod         | Scheduled node, exact tag, `Never` and matching repository-qualified manifest in status                 |
+
+A zero-node report cannot satisfy coverage. Missing nodes remain failed,
+including a missing second observation when the first node succeeded. A
+successful inventory cannot authorize any Pod after membership changes. The
+[developers' guide](../developers-guide.md#check-imported-image-identity)
+documents the call sequence. A real archive decoder still needs to verify the
+descriptor references against their bytes. The controlled dispatcher and
+interruption tests remain pending. A pure predicate cannot prove that a future
+adapter never attempts a pull.
+
+### Verification and installed receipts
+
+The new test failed collection before implementation. The following focused run
+passed 126 cases. SlipCover 1.1.0 passed the 41 identity cases with one pytest
+rewrite warning. Only type-checking imports were missed in the three production
+modules. In separate scratch copies, accepting any successful node failed the
+all-node property, ignoring membership drift failed six cases, omitting status
+identity failed three cases and removing the archive digest check failed the
+changed-export control. All 41 passed after restoration.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_image_identity.py tests/test_image_receipts.py \
+  tests/test_import_boundaries.py::test_production_dependencies tests/test_frozen_images.py tests/test_image_boundaries.py
+uv build --offline --wheel --out-dir "$s/wheel"
+uv venv --python 3.14 "$s/.venv"
+UV_PROJECT_ENVIRONMENT="$s/.venv" uv sync --offline --locked --no-dev --no-build --no-install-project
+uv pip install --offline --no-deps --python "$s/.venv/bin/python" "$s"/wheel/*.whl
+```
+
+Staged package tree `80b0b6fd6ddfd82c31f8410c599e5d35862a6e68` produced wheel
+SHA-256 `d7f169736a3ec3aab121e080436ede79bacafc9bb1c983b6cc3b0d3a64539649` with
+`uv.lock` SHA-256
+`65a4c6911c4999157429f1c8998a3e38ceb38e03061ea5f48eafcc98bea9f059`. Outside the
+checkout, `"$s/.venv/bin/python" -I check.py` in leased `verify232.lXrZZEqy`
+reopened private copies of the three ledgers from
+[2.3.1](roadmap-2.3.1.md#duplication-repair-and-repeated-installed-checks). The
+first copy inherited mode 2700. The ledger correctly refused it. Setting mode
+0700 on the copies allowed replay. The originals were unchanged.
+
+For each successful receipt, render the actual chart with Helm 4.1.1 and the
+local values path below. Select the named application container from the
+Deployment. Both renders produced the exact qualified tag and `Never`.
+
+```sh
+helm template "$app" "$source/charts/$app" --values "$source/$values" \
+  --set-string image.repository=localhost/khufu/build --set-string "image.tag=$nonce" --set-string image.pullPolicy=Never
+```
+
+- Episodic `93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c` used
+  `charts/episodic/values.local.yaml`, nonce
+  `fcdba81208004aa48628ca73c85e22ee`, fingerprint
+  `75d4e75cde3990778bc78f8d0c17027b49d8671a57e171e54a978f085f4809b0` and config
+  `sha256:5f07476edf87cc59d68c461389ff03194e3bbea0f09d1205e95dfa4312deef83`.
+  The historical `bf4d5c3` preview receipt recorded the same config through
+  archive and load. Its loaded and running manifest was
+  `sha256:5f3dbfecb49a95c842878aee155f14fb38e3b9f76582fa749dbc79e7da0f3f49`.
+  This differs from the local source manifest documented by 2.3.1.
+- Corrected Ghillie `2a11d890b2d257edf3108777a4333a5e214ae3ea` used
+  `tests/helm/fixtures/values_local.yaml`, nonce
+  `f2a23c601a614e498ffa442150a5084d`, fingerprint
+  `e46c53002fbbf0fccaf928082c548d6f2582ad377f82504c128306c520df9f47` and config
+  `sha256:1c33e4ba98a8637f2389e1924bab8df0e73bd12d44665b868228bbb78299af28`.
+  Its local manifest
+  `sha256:54b738d62bc3c0d9f48dd352bcbdc1b4df4c8d436c669414e47fd96723578a22`
+  supplied a controlled descriptor only.
+- Pristine Ghillie `bbdfa6177783d620ec905c1f3171669bdb07c6a1` recorded exit 1
+  with no image. The installed policy rejected that export.
+
+The replay combined actual ledger and chart inputs with a controlled archive
+digest, two invented node identities and constructed CRI and Pod observations.
+It verified the association and rejected a missing node. No platform lock, live
+archive, cluster, Pod or registry was involved. There is no live cleanup or
+teardown receipt. Requalify the raw runtime representation, including any
+scheme or index indirection, before claiming real acceptance.

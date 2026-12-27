@@ -805,3 +805,41 @@ existing job history records transitions. A drift refusal raises
 `StaleBuildError`, invalid configuration raises `ValueError` and unreadable
 input propagates `OSError`. A preflight refusal records no intent. A later
 interruption or identity mismatch leaves the dispatch unconfirmed.
+
+### Check imported image identity
+
+The 2.3.2 policy compares observations supplied by trusted adapters. It does
+not export an image, import an archive, schedule a Pod or validate a cluster.
+Keep those effects behind the existing worker, authenticated target guard and
+command catalogue.
+
+1. Reopen the build's `ImageReceipt` and independently inspect its complete
+   local tag and immutable config ID. Give `khufu.domain.image_export.Export`
+   the measured archive digest and its parsed platform descriptors. Exactly one
+   descriptor must match the built platform and config. A local manifest digest
+   can change during transport even when the config ID is stable. Never
+   substitute the source manifest or an OCI index for the selected archive
+   manifest. Call `check_archive` with a fresh digest before import.
+2. Take a nonempty snapshot of schedulable nodes. Bind names to full provider
+   IDs and platforms with `khufu.domain.image_nodes.Node`. Supply one
+   `Inventory` per observed node, keeping each load outcome, tag, CRI config ID
+   and repository digests together. Never combine fields from different runtime
+   records. `khufu.domain.image_identity.Imports` retains successful and failed
+   nodes. Missing observations fail their nodes. Foreign and duplicate
+   observations invalidate the report.
+3. Recheck the target and pass a fresh scheduling snapshot to `deployable`
+   immediately before Pod creation. Any added, removed or replaced node blocks
+   dispatch. Repeat verification before using a new snapshot. Never pull on
+   failure. Both witnessed charts support `Never`. No alternative policy is
+   qualified yet.
+4. Call `verify_pod` for each observed application container. Supply its actual
+   scheduled node, image, pull policy and status image ID. The currently
+   supported form is the repository qualified by the selected manifest digest.
+   Require that exact reference in the node's CRI inventory for the expected
+   config. Other forms fail closed pending live runtime qualification. `Proof`
+   records this association. A single proof cannot certify the entire
+   deployment.
+
+Use the same pure checks in controlled tests and installed qualification.
+Archive ownership, cleanup and authenticated target observations remain
+separate obligations. No image transport command is exposed yet.
