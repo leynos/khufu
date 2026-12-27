@@ -1,4 +1,15 @@
-"""Render one application outcome through the generated CLI parser."""
+"""Own the machine-output boundary for one CLI invocation.
+
+The registry generates a Cyclopts parser from descriptors.COMMANDS and
+binds a Request with automatic printing and exits disabled. This module
+routes help and errors, passes requests to the supplied operation and uses
+schemas.envelope.encode to render Success or Failure on one stream. Concrete
+operation dispatch belongs to the caller.
+
+Route Page outcomes through the command layer and khufu.schemas.bounds using
+the same request identity for selection and encoding. Enforce the wire limit
+on the complete machine response and preserve failure classifications.
+"""
 
 import contextlib
 import dataclasses as dc
@@ -10,13 +21,21 @@ import typing as typ
 import cyclopts
 
 from khufu.cli.descriptors import COMMANDS
-from khufu.cli.registry import NoOperationError, Request, build_app, parse_request
+from khufu.cli.paging import resolve_response
+from khufu.cli.registry import (
+    NoOperationError,
+    Request,
+    argument_pointer,
+    build_app,
+    parse_request,
+)
+from khufu.schemas.bounds import TOO_LARGE, WIRE_LIMIT, Page, wire_size
 from khufu.schemas.envelope import Exit, Failure, Success, encode
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
-type Operation = cabc.Callable[[Request], Success | Failure]
+type Operation = cabc.Callable[[Request], Success | Failure | Page]
 
 _INVALID = Failure(
     Exit.INVALID_INPUT,
@@ -145,12 +164,47 @@ def _dispatch(app: cyclopts.App, argv: tuple[str, ...]) -> Request | Success | F
         return _help(app, argv)
     try:
         return parse_request(app, argv)
-    except cyclopts.CycloptsError, NoOperationError:
-        return _INVALID
+    except (cyclopts.CycloptsError, NoOperationError) as exc:
+        return dc.replace(_INVALID, field=argument_pointer(exc))
+
+
+def _observe(context: Invocation | None, code: str, command: str, stage: str) -> None:
+    """Report only fixed classifications and canonical names on the private sink."""
+    if context is not None and context.report_error is not None:
+        with contextlib.suppress(Exception):
+            context.report_error(code, command, stage)
+
+
+def _overflow(outcome: Success | Failure) -> Failure:
+    """Preserve the coarse classification even for excessive diagnostic data.
+
+    Returns
+    -------
+    Failure
+        A bounded error with no sensitive payload.
+    """
+    error = TOO_LARGE
+    if isinstance(outcome, Failure):
+        error = Failure(outcome.exit, outcome.code, TOO_LARGE.message)
+    document = encode(error, command="", request_id="")
+    if wire_size(document) > WIRE_LIMIT:
+        error = Failure(error.exit, TOO_LARGE.code, TOO_LARGE.message)
+    return error
+
+
+class _Identity(typ.NamedTuple):
+    """Keep the canonical command and its public request identifier together."""
+
+    command: str = ""
+    request_id: str = ""
 
 
 def _render(
-    command: str, outcome: Success | Failure, *, machine: bool, request_id: str = ""
+    identity: _Identity,
+    outcome: Success | Failure,
+    *,
+    machine: bool,
+    context: Invocation | None = None,
 ) -> tuple[Exit, str]:
     """Serialize before selecting the destination so errors cannot mix channels.
 
@@ -159,8 +213,17 @@ def _render(
     tuple[Exit, str]
         A shell exit and complete message.
     """
+    command, request_id = identity
     document = encode(outcome, command=command, request_id=request_id)
+    if machine and wire_size(document) > WIRE_LIMIT:
+        outcome = _overflow(outcome)
+        document = encode(outcome, command=command, request_id=request_id)
     if isinstance(outcome, Failure):
+        if outcome.exit == Exit.INTERNAL and outcome.code in {
+            TOO_LARGE.code,
+            "CONTINUATION_UNAVAILABLE",
+        }:
+            _observe(context, outcome.code, command, "render")
         return outcome.exit, document if machine else outcome.message
     summary = outcome.summary or f"{command} {outcome.status}"
     return Exit.SUCCESS, document if machine else summary
@@ -196,13 +259,32 @@ def _response(
             outcome = parsed
         stage = "render"
         request_id = (
-            context.request_id_factory() if isinstance(outcome, Success) else ""
+            context.request_id_factory() if isinstance(outcome, Success | Page) else ""
         )
-        return _render(command, outcome, machine=machine, request_id=request_id)
-    if context is not None and context.report_error is not None:
-        with contextlib.suppress(Exception):
-            context.report_error(_INTERNAL.code, command, stage)
-    return _render("", _INTERNAL, machine=machine)
+        response = (
+            resolve_response(parsed, command, outcome, request_id)
+            if isinstance(parsed, Request)
+            else parsed
+        )
+        return _render(
+            _Identity(command, request_id), response, machine=machine, context=context
+        )
+    _observe(context, _INTERNAL.code, command, stage)
+    return _render(_Identity(), _INTERNAL, machine=machine)
+
+
+def _write(destination: typ.TextIO, message: str, *, machine: bool) -> None:
+    """Frame machine bytes independently of text encoding and newline policy.
+
+    Text-only sinks such as StringIO receive the same document and one LF.
+    """
+    framed = message + "\n"
+    buffer = getattr(destination, "buffer", None) if machine else None
+    if buffer is None:
+        destination.write(framed)
+    else:
+        buffer.write(framed.encode("utf-8"))
+        buffer.flush()
 
 
 def invoke(
@@ -229,7 +311,7 @@ def invoke(
     try:
         status, message = _response(tokens, operation, machine=machine)
     except KeyboardInterrupt:
-        status, message = _render("", _INTERRUPTED, machine=machine)
+        status, message = _render(_Identity(), _INTERRUPTED, machine=machine)
     destination = stdout if status == Exit.SUCCESS else stderr
-    destination.write(message + "\n")
+    _write(destination, message, machine=machine)
     return int(status)

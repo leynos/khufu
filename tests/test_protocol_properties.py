@@ -1,7 +1,13 @@
-"""Generate outer fields independently of the schema encoder."""
+"""Verify the outer response contract independently of the schema encoder.
+
+Generate field values for khufu.schemas.envelope and inspect request IDs
+from khufu.cli.protocol.invoke. These checks detect type coercion and
+identifier reuse that a single well-formed response would hide.
+"""
 
 import io
 import json
+import re
 import typing as typ
 
 import pytest
@@ -67,3 +73,17 @@ def test_wire_types(key: str, value: object) -> None:
     expected[key] = value
     actual = json.dumps(json.loads(out.getvalue()), sort_keys=True)
     assert actual == json.dumps(expected, sort_keys=True), "Wire types changed"
+
+
+def test_default_request_id() -> None:
+    """Issue fresh, fixed-width hexadecimal identifiers on ordinary calls."""
+    identifiers = set()
+    for _ in range(2):
+        out, err = io.StringIO(), io.StringIO()
+        status = invoke(["doctor"], lambda _: Success({}), stdout=out, stderr=err)
+        assert status == 0, "Default invocation failed"
+        assert not err.getvalue(), "Unexpected diagnostic"
+        request_id = json.loads(out.getvalue())["request_id"]
+        assert re.fullmatch(r"req_[0-9a-f]{16}", request_id), "Invalid identity"
+        identifiers.add(request_id)
+    assert len(identifiers) == 2, "Reused request identifier"

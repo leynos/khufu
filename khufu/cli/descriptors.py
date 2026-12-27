@@ -1,7 +1,7 @@
-"""Immutable CLI vocabulary shared by the parser and command introspection.
+"""Share ordered command signatures between parsing and agent context.
 
-Examples are argv tokens without the executable name. Schema references
-identify logical contracts for later schema generation.
+Examples omit the executable. Schema references name logical contracts.
+Capability flags describe possible effects independently of dry-run mode.
 """
 
 import dataclasses as dc
@@ -9,7 +9,8 @@ import enum
 import re
 import shlex
 
-from khufu.cli.examples import Bindings, Example, aligned, example
+from khufu.cli.examples import SMOKE_PLANS, Bindings, Example, aligned, example
+from khufu.domain.profiles import BUDGETS, DELIVERIES, SETTINGS
 
 
 class Effect(enum.StrEnum):
@@ -43,6 +44,10 @@ class Command:
     examples: tuple[tuple[str, ...], ...]
     expected: tuple[Bindings, ...] = ((),)
     aliases: tuple[str, ...] = ()
+    execution: bool = False
+    network: bool = False
+    local_write: bool = False
+    cluster_write: bool = False
 
     @property
     def schemas(self) -> tuple[str, str]:
@@ -79,6 +84,9 @@ _PARAMETERS = (
     *(_option(name, bool) for name in _BOOL),
     *(_option(name, str) for name in _TEXT),
     _option("limit", int),
+    _option("profile", str),
+    *(_option(key.replace("_", "-"), int) for key in BUDGETS),
+    Parameter("delivery", "--delivery", choices=DELIVERIES),
     Parameter("suite", "--suite", choices=("contract", "smoke", "integration")),
 )
 VOCABULARY = {item.name: item for item in _PARAMETERS}
@@ -86,6 +94,7 @@ COMMON = ("json", "no_input")
 _OBSERVE = ("wait", "wait_timeout")
 SUBMISSION = (*_OBSERVE, "timeout", "idempotency_key", "dry_run")
 _PAGE = ("limit", "cursor")
+_CONTEXT = ("command", "application", "detail", *_PAGE)
 
 
 @dc.dataclass(frozen=True, slots=True)
@@ -95,6 +104,33 @@ class _Inputs:
     required: tuple[str, ...] = ()
     options: tuple[str, ...] = ()
     examples: tuple[Example, ...] = (Example(),)
+    execution: bool = False
+    network: bool = False
+    local_write: bool = False
+    cluster_write: bool = False
+
+    def parameters(self, *, submits: bool) -> tuple[Parameter, ...]:
+        """Resolve leaf options and shared controls in signature order.
+
+        Returns
+        -------
+        tuple[Parameter, ...]
+            Required arguments followed by options and applicable controls.
+        """
+        controls = _controls(submits=submits)
+        names = (*self.required, *self.options, *controls, *COMMON)
+        return tuple(VOCABULARY[name] for name in names)
+
+
+def _controls(*, submits: bool) -> tuple[str, ...]:
+    """Gather the controls shared by submissions.
+
+    Returns
+    -------
+    tuple[str, ...]
+        Empty for reads such as jobs get.
+    """
+    return SUBMISSION if submits else ()
 
 
 _EMPTY = _Inputs()
@@ -115,68 +151,64 @@ def _command(
         One descriptor including any shared submission controls.
     """
     tokens = tuple(shlex.split(path))
-    controls = SUBMISSION if submits else ()
-    names = (*inputs.required, *inputs.options, *controls, *COMMON)
     return Command(
         tokens,
         effect,
-        tuple(VOCABULARY[name] for name in names),
+        inputs.parameters(submits=submits),
         frozenset(inputs.required),
         submits,
         tuple((*tokens, *sample.argv) for sample in inputs.examples),
         expected=tuple(sample.expected for sample in inputs.examples),
+        execution=inputs.execution or submits,
+        network=inputs.network or submits,
+        local_write=submits or inputs.local_write,
+        cluster_write=inputs.cluster_write or effect == Effect.CLUSTER,
     )
 
 
-def _identified(
-    path: str,
-    identifier: str,
-    effect: Effect = Effect.READ,
-    *,
-    submits: bool = False,
-) -> Command:
-    """Describe a command with a single required positional identifier.
+def _identifier(value: str, *, local_write: bool = False) -> _Inputs:
+    """Define one required identifier.
 
     Returns
     -------
-    Command
-        A leaf with an illustrative identifier.
+    _Inputs
+        A positional input with an illustrative binding.
     """
-    sample = example(identifier, identifier=identifier)
-    inputs = _Inputs(required=("identifier",), examples=(sample,))
-    return _command(path, effect, inputs, submits=submits)
+    samples = (example(value, identifier=value),)
+    return _Inputs(("identifier",), examples=samples, local_write=local_write)
 
 
+_FEEDBACK = _Inputs(local_write=True, options=("job", "command"))
+_PROFILE_DELETE = _identifier("local", local_write=True)
+_PROFILE_WRITE = _Inputs(
+    local_write=True,
+    required=("identifier",),
+    options=SETTINGS,
+    examples=(example("local --cpu 2", identifier="local", cpu=2),),
+)
+
+_PRUNE = _Inputs(options=("job",), local_write=True)
 COMMANDS = (
-    _command("doctor"),
+    _command("doctor", inputs=_Inputs(execution=True)),
     _command("app list", inputs=_Inputs(options=_PAGE)),
-    _identified("app get", "episodic"),
+    _command("app get", inputs=_identifier("episodic")),
     _command(
         "plan create",
         Effect.LOCAL,
         inputs=_Inputs(
+            local_write=True,
+            execution=True,
             required=("app", "suite"),
-            options=("dry_run",),
-            examples=(
-                example(
-                    "--app ghillie --suite smoke --json",
-                    app="ghillie",
-                    suite="smoke",
-                    json=True,
-                ),
-                example(
-                    "--app episodic --suite smoke --json",
-                    app="episodic",
-                    suite="smoke",
-                    json=True,
-                ),
-            ),
+            options=("dry_run", "profile"),
+            examples=SMOKE_PLANS,
         ),
     ),
-    _identified("plan get", "plan_7e4c"),
+    _command("plan get", inputs=_identifier("plan_7e4c")),
     _command("environment create", Effect.CLUSTER, submits=True),
-    _identified("environment update", "env_5c9a", Effect.CLUSTER, submits=True),
-    _identified("environment get", "env_5c9a"),
+    _command(
+        "environment update", Effect.CLUSTER, _identifier("env_5c9a"), submits=True
+    ),
+    _command("environment get", inputs=_identifier("env_5c9a")),
     _command("environment list", inputs=_Inputs(options=_PAGE)),
     _command(
         "environment delete",
@@ -184,6 +216,7 @@ COMMANDS = (
         inputs=_Inputs(
             required=("identifier",),
             options=("force", "allow_data_loss"),
+            cluster_write=True,
             examples=(
                 example(
                     "env_5c9a --dry-run --json",
@@ -208,6 +241,7 @@ COMMANDS = (
         Effect.CLUSTER,
         inputs=_Inputs(
             required=("plan",),
+            options=("profile",),
             examples=(
                 example(
                     "--plan plan_7e4c --idempotency-key ghillie-pr-42-smoke "
@@ -238,9 +272,19 @@ COMMANDS = (
         ),
     ),
     _command("jobs list", inputs=_Inputs(options=_PAGE)),
-    _identified("jobs cancel", "job_93bd", Effect.LOCAL),
-    _identified("jobs resume", "job_93bd", Effect.CLUSTER, submits=True),
-    _command("jobs prune", Effect.DESTRUCTIVE),
+    _command(
+        "jobs cancel",
+        Effect.CLUSTER,
+        _Inputs(
+            required=("identifier",),
+            local_write=True,
+            execution=True,
+            network=True,
+            examples=(example("job_93bd", identifier="job_93bd"),),
+        ),
+    ),
+    _command("jobs resume", Effect.CLUSTER, _identifier("job_93bd"), submits=True),
+    _command("jobs prune", Effect.DESTRUCTIVE, _PRUNE),
     _command(
         "logs get",
         inputs=_Inputs(
@@ -259,9 +303,11 @@ COMMANDS = (
     ),
     _command(
         "report get",
+        Effect.LOCAL,
         inputs=_Inputs(
             required=("identifier",),
-            options=("deliver",),
+            options=("deliver", *_PAGE),
+            local_write=True,
             examples=(
                 example(
                     "report_93bd --deliver file:./validation-report.json --json",
@@ -272,23 +318,21 @@ COMMANDS = (
             ),
         ),
     ),
-    _command("endpoint create", Effect.CLUSTER, submits=True),
-    _identified("endpoint get", "endpoint_1"),
+    _command("endpoint create", Effect.LOCAL, submits=True),
+    _command("endpoint get", inputs=_identifier("endpoint_1")),
     _command("endpoint list", inputs=_Inputs(options=_PAGE)),
-    _identified("endpoint delete", "endpoint_1", Effect.DESTRUCTIVE, submits=True),
-    _identified("profile create", "local", Effect.LOCAL),
-    _identified("profile update", "local", Effect.LOCAL),
-    _command("profile get", inputs=_Inputs(options=("identifier",))),
+    _command(
+        "endpoint delete", Effect.DESTRUCTIVE, _identifier("endpoint_1"), submits=True
+    ),
+    _command("profile create", Effect.LOCAL, _PROFILE_WRITE),
+    _command("profile update", Effect.LOCAL, _PROFILE_WRITE),
+    _command("profile get", inputs=_Inputs(options=("identifier", *SETTINGS))),
     _command("profile list", inputs=_Inputs(options=_PAGE)),
-    _identified("profile delete", "local", Effect.DESTRUCTIVE),
-    _command(
-        "feedback create", Effect.LOCAL, inputs=_Inputs(options=("job", "command"))
-    ),
-    _identified("feedback get", "feedback_1"),
+    _command("profile delete", Effect.DESTRUCTIVE, _PROFILE_DELETE),
+    _command("feedback create", Effect.LOCAL, _FEEDBACK),
+    _command("feedback get", inputs=_identifier("feedback_1")),
     _command("feedback list", inputs=_Inputs(options=_PAGE)),
-    _command(
-        "agent-context", inputs=_Inputs(options=("command", "application", "detail"))
-    ),
+    _command("agent-context", inputs=_Inputs(options=_CONTEXT)),
     _command("skill-path"),
     _command("tui"),
 )
@@ -327,29 +371,13 @@ def _validate_parameters(item: Command) -> None:
     if not set(item.parameters).issubset(VOCABULARY.values()):
         msg = f"Inconsistent parameter vocabulary: {item.path}"
         raise ValueError(msg)
-    if not _required_names(item) <= names:
+    if not {*COMMON, *item.required, *_controls(submits=item.submits)} <= names:
         msg = f"Missing parameters: {item.path}"
         raise ValueError(msg)
 
 
-def _required_names(item: Command) -> set[str]:
-    """Collect controls separately from vocabulary checks.
-
-    Returns
-    -------
-    set[str]
-        Names that this command must expose.
-    """
-    required = {*COMMON, *item.required}
-    if item.submits:
-        required.update(SUBMISSION)
-    return required
-
-
 def validate(item: Command) -> None:
-    """Check a descriptor before registration.
-
-    For example, validate(COMMANDS[0]) accepts the doctor descriptor.
+    """Check a descriptor, for example validate(COMMANDS[0]) accepts doctor.
 
     Raises
     ------

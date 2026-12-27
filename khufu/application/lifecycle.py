@@ -10,7 +10,7 @@ import typing as typ
 
 from khufu.application.jobs import recover
 from khufu.domain.jobs import Phase, Run, State
-from khufu.domain.ledger import Digest, Job
+from khufu.domain.ledger import Digest, Idempotency, Job, Plan
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -22,8 +22,8 @@ if typ.TYPE_CHECKING:
 _TERMINAL = frozenset({State.SUCCEEDED, State.FAILED, State.CANCELLED, State.TIMED_OUT})
 
 
-def _unresolved(run: Run) -> bool:
-    """Identify uncertain work, for example _unresolved(recovered).
+def unresolved(run: Run) -> bool:
+    """Identify uncertain work, for example unresolved(recovered).
 
     Returns
     -------
@@ -56,7 +56,7 @@ def _settle(store: ControlStore, owner: Worker) -> State:
             return run.state
         if not current.stop:
             return run.state
-        target = State.INTERRUPTED if _unresolved(run) else State.CANCELLED
+        target = State.INTERRUPTED if unresolved(run) else State.CANCELLED
         store.record(job, target, None)
         return target
 
@@ -96,7 +96,7 @@ def cancel(
     return _settle(store, owner)
 
 
-def resume(store: ControlStore, expected: Job) -> State:
+def resume(store: ControlStore, expected: Job, *, key: Digest | None = None) -> State:
     """Begin reconciliation, for example resume(store, frozen_job).
 
     Returns
@@ -114,6 +114,13 @@ def resume(store: ControlStore, expected: Job) -> State:
         if store.lookup(Job, job) != expected:
             message = "stale job identity"
             raise ValueError(message)
+        if store.lookup(Plan, expected.plan, expected.environment) != Plan(
+            expected.plan, expected.environment
+        ):
+            message = "stale plan identity"
+            raise ValueError(message)
+        if key is not None:
+            _bind_resume(store, expected, key)
         run = recover(store, job)
         if run.state is not State.INTERRUPTED:
             return run.state
@@ -136,10 +143,31 @@ def prune(store: ControlStore, job: Digest) -> bool:
         if store.control(job) == "pruned":
             return False
         run = recover(store, job)
-        if run.state not in _TERMINAL or _unresolved(run):
+        if run.state not in _TERMINAL or unresolved(run):
             return False
         worker = store.worker(job)
         if worker and not (worker.stop or worker.denied):
             return False
         store.discard(job)
         return True
+
+
+def _bind_resume(store: ControlStore, expected: Job, key: Digest) -> None:
+    """Bind the resume key to the original job inside the same transaction.
+
+    Raises
+    ------
+    ValueError
+        A different job already reserved this scoped key.
+    """
+    from khufu.domain.submission import Request
+
+    plan = Plan(expected.plan, expected.environment)
+    scope = Request(plan, ("jobs", "resume"), key).scope
+    desired = Idempotency(expected.environment, scope, key, expected.job)
+    prior = store.lookup(Idempotency, expected.environment, scope, key)
+    if prior is None:
+        store.insert(desired)
+    elif prior != desired:
+        message = "conflicting resume key"
+        raise ValueError(message)

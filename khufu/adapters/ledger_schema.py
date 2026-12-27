@@ -1,4 +1,8 @@
-"""Canonical schema and exact version verification for local storage."""
+"""Describe the ledger's closed SQLite schema.
+
+The ledger adapter uses these declarations both to initialize storage and to
+refuse schema drift on reopen. Value codecs preserve the domain vocabulary.
+"""
 
 import dataclasses as dc
 import typing as typ
@@ -82,12 +86,7 @@ TABLES: dict[type[model.Record], _Table] = {
 }
 
 
-CURRENT_VERSION = 4
-SERVICE_VERSION = 3
-CONTROLS = (
-    "CREATE TABLE controls (job BLOB NOT NULL PRIMARY KEY REFERENCES jobs,"
-    " pruned INTEGER NOT NULL CHECK(pruned IN (0,1))) STRICT"
-)
+CURRENT_VERSION = 5
 HISTORY_VERSION = 2
 WORKERS = (
     "CREATE TABLE workers (job BLOB NOT NULL REFERENCES jobs,"
@@ -123,12 +122,15 @@ def verify(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
     expected = set(map(_Table.ddl, TABLES.values())) if version else set()
     if version >= HISTORY_VERSION:
         expected.update(extension)
-    if version >= SERVICE_VERSION:
+    if version >= WORKER_VERSION:
         expected.add(WORKERS)
+    if version >= EVENT_VERSION:
+        expected.add(WORKER_EVENTS)
     if version == CURRENT_VERSION:
         expected.add(CONTROLS)
     if (
-        version not in {0, 1, HISTORY_VERSION, SERVICE_VERSION, CURRENT_VERSION}
+        version
+        not in {0, 1, HISTORY_VERSION, WORKER_VERSION, EVENT_VERSION, CURRENT_VERSION}
         or actual != expected
     ):
         message = "unsupported ledger schema"
@@ -137,6 +139,27 @@ def verify(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
 
 
 _WIDTH = 32
+
+
+def restore_digest(stored: bytes) -> model.Digest:
+    """Decode an opaque SQLite reference, for example restore_digest(row[0]).
+
+    Returns
+    -------
+    model.Digest
+        A previously hashed identity without a second round of hashing.
+
+    Raises
+    ------
+    LedgerError
+        If storage returned a malformed reference.
+    """
+    if type(stored) is not bytes or len(stored) != _WIDTH:
+        message = "invalid ledger identity"
+        raise model.LedgerError(message)
+    digest = object.__new__(model.Digest)
+    object.__setattr__(digest, "value", stored)
+    return digest
 
 
 def bind_digest(value: model.Digest) -> bytes:
@@ -169,5 +192,19 @@ def decode_event(row: tuple[bytes, bytes, int]) -> model.Event:
     """
     event, step, kind = row
     return model.Event(
-        model.Digest._restore(event), model.Digest._restore(step), model.EventKind(kind)
+        restore_digest(event), restore_digest(step), model.EventKind(kind)
     )
+
+
+WORKER_VERSION = 3
+WORKER_EVENTS = (
+    "CREATE TABLE worker_events (job BLOB NOT NULL,attempt INTEGER NOT NULL,"
+    "event TEXT NOT NULL CHECK(length(event)=32),PRIMARY KEY(job,attempt),"
+    "FOREIGN KEY(job,attempt) REFERENCES workers(job,attempt) ON DELETE CASCADE) STRICT"
+)
+
+EVENT_VERSION = 4
+CONTROLS = (
+    "CREATE TABLE controls (job BLOB NOT NULL PRIMARY KEY REFERENCES jobs,"
+    " pruned INTEGER NOT NULL CHECK(pruned IN (0,1))) STRICT"
+)

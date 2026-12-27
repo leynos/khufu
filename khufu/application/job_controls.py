@@ -19,12 +19,14 @@ if typ.TYPE_CHECKING:
 
     from khufu.domain.ledger import Digest
     from khufu.domain.supervision import Worker
-    from khufu.ports.ledger import Ledger
+    from khufu.ports.ledger import LedgerReader
     from khufu.ports.mutation_lock import MutationLocks
     from khufu.ports.supervision import ControlStore
 
 
-def observe(store: Ledger, job: Digest, *, wait: float | None = None) -> State | None:
+def observe(
+    store: LedgerReader, job: Digest, *, wait: float | None = None
+) -> State | None:
     """Observe without changing the job, for example observe(store, job, wait=2).
 
     Returns

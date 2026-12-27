@@ -7,7 +7,7 @@ from khufu.ports.ledger import Ledger
 if typ.TYPE_CHECKING:
     from khufu.domain.ledger import Digest
     from khufu.domain.submission import Manager
-    from khufu.domain.supervision import Attempt, Observation, Start, Worker
+    from khufu.domain.supervision import Accepted, Attempt, Observation, Start, Worker
 
 
 class Supervisor(typ.Protocol):
@@ -17,7 +17,7 @@ class Supervisor(typ.Protocol):
         """Return evidence for the reachable local user manager."""
         ...
 
-    def start(self, attempt: Attempt) -> Start:
+    def start(self, attempt: Attempt) -> Start | Accepted:
         """Request exactly one detached start."""
         ...
 
@@ -42,14 +42,22 @@ class WorkerStore(Ledger, typ.Protocol):
         ...
 
 
-class ControlStore(WorkerStore, typ.Protocol):
-    """Expose durable cancellation requests and retention under one writer."""
+class JobIndex(typ.Protocol):
+    """Expose the same visible job identities to controls and observers."""
+
+    def selected(self, reference: bytes) -> Digest | None:
+        """Resolve one complete identifier, excluding retention tombstones."""
+        ...
 
     def job_ids(
         self, *, after: Digest | None = None, environment: Digest | None = None
     ) -> tuple[Digest, ...]:
         """Read a stable page excluding pruned records."""
         ...
+
+
+class ControlStore(WorkerStore, JobIndex, typ.Protocol):
+    """Expose durable cancellation requests and retention under one writer."""
 
     def control(self, job: Digest) -> str | None:
         """Read a cancellation request, retention tombstone or absent marker."""
