@@ -361,8 +361,8 @@ illustrative.
   "command": "run.create",
   "request_id": "req_671d",
   "status": "succeeded",
-  "job_id": "job_93bd",
-  "environment_id": "env_5c9a",
+  "job_id": "job_93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd",
+  "environment_id": "env_5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a",
   "result": {
     "plan_id": "plan_7e4c",
     "report_id": "report_93bd",
@@ -775,10 +775,12 @@ owned Jobs. Availability still depends on the installed handlers.
 ### Observe and control a local job
 
 Use `khufu jobs list --json` to find complete job identifiers. The default page
-has up to 20 entries. Use `--limit` and pass the returned `next_cursor` to
-`--cursor` with the same limit. If jobs were added or pruned, restart the
-listing. A job identifier is `job_` followed by all 64 hexadecimal digits from
-the receipt. Prefixes cannot select a job.
+has up to 20 entries, with a maximum `--limit` of 200. To select one
+environment, pass `--environment` with the full `env_` identifier and all 64
+lowercase hexadecimal digits. Pass `next_cursor` back as `--cursor` with the
+same limit and filter. If jobs were added or pruned, restart the listing. A job
+identifier is `job_` followed by all 64 hexadecimal digits from the receipt.
+Prefixes cannot select a job.
 
 With `JOB` set to the identifier, inspect the current state or wait for a
 terminal outcome.
@@ -790,8 +792,9 @@ khufu jobs get "$JOB" --wait --wait-timeout 60s --json
 
 A plain read succeeds even for a failed job. A waiter returns 7 for a failed or
 cancelled job, 9 for a job deadline, and 10 for interrupted or indeterminate
-work. The error code `WAIT_TIMEOUT` distinguishes observer expiry (also 9) from
-`JOB_TIMED_OUT`. Pressing Ctrl+C ends the observer with exit 130. Neither
+work. A worker lock expiry returns retryable conflict 5 (`JOB_BUSY`). The
+retryable error `WAIT_TIMEOUT` distinguishes observer expiry (also 9) from the
+terminal `JOB_TIMED_OUT` error. Ctrl+C ends the observer with exit 130. Neither
 observer expiry nor Ctrl+C cancels the worker. Use positive whole durations with
 `ms`, `s`, `m` or `h`. Supplying `--wait-timeout` implies waiting.
 
@@ -800,11 +803,13 @@ returns 10. Inspect the job again before deciding whether to retry.
 `khufu jobs resume "$JOB" --dry-run` shows the recovery lock budget and its
 source. An explicit `--timeout` overrides the resolved profile deadline. Lock
 contention returns retryable conflict 5. Resume checks the saved job and plan
-and enters reconciliation only after the previous worker stops. It reports
-`RECONCILIATION_REQUIRED` when external evidence is still needed. No unresolved
+and enters reconciliation only after the previous worker stops or its loss is
+confirmed. A definite failure can settle as `failed`. Missing evidence or an
+unavailable continuation leaves the result `indeterminate`. No unresolved
 application operation is replayed automatically.
 
 Use `khufu jobs prune --job "$JOB"` to remove one completed job's local detail.
 Omitting the selection or selecting active or uncertain work returns a policy
-refusal. Pruning keeps the submission key and shared content. It does not
-remove clusters.
+refusal. If the named service lacks a matching recorded invocation, Khufu
+retains the job and reports `JOB_ORPHAN` with exit 6. Pruning keeps the
+submission key and shared content. It does not remove clusters.

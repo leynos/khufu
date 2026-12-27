@@ -185,7 +185,7 @@ def test_resume_profile_and_lock(
     _call(10, *command, "--idempotency-key", "recover-a")
     _call(10, *command, "--idempotency-key", "recover-a")
     with read_ledger(state) as reader:
-        assert recover(reader, job.job).state is State.RECONCILING, "Repeated effect"
+        assert recover(reader, job.job).state is State.INDETERMINATE, "Repeated effect"
 
 
 def test_resume_validation(state: Path, job: Job) -> None:
@@ -317,3 +317,20 @@ def test_invalid_profile_budget(job: Job, monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setenv("KHUFU_DEADLINE_SECONDS", invalid)
     refusal = _call(2, "jobs", "resume", _name(job), "--dry-run")
     assert invalid not in json.dumps(refusal), "Leaked invalid setting"
+
+
+def test_prune_foreign_service(state: Path, job: Job) -> None:
+    """A same-name live unit without an owned invocation blocks retention."""
+    from khufu.adapters.commands.supervision import UserServices
+    from khufu.domain.supervision import Attempt, Observation
+    from tests.submission_fixture import snapshot
+
+    with ledger(state) as store:
+        advance(store, job.job, State.CANCELLED)
+    before = snapshot(state)
+    foreign = Observation("loaded", "active", "success", "c" * 32)
+    with mock.patch.object(UserServices, "inspect", return_value=foreign) as read:
+        result = _call(6, "jobs", "prune", "--job", _name(job))
+    read.assert_called_once_with(Attempt(job.job))
+    assert result["error"]["code"] == "JOB_ORPHAN", "Orphan not classified"
+    assert snapshot(state) == before, "Foreign service caused a deletion"

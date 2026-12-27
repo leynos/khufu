@@ -123,11 +123,13 @@ def verify(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
     if version >= HISTORY_VERSION:
         expected.update(extension)
     additions = {
-        WORKER_VERSION: WORKERS,
-        EVENT_VERSION: WORKER_EVENTS,
+        WORKER_VERSION: (WORKERS,),
+        EVENT_VERSION: (WORKER_EVENTS,),
         CURRENT_VERSION: CONTROLS,
     }
-    expected.update(ddl for since, ddl in additions.items() if version >= since)
+    for since, declarations in additions.items():
+        if version >= since:
+            expected.update(declarations)
     if version not in {0, 1, HISTORY_VERSION, *additions} or actual != expected:
         message = "unsupported ledger schema"
         raise model.LedgerError(message)
@@ -201,6 +203,13 @@ WORKER_EVENTS = (
 
 EVENT_VERSION = 4
 CONTROLS = (
-    "CREATE TABLE controls (job BLOB NOT NULL PRIMARY KEY REFERENCES jobs,"
-    " pruned INTEGER NOT NULL CHECK(pruned IN (0,1))) STRICT"
+    (
+        "CREATE TABLE controls (sequence INTEGER PRIMARY KEY,"
+        " job BLOB NOT NULL UNIQUE,environment BLOB NOT NULL,"
+        " revision BLOB NOT NULL DEFAULT(randomblob(32)) CHECK(length(revision)=32),"
+        " pruned INTEGER CHECK(pruned IN (0,1)),"
+        " FOREIGN KEY(job,environment) REFERENCES jobs(job,environment)) STRICT"
+    ),
+    "CREATE INDEX visible_jobs ON controls(job) WHERE pruned IS NOT 1",
+    "CREATE INDEX environment_jobs ON controls(environment,job) WHERE pruned IS NOT 1",
 )

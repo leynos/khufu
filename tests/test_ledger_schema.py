@@ -326,3 +326,21 @@ def test_control_migration(tmp_path: Path) -> None:
         assert updated.job_ids() == (JOB,), "lost legacy job"
         assert not updated.cancelling(JOB), "invented cancellation"
         assert updated.control(JOB) is None, "invented control marker"
+
+
+def test_unpublished_control_shape(tmp_path: Path) -> None:
+    """An obsolete same-version development ledger must remain untouched."""
+    from tests.job_fixture import enqueue
+
+    with ledger(tmp_path) as store:
+        enqueue(store)
+    path = tmp_path / "ledger.db"
+    with contextlib.closing(sqlite3.connect(path)) as db, db:
+        db.execute("DROP TABLE controls")
+        db.execute(
+            "CREATE TABLE controls (job BLOB NOT NULL PRIMARY KEY REFERENCES jobs,"
+            " pruned INTEGER NOT NULL CHECK(pruned IN (0,1))) STRICT"
+        )
+    before = path.read_bytes()
+    require_refusal(tmp_path, "unsupported ledger schema")
+    assert path.read_bytes() == before, "Unpublished shape rewritten"

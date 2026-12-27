@@ -8,14 +8,16 @@ Retention is always an explicit request for one selected terminal identity.
 import time
 import typing as typ
 
+from khufu.application.job_controls import Observers, reconcile
 from khufu.application.jobs import recover
 from khufu.domain.jobs import Phase, Run, State
 from khufu.domain.ledger import Digest, Idempotency, Job, Plan
+from khufu.domain.supervision import Attempt, Verdict, Worker
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
-    from khufu.domain.supervision import Worker
+    from khufu.domain.supervision import Observation
     from khufu.ports.supervision import ControlStore
 
 
@@ -51,7 +53,7 @@ def _stopped(current: Worker | None, owner: Worker) -> bool:
     return (current.attempt, current.invocation) == (owner.attempt, owner.invocation)
 
 
-def _settle(store: ControlStore, owner: Worker) -> State:
+def _settle(store: ControlStore, owner: Worker, prior: State, *, gone: bool) -> State:
     """Recheck the attempt and finalizer after releasing the writer to stop.
 
     Returns
@@ -63,7 +65,10 @@ def _settle(store: ControlStore, owner: Worker) -> State:
     with store.transaction():
         run = recover(store, job)
         current = store.worker(job)
-        if run.state is not State.RUNNING or not _stopped(current, owner):
+        if run.state is not prior:
+            return run.state
+        confirmed = current == owner and gone
+        if not confirmed and not _stopped(current, owner):
             return run.state
         target = State.INTERRUPTED if unresolved(run) else State.CANCELLED
         store.record(job, target, None)
@@ -97,6 +102,8 @@ def cancel(
     store: ControlStore,
     job: Digest,
     stop: cabc.Callable[[Worker], bool],
+    *,
+    inspect: cabc.Callable[[Attempt], Observation | None] | None = None,
 ) -> State:
     """Request cancellation, for example cancel(store, job, service.stop).
 
@@ -113,11 +120,10 @@ def cancel(
         store.request_cancel(job)
         if owner is None:
             return _cancel_unclaimed(store, job, run.state)
-    if not owner.invocation or owner.denied:
-        return run.state
-    if not owner.stop and stop(owner):
+    can_stop = owner.invocation and _retained(owner)
+    if can_stop and stop(owner):
         _await_finalizer(store, owner)
-    return _settle(store, owner)
+    return _settle(store, owner, run.state, gone=Observers(inspect).gone(owner))
 
 
 def _verify_resume(store: ControlStore, expected: Job) -> None:
@@ -137,7 +143,16 @@ def _verify_resume(store: ControlStore, expected: Job) -> None:
         raise ValueError(message)
 
 
-def resume(store: ControlStore, expected: Job, *, key: Digest | None = None) -> State:
+_NO_OBSERVERS = Observers()
+
+
+def resume(
+    store: ControlStore,
+    expected: Job,
+    *,
+    key: Digest | None = None,
+    observers: Observers = _NO_OBSERVERS,
+) -> State:
     """Begin reconciliation, for example resume(store, frozen_job).
 
     Returns
@@ -146,18 +161,21 @@ def resume(store: ControlStore, expected: Job, *, key: Digest | None = None) -> 
         The current state or a reconciliation barrier. No effect is replayed.
     """
     job = expected.job
+    owner = store.worker(job)
+    gone = owner is None or observers.gone(owner)
     with store.transaction():
         _verify_resume(store, expected)
         if key is not None:
             _bind_resume(store, expected, key)
         run = recover(store, job)
-        if run.state is not State.INTERRUPTED:
+        if run.state not in {State.INTERRUPTED, State.RECONCILING}:
             return run.state
-        owner = store.worker(job)
-        if owner is not None and not owner.stop:
+        if not gone or store.worker(job) != owner:
             return run.state
-        store.record(job, State.RECONCILING, None)
-        return State.RECONCILING
+        if run.state is State.INTERRUPTED:
+            store.record(job, State.RECONCILING, None)
+        store.clear_cancel(job)
+    return reconcile(store, job, owner, observers)
 
 
 def _retained(worker: Worker | None) -> bool:
@@ -169,6 +187,22 @@ def _retained(worker: Worker | None) -> bool:
         Whether a service may still own this job.
     """
     return bool(worker and not any((worker.stop, worker.denied)))
+
+
+def orphan_candidate(
+    store: ControlStore,
+    job: Digest,
+    inspect: cabc.Callable[[Attempt], Observation | None],
+) -> bool:
+    """Inspect one deterministic unit without adopting or signalling it.
+
+    Returns
+    -------
+    bool
+        True if the service lacks a matching recorded invocation.
+    """
+    owner = store.worker(job) or Worker(Attempt(job))
+    return owner.classify(inspect(owner.attempt)) is Verdict.ORPHAN
 
 
 def prune(store: ControlStore, job: Digest) -> bool:

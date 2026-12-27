@@ -68,8 +68,28 @@ if typ.TYPE_CHECKING:
     from khufu.ports.supervision import WorkerStore
 
 
+def _contend(store: WorkerStore, host: UserServices, request: Request) -> None:
+    """Require a second production service to time out before any effect."""
+    env = request.plan.environment
+    contender = Request(request.plan, request.operation, Digest(b"contender"))
+    supervise(store, host, contender, Manager(env, os.getuid()))
+    key = store.lookup(Idempotency, env, contender.scope, contender.key)
+    assert key, "Missing competing submission"
+    _wait(lambda: getattr(store.worker(key.job), "stop", None))
+    owner = store.worker(key.job)
+    assert owner, "No competing worker"
+    assert owner.stop, "No competing finalizer"
+    assert (owner.stop.result, owner.stop.status) == ("exit-code", "5"), "Lock bypass"
+    name = "job_" + key.job.value.hex()
+    result = asyncio.run(_command(5, "jobs", "get", name, "--wait"))
+    assert result["error"]["code"] == "JOB_BUSY", "Lock timeout misclassified"
+    assert result["error"]["retryable"], "Conflict not retryable"
+    _wait(lambda: getattr(host.inspect(owner.attempt), "load", None) == "not-found")
+    print(name, "lock conflict", owner.invocation, "collected")
+
+
 def _observers(
-    store: WorkerStore, host: UserServices, attempt: Attempt, query: tuple[str, ...]
+    store: WorkerStore, host: UserServices, attempt: Attempt, request: Request
 ) -> None:
     """Hold until two separately launched observers leave the worker intact."""
     directory = host.directory
@@ -77,6 +97,8 @@ def _observers(
         _wait((directory / "ready").exists)
         owner = store.worker(attempt.job)
         assert owner, "No claimed worker"
+        _contend(store, host, request)
+        query = ("jobs", "get", "job_" + attempt.job.value.hex(), "--wait")
         for code, options in ((9, ("--wait-timeout", "50ms")), (130, ())):
             result = asyncio.run(_command(code, *query, *options))
             assert result["status"] == "error", "Missing failure envelope"
@@ -105,7 +127,7 @@ def witness(root: Path) -> None:
         attempt = Attempt(key.job)
         name = "job_" + key.job.value.hex()
         query = ("jobs", "get", name, "--wait")
-        _observers(store, host, attempt, query)
+        _observers(store, host, attempt, req)
         _wait(lambda: getattr(store.worker(key.job), "stop", None))
         reply = asyncio.run(_command(0, *query))
         assert reply["result"]["state"] == "succeeded", "Missing terminal state"
@@ -117,8 +139,8 @@ def witness(root: Path) -> None:
 
 def _controls(name: str) -> None:
     """Check all public control routes with the same installed command."""
-    listing = asyncio.run(_command(0, "jobs", "list", "--limit", "1"))
-    assert listing["result"]["items"] == [name], "Missing public identity"
+    listing = asyncio.run(_command(0, "jobs", "list", "--limit", "2"))
+    assert name in listing["result"]["items"], "Missing public identity"
     asyncio.run(_command(0, "profile", "create", "local", "--deadline-seconds", "7"))
     with mock.patch.dict(os.environ, {"KHUFU_PROFILE": "local"}):
         preview = asyncio.run(_command(0, "jobs", "resume", name, "--dry-run"))
