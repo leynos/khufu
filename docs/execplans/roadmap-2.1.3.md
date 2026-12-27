@@ -134,7 +134,7 @@ consumer application parity.
 
 Record exact 2.1.2 branch/head/base/PR and qualified host receipt. Through
 CodeGraph, inspect the landed `Identity`, `Creation`, `Backend`, `Marker`, and
-authenticate API along with ledger fields and command ports. Map every required
+`confirm_agreement` API along with ledger fields and command ports. Map each
 identity component to its recorded value and live observation. Confirm that the
 marker is the fresh creation namespace UID. If a necessary field is absent,
 coordinate the smallest typed migration with the predecessor owner. Do not
@@ -375,3 +375,21 @@ In a disposable copy, ignoring the guard refusal failed both marker drift
 scenarios and the recorded endpoint control. The matching scenario still
 passed. See `/tmp/81-bypass-bdd.out`, `/tmp/81-selection-red.out` and
 `/tmp/81-target-focused-bdd.out`. Rerun the full gates on the final revision.
+
+### Predecessor integration after hosted run 52154326384
+
+The lead reported 1,088 local tests passing for
+`5b5a03a2b724d077c0ec5e63513bce4a7f6562d8`. Hosted type checking failed on two
+calls to the obsolete `authenticate` name. Integrate the 2.1.2 predecessor
+`86a7de09f8c7ccfafe310378736beba74f182516` from PR 80. Keep its
+`confirm_agreement` API and the requirement for prior absence on fresh
+creation. Preserve independent backend and container validation inside the
+shared identity comparison. The subsequent `recheck` path uses the recorded
+identity without manufacturing prior absence.
+
+The integrated code reproduced both ty errors before updating the calls. Ruff
+and ty then passed. Adding `tests/test_bootstrap.py` to the preceding focused
+command passed 109 cases. These include the CmdMox drift controls, the matching
+dry run and the existing selection fault injection. Verified that unrelated I/O
+failure yields exit 7 and unsafe paths retain exit 6. Full gates and hosted
+checks must run on the integrated revision.

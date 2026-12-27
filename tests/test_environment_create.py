@@ -20,9 +20,12 @@ from hypothesis import strategies as st
 
 from khufu.adapters.commands import creation
 from khufu.domain import environment
+from khufu.domain.preflight import assess
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
+
+    from khufu.domain.preflight import Readings
 
 NODE = (
     "docker.io/kindest/node:v1.36.1@sha256:"
@@ -45,6 +48,21 @@ TOOLS = {
     "KUBECTL_VERSION": "1.36.2",
 }
 PRIVATE = "/private/with spaces/config"
+
+
+def _facts() -> Readings:
+    """Supply complete observations independently of command interception.
+
+    Returns
+    -------
+    Readings
+        A complete local user session with the tools available.
+    """
+    readings: Readings = dict.fromkeys(
+        (f.code.removesuffix("_UNAVAILABLE") for f in assess({})), True
+    )
+    readings.update(TOOLS)
+    return readings
 
 
 def _request() -> environment.Creation:
@@ -170,7 +188,7 @@ def test_run(status: int, capfd: pytest.CaptureFixture[str]) -> None:
         controlled = {key: os.environ[key] for key in keys}
         with (
             mock.patch.dict(os.environ, controlled, clear=True),
-            mock.patch.object(creation, "revalidate") as verify,
+            mock.patch.object(creation, "check_worker") as verify,
         ):
             result = asyncio.run(creation.create(_request(), PRIVATE))
     verify.assert_awaited_once_with(_request())
@@ -252,7 +270,7 @@ def test_interrupt(tmp_path: Path, *, cancel: bool) -> None:
             clear=True,
         ),
         mock.patch.object(creation, "_DEADLINE", 1),
-        mock.patch.object(creation, "revalidate"),
+        mock.patch.object(creation, "check_worker"),
     ):
         asyncio.run(interrupt())
     with pytest.raises(ProcessLookupError):
@@ -265,9 +283,17 @@ def test_configuration_drift() -> None:
     nodes = [{"role": "control-plane"}, {"role": "worker"}]
     expanded = json.loads(first.configuration) | {"nodes": nodes}
     reordered = expanded | {"nodes": list(reversed(nodes))}
-    with mock.patch.object(environment, "_BASELINE", expanded):
+    with mock.patch.object(
+        environment,
+        "_BASELINE",
+        json.dumps(expanded, sort_keys=True, separators=(",", ":")),
+    ):
         second = environment.freeze("preview", TOOLS, "linux/amd64", expanded)
-    with mock.patch.object(environment, "_BASELINE", reordered):
+    with mock.patch.object(
+        environment,
+        "_BASELINE",
+        json.dumps(reordered, sort_keys=True, separators=(",", ":")),
+    ):
         third = environment.freeze("preview", TOOLS, "linux/amd64", reordered)
     assert len({first.encoding, second.encoding, third.encoding}) == 3, (
         "Ignored node order"
@@ -337,7 +363,7 @@ def test_untyped_request() -> None:
     """Prevent structurally similar caller data from entering the adapter."""
     payload: typ.Any = dc.asdict(_request())
     with (
-        mock.patch.object(creation, "revalidate") as verify,
+        mock.patch.object(creation, "check_worker") as verify,
         pytest.raises(ValueError, match="request"),
     ):
         asyncio.run(creation.create(payload, PRIVATE))

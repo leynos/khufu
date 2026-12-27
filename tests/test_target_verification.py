@@ -20,7 +20,8 @@ if typ.TYPE_CHECKING:
 
 _REQUEST = _request()
 _RECORDED = Recorded(
-    b.authenticate(_REQUEST, _ORIGIN, _SAMPLE, _SAMPLE), "/private/preview/kubeconfig"
+    b.confirm_agreement(_REQUEST, _ORIGIN, _SAMPLE, _SAMPLE),
+    "/private/preview/kubeconfig",
 )
 _LIVE = Live(
     _REQUEST.environment_id, _REQUEST.fingerprint, _RECORDED.kubeconfig, _SAMPLE
@@ -100,7 +101,7 @@ def test_invalid_record(path: str) -> None:
 )
 def test_consistent_decoy(replacement: b.Observation) -> None:
     """A fresh plausible creation does not authorize replacing a recorded target."""
-    decoy = b.authenticate(_REQUEST, _ORIGIN, replacement, replacement)
+    decoy = b.confirm_agreement(_REQUEST, _ORIGIN, replacement, replacement)
     assert decoy != _RECORDED.identity, "Control did not change identity"
     current = dc.replace(_LIVE, node=replacement)
     result = guard(_RECORDED, lambda: current)
