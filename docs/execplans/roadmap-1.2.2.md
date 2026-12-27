@@ -1,10 +1,8 @@
 # 1.2.2. Capture Corbusier operator hosting
 
-Status: IMPLEMENTED. The binding repair at `dc9275b` passed all nine gates,
-including 290 tests. Hosted Act validation 52145114322 and lint-test
-52145114377 passed. Act validation 52148213710 and lint-test 52148213723 also
-passed on `510c2ac9a614b676b1f554e8489b016a52bf47da`. Renew gates and formal
-review after the render controls.
+Status: IMPLEMENTED. All nine local gates and both hosted workflows passed for
+the render controls at `27e12cf` with 306 tests. PR #59 still awaits formal
+review.
 
 ## Purpose and conformance basis
 
@@ -343,3 +341,26 @@ replacement protection independently failed its corresponding test. Logs are
 `/tmp/59-render-red.out`, `/tmp/59-render-check.out`, `/tmp/59-render-real.out`
 and `/tmp/59-render-mut.out`. Ruff, ty, Pylint and Nose passed. The test and
 Make code totals 502 lines.
+
+### Render control gate results
+
+The binding repair at `dc9275b` passed all nine gates, including 290 tests.
+Hosted Act validation 52145114322 and lint-test 52145114377 passed. Act
+validation 52148213710 and lint-test 52148213723 also passed on
+`510c2ac9a614b676b1f554e8489b016a52bf47da`.
+
+The render controls at `27e12cf1682c69632e6c7e8b6ac88b702a09bffa` have tree
+`1d3d665b05d1c820d34f8fcd55bcc62b2116ccf6`. All nine Make targets exited zero
+in sequence. Logs are `/tmp/<target>-khufu122-render.out` for `fmt`,
+`check-fmt`, `typecheck`, `lint`, `test`, `test-workflow-contracts`, `audit`,
+`markdownlint` and `nixie`. Pytest passed 306 tests in 4.84 seconds with one
+worker. Local actionlint disabled its ShellCheck integration. The audit
+excluded the unpublished local package `khufu-cli` 0.1.0.
+
+[CI](https://github.com/leynos/khufu/actions/runs/52151916032) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52151916037)
+passed on merge `3a4f2804e7eb476409445f2befe5a75cd3ef4f53` into
+`bf4d5c35825d6f0ea357abf00ff3b38db3ac83be`. The hosted suite also passed 306
+tests. Assessment 8127421773 found no remaining implementation defect in EP-M1
+or EP-M2. GitHub listed no submitted reviews for PR #59 at this check. Refresh
+the pre-merge checks and confirm formal review before merging.
