@@ -5,9 +5,9 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current.
 
-Status: IN PROGRESS. The corrected Ghillie recipe built with the earlier
-development wheel and warm layers. The integrated wheel built Episodic and
-reproduced the pristine Ghillie failure. The corrected image remains pending.
+Status: IN PROGRESS. The integrated wheel built Episodic, reproduced the
+pristine Ghillie failure and built the repaired Ghillie tree on warm layers.
+The recorded result applies to the exact frozen inputs below.
 
 Branch: `roadmap-2.3.1`
 
@@ -132,7 +132,8 @@ scope.
 - [x] Implement private staging and pre-build drift detection.
 - [x] Build pinned Episodic with rootless Podman and verify its image ID.
 - [x] Record the earlier warm Ghillie build on the corrected consumer export.
-- [ ] Qualify the pinned correction with the integrated Khufu wheel.
+- [x] Qualify the pinned correction with the integrated Khufu wheel on warm
+  layers.
 - [x] Verify concurrent isolation and recoverability.
 - [x] Integrate the combined catalogue and submission predecessor locally.
 - [ ] Pass full local and hosted gates.
@@ -610,3 +611,114 @@ The staged integration of `02606b9` and `c41ecb5` passed all nine local gates
 with 694 tests and five snapshots. Logs are at
 `/tmp/<target>-roadmap231-02606b9.out`. Corrected Ghillie qualification remains
 distinct from the pristine failure above.
+
+### Restored Ghillie build on the combined candidate
+
+Khufu merge `f43bfcfcc2db42bf772028da1b096c16eaea0c79` has the package, project
+and lock identities above. All 41 packaged files matched the wheel, installed
+environment and checkout byte for byte. The installed wheel was
+`25794ed62852ad0ce34fe996417cc22f1c7db3caaafe2689020d8b3df8c2d0b5` by SHA-256.
+The private probe directory was `ghillie-c86cfe5.7YkDxIVq` in the combined
+experiment above.
+
+The input was a Git archive of the staged Ghillie PR 271 repair tree
+`c86cfe5ad8d17584bdbbef6f8cc87795f334ca43` above
+`d87c539cf6be2fc90ef90c223dc119b73de15528`. Recheck the fingerprint if
+subsequent commits change this tree. The Dockerfile and source lock SHA-256
+values were respectively
+`d66f06a0189c392e6ff28050b736ff39cc48c4d649e12fc18c383776a8e7fa29` and
+`c3cfc465d903f7b59053ccaedf31267dbe088c0ba613be5cd2dee291330aec46`. The recipe
+retained its pinned Python base and used the local Rust tools image
+`docker.io/library/rust:1.93.1-slim-trixie` at
+`sha256:c0a38f5662afdb298898da1d70b909af4bda4e0acff2dc52aea6360a9b9c6956`. The
+frozen fingerprint, including the tests directory, was
+`adf790ab9e7d1f8a76030a00ce1d7b4d4b47ae934cc2cb3216fcac190d0ab72e`.
+
+Use the leased directory as `r`, the isolated installation as `w`, and the
+export as `src`. The two direct rootless builds ran against a separate frozen
+stage. The first mounted a disposable copy of the managed wheel cache with no
+Maturin backend and an offline uv configuration. The second omitted both
+mounts. Both exited zero and reported cache hits for all four RUN steps,
+including the locked sync. The installed probe ran with new private stages, a
+fresh ledger and internet sockets disabled. Creating an IPv4 socket under the
+same restriction failed with errno 97.
+
+```sh
+podman --remote=false build --pull=never --network=none --platform linux/amd64 \
+    --volume "$r/uv:/root/.cache/uv:Z" --volume "$r/offline.toml:/etc/uv/uv.toml:ro,Z" \
+    --file "$stage/Dockerfile" --tag "$warm_tag" --iidfile "$r/warm.iid" "$stage"
+podman --remote=false build --pull=never --network=none --platform linux/amd64 \
+    --file "$stage/Dockerfile" --tag "$replay_tag" --iidfile "$r/replay.iid" "$stage"
+systemd-run --user --pipe --wait --collect --working-directory="$r" --setenv=RUSTC_WRAPPER \
+    --setenv=RUSTDOC -p 'RestrictAddressFamilies=AF_UNIX AF_NETLINK' -- \
+    "$w/.venv/bin/python" -I "$r/restored.py" "$src" </dev/null
+```
+
+The installed probe exited zero and verified the stored intent and outcome
+after reopening the ledger. Its reservation was
+`localhost/khufu/build:4f1e9ad801774c618d6f3f0d1bc3e8ab`. All three builds
+returned image ID
+`d2bebbe4a5e263fa2ed54383c0474bce1616106cad2b8b844f6f09d68af22cad`. Independent
+inspection returned manifest digest
+`sha256:61db88962216f6c9da4cd3183045cfadf0ac4c59991a0b35d26a9ecf7fcbcdd0`.
+
+An isolated runtime probe imported Ghillie 1.0.0 and FemtoLogging as UID 1000
+under `/app/.venv`. The locked Git revision matched the earlier receipt. The
+native extension SHA-256 matched the admitted wheel exactly at
+`a5f996cd235d3a08ab60edbe627c90a30d568027ec1c0e2b2e9dd59b42f2c9cd`. No Git,
+Cargo, Rust, C compiler or uv executable was on PATH. The default command
+served HTTP 200 on loopback with `GHILLIE_ALLOW_STUB_BROKER=1` and
+`--network=none`. The runtime still lacked `asyncpg`. This warm result
+qualifies neither cold compilation nor a deterministic report operation.
+
+The test stopped the owned container with a 25-second allowance and removed it.
+Both stage directories were removed. All three tags were inspected by image ID
+before removal with `--no-prune`. The container and all three tag absence
+checks returned 1. No shared layer or consumer cache was pruned.
+
+### Formatted Ghillie repair tree
+
+Formatting changed the staged consumer tree to
+`18dd9fbe1f0a005764eec40b13abaae2e8ab14d4`. Its Git archive retained the same
+recipe and lock digests but produced a distinct frozen fingerprint,
+`e46c53002fbbf0fccaf928082c548d6f2582ad377f82504c128306c520df9f47`. Repeat all
+three commands above in `ghillie-18dd9fb` with that export. The two direct
+builds reported cache hits at all four RUN steps. The isolated Khufu wheel
+again reopened the fresh ledger and verified the successful outcome for
+`localhost/khufu/build:21e8598c0cf44709aad91174bfed0d11`. All three exited zero
+with ID `7e661d7320381251a065b05fd824f6b7a6638fad3e1d1b133247b648e519858b`.
+Independent inspection returned manifest digest
+`sha256:8c6d145f3cfb3a189090ffecb196d38e780e55fc3a4f6af7c3dd4c4b8baa4268`.
+
+The isolated runtime repeated the UID, import, native digest, build-tool
+absence and HTTP 200 assertions. The driver remained absent. Teardown verified
+both stage removals, the stopped container's removal and all three tag removals
+by inspected identity. The same warm-cache limitations apply.
+
+The published [Ghillie PR #271](https://github.com/leynos/ghillie/pull/271) head
+`2a11d890b2d257edf3108777a4333a5e214ae3ea` has exactly the tested tree
+`18dd9fbe1f0a005764eec40b13abaae2e8ab14d4`. GitHub's commit API confirmed that
+identity. The warm build evidence applies to this consumer revision.
+
+### Image input and command refusal checks
+
+Hosted coverage of 96.94% fell below the 96.99% threshold. The lead approved
+1,020 net Python lines for testing previously unexercised failure paths. The PR
+now uses 1,019 lines, including 385 in the test module. The 70 added test lines
+exercise malformed paths, platforms, arguments and reservations. They also
+verify refusal of linked inputs, unsafe ignore rules and a workspace alias into
+the source. Failed staging must leave no reservation. Both Podman command
+builders reject inherited remote connection settings.
+
+```sh
+uv run --locked --with slipcover==1.1.0 python -m slipcover --branch --json \
+  --out /tmp/khufu-231-final.json --source khufu -m pytest -q tests/test_frozen_images.py --tb=short
+```
+
+The focused SlipCover run passed 22 tests before and 36 after the change,
+covering 19 additional executable lines and ten additional branches across the
+domain, staging and command modules. Both runs exited zero. Reports and logs
+are under `/tmp/khufu-231-{before,final}.{json,out}`. The ordinary focused run
+passed 36 tests. Ruff, ty, DF12 lint, Vulture and duplication checks passed.
+CodeScene scored the test module 10.00. The hosted coverage threshold still
+needs verification on the complete candidate.

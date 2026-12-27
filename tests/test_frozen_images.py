@@ -313,3 +313,73 @@ def test_duplicate_argument() -> None:
     """Reject duplicate names before a later value can shadow the first."""
     with pytest.raises(ValueError, match="Duplicate build argument"):
         images._arguments((("X", "one"), ("X", "two")))
+
+
+@pytest.mark.parametrize(
+    ("platform", "recipe", "option", "reason"),
+    [
+        ("linux/amd64", "../Dockerfile", ("X", "ok"), "relative recipe"),
+        ("linux/amd64", "/Dockerfile", ("X", "ok"), "relative recipe"),
+        ("linux/amd64", "./Dockerfile", ("X", "ok"), "relative recipe"),
+        ("linux/amd64 --pull", "Dockerfile", ("X", "ok"), "Linux platform"),
+        ("linux/amd64", "Dockerfile", ("--tag", "ok"), "Malformed build option"),
+        ("linux/amd64", "Dockerfile", ("X", "a\0b"), "Malformed build option"),
+    ],
+)
+def test_invalid_inputs(
+    platform: str, recipe: str, option: tuple[str, str], reason: str
+) -> None:
+    """Reject ambiguous paths and options before computing a fingerprint."""
+    with pytest.raises(ValueError, match=reason):
+        Inputs(platform, recipe, (option,))
+
+
+@pytest.mark.parametrize(
+    ("name", "reason"),
+    [
+        ("Dockerfile", "linked build recipe"),
+        (".dockerignore", "Unexpected ignore link"),
+        ("Dockerfile.dockerignore", "Unexpected ignore link"),
+        (".containerignore", "Unsupported ignore rule"),
+    ],
+)
+def test_invalid_context(tmp_path: Path, source: Path, name: str, reason: str) -> None:
+    """A rejected context must leave no reservation, including a partial stage."""
+    item = source / name
+    if name == ".containerignore":
+        item.write_bytes(b"# comment\n\n../outside\n")
+    else:
+        item.unlink(missing_ok=True)
+        item.symlink_to("dirty")
+    before = set(tmp_path.iterdir())
+    with pytest.raises(ValueError, match=reason):
+        freeze(source, tmp_path, PARAMS)
+    assert set(tmp_path.iterdir()) == before, "Reservation leaked on refusal"
+
+
+def test_workspace_alias(tmp_path: Path, source: Path) -> None:
+    """Refuse an apparently external stage that resolves into the build inputs."""
+    alias = tmp_path / "workspace"
+    alias.symlink_to(source / "nested")
+    with pytest.raises(ValueError, match="Workspace inside context"):
+        freeze(source, alias, PARAMS)
+
+
+@pytest.mark.parametrize("setting", ["CONTAINER_HOST", "CONTAINER_CONNECTION"])
+def test_remote_build(
+    tmp_path: Path, source: Path, monkeypatch: pytest.MonkeyPatch, setting: str
+) -> None:
+    """An inherited connection override cannot redirect either Podman command."""
+    build = freeze(source, tmp_path, PARAMS)
+    monkeypatch.setenv(setting, "remote")
+    with pytest.raises(ValueError, match="Local rootless Podman required"):
+        frozen.image_build(build.plan, build.stage)
+    with pytest.raises(ValueError, match="Local rootless Podman required"):
+        frozen.inspect_image(build.plan)
+
+
+def test_invalid_reservation(tmp_path: Path, source: Path) -> None:
+    """Never use a malformed reservation in a local image tag."""
+    build = freeze(source, tmp_path, PARAMS)
+    with pytest.raises(ValueError, match="Invalid image reservation"):
+        frozen.inspect_image(dc.replace(build.plan, nonce="a" * 31))
