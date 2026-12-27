@@ -362,10 +362,11 @@ def _check_controls(flags: list[str], *, terminal: bool) -> None:
 @generate(
     st.lists(
         st.builds(
-            "{}{}".format,
+            lambda name, suffix: f"{name}{suffix}",
             st.sampled_from(["--json", "--no-input"]),
             st.one_of(
-                st.sampled_from(["", "=true", "=0"]), st.text().map("={}".format)
+                st.sampled_from(["", "=true", "=0"]),
+                st.text().map(lambda value: f"={value}"),
             ),
         ),
         max_size=8,
