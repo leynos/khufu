@@ -77,9 +77,10 @@ def test_atomic_mapping(tmp_path: Path) -> None:
                 When the mapping is about to be written.
             """
             if isinstance(record, m.Idempotency):
-                assert store.lookup(m.Job, record.job) is not None, (
-                    "Did not reach job insertion"
-                )
+                pending = store.lookup(m.Job, record.job)
+                plan = REQUEST.plan
+                expected = m.Job(record.job, plan.plan, plan.environment)
+                assert pending == expected, "Missing or misbound pending job"
                 raise m.LedgerError
             insert(record)
 
@@ -89,15 +90,21 @@ def test_atomic_mapping(tmp_path: Path) -> None:
     assert snapshot(tmp_path) == before, "Orphaned job survived rollback"
 
 
-def test_key_collision_reread(tmp_path: Path) -> None:
-    """A stale first read must roll back the losing job before replay."""
+@pytest.mark.parametrize("changed", [False, True])
+def test_key_collision_reread(tmp_path: Path, *, changed: bool) -> None:
+    """Recheck the winner's plan after rolling back a losing reservation."""
+    from khufu.application.ledger import append
+
+    alternate = dc.replace(REQUEST.plan, plan=Digest.of(b"other"))
+    contender = dc.replace(REQUEST, plan=alternate) if changed else REQUEST
     with ledger(tmp_path) as store:
         seed(store)
         original = submit(store, REQUEST, MANAGER, MANAGER)
         assert isinstance(original, Receipt), "Original job was not created"
+        append(store, alternate)
         before = snapshot(tmp_path)
         lookup = store.lookup
-        missed = False
+        key_reads = 0
 
         def stale[T: m.Record](kind: type[T], *ids: Digest) -> T | None:
             """Emulate a one-time miss.
@@ -107,18 +114,19 @@ def test_key_collision_reread(tmp_path: Path) -> None:
             T | None
                 A stale mapping once, then actual rows.
             """
-            nonlocal missed
-            if kind is m.Idempotency and not missed:
-                missed = True
-                return None
+            nonlocal key_reads
+            if kind is m.Idempotency:
+                key_reads += 1
+                if key_reads == 1:
+                    return None
             return lookup(kind, *ids)
 
         with mock.patch.object(store, "lookup", side_effect=stale):
-            replay = submit(store, REQUEST, MANAGER, MANAGER)
-        assert missed, "Collision skipped reread"
-        assert replay == Receipt(original.job, created=False), (
-            "Collision skipped reread"
-        )
+            result = submit(store, contender, MANAGER, MANAGER)
+        assert key_reads == 2, "Expected exactly one scoped reread"
+        replay = Receipt(original.job, created=False)
+        expected = Refusal.IDEMPOTENCY_CONFLICT if changed else replay
+        assert result == expected, "Wrong decision after collision"
     assert snapshot(tmp_path) == before, "Losing job persisted"
 
 

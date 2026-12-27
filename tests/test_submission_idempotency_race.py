@@ -73,9 +73,9 @@ def test_writers(tmp_path: Path, second: str) -> None:
         outputs = asyncio.run(_race(path, variants))
         with contextlib.closing(sqlite3.connect(path / "ledger.db")) as db:
             ((job, plan),) = db.execute("SELECT job,plan FROM jobs")
-            assert db.execute("SELECT job FROM idempotency").fetchall() == [(job,)], (
-                "Extra key or orphan"
-            )
+            keys = db.execute("SELECT environment,scope,key,job FROM idempotency")
+            expected = (ENV.value, REQUEST.scope.value, REQUEST.key.value, job)
+            assert keys.fetchall() == [expected], "Incorrect winning scope or job"
         winner = outputs.index("created " + job.hex())
         assert plan == Digest.of(variants[winner].encode()).value, "Winner plan changed"
         loser = (
@@ -97,9 +97,9 @@ def test_independent_scopes(tmp_path: Path) -> None:
             (b"run.create", b"environment.create"), results, strict=True
         )
     }
-    assert {scope: "created " + job.hex() for scope, job in rows} == expected, (
-        "Cross-operation interference"
-    )
+    actual = {scope: "created " + job.hex() for scope, job in rows}
+    assert len(rows) == len(expected), "Unexpected extra reservations"
+    assert actual == expected, "Cross-operation interference"
     assert len(set(results)) == 2, "Reused job across scopes"
 
 
@@ -149,3 +149,28 @@ def test_released_contender(tmp_path: Path, capsys: pytest.CaptureFixture[str]) 
     assert capsys.readouterr().out == f"replayed {identity}\n", "Lost replay"
     assert snapshot(tmp_path) == committed, "Replay changed the winning submission"
     assert_refusal("conflict", "alternate", "IDEMPOTENCY_CONFLICT 5\n")
+
+
+def test_released_after_contention(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A busy environment submission can retry without reusing the run job."""
+    with ledger(tmp_path) as writer:
+        seed(writer)
+        (tmp_path / "release").touch()
+        submission_contender.contend(tmp_path, "run", "frozen")
+        run = capsys.readouterr().out
+        before = snapshot(tmp_path)
+        with writer.transaction():
+            submission_contender.contend(tmp_path, "busy", "environment")
+        assert capsys.readouterr().out == "LEDGER_BUSY 7\n", "Lost retryable refusal"
+        assert snapshot(tmp_path) == before, "Busy writer committed a job"
+    submission_contender.contend(tmp_path, "retry", "environment")
+    created = capsys.readouterr().out
+    assert created.startswith("created "), "Retry did not reserve a job"
+    assert created != run, "Run scope reused for environment"
+    committed = snapshot(tmp_path)
+    submission_contender.contend(tmp_path, "replay", "environment")
+    replay = capsys.readouterr().out
+    assert replay == created.replace("created ", "replayed "), "Retry identity lost"
+    assert snapshot(tmp_path) == committed, "Duplicate mapping after contention"

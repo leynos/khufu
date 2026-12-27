@@ -62,24 +62,26 @@ def _exercise(path: Path, request: Request) -> str:
     """
     env = request.plan.environment
     owner = Manager(env, 1000)
-    operation = ".".join(request.operation)
+
     with ledger(path) as store:
         receipt = submit(store, request, owner, owner)
         assert isinstance(receipt, Receipt), "Submission refused"
         assert receipt.created, "Operation reused another job"
         document = encode(
-            acknowledgement(receipt), command=operation, request_id="probe"
+            acknowledgement(receipt),
+            command=".".join(request.operation),
+            request_id="probe",
         )
         ack = json.loads(document)
         assert ack["status"] == "accepted", "Premature success"
         assert ack["job_id"] == "job_" + receipt.job.job.value.hex(), "Wrong identity"
     with ledger(path) as reader:
-        assert submit(reader, request, owner, owner) == Receipt(
-            receipt.job, created=False
-        ), "Replay lost identity"
-        assert recover(reader, receipt.job.job).state is State.QUEUED, (
-            "Unexpected dispatch"
-        )
+        replay = submit(reader, request, owner, owner)
+        assert replay == Receipt(receipt.job, created=False), "Replay lost identity"
+        mapping = reader.find_submission(request)
+        assert mapping == (receipt.job, request.plan), "Wrong durable mapping"
+        state = recover(reader, receipt.job.job).state
+        assert state is State.QUEUED, "Unexpected dispatch"
         changed = dc.replace(request, plan=Plan(Digest.of(b"changed"), env))
         refusal = submit(reader, changed, owner, owner)
         assert isinstance(refusal, Refusal), "Changed digest accepted"
@@ -119,9 +121,8 @@ def test_refusal_channels(snapshot: SnapshotAssertion) -> None:
         assert (error.exit, error.code) == expected[reason], "Incorrect refusal"
         assert error.retryable is (reason is Refusal.LEDGER_BUSY), "Wrong retry policy"
         assert error.message.strip(), "Missing refusal message"
-        assert not re.search(
-            r"[/\\]|[a-f0-9]{64}|secret", error.message, re.IGNORECASE
-        ), "Unsafe refusal message"
+        unsafe = re.search(r"[/\\]|[a-f0-9]{64}|secret", error.message, re.IGNORECASE)
+        assert unsafe is None, "Unsafe refusal message"
         document = encode(error, command="run.create", request_id="probe")
         records[reason.name] = (int(error.exit), json.loads(document))
     assert records == snapshot, "Submission refusal envelope changed"
@@ -133,8 +134,8 @@ def test_acknowledgement(snapshot: SnapshotAssertion) -> None:
     outcome = acknowledgement(Receipt(job, created=True))
     record = json.loads(encode(outcome, command="run.create", request_id="probe"))
     assert record["job_id"] == "job_" + job.job.value.hex(), "Wrong accepted job"
-    assert record["environment_id"] == "env_" + job.environment.value.hex(), (
-        "Wrong accepted environment"
-    )
+    environment = "env_" + job.environment.value.hex()
+    assert record["environment_id"] == environment, "Wrong accepted environment"
+    assert record["result"]["created"] is True, "Creation flag lost its wire type"
     record.update(job_id="<job>", environment_id="<environment>")
     assert record == snapshot, "Submission acknowledgement changed"

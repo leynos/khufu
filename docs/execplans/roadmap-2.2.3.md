@@ -808,4 +808,50 @@ the job, two separate event references to one digest and the exact
 `artefacts_by_event(event,digest)` index order. Both exited zero. Removed the
 private installation, source and ledger. Logs use
 `/tmp/khufu-223-1902b71-<case>.out` for `index-red`, `focused`, `wheel` and
-`upgrade`. Full gates and hosted checks for this merge remain due.
+`upgrade`. The following record covers the integrated merge.
+
+### Coverage diagnosis on 1a60ef1
+
+All nine local targets passed on `1a60ef119d729f8aecdc2a8e16db661764cb7f18`,
+including 741 tests and seven snapshots. See
+`/tmp/<target>-khufu-pr76-roadmap-2.2.3-1902b71.out`.
+[Hosted CI](https://github.com/leynos/khufu/actions/runs/52151324786) passed
+741 tests but failed the coverage comparison at 96.92% against a 97.99%
+baseline. The run exposed zero downloadable artefacts. A local reproduction
+with CPython 3.14.7 and SlipCover 1.1.0 measured 6,950 of 7,172 project lines
+outside the virtual environment. Both runs reported the pytest import rewrite
+warning. The local report identified a contender operation exercised only in a
+child process and several multiline assertion continuations in the submission
+suite.
+
+```sh
+uv run --locked --with slipcover==1.1.0 python -m slipcover --branch --xml --out build/coverage.xml -m pytest -v -n 1
+uv run --locked --with slipcover==1.1.0 python -m slipcover --branch --xml --out build/coverage-223-focus.xml \
+  -m pytest -q -n 1 tests/test_submission*.py --tb=short
+```
+
+The revised controls require one fresh scoped read after a unique collision and
+cover both a matching and a different frozen plan. They check the pending job
+identity before rollback, compare every generated job's environment and plan
+with the model, and verify the winning key in SQLite. An environment submission
+now contends with a live writer after the run operation commits. It must refuse
+while busy, create an independent job after release and replay without further
+writes. The two-process checks remain in place.
+
+Two isolated mutations each exited 1. Substituting the original plan on the
+reread failed the changed-plan assertion. Substituting the run scope for the
+environment retry returned a replay instead of a new job. On the unchanged
+implementation, the focused command passed 35 tests and two snapshots. For the
+four submission test modules plus `tests/submission_contender.py`, the original
+report measured 534 of 556 lines and the focused report measured 579 of 583. No
+threshold, instrumentation or production code changed. Ruff, ty, Pylint,
+Interrogate, DF12, Vulture and Nose passed. CodeScene scored the four changed
+modules 10.00.
+
+M4 repeated on staged tree `2346a3496072a4185329475b13e17ff4e90a317b` with the
+same package subtree and wheel digest as the predecessor integration. All four
+consumer operations, replay and refusal controls, read-only recovery and 35
+installed tests with two snapshots passed. Removed the private build. Logs use
+`/tmp/khufu-223-coverage-<case>.out` for `collision`, `environment`, `focused`
+and `wheel`. The repaired candidate needs integrated coverage and hosted
+qualification.
