@@ -5,9 +5,9 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current.
 
-Status: Local and hosted gates passed for the `2add85f` increment. Renew gates
-and review on the integrated candidate with deterministic reversals. Verify the
-landed base after PR #59 merges.
+Status: All nine local gates and both hosted workflows passed for the
+integrated deterministic reversals at `55478b6`. Refresh the plan check and
+formal review, then verify the landing candidate after PR #59 merges.
 
 Branch: `roadmap-1.2.3`
 
@@ -575,7 +575,7 @@ The logs are `/tmp/<target>-khufu123-pr73.out` for `fmt`, `check-fmt`,
 52148595492 passed. Assessment 8127058891 reports the hosted checkout merged
 that head into `510c2ac`, whereas the assessment comparison used `8aacad2`.
 
-Integrate `510c2ac9a614b676b1f554e8489b016a52bf47da` from PR #59 without
+Integrated `510c2ac9a614b676b1f554e8489b016a52bf47da` from PR #59 without
 rewriting either branch. The previous 243 lines leave seven of 250. Allow 260
 lines to share one rejection check between the four explicit examples, the
 generated cases and deterministic enumeration. Sampling can exhaust the finite
@@ -586,4 +586,22 @@ named pairs ran, and Hypothesis generated 26 passing examples. In a disposable
 copy, bypassing only the Ghillie driver case failed exactly its three
 deterministic pairs. The other 23 passed. See `/tmp/73-all-pairs.out` and
 `/tmp/73-all-driver-red.out`. Ruff, ty, Nose and Pylint passed. The module uses
-253 lines. These focused results precede the integrated gates.
+253 lines.
+
+### Integrated gate evidence for PR #73
+
+Candidate `55478b69c8c26441d60eb58e8f733d677409ff11` has tree
+`5b401b552a78353a5fdc330d1ecf91cbf16ec198`. Each command under
+[Concrete steps](#concrete-steps) exited zero in order. The logs are
+`/tmp/<target>-khufu123-510c2ac.out` for `fmt`, `check-fmt`, `typecheck`,
+`lint`, `test`, `test-workflow-contracts`, `audit`, `markdownlint` and `nixie`.
+Pytest ran with one worker and passed 326 tests in 5.55 seconds. Local
+actionlint disabled its ShellCheck integration. The audit excluded the
+unpublished local package `khufu-cli` 0.1.0.
+
+[CI](https://github.com/leynos/khufu/actions/runs/52150741784) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52150741800)
+passed on GitHub merge `8abc0563858d688855cb7e9b3acdf4d5f41072af` of that
+candidate into `510c2ac9a614b676b1f554e8489b016a52bf47da`. The hosted test
+count also reached 326. This verifies the register and its assignments. All
+eight hazards remain pending until their owners supply behavioural evidence.
