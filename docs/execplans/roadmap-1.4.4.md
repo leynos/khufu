@@ -734,9 +734,40 @@ failed the control at the unexpected logging record assertion.
 The lead approved up to 945 test and fixture lines and eight additional guide
 lines. Against `6ad1a2f`, the totals are 936 test and fixture lines and 123
 skill and guide lines. The focused run below passed 189 tests and one snapshot.
-Ruff, ty, Pylint, DF12 and duplication checks passed. Full gates and provider
-confirmation remain pending.
+Ruff, ty, Pylint, DF12 and duplication checks passed. See the integrated
+results below for the full gate evidence.
 
 ```sh
 uv run --locked pytest -q tests/test_console_context.py tests/test_protocol_channels.py tests/test_bounds.py
+```
+
+### Skill access classification after `545e660`
+
+The integrated revision `545e660a717f3fd2f34298c4b685f0fde31d1fd7` includes
+parent `6ad1a2f7cd13da51b5b234561f46c5f3cda2f39f`. Local formatting, type
+checking, lint, tests, workflow contracts, audit, Markdown and Mermaid checks
+passed. The local suite passed 630 tests. The audit excluded the unpublished
+project. Logs are at `/tmp/<target>-khufu-roadmap-1.4.4-merge.out`.
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52150677049) and
+[CI](https://github.com/leynos/khufu/actions/runs/52150677078) passed. CI
+reported 630 passes, one warning, six snapshots and 97.83% coverage.
+
+Review 8127235678 identified a blind spot in the permission control. Mocking
+the resolver bypassed Python 3.14's suppression of filesystem errors in
+`Path.is_file()`. A real self-referencing skill symlink produced `ELOOP` at
+`stat()` but exit 4 at the console before the fix. Read the file mode with
+`Path.stat()` and require a regular file. Missing files and directories still
+return exit 4. A loop now returns exit 70 and the existing observer receives
+only the fixed classification. A separate unprivileged probe temporarily
+removed search permission on its own scratch directory, verified a real
+`PermissionError`, checked the same safe exit 70 envelope and restored access.
+
+The lead approved 950 test and fixture lines for these filesystem controls.
+Against `6ad1a2f`, the revision adds 949 net test and fixture lines and 446
+production Python lines. Ruff, ty, Pylint, DF12 and duplication checks passed.
+The focused run below passed 135 tests including the installed checks. Full
+gates and hosted results for this repair remain pending.
+
+```sh
+uv run --locked pytest -q tests/test_{console_context,protocol_channels,installed_context}.py --tb=short
 ```

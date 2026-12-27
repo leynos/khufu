@@ -643,3 +643,22 @@ snapshots. Both isolated installs from package tree
 `2cd49efb9510ec3f93de298e1325c6df19d5292440c52324224630553d363a2a`. The
 comparison against `545e660` adds 1,040 production and 1,367 test lines (2,407
 total). Full local and hosted gates remain pending.
+
+## Integrating the real skill lookup fault
+
+Merged parent `9e7658d` into `7e6da34` with `--no-ff --no-commit`. The console
+test verifies a real symbolic link loop raises `ELOOP`. A wrapping spy calls
+the actual lookup once during public dispatch and once more during observed
+dispatch with an explicit empty environment. The two diagnostics must match.
+This catches a missing dispatch argument even when it also produces exit 70.
+
+Weave verified all 28 files. Focused Ruff, ty and the staged CodeScene delta
+against `9e7658d` passed. The Python delta totals 2,409 net lines. The focused
+command for `54da877` first passed 299 tests with one failure. The explicit
+history example took 483.66 ms against its 200 ms deadline. It passed alone and
+the unchanged command then passed 300 tests and four snapshots with the
+original deadline. Both isolated installs from staged tree
+`70c7c4924182802f4e6b62a5e10e43e50414d6d2` reported wheel SHA-256
+`8c6b7a994c8a6789c85b53ba5bfee1a23aa62717b4e9e6240228dac33cec629a`. The
+corresponding logs are `/tmp/r70-merge-focused.out`,
+`/tmp/r70-merge-history.out` and `/tmp/r70-merge-repeat.out`.
