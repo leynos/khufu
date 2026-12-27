@@ -39,8 +39,17 @@ def test_design_example() -> None:
     assert model.application == "corbusier", "Incorrect app"
     assert model.postgres is not None, "Missing database"
     assert model.postgres.instances == 1, "Missing database"
+    assert model.postgres.database == "corbusier", "Wrong database"
+    assert model.postgres.owner == "corbusier", "Wrong owner"
+    assert model.postgres.storage == "1Gi", "Wrong allocation"
     assert model.cache is not None, "Missing cache"
     assert model.cache.topology == "single-primary", "Missing cache"
+    assert model.cache.client_protocol == "redis", "Wrong cache protocol"
+    assert model.storage.persistence_required is False, "Implied persistence"
+    bindings = model.chart.bindings
+    assert bindings.image_repository == "image.repository", "Wrong repository key"
+    assert bindings.image_tag == "image.tag", "Wrong tag key"
+    assert bindings.image_pull_policy == "image.pullPolicy", "Wrong policy key"
     assert model.environment[1].codec == "redis-uri", "Wrong cache codec"
     assert not model.storage.writable_paths, "Invented writable path"
 
@@ -372,3 +381,19 @@ def test_path_grammars(parts: list[str]) -> None:
     if valid_endpoint:
         model = decode(EXAMPLE + f'\n[health]\nlive = "{endpoint}"'.encode())
         assert model.health.live == endpoint, "Rewrote endpoint spelling"
+
+
+def test_ordered_checks() -> None:
+    """Preserve each check sequence even when declaration order differs."""
+    checks = decode(
+        EXAMPLE
+        + b"""
+[checks]
+functional = ["search", "create"]
+fixtures = ["seed", "accounts"]
+migrations = ["upgrade", "backfill"]
+"""
+    ).checks
+    assert checks.migrations == ("upgrade", "backfill"), "Wrong migration sequence"
+    assert checks.fixtures == ("seed", "accounts"), "Wrong fixture sequence"
+    assert checks.functional == ("search", "create"), "Wrong functional sequence"
