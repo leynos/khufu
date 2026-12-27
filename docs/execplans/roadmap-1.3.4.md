@@ -1,6 +1,6 @@
 # 1.3.4. Build approved command vectors with cuprum
 
-Status: IMPLEMENTED locally. Full repository and hosted gates pending.
+Status: IMPLEMENTED locally. Parent integration and hosted gates pending.
 
 ## Purpose
 
@@ -162,7 +162,8 @@ withdraw the API. No external resources need teardown.
 - [x] 27 December 2026. Confirmed predecessor and inspected installed cuprum.
 - [x] 27 December 2026. EP-M1. Implemented the four read probes and
       verified argument positions and rejections.
-- [ ] Complete repository and hosted gates.
+- [x] Complete repository gates before parent integration.
+- [ ] Verify parent integration and hosted gates.
 
 ## Surprises & discoveries
 
@@ -201,3 +202,9 @@ vectors keep the assertion diagnostics on the same line. All 32 focused cases
 passed under SlipCover, with no missed lines in the adapter or either command
 test module. Focused Ruff and ty checks passed. Repeat the full gates after
 this correction.
+
+All repository gates passed with 252 tests at 3e381bb. The audit excluded the
+unpublished local project. All three Python files scored 10.00. CodeScene
+flagged the combined path and context checks for complexity. Keep the guards
+together after the dead-code finding above. Integrate #60 at 5152a4b and
+measure the scoped delta against that parent (414 code and test lines).
