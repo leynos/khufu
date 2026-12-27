@@ -1,7 +1,8 @@
 # 1.4.1. Generate Cyclopts registration from command descriptors
 
-Status: IMPLEMENTED. Review properties passed focused verification. Renew gates
-and land the predecessor before merge.
+Status: IMPLEMENTED. Local and hosted gates passed for the registry properties
+at 1803e94. The subsequent repeated-flag regression tests passed focused
+verification.
 
 ## Purpose
 
@@ -211,7 +212,12 @@ registry. Recheck dependent work before restacking.
 - [x] 27 December 2026. Full local gates and both hosted checks passed on
       `053f0a8` after the signature ordering repair. See the run links below.
 - [x] Verify generated registry invariants and document the snapshot tooling.
-- [ ] Renew integrated gates and hosted checks on the review revision.
+- [x] 27 December 2026. All local gates passed with 311 tests on
+      `1803e94ea5d6a91a48cadad21db3b39250fbcc61`. Both
+      [Act Validation](https://github.com/leynos/khufu/actions/runs/52123835540)
+      and [CI](https://github.com/leynos/khufu/actions/runs/52123835552)
+      passed on that exact head.
+- [x] Verify repeated scalar options and switches through the generated parser.
 
 ## Surprises & discoveries
 
@@ -340,3 +346,17 @@ test module 10.00. Against `529931e`, 1104 net Python lines fit the revised
 1130-line allowance. Configuration remains 56 lines including fixtures and
 snapshots. The guides and roadmap use 41 net lines. The test tooling section
 now names the locked syrupy requirement and the behavioural binding.
+
+### Repeated command-line flags
+
+The design defines precedence between configuration sources but gives no
+first-value or last-value rule for repeating an option in one invocation. The
+locked parser rejects repeated scalar options and switches with
+`RepeatArgumentError`. Preserve that behaviour, including two individually
+valid but conflicting suite choices. Assert the exact exception and silence on
+both streams. No production behaviour changed.
+
+A temporary in-memory parser replacement discarded tokens after the first
+complete plan request. All four new cases failed with the missing exception.
+The unmodified parser passed 64 focused tests and one snapshot using the
+command above. Record subsequent integrated results against their own head.
