@@ -23,9 +23,9 @@ class InvalidProfileError(ValueError):
     """Invalid or potentially sensitive profile data."""
 
     def __init__(self, key: str = "") -> None:
-        """Keep only closed setting names, e.g. cpu becomes /cpu."""
+        """Keep only known setting names, for example cpu."""
         super().__init__()
-        self.field = f"/{key}" if key in SETTINGS else "/profile"
+        self.setting = key if key in SETTINGS else None
 
 
 class MissingProfileError(LookupError):

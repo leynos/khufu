@@ -9,13 +9,13 @@ import os
 import secrets
 import stat
 import typing as typ
-from pathlib import Path
 
 from khufu.adapters import profile_codec
 from khufu.ports.profiles import IndeterminateWriteError, UnsafeStorageError
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
+    from pathlib import Path
 
     from khufu.domain import profiles as model
     from khufu.ports.profiles import Change
@@ -191,18 +191,6 @@ class FileProfiles:
     """A private collection beneath an XDG configuration root."""
 
     root: Path
-
-    @classmethod
-    def from_environment(cls) -> typ.Self:
-        """Determine the host configuration root without creating it.
-
-        Returns
-        -------
-        Self
-            For example, an unset XDG_CONFIG_HOME selects ~/.config.
-        """
-        path = Path(os.environ.get("XDG_CONFIG_HOME", ""))
-        return cls(path if path.is_absolute() else Path.home() / ".config")
 
     def read(self) -> model.Records:
         """Read a snapshot without creating directories.

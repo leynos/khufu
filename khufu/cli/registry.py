@@ -8,6 +8,7 @@ import cyclopts
 
 from khufu.cli.descriptors import COMMANDS, Command, Parameter, validate
 from khufu.cli.examples import matches
+from khufu.domain.profiles import SETTINGS
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -187,3 +188,27 @@ def _check_examples(app: cyclopts.App, item: Command) -> None:
             raise ValueError(msg) from exc
         if request.command is not item or not matches(request.values, expected):
             raise ValueError(msg)
+
+
+def argument_pointer(exc: Exception) -> str | None:
+    """Identify an allowlisted parser field without echoing rejected text.
+
+    Returns
+    -------
+    str | None
+        For example, a failed --cpu conversion points to /cpu.
+    """
+    argument = getattr(exc, "argument", None)
+    key = getattr(getattr(argument, "field_info", None), "name", None)
+    return setting_pointer(key)
+
+
+def setting_pointer(key: object) -> str | None:
+    """Map recognized settings to their public locations.
+
+    Returns
+    -------
+    str | None
+        For example, cpu becomes /cpu and unknown input is omitted.
+    """
+    return f"/{key}" if key in SETTINGS else None

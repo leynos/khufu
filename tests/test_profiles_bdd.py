@@ -13,6 +13,7 @@ from pytest_bdd import given, scenarios, then, when
 from khufu import console
 from khufu.adapters.profiles import FileProfiles
 from khufu.application.profiles import Profiles
+from khufu.cli.descriptors import COMMANDS
 from khufu.cli.profiles import effective
 from khufu.cli.protocol import invoke
 from khufu.cli.registry import build_app, parse_request
@@ -194,23 +195,33 @@ def test_uncertain_write(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Non
 def test_large_context(tmp_path: Path, detail: tuple[str, ...]) -> None:
     """Page the real 76,026-byte store without dropping command metadata."""
     names = tuple(f"p{index:031d}" for index in range(2000))
-    store = FileProfiles(tmp_path)
-    store.change(lambda records: records.update({name: {} for name in names}))
-    path = tmp_path / "khufu/profiles.json"
-    assert path.stat().st_size == 76026, "Invalid large store witness"
-    argv = ["agent-context", *detail]
-    for start in (0, 20):
+    FileProfiles(tmp_path).change(
+        lambda records: records.update({name: {} for name in names})
+    )
+    assert (tmp_path / "khufu/profiles.json").stat().st_size == 76026, (
+        "Wrong store size"
+    )
+    args = ["agent-context", *detail, "--limit", "200"]
+    cursor = []
+    commands, profiles = [], []
+    for _ in range(12):
         out, err = io.StringIO(), io.StringIO()
-        status = invoke(argv, console.dispatch, stdout=out, stderr=err)
+        status = invoke([*args, *cursor], console.dispatch, stdout=out, stderr=err)
         assert status == 0, "Large inventory rejected"
         assert not err.getvalue(), "Unexpected diagnostic"
         assert len(out.getvalue().encode()) <= 65536, "Oversized context"
         body = json.loads(out.getvalue())
-        assert body["result"]["commands"], "Missing command index"
-        assert body["truncated"], "Missing continuation"
-        page = body["result"]["profiles"]
-        assert tuple(page) == names[start : start + 20], "Wrong names"
-        argv = ["agent-context", *detail, "--cursor", body["next_cursor"]]
+        commands.extend(item["name"] for item in body["result"]["commands"])
+        profiles.extend(body["result"]["profiles"])
+        if not body["truncated"]:
+            break
+        cursor = ["--cursor", body["next_cursor"]]
+    else:
+        pytest.fail("Inventory did not terminate")
+    assert cursor, "Missing continuation"
+    expected = [" ".join(item.path) for item in COMMANDS]
+    assert commands == expected, "Command metadata lost"
+    assert tuple(profiles) == names, "Profile names lost"
 
 
 def _terminal(*extra: str) -> list[str]:

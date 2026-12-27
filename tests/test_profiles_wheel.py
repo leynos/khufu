@@ -69,7 +69,7 @@ def _probe(binary: Path, cwd: Path, patch: pytest.MonkeyPatch) -> None:
     profile("create", "ghillie", "--delivery", "file")
     expected = ["episodic", "ghillie"]
     assert profile("list")["items"] == expected, "Wrong names"
-    context = asyncio.run(_run(cli("agent-context", "--detail"), cwd))
+    context = asyncio.run(_run(cli("agent-context", "--detail", "--limit", "200"), cwd))
     assert context["profiles"] == expected, "Context included private settings"
     _check_metadata(context)
     profile("delete", "episodic")

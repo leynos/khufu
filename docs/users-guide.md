@@ -207,11 +207,11 @@ the error, for example `/cpu` for a rejected CPU count.
 
 `profile list` returns names in `result.items`. On a terminal it prints one
 name per line followed by a `--cursor` argument if more names remain.
-`agent-context` pages the same names under `result.profiles` and includes the
-command index on each page. Both accept `--limit` (default 20, maximum 200) and
-`--cursor`. For JSON output, pass `next_cursor` back to the same command with
-unchanged options until it is null. Restart from the first page if the profile
-inventory changes.
+`agent-context` pages the same names under `result.profiles` after the command
+index and application IDs. A page may end before reaching the profile names.
+Both accept `--limit` (default 20, maximum 200) and `--cursor`. For JSON
+output, pass `next_cursor` back to the same command with unchanged options
+until it is null. Restart from the first page if the profile inventory changes.
 
 Khufu uses `$XDG_CONFIG_HOME/khufu/profiles.json` or
 `$HOME/.config/khufu/profiles.json` when the configured root is absent or
@@ -377,13 +377,18 @@ library uses 65,536 bytes as the aggregate log budget. The complete JSON
 response including its newline also fits within 65,536 bytes. Escaped text and
 metadata can reduce the number of records on a page.
 
+The `report get` parser accepts the same `--limit` and `--cursor` options for a
+pageable summary. Keep the report identifier and delivery options unchanged
+between pages. This parser support does not provide a report producer.
+
 When `truncated` is true, pass `next_cursor` as `--cursor` on the same query
 with the same effective limit. A null cursor ends the sequence. An invalid
 limit or token returns `INVALID_PAGE` (exit 2). A changed source returns
 `STALE_PAGE` (exit 5). Restart from the beginning in that case. If an
 individual record cannot fit, `RESPONSE_TOO_LARGE` (exit 70) replaces the
 result. An oversized failure retains its shell category and drops excessive
-detail. No partial JSON is written.
+detail. A producer that attempts to return an unusable cursor fails with
+`CONTINUATION_UNAVAILABLE` (exit 70). No partial JSON is written.
 
 ## Durable jobs
 
@@ -692,8 +697,13 @@ The candidate wheel includes a workflow skill. Its examples bind
 not run either application. The intended smoke checks exercise a series profile
 in Episodic and deterministic report generation in Ghillie.
 
-The command index describes potential effects before any dry run. It lists
-public profile names. Application IDs await workspace discovery. Use the
+The command index describes potential effects before any dry run. Public
+profile names are available now. Application discovery is pending. A page may
+have empty profile and application arrays even when later pages contain IDs.
+Follow `next_cursor` until `truncated` is false. Repeat the same filters and
+limit with `--cursor` and the returned token. The default limit is 20 total
+records. Commands come first, followed by application IDs and profile names.
+Concatenate each array separately. Restart if the source changes. Use the
 installed executable to inspect the index, then request the plan contract. The
 skill path points to a file that remains available after exit.
 

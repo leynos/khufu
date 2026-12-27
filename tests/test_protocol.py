@@ -292,17 +292,31 @@ class UnexpectedError(Exception):
         {"result": ["private"]},
         {"result": {1: "private"}},
         {"summary": 1},
-        {"retryable": 1},
+        *(
+            {"failure": {key: value}}
+            for key, value in (
+                ("code", 1),
+                ("message", False),
+                ("field", 2),
+                ("received", []),
+                ("job_id", True),
+                ("step", {}),
+                ("retryable", 1),
+                ("allowed", ["a"]),
+                ("allowed", (1,)),
+                ("suggested_argv", ["arg"]),
+                ("suggested_argv", (False,)),
+            )
+        ),
     ],
 )
 def test_operation_defects(defect: Exception | dict[str, typ.Any]) -> None:
     """Contain application failures and serializable malformed records."""
     if isinstance(defect, Exception):
         operation = mock.Mock(side_effect=defect)
-    elif "retryable" in defect:
-        operation = mock.Mock(
-            return_value=Failure(Exit.CONFLICT, "private", "private", **defect)
-        )
+    elif "failure" in defect:
+        fields = {"code": "private", "message": "private"} | defect["failure"]
+        operation = mock.Mock(return_value=Failure(Exit.CONFLICT, **fields))
     else:
         defect.setdefault("result", {})
         operation = mock.Mock(return_value=Success(**defect))
@@ -336,9 +350,8 @@ def _check_success(text: str, *, accepted: bool) -> None:
 
 
 @pytest.mark.parametrize("accepted", [False, True])
-def test_success_schema(*, accepted: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_success_schema(*, accepted: bool) -> None:
     """Exercise exact emitted bytes and prove that the oracle detects drift."""
-    monkeypatch.setattr(protocol.secrets, "token_hex", lambda _: "sample")
     outcome = Success(
         {"ready": True},
         status="accepted" if accepted else "succeeded",
@@ -349,7 +362,10 @@ def test_success_schema(*, accepted: bool, monkeypatch: pytest.MonkeyPatch) -> N
     )
     out = io.StringIO()
     err = io.StringIO()
-    status = invoke(["doctor"], lambda _: outcome, stdout=out, stderr=err)
+    context = protocol.Invocation(
+        lambda _: outcome, request_id_factory=lambda: "req_sample"
+    )
+    status = invoke(["doctor"], context, stdout=out, stderr=err)
     assert status == 0, "Unexpected failure"
     assert not err.getvalue(), "Unexpected diagnostic"
     _check_success(out.getvalue(), accepted=accepted)

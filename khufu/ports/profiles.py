@@ -22,6 +22,9 @@ class ProfileStore(typ.Protocol):
     def read(self) -> Records:
         """Read a detached snapshot without initializing missing storage.
 
+        An unsafe snapshot propagates UnsafeStorageError. Other filesystem
+        failures propagate OSError.
+
         Returns
         -------
         Records
@@ -30,5 +33,12 @@ class ProfileStore(typ.Protocol):
         ...
 
     def change(self, edit: Change) -> None:
-        """Commit a single edit, for example a create that checks uniqueness."""
+        """Commit a single edit, for example a create that checks uniqueness.
+
+        InvalidProfileError, ConflictError and MissingProfileError propagate
+        from the edit before publication. UnsafeStorageError indicates unsafe
+        storage or a document outside the size limit. OSError indicates an
+        I/O failure. After replacement, IndeterminateWriteError means the
+        caller must reopen and inspect the record before retrying.
+        """
         ...

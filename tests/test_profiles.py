@@ -11,6 +11,7 @@ from hypothesis import strategies as st
 from khufu.adapters import profiles as storage
 from khufu.adapters.profiles import FileProfiles
 from khufu.application.profiles import Profiles
+from khufu.console import profile_root
 from khufu.domain.profiles import (
     ConflictError,
     InvalidProfileError,
@@ -86,11 +87,9 @@ def test_fresh_host(
     """Reads without selection never create files or choose a saved profile."""
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
-    assert FileProfiles.from_environment().root == tmp_path / ".config", (
-        "Wrong fallback"
-    )
+    assert profile_root(os.environ) == tmp_path / ".config", "Wrong fallback"
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
-    assert FileProfiles.from_environment().root == tmp_path, "Wrong XDG root"
+    assert profile_root(os.environ) == tmp_path, "Wrong XDG root"
     before = profiles.get()
     assert profiles.names() == (), "Unexpected initial record"
     assert not list(tmp_path.iterdir()), "Read initialized storage"
@@ -361,5 +360,11 @@ def test_detached_snapshot(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     store.change(lambda records: records.update({"local": {"cpu": 4}}))
     snapshot = store.read()
     snapshot["local"]["cpu"] = 10
-    reopened = FileProfiles.from_environment()
+    reopened = FileProfiles(profile_root(os.environ))
     assert reopened.read()["local"]["cpu"] == 4, "Detached edit reached storage"
+
+
+def test_invalid_profile_retains_only_setting_names() -> None:
+    """Expose a domain identifier without adopting a transport path."""
+    assert InvalidProfileError("cpu").setting == "cpu", "Known key lost"
+    assert InvalidProfileError("unrecognized").setting is None, "Unknown key exposed"

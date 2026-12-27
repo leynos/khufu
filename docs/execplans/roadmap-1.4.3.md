@@ -1,6 +1,7 @@
 # 1.4.3. Bound complete responses and resume ordered results
 
-Status: IMPLEMENTED. Integrated local gates passed. See PR #65 for review.
+Status: IMPLEMENTED. PR #65 at `061195b` passed local and hosted checks. Review
+8122727841 has focused repair evidence. Integrated checks are pending.
 
 ## Purpose and conformance basis
 
@@ -187,7 +188,13 @@ dependency order if needed. No persistent state requires rollback.
 - [x] Verified the installed wheel and 99 focused tests against `53ff379`.
 - [x] Local gates passed after integration with `53ff379`, including 405 tests
       and five snapshots. Track hosted results on the PR.
-- [ ] Complete PR verification after the predecessor lands.
+- [x] Integrated `d109357` at `061195b`. All local gates passed with 407 tests.
+      Hosted runs 52122645122 and 52122644991 passed. See the candidate and
+      package digests below.
+- [x] Verify review 8122727841 through the generated parser and an installed
+      wheel, including report reconstruction.
+- [ ] Renew integrated gates and complete PR verification after the
+      predecessor lands.
 
 ## Surprises & discoveries
 
@@ -274,3 +281,75 @@ The wheel in `build/bounds-merged-53ff379` had SHA-256
 isolated harness passed both smoke bindings, paged reconstruction, generated
 help and safe malformed input rejection with closed stdin. The six physical
 buffer cases repeated the exact byte counts recorded above.
+
+## Review 8122727841 and acceptance record
+
+The reviewed candidate `061195b20e3f96fcb40ade6b15ffb4ff2b1d9796` integrated
+`d109357cc5276208fb5fbd7a07edb10b16a77881`. The latter changed the independent
+error oracle in tests/test_protocol.py. Python equality had treated JSON false
+and numeric zero as equal. Test `test_schema_controls` now corrupts retryable
+with zero and `test_populated_error` checks every optional error field. All 407
+local tests passed, as did formatting, type checking, lint, workflow contracts,
+audit excluding the unpublished project, Markdown and Mermaid validation.
+CodeScene delta was clear. GitHub reported success for
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52122645122) and
+[CI](https://github.com/leynos/khufu/actions/runs/52122644991) at that exact
+revision.
+
+The package tree at that commit is `a85783914524abbeb87a048a62a9fac44d5ec864`.
+The integration changed only tests relative to `3c41e4b`. The prior wheel digest
+`842152dd060a9b6f3f3155f7501ef79aaac7fc06da32ee8b682b383a1b9fbce7` was
+rechecked. All 17 packaged Khufu files matched the reviewed Git blobs byte for
+byte. This verifies reuse of the earlier wheel for the same package contents,
+without asserting a new build at the reviewed commit.
+
+The new report test first reproduced exit 2 on a valid second-page request. A
+second control reproduced exit 0 with an unusable cursor on a command without
+pagination. Reuse the registry's limit and cursor options on report get. The
+command adapter `khufu.cli.paging.resolve_response` now resolves an already
+computed operation exactly once and checks continuation capability before
+returning a selected page. It delegates to the existing pure selector for the
+entire byte budget, query binding, progress and terminal-page policy. A client
+can reconstruct all 21 checks while keeping report identity, suite and warnings
+stable. Changing the identifier rejects the cursor. The query tests also cover
+malformed producer data and preservation of caller-owned records and metadata.
+
+The following run passed 162 tests and five snapshots.
+
+```sh
+uv run --locked pytest -q tests/test_bounds*.py tests/test_protocol*.py \
+  tests/test_command_registry.py tests/test_registry_validation.py --tb=short
+```
+
+The fresh wheel under `build/bounds-summary.UrYEKv` had SHA-256
+`9d9fffa65104f3b3fa54e60971c79e507d86c949065be584501a21a547293831`. The
+isolated installed probe with closed stdin exited zero after verifying both
+smoke bindings, list and report continuations, terminal cursor removal, input
+rejection and generated help. This is library protocol evidence. Console
+dispatch and report production remain separately owned. Ruff, ty, DF12 Pylint,
+Skylos and Nose passed. CodeScene scored all six changed Python modules 10.00.
+The working change against `d109357` uses 811 net code and test lines including
+fixtures, within the 900-line allowance.
+
+## Integrating the revised protocol parent
+
+Reconciled the review repair with `8e02c9378c5056256c3977bcc4efb94be4abce2d`.
+Keep the parent's generated parser, request identifier factory and private
+error observer. After operation dispatch, select and render the page using a
+single supplied identifier. Report producer faults at the render stage. The
+command adapter receives the parsed request and the same canonical command used
+for the envelope.
+
+The boundary test uses a short injected identifier and a terminal report page
+of exactly 65,536 bytes. Substituting a longer identifier only during selection
+caused the expected failure with exit 70. After restoration the focused bounds,
+protocol and registry run above passed 197 tests and five snapshots. Ruff, ty,
+DF12 Pylint, Nose and Skylos passed and all six changed Python modules scored
+10.00 in CodeScene.
+
+The installed wheel in `build/bounds-parent.EgtMOv` had SHA-256
+`e9276d80e833291246ce26389cf53339c02e4ef5795a016ac16456b50898b802`. The
+isolated probe verified both smoke bindings, list and report continuation, help
+and invalid input rejection. Against this parent the staged task uses 832 net
+code and fixture lines and 65 guide and roadmap lines. Repository gates and
+hosted review remain pending on this integration.

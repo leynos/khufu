@@ -1,7 +1,8 @@
 # 1.4.5. Persist host profiles and explain effective settings
 
-Status: PR #70 at `7ab48c1` passed initial local and hosted checks. Review
-8122436038 has focused repair evidence. Integrated checks remain pending.
+Status: PR #70 at `436f023` passed local and hosted checks. The integration with
+`44bfc8b` addresses assessment 8123000315. Repeat integrated gates and verify
+the landed predecessors before merging.
 
 ## Purpose and conformance basis
 
@@ -230,7 +231,13 @@ domain and storage work and record the precise integration dependency.
 - [x] EP-M2. All local gates passed with 520 tests on the integration with
       `fae73df`. Runs 52121187910 and 52121187890 passed at `7ab48c1`.
 - [x] Verify the four review repairs with focused and installed checks.
-- [ ] Repeat integrated gates and hosted checks after reconciling parents.
+- [x] All local gates passed with 600 tests at
+      `436f023155753aa7636484c4cbdf00daf4b620cc`.
+      [Act Validation](https://github.com/leynos/khufu/actions/runs/52124407147)
+      and [CI](https://github.com/leynos/khufu/actions/runs/52124407146)
+      passed on the same head.
+- [ ] Repeat integrated gates and hosted checks on the new candidate.
+- [ ] Confirm the landed predecessors and renew the pre-merge assessment.
 
 ## Surprises & discoveries
 
@@ -397,3 +404,44 @@ checks failure exits and context metadata. Separate tests exercise
 pseudo-terminal listing, 2,000-profile pagination and field pointers.
 Integrating `9d35e6f` brings in pagination revision `061195b`. Both
 predecessors still require review and landing before this branch can merge.
+
+## Review of the integrated inventory
+
+Rebuilding the immutable `436f023` archive with `uv build --wheel` produced
+SHA-256 `de63e0936f806e12acd99daee6cbb3ce449514aa7408504cf0a6e2215193d263`.
+Integrate `44bfc8bfe6a0295849e9de6e8d0cb28e5b5bf9ac`, which includes
+`a03bd1b8ab83c28e9f542864fa329c8c8ffdd6be`. The updated context selector uses
+one cursor across commands and both public ID collections. Two large store
+tests and the installed probe initially assumed profiles would appear on the
+first default page. Follow all pages across the 2,000-profile store in both
+views. The installed probe requests an explicit 200-record page to check the
+combined command schemas and both consumer names.
+
+The saved Unit Architecture check on comment 8122360241 applies to the older
+head. Move profile list summaries into the selected page and retain the
+inherited agent context summary. The protocol is independent of profile
+settings and command names. Resolve the configuration root in the console.
+Document propagated storage and policy exceptions on the port and service. Keep
+the transaction callback because uniqueness checks and publication must operate
+on the same locked snapshot. A new domain regression initially failed because
+invalid settings carried a wire pointer. Retain the closed setting identifier
+and format its pointer only at the CLI boundary.
+
+No release step is assigned by this change. The project has no published
+release to migrate from. The users' guide records the commands, profile
+variables, storage location, errors and paging behaviour. Revisit migration
+guidance when the release boundary exists.
+
+The focused integration run passed 473 tests and seven snapshots. A prior run
+hit the Hypothesis deadline in the package-tree property. The final candidate
+passed it without changing the property or its deadline. The installed profile
+wheel had SHA-256
+`ff0a250ecd89d504ba47e2b50eb449c7871c2e7d1fb24b511d9d9a2cdc655aa7`. The scoped
+comparison totals 832 production and 846 test lines, below the 1,800-line
+allowance. Reproduce the integration witness with:
+
+```sh
+uv run --locked pytest tests/test_profiles*.py tests/test_console_context.py tests/test_context_pages.py \
+  tests/test_agent_context.py tests/test_protocol.py tests/test_protocol_channels.py tests/test_command_registry.py \
+  tests/test_registry_validation.py tests/test_bounds.py tests/test_import_boundaries.py -s -q --tb=short
+```

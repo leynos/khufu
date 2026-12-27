@@ -1,5 +1,6 @@
 """Translate sparse request values and allowlisted host preferences."""
 
+import dataclasses as dc
 import json
 import re
 import typing as typ
@@ -77,6 +78,23 @@ def effective(
     return {"profile": name, "settings": settings}
 
 
+class _Names(Page):
+    """Render a terminal listing only after the shared selector bounds it."""
+
+    def result(self, items: list[object], cursor: str | None) -> Success:
+        """Show the selected names and any continuation.
+
+        Returns
+        -------
+        Success
+            The standard machine page with its public terminal summary.
+        """
+        lines = [str(name) for name in items] or ["No profiles."]
+        if cursor:
+            lines.append(f"--cursor {cursor}")
+        return dc.replace(super().result(items, cursor), summary="\n".join(lines))
+
+
 def handle(
     request: Request, profiles: Profiles, env: cabc.Mapping[str, str]
 ) -> Success | Page:
@@ -95,7 +113,7 @@ def handle(
     operation = request.command.path[1]
     if operation == "list":
         names = profiles.names()
-        return Page(names, json.dumps(names))
+        return _Names(names, json.dumps(names))
     if operation == "get":
         result = effective(request, profiles, env)
         return Success(dict(result), summary=json.dumps(result))

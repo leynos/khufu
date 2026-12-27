@@ -102,6 +102,7 @@ class _Inputs:
     examples: tuple[Example, ...] = (Example(),)
     execution: bool = False
     network: bool = False
+    local_write: bool = False
     cluster_write: bool = False
 
     def parameters(self, *, submits: bool) -> tuple[Parameter, ...]:
@@ -156,45 +157,41 @@ def _command(
         expected=tuple(sample.expected for sample in inputs.examples),
         execution=inputs.execution or submits,
         network=inputs.network or submits,
-        local_write=submits or effect != Effect.READ,
+        local_write=submits or inputs.local_write,
         cluster_write=inputs.cluster_write or effect == Effect.CLUSTER,
     )
 
 
-def _identified(
-    path: str,
-    identifier: str,
-    effect: Effect = Effect.READ,
-    *,
-    submits: bool = False,
-) -> Command:
-    """Describe a command with a single required positional identifier.
+def _identifier(value: str, *, local_write: bool = False) -> _Inputs:
+    """Define one required identifier.
 
     Returns
     -------
-    Command
-        A leaf with an illustrative identifier.
+    _Inputs
+        A positional input with an illustrative binding.
     """
-    sample = example(identifier, identifier=identifier)
-    inputs = _Inputs(required=("identifier",), examples=(sample,))
-    return _command(path, effect, inputs, submits=submits)
+    samples = (example(value, identifier=value),)
+    return _Inputs(("identifier",), examples=samples, local_write=local_write)
 
 
-_WRITE = _Inputs(
+_FEEDBACK = _Inputs(local_write=True, options=("job", "command"))
+_PROFILE_DELETE = _identifier("local", local_write=True)
+_PROFILE_WRITE = _Inputs(
+    local_write=True,
     required=("identifier",),
     options=SETTINGS,
     examples=(example("local --cpu 2", identifier="local", cpu=2),),
 )
 
-
 COMMANDS = (
     _command("doctor", inputs=_Inputs(execution=True)),
     _command("app list", inputs=_Inputs(options=_PAGE)),
-    _identified("app get", "episodic"),
+    _command("app get", inputs=_identifier("episodic")),
     _command(
         "plan create",
         Effect.LOCAL,
         inputs=_Inputs(
+            local_write=True,
             execution=True,
             required=("app", "suite"),
             options=("dry_run", "profile"),
@@ -207,10 +204,12 @@ COMMANDS = (
             ),
         ),
     ),
-    _identified("plan get", "plan_7e4c"),
+    _command("plan get", inputs=_identifier("plan_7e4c")),
     _command("environment create", Effect.CLUSTER, submits=True),
-    _identified("environment update", "env_5c9a", Effect.CLUSTER, submits=True),
-    _identified("environment get", "env_5c9a"),
+    _command(
+        "environment update", Effect.CLUSTER, _identifier("env_5c9a"), submits=True
+    ),
+    _command("environment get", inputs=_identifier("env_5c9a")),
     _command("environment list", inputs=_Inputs(options=_PAGE)),
     _command(
         "environment delete",
@@ -279,13 +278,14 @@ COMMANDS = (
         Effect.CLUSTER,
         _Inputs(
             required=("identifier",),
+            local_write=True,
             execution=True,
             network=True,
             examples=(example("job_93bd", identifier="job_93bd"),),
         ),
     ),
-    _identified("jobs resume", "job_93bd", Effect.CLUSTER, submits=True),
-    _command("jobs prune", Effect.DESTRUCTIVE),
+    _command("jobs resume", Effect.CLUSTER, _identifier("job_93bd"), submits=True),
+    _command("jobs prune", Effect.DESTRUCTIVE, _Inputs(local_write=True)),
     _command(
         "logs get",
         inputs=_Inputs(
@@ -307,7 +307,8 @@ COMMANDS = (
         Effect.LOCAL,
         inputs=_Inputs(
             required=("identifier",),
-            options=("deliver",),
+            options=("deliver", *_PAGE),
+            local_write=True,
             examples=(
                 example(
                     "report_93bd --deliver file:./validation-report.json --json",
@@ -319,18 +320,18 @@ COMMANDS = (
         ),
     ),
     _command("endpoint create", Effect.LOCAL, submits=True),
-    _identified("endpoint get", "endpoint_1"),
+    _command("endpoint get", inputs=_identifier("endpoint_1")),
     _command("endpoint list", inputs=_Inputs(options=_PAGE)),
-    _identified("endpoint delete", "endpoint_1", Effect.DESTRUCTIVE, submits=True),
-    _command("profile create", Effect.LOCAL, _WRITE),
-    _command("profile update", Effect.LOCAL, _WRITE),
+    _command(
+        "endpoint delete", Effect.DESTRUCTIVE, _identifier("endpoint_1"), submits=True
+    ),
+    _command("profile create", Effect.LOCAL, _PROFILE_WRITE),
+    _command("profile update", Effect.LOCAL, _PROFILE_WRITE),
     _command("profile get", inputs=_Inputs(options=("identifier", *SETTINGS))),
     _command("profile list", inputs=_Inputs(options=_PAGE)),
-    _identified("profile delete", "local", Effect.DESTRUCTIVE),
-    _command(
-        "feedback create", Effect.LOCAL, inputs=_Inputs(options=("job", "command"))
-    ),
-    _identified("feedback get", "feedback_1"),
+    _command("profile delete", Effect.DESTRUCTIVE, _PROFILE_DELETE),
+    _command("feedback create", Effect.LOCAL, _FEEDBACK),
+    _command("feedback get", inputs=_identifier("feedback_1")),
     _command("feedback list", inputs=_Inputs(options=_PAGE)),
     _command("agent-context", inputs=_Inputs(options=_CONTEXT)),
     _command("skill-path"),

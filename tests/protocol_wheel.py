@@ -124,12 +124,29 @@ def _listing() -> bool:
     """
     apps = ("episodic", "ghillie")
     args = ["app", "list", "--limit", "1"]
-    for name in apps:
-        body = _response(args, lambda _: Page(apps, "r"))
-        if body["result"]["items"] != [name]:
-            return False
-        args.extend(("--cursor", body["next_cursor"]))
-    return args[-1] is None
+    listing = Page(apps, "r")
+    return _recover(args, listing, list(apps[:1]), list(apps[1:]))
+
+
+def _recover(
+    args: list[str], page: Page, prefix: list[object], tail: list[object]
+) -> bool:
+    """Check continuation and terminal state through the installed parser.
+
+    Returns
+    -------
+    bool
+        True only if both pages match the expected complete records.
+    """
+    first = _response(args, lambda _: page)
+    if not first["truncated"] or first["result"][page.key] != prefix:
+        return False
+    last = _response([*args, "--cursor", first["next_cursor"]], lambda _: page)
+    return all((
+        last["next_cursor"] is None,
+        last["truncated"] is False,
+        last["result"][page.key] == tail,
+    ))
 
 
 async def _pipes() -> bool:
@@ -170,6 +187,10 @@ def main() -> int:
         _verify(name)
     if not _listing() or "espresso" in sys.modules:
         return 1
+    report = Page(range(21), "checks-1", key="checks")
+    if not _recover(["report", "get", "report_a"], report, list(range(20)), [20]):
+        return 1
+    print("listing and report continuations verified")
     if not asyncio.run(_pipes()):
         return 1
     print("invalid input rejected and generated help verified")

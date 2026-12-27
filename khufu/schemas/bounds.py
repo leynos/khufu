@@ -1,4 +1,10 @@
-"""Select bounded records from an authorized immutable revision."""
+"""Select complete records from an authorized immutable revision.
+
+The CLI protocol passes Page outcomes to select_page, which uses the envelope
+encoder to budget items and bind continuation cursors to the same revision.
+wire_size counts UTF-8 bytes including LF against WIRE_LIMIT (65,536 bytes).
+TOO_LARGE reports an indivisible record or metadata that cannot fit.
+"""
 
 import dataclasses as dc
 import hashlib
@@ -200,6 +206,13 @@ def select_page(
     -------
     Success | Failure
         A complete page or a classified error.
+
+    Notes
+    -----
+    Producer errors propagate to the protocol before writing either stream.
+    The encoder raises TypeError for a non-serializable record or metadata
+    and ValueError for non-finite numbers or circular references. Invalid
+    logical log lines also raise ValueError.
     """
     query = _query(page, command, values)
     if isinstance(query, Failure):

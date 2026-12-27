@@ -1,4 +1,9 @@
-"""Render one application outcome through the generated CLI parser."""
+"""Render one application outcome through the generated CLI parser.
+
+Route Page outcomes through the command layer and khufu.schemas.bounds using
+the same request identity for selection and encoding. Enforce the wire limit
+on the complete machine response and preserve failure classifications.
+"""
 
 import contextlib
 import dataclasses as dc
@@ -10,9 +15,15 @@ import typing as typ
 import cyclopts
 
 from khufu.cli.descriptors import COMMANDS
-from khufu.cli.registry import NoOperationError, Request, build_app, parse_request
-from khufu.domain.profiles import SETTINGS
-from khufu.schemas.bounds import TOO_LARGE, WIRE_LIMIT, Page, select_page, wire_size
+from khufu.cli.paging import resolve_response
+from khufu.cli.registry import (
+    NoOperationError,
+    Request,
+    argument_pointer,
+    build_app,
+    parse_request,
+)
+from khufu.schemas.bounds import TOO_LARGE, WIRE_LIMIT, Page, wire_size
 from khufu.schemas.envelope import Exit, Failure, Success, encode
 
 if typ.TYPE_CHECKING:
@@ -32,6 +43,31 @@ _INTERRUPTED = Failure(
 )
 
 
+def _request_id() -> str:
+    """Generate an opaque request identifier.
+
+    Returns
+    -------
+    str
+        A req_ prefix and sixteen hexadecimal characters.
+    """
+    return "req_" + secrets.token_hex(8)
+
+
+@dc.dataclass(frozen=True, slots=True)
+class Invocation:
+    """Own a generated parser and the effects for one CLI caller.
+
+    For example, Invocation(check, request_id_factory=lambda: "req_sample") fixes
+    request IDs for a protocol witness. The parser always uses COMMANDS.
+    """
+
+    operation: Operation
+    request_id_factory: cabc.Callable[[], str] = _request_id
+    report_error: cabc.Callable[[str, str, str], object] | None = None
+    app: cyclopts.App = dc.field(default_factory=build_app, init=False)
+
+
 def _options(argv: tuple[str, ...]) -> tuple[str, ...]:
     """Return possible flags, excluding literal identifiers after the delimiter.
 
@@ -43,7 +79,7 @@ def _options(argv: tuple[str, ...]) -> tuple[str, ...]:
     return tuple(itertools.takewhile(lambda arg: arg != "--", argv))
 
 
-def _help(argv: tuple[str, ...]) -> Success | Failure:
+def _help(app: cyclopts.App, argv: tuple[str, ...]) -> Success | Failure:
     """Describe only known command paths, never echoing unknown input.
 
     Returns
@@ -59,7 +95,6 @@ def _help(argv: tuple[str, ...]) -> Success | Failure:
         return _INVALID
     if not any(item.path == path for item in COMMANDS):
         return Success({"commands": names}, summary="Commands\n" + "\n".join(names))
-    app = build_app()
     stream = io.StringIO()
     console = type(app.console)(
         file=stream, force_terminal=False, color_system=None, width=100
@@ -69,43 +104,20 @@ def _help(argv: tuple[str, ...]) -> Success | Failure:
     return Success({"commands": names, "help": help_text}, summary=help_text)
 
 
-def _invalid_arguments(exc: Exception) -> Failure:
-    """Locate a known option without disclosing rejected argument text.
-
-    Returns
-    -------
-    Failure
-        A fixed parser diagnostic with an optional setting pointer.
-    """
-    argument = getattr(exc, "argument", None)
-    key = getattr(getattr(argument, "field_info", None), "name", None)
-    if key in SETTINGS:
-        return dc.replace(_INVALID, field=f"/{key}")
-    return _INVALID
-
-
-def _dispatch(
-    argv: tuple[str, ...], operation: Operation, request_id: str
-) -> tuple[str, Success | Failure]:
+def _dispatch(app: cyclopts.App, argv: tuple[str, ...]) -> Request | Success | Failure:
     """Classify only parser failures as input errors.
 
     Returns
     -------
-    tuple[str, Success | Failure]
-        The canonical operation name and public result.
+    Request | Success | Failure
+        An operation request or a terminal parser response.
     """
     if {"-h", "--help"}.intersection(_options(argv)):
-        return "help", _help(argv)
-    app = build_app()
+        return _help(app, argv)
     try:
-        request = parse_request(app, argv)
+        return parse_request(app, argv)
     except (cyclopts.CycloptsError, NoOperationError) as exc:
-        return "", _invalid_arguments(exc)
-    command = ".".join(request.command.path)
-    outcome = operation(request)
-    if isinstance(outcome, Page):
-        outcome = select_page(outcome, command, request.values, request_id)
-    return command, outcome
+        return dc.replace(_INVALID, field=argument_pointer(exc))
 
 
 def _overflow(outcome: Success | Failure) -> tuple[Exit, str]:
@@ -126,25 +138,6 @@ def _overflow(outcome: Success | Failure) -> tuple[Exit, str]:
     return error.exit, document
 
 
-def _summary(command: str, outcome: Success, document: str) -> str:
-    """Render only the selected page, including its continuation if present.
-
-    Returns
-    -------
-    str
-        Public names for profile lists and the bounded index for agent context.
-    """
-    if command == "agent-context":
-        return document
-    if command == "profile.list":
-        names = typ.cast("list[str]", outcome.result["items"])
-        lines = list(names) or ["No profiles."]
-        if outcome.next_cursor:
-            lines.append(f"--cursor {outcome.next_cursor}")
-        return "\n".join(lines)
-    return outcome.summary or f"{command} {outcome.status}"
-
-
 def _render(
     command: str, outcome: Success | Failure, *, machine: bool, request_id: str = ""
 ) -> tuple[Exit, str]:
@@ -160,11 +153,15 @@ def _render(
         return _overflow(outcome)
     if isinstance(outcome, Failure):
         return outcome.exit, document if machine else outcome.message
-    return Exit.SUCCESS, document if machine else _summary(command, outcome, document)
+    summary = outcome.summary or f"{command} {outcome.status}"
+    return Exit.SUCCESS, document if machine else summary
 
 
 def _response(
-    tokens: tuple[str, ...], operation: Operation, *, machine: bool
+    tokens: tuple[str, ...],
+    operation: Operation | Invocation,
+    *,
+    machine: bool,
 ) -> tuple[Exit, str]:
     """Contain ordinary application faults without exposing exception text.
 
@@ -173,13 +170,34 @@ def _response(
     tuple[Exit, str]
         A complete response, falling back to a fixed internal error.
     """
+    command = ""
+    stage = "parse"
+    context = None
     with contextlib.suppress(Exception):
-        request_id = "req_" + secrets.token_hex(8)
-        return _render(
-            *_dispatch(tokens, operation, request_id),
-            machine=machine,
-            request_id=request_id,
+        context = (
+            operation if isinstance(operation, Invocation) else Invocation(operation)
         )
+        parsed = _dispatch(context.app, tokens)
+        if isinstance(parsed, Request):
+            command = ".".join(parsed.command.path)
+            stage = "operation"
+            outcome = context.operation(parsed)
+        else:
+            command = "help"
+            outcome = parsed
+        stage = "render"
+        request_id = (
+            context.request_id_factory() if isinstance(outcome, Success | Page) else ""
+        )
+        response = (
+            resolve_response(parsed, command, outcome, request_id)
+            if isinstance(parsed, Request)
+            else parsed
+        )
+        return _render(command, response, machine=machine, request_id=request_id)
+    if context is not None and context.report_error is not None:
+        with contextlib.suppress(Exception):
+            context.report_error(_INTERNAL.code, command, stage)
     return _render("", _INTERNAL, machine=machine)
 
 
@@ -199,7 +217,7 @@ def _write(destination: typ.TextIO, message: str, *, machine: bool) -> None:
 
 def invoke(
     argv: cabc.Sequence[str],
-    operation: Operation,
+    operation: Operation | Invocation,
     *,
     stdout: typ.TextIO,
     stderr: typ.TextIO,

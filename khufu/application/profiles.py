@@ -20,6 +20,9 @@ class Profiles:
     def names(self) -> tuple[str, ...]:
         """List only public identifiers for discovery and pagination.
 
+        Propagate UnsafeStorageError for invalid storage and OSError for
+        other filesystem failures.
+
         Returns
         -------
         tuple[str, ...]
@@ -31,6 +34,10 @@ class Profiles:
         self, name: str | None = None, **layers: cabc.Mapping[str, object]
     ) -> model.Effective:
         """Explain the effective profile, e.g. get("local", flags={"cpu": 2}).
+
+        Propagate InvalidProfileError for invalid names or settings and
+        MissingProfileError for an absent selection. Reading a selected
+        profile may also propagate UnsafeStorageError or OSError.
 
         Returns
         -------

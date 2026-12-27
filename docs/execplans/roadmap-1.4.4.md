@@ -1,6 +1,6 @@
 # 1.4.4. Expose command metadata and the installed workflow skill
 
-Status: IMPLEMENTED. Integrated local gates passed on the candidate below.
+Status: IMPLEMENTED. The pagination correction passed focused verification.
 
 ## Purpose
 
@@ -45,8 +45,8 @@ can be empty. Never hard-code example applications as available.
 ## Tolerances
 
 Measure with `git diff --cached --numstat` against the integrated predecessor.
-Allow 420 implementation lines for descriptor facts, projection, resource
-lookup and dispatch, 610 lines for tests and snapshots, and 150 lines for skill
+Allow 465 implementation lines for descriptor facts, projection, resource
+lookup and dispatch, 730 lines for tests and snapshots, and 150 lines for skill
 and guides. Exclude this plan. Keep individual files under 400 lines. Reuse
 locked dependencies and existing CI. Reassess a breach, missing public dispatch
 interface or conflicting contract before proceeding. Record any revision here
@@ -409,3 +409,31 @@ was `2b62ea4da04cd0a733997df22c567ee051a137e85c30ed8346e69ac564813bb5`. The 33
 commands occupied 1,699 bytes by default and 22,533 with detail. Both consumer
 skill examples and all six Unicode wire cases passed. Compared with the new
 parent, test lines total 593 and configuration lines total five.
+
+## Review of command continuation and local writes
+
+On `9d35e6f085892ac3035a29282f0d5013742fc8ae`, 529 local tests passed.
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52124075780) and
+[CI](https://github.com/leynos/khufu/actions/runs/52124075819) passed on that
+head. Assessment 8122965300 required continuation on the actual index and
+independent local-write declarations. The lead approved 465 production and 730
+test lines for these corrections. Integrate the shared writer at
+`a03bd1b8ab83c28e9f542864fa329c8c8ffdd6be`. Restore the generated spelling file
+from the parent and regenerate from the combined local rules.
+
+Three new continuation tests failed before repair. They now follow the real
+parser and shared page selector across both command views and inventories whose
+application and profile IDs overlap. The selector budgets whole records and
+binds the continuation to the complete revision. A separate test checks two
+identical highest effects can differ in local writes. Preserve report delivery
+as a local write with its delivery and paging controls.
+
+The focused context, console, registry, bounds and protocol suites passed 305
+cases and six snapshots. The wheel built under `build/context-page67` had
+SHA-256 `34a9666a2767747e8ec60e86ef9e7b11b6cdc9cbf7aae771431b10d43ab55794`.
+Outside the checkout with PYTHONPATH unset and closed stdin, the installed
+console returned 20 then 13 commands in exact registry order. The index pages
+occupied 1,287 and 830 bytes. Detail occupied 15,368 and 9,051 bytes. Both
+second calls used the first returned cursor with the same selectors and
+terminated without another cursor. Recheck integrated and hosted gates on the
+new head.
