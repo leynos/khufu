@@ -3,11 +3,13 @@
 import asyncio
 import io
 import json
+import shlex
 import sys
 import typing as typ
 from pathlib import Path
 
 from khufu.cli import protocol
+from khufu.cli.registry import build_app, parse_request
 from khufu.schemas.bounds import Page
 from khufu.schemas.envelope import Success
 
@@ -65,7 +67,7 @@ def _verify(name: str) -> None:
     print(name, "smoke")
 
 
-async def _child(*argv: str) -> tuple[int, str, str]:
+async def _child(*argv: str, installed: bool = False) -> tuple[int, str, str]:
     """Exercise installed dispatch on real pipes with no available input.
 
     Returns
@@ -73,11 +75,11 @@ async def _child(*argv: str) -> tuple[int, str, str]:
     tuple[int, str, str]
         Exit status, standard output and diagnostics for a fixed test vector.
     """
+    command = [sys.executable, "-I", __file__, "--child"]
+    if installed:
+        command = [str(Path(sys.executable).with_name("khufu"))]
     child = await asyncio.create_subprocess_exec(
-        sys.executable,
-        "-I",
-        __file__,
-        "--child",
+        *command,
         *argv,
         stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
@@ -169,6 +171,74 @@ async def _pipes() -> bool:
     return "--suite" in help_text and "smoke" in help_text
 
 
+async def _result(*args: str) -> dict[str, typ.Any]:
+    """Decode a successful installed command with closed stdin.
+
+    Returns
+    -------
+    dict
+        Its single response.
+
+    Raises
+    ------
+    RuntimeError
+        The console rejected a valid invocation or polluted its output.
+    """
+    status, out, err = await _child(*args, installed=True)
+    if any((status, err, out.count("\n") != 1)):
+        msg = "Installed invocation failed"
+        raise RuntimeError(msg)
+    return json.loads(out)["result"]
+
+
+def _check_skill(path: Path) -> bool:
+    """Parse the installed examples after the child exits.
+
+    Returns
+    -------
+    bool
+        Whether both required smoke bindings survived packaging.
+    """
+    if not path.resolve().is_relative_to(sys.prefix):
+        return False
+    app = build_app()
+    names = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("khufu "):
+            request = parse_request(app, shlex.split(line)[1:])
+            if request.values.get("suite") == "smoke":
+                names.append(request.values["app"])
+    return names == ["episodic", "ghillie"]
+
+
+async def _context() -> bool:
+    """Check the executable's actual metadata handlers and invalid selection.
+
+    Returns
+    -------
+    bool
+        Whether the installed command, index and skill agree.
+    """
+    invalid_input = 2
+    index = await _result("agent-context")
+    expanded = await _result("agent-context", "--detail")
+    plan = await _result("agent-context", "--command", "plan create")
+    skill = await _result("skill-path")
+    status, out, err = await _child(
+        "agent-context", "--command", "unknown", installed=True
+    )
+    return all((
+        "examples" not in index["commands"][0],
+        expanded["commands"][0]["examples"],
+        [entry["name"] for entry in plan["commands"]] == ["plan create"],
+        _check_skill(Path(skill["path"])),
+        status == invalid_input,
+        not out,
+        err.count("\n") == 1,
+        json.loads(err)["error"]["code"] == "INVALID_SELECTION",
+    ))
+
+
 def main() -> int:
     """Check package origin, valid inputs and invalid input.
 
@@ -191,7 +261,7 @@ def main() -> int:
     if not _recover(["report", "get", "report_a"], report, list(range(20)), [20]):
         return 1
     print("listing and report continuations verified")
-    if not asyncio.run(_pipes()):
+    if not all((asyncio.run(_context()), asyncio.run(_pipes()))):
         return 1
     print("invalid input rejected and generated help verified")
     return 0

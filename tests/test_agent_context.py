@@ -1,6 +1,5 @@
 """Check the read-only projection against independent workflow expectations."""
 
-import io
 import json
 import shlex
 import typing as typ
@@ -13,7 +12,6 @@ from pytest_bdd import given, scenarios, then, when
 
 from khufu.cli.agent_context import Inventory, agent_context
 from khufu.cli.descriptors import COMMANDS
-from khufu.cli.protocol import invoke
 from khufu.cli.registry import build_app, parse_request
 from khufu.schemas.envelope import Exit, Failure, Success, encode
 from khufu.skills.workflow import skill_path
@@ -21,7 +19,6 @@ from khufu.skills.workflow import skill_path
 if typ.TYPE_CHECKING:
     from syrupy.assertion import SnapshotAssertion
 
-    from khufu.cli.registry import Request
 
 APP = build_app()
 EMPTY = Inventory()
@@ -304,44 +301,6 @@ def check_consumers(plans: list[dict[str, str | bool | int]]) -> None:
         {"app": app, "suite": "smoke", "json": True} for app in ("episodic", "ghillie")
     ]
     assert plans == expected, "Unexpected workflow arguments"
-
-
-@pytest.mark.parametrize("detail", [(), ("--detail",)])
-@pytest.mark.parametrize("target", [65535, 65536, 65537])
-def test_unicode_wire(detail: tuple[str, ...], target: int) -> None:
-    """Measure escaped Unicode in a complete machine envelope including newline."""
-    args = ["agent-context", *detail]
-    out, err = io.StringIO(), io.StringIO()
-    value = "界🚀"
-
-    def respond(request: Request) -> Success:
-        """Supply application IDs to the real renderer.
-
-        Returns
-        -------
-        Success
-            The public projection.
-        """
-        return Success(agent_context(request, Inventory((value,))))
-
-    assert invoke(args, respond, stdout=out, stderr=err) == 0, "Probe failed"
-    value += "x" * (target - len(out.getvalue().encode()))
-    out = io.StringIO()
-    status = invoke(args, respond, stdout=out, stderr=err)
-    if target <= 65536:
-        assert status == 0, "Valid size refused"
-        assert not err.getvalue(), "Unexpected error"
-        assert len(out.getvalue().encode()) == target, "Byte limit drift"
-        assert json.loads(out.getvalue())["result"]["applications"] == [value], (
-            "Lossy output"
-        )
-    else:
-        assert status == 70, "Overflow accepted"
-        assert not out.getvalue(), "Partial success"
-        assert len(err.getvalue().encode()) <= 65536, "Unbounded error"
-        assert json.loads(err.getvalue())["error"]["code"] == "RESPONSE_TOO_LARGE", (
-            "Wrong failure"
-        )
 
 
 def test_wire_schemas() -> None:

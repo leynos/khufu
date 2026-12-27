@@ -1,16 +1,18 @@
 """Install a locked wheel and exercise persistent profiles outside the checkout."""
 
 import asyncio
-import hashlib
 import json
 import os
-import tempfile
-from pathlib import Path
+import typing as typ
 
 import cuprum
 import pytest
 
-from tests.test_package_boundaries import ROOT, _builder, _require_success
+from tests.test_installed_context import installed_python
+from tests.test_package_boundaries import _builder
+
+if typ.TYPE_CHECKING:
+    from pathlib import Path
 
 
 async def _run(command: cuprum.SafeCmd, cwd: Path, expected: int = 0) -> dict:
@@ -117,20 +119,7 @@ def _failures(binary: Path, cwd: Path) -> None:
 @pytest.mark.timeout(90)
 def test_installed_profiles(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Build and install an independent wheel with locked runtime dependencies."""
-    build = ROOT / "build"
-    build.mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=build) as directory:
-        uv = _builder("uv")
-        _require_success(uv("build", "--wheel", "--out-dir", directory), ROOT)
-        (wheel,) = Path(directory).glob("*.whl")
-        print("Profile wheel SHA-256", hashlib.sha256(wheel.read_bytes()).hexdigest())
-        venv = Path(directory) / ".venv"
-        monkeypatch.setenv("UV_PROJECT_ENVIRONMENT", str(venv))
-        sync = uv("sync", "--locked", "--no-build", "--no-dev", "--no-install-project")
-        _require_success(sync, ROOT)
-        python = venv / "bin/python"
-        install = uv("pip", "install", "--no-deps", "--python", str(python), str(wheel))
-        _require_success(install, ROOT)
-        binary = venv / "bin/khufu"
+    with installed_python(monkeypatch) as python:
+        binary = python.with_name("khufu")
         _probe(binary, tmp_path, monkeypatch)
         _failures(binary, tmp_path)

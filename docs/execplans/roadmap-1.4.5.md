@@ -1,7 +1,7 @@
 # 1.4.5. Persist host profiles and explain effective settings
 
-Status: PR #70 at `436f023` passed local and hosted checks. The integration with
-`44bfc8b` addresses assessment 8123000315. Repeat integrated gates and verify
+Status: PR #70 passed local and hosted checks at `6cf4f82`. Integration with
+`d5ce180` reuses the parent wheel fixture. Repeat candidate gates and confirm
 the landed predecessors before merging.
 
 ## Purpose and conformance basis
@@ -236,7 +236,12 @@ domain and storage work and record the precise integration dependency.
       [Act Validation](https://github.com/leynos/khufu/actions/runs/52124407147)
       and [CI](https://github.com/leynos/khufu/actions/runs/52124407146)
       passed on the same head.
-- [ ] Repeat integrated gates and hosted checks on the new candidate.
+- [x] Local gates passed with 646 tests at
+      `6cf4f82f020a3e3cfb319c4d3005a9ff09f9cf03`.
+      [Act Validation](https://github.com/leynos/khufu/actions/runs/52127027545)
+      and [CI](https://github.com/leynos/khufu/actions/runs/52127027527)
+      passed at that revision.
+- [ ] Repeat integrated gates and hosted checks after the latest parent update.
 - [ ] Confirm the landed predecessors and renew the pre-merge assessment.
 
 ## Surprises & discoveries
@@ -444,4 +449,21 @@ allowance. Reproduce the integration witness with:
 uv run --locked pytest tests/test_profiles*.py tests/test_console_context.py tests/test_context_pages.py \
   tests/test_agent_context.py tests/test_protocol.py tests/test_protocol_channels.py tests/test_command_registry.py \
   tests/test_registry_validation.py tests/test_bounds.py tests/test_import_boundaries.py -s -q --tb=short
+```
+
+## Reuse the installed interpreter after d5ce180
+
+Integrate `d5ce1804d02dbb8aaf267851a91b78f54346197d`. The console supplies
+validated names to the same context selector used by the index. The final
+profile page uses the actual emitted strings for budgeting. The profile and
+context witnesses now share the `installed_python` context manager but still
+build and install independently. Each produced SHA-256
+`5074bc09678e7f2df708f3ce3d494b6b923394e4bff40ba455aacc972c5d5a5b`. The focused
+run passed 260 tests and three snapshots, including full reconstruction of both
+2,000-profile inventories and exact page boundaries. The scoped comparison
+totals 832 production and 837 test lines.
+
+```sh
+uv run --locked pytest tests/test_profiles*.py tests/test_{console_context,context_pages,installed_context}.py \
+  tests/test_{agent_context,bounds,page_identity}.py -s -q --tb=short
 ```

@@ -139,3 +139,12 @@ def test_both_selectors(
         *detail,
     )
     _assert_selection_error(err)
+
+
+def test_skill_location(capsys: pytest.CaptureFixture[str]) -> None:
+    """Resolve the actual skill using the successful console path."""
+    out = _invoke(capsys, 0, "skill-path")
+    path = console.workflow.skill_path()
+    assert json.loads(out)["result"]["path"] == str(path), "Unexpected resource"
+    assert path.is_file(), "Missing skill"
+    assert path.name == "SKILL.md", "Wrong file"

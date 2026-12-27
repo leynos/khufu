@@ -5,6 +5,7 @@ import typing as typ
 
 import pytest
 from cyclopts import App, CycloptsError
+from cyclopts.exceptions import RepeatArgumentError
 from hypothesis import given as generate
 from hypothesis import strategies as st
 from pytest_bdd import given, parsers, scenarios, then, when
@@ -187,6 +188,18 @@ def test_design_examples(argv: str, expected: dict[str, object]) -> None:
 def test_silent_error(argv: str, capsys: pytest.CaptureFixture[str]) -> None:
     """Parsing must not print or exit, even on invalid input."""
     _reject_silently(build_app(), argv.split(), capsys)
+
+
+@pytest.mark.parametrize(
+    "repeated", ["--suite contract", "--suite smoke", "--app ghillie", "--json"]
+)
+def test_repeated_flags(repeated: str, capsys: pytest.CaptureFixture[str]) -> None:
+    """Reject ambiguous scalar options and repeated switches before dispatch."""
+    parser = build_app()
+    tokens = ["plan", "create", "--app", "episodic", "--suite", "smoke", "--json"]
+    with pytest.raises(RepeatArgumentError):
+        parse_request(parser, [*tokens, *repeated.split()])
+    assert capsys.readouterr() == ("", ""), "Duplicate flag leaked diagnostics"
 
 
 def _reject_silently(
