@@ -34,7 +34,7 @@ migration, publication, persistent storage claim or production access.
 ## Tolerances (exception triggers)
 
 Measure staged changes with `git diff --numstat 568e19d`, net lines by category
-excluding ExecPlans. Allow 180 test lines, 240 configuration lines for the TOML
+excluding ExecPlans. Allow 395 test lines, 240 configuration lines for the TOML
 record, and 80 documentation lines for provenance and roadmap. Reassess before
 exceeding any limit. Stop the live attempt on identity mismatch or if a
 prerequisite would require a substrate change.
@@ -263,3 +263,97 @@ The retained Podman image passed the exact comparison. This recheck cannot
 establish when the original pull occurred. The old recipe failed the new
 ordering test. All 12 focused tests passed after correction, including missing
 pull, disabled verification and late verification controls.
+
+## Pre-merge controls at `80fde81`
+
+Hosted runs 52125819909 and 52125819899 passed for
+`80fde8110a4ddd8855c7e62ccc4e0c78fc21d7e2`. Both GitHub's PR file list and
+`git diff --name-only 568e19d...80fde81` show only this plan, the roadmap, the
+record and its test module. The audit and mutation workflows have identical
+blobs on both sides. Scheduled issue reporting is outside this change.
+
+The live witness is the manual run on `khufu-dasc6r6c` above. The saved record
+identifies the node, cluster UID and tested consumer revisions. Use fresh
+identities for any new run. The test-only file boundary `verify_preview(path)`
+accepts the real record and rejects a corrupted temporary copy. It neither
+launches the preview nor runs the pricing parser.
+
+The original verifier accepted all three broken pull guards and a masked node
+inspection. Four cases failed before repair. Require the exact pull and
+repository digest comparison, with explicit failure propagation. Check
+independent mutations of each revision, digest, status, image link and replay
+step. Generate non-identity orderings, valid lowercase digests, missing
+algorithm prefixes and invalid digest values. The test allowance increases from
+180 to 395 lines to accommodate the controls and the public file check and the
+documented command controls within one test module.
+
+```sh
+uv run --locked pytest -q tests/test_episodic_baseline.py
+```
+
+All 75 cases passed (exit 0, `/tmp/khufu-121-controls-final.out`). The earlier
+red run exited 1 (`/tmp/khufu-121-controls-red.out`). Focused Ruff, ty, DF12
+lint, Vulture and duplication checks passed. CodeScene scored the test module
+10.00.
+
+## Formal review 6522002321 and 6522002727
+
+Unit checks on the fixture cannot prove that the consumer parser accepted a
+card or that a container ran. The integration below exercises the actual
+Episodic parser and five external files. Run it at the Khufu repository root.
+Set `SOURCE` and `LEGACY` to clean source exports of the record's `application`
+and `comparison` revisions. Set `MIGRATION` to the corrected Episodic checkout
+at `deployment.migration_revision` with its locked Python environment
+installed. The consumer parser is outside Khufu, so this check is manual and
+separate from the ordinary test suite. Missing inputs block it.
+
+```sh
+"$MIGRATION/.venv/bin/python" -I - <<'PY'
+import hashlib
+import os
+import sys
+import tomllib
+from pathlib import Path
+
+source, legacy, migration = (Path(os.environ[name]).resolve() for name in ("SOURCE", "LEGACY", "MIGRATION"))
+sys.path.insert(0, str(source))
+from episodic.cost.pricing_catalogue import PricingCatalogueError
+from episodic.cost.pricing_catalogue._document import load_snapshot
+
+assert Path(load_snapshot.__code__.co_filename).is_relative_to(source)
+record = tomllib.loads(Path("tests/fixtures/baseline/episodic/preview.toml").read_text())
+build, deployment = record["build"], record["deployment"]
+inputs = {
+    source / "Dockerfile": build["dockerfile"],
+    source / "pyproject.toml": build["project"],
+    source / "uv.lock": build["lock"],
+    source / "charts/episodic/values.local.yaml": deployment["values"],
+    migration / deployment["migration"]: deployment["migration_sha256"],
+}
+for path, digest in inputs.items():
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == digest, path.name
+cards = build["pricing_schemas"]
+assert len(cards) == 3
+for name, schema in cards.items():
+    current = load_snapshot(source / build["pricing"] / name)
+    assert current.schema_version == schema and current.service_kind.value == "llm"
+    try:
+        load_snapshot(legacy / build["pricing"] / name)
+    except PricingCatalogueError as exc:
+        assert "legacy document fields" in str(exc) and "pricing_snapshot_id" in str(exc)
+    else:
+        raise AssertionError("Legacy card accepted")
+print("Five input digests matched, three current cards accepted, three legacy cards rejected")
+PY
+```
+
+All five digests matched. The actual loader accepted three current cards as
+version 1 and service kind llm and rejected all three historical cards for
+legacy fields (exit 0, `/tmp/khufu-121-real-inputs.out`). This did not repeat
+the live preview. The manual cluster witness above remains the source of the
+recorded runtime identities.
+
+The focused suite additionally compares the first Bash block in this plan to
+the validated record. Removing or delaying the pull or digest comparison failed
+its precondition check in all four controls. All 80 tests passed (exit 0,
+`/tmp/khufu-121-controls-review.out`).
