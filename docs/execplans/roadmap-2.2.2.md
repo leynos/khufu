@@ -548,3 +548,34 @@ uv run --locked pytest -q tests/test_job_queries.py tests/test_step_intents.py
 The candidate at `141b749` with predecessor `084bfe9` passed all nine local
 Make gates, including 672 tests. The audit excluded the unpublished local
 package.
+
+### PR 74 inline review 5067633229
+
+At `6de764001bab4eab0bd629568cc38ee25dd6d4e5`, the legacy event check
+referenced an outer job column. SQLite reported a correlated scalar subquery.
+While replaying a job the check rescanned its evidence for every returned
+change, prolonging the writer reservation held by `advance`.
+
+Bind one job identity at both occurrences of `?1`. The legacy check then
+depends only on the supplied identity. The ordered history, missing-job check
+and legacy refusal still use one statement and one snapshot. SQLite reported a
+scalar subquery without correlation. A second job's unclassified event blocked
+only that job.
+
+The regression measures SQLite progress callbacks every 100 virtual machine
+instructions. It excludes fixture setup, checks every returned change and
+requires one traced statement. At 16 and 64 attempts the original query used
+167 and 2,448 callbacks. It failed the growth bound (pytest exit 1). The
+corrected query used 14 and 55 callbacks. Separate local probes at 256 and
+1,000 attempts used 220 and 860 callbacks. These counts describe the local
+SQLite build. The test allows less than eightfold growth for four times the
+attempts, without relying on elapsed time or exact query-plan text.
+
+```sh
+uv run --locked pytest -q tests/test_job_queries.py::test_history_growth --tb=short
+uv run --locked pytest -q tests/test_job*.py tests/test_step_intents.py \
+  tests/test_ledger*.py tests/test_import_boundaries*.py --tb=short
+```
+
+All 218 focused cases passed after repair (exit 0). Full gates and hosted
+checks remain pending on this change.
