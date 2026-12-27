@@ -111,9 +111,8 @@ registry wheels from a cold cache. Every import exited zero. A second sync
 checked eleven packages without installing any. Installed versions matched the
 lock, which records each wheel filename and SHA-256 digest.
 
-The
-[femtologging wheel](https://files.pythonhosted.org/packages/de/50/604a16c0d83219f8f0e8dff137248fdd2a636657e10a29460b1e2e66dd2d/femtologging-0.2.0b1-cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64.whl)
-uses `cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64`. Its SHA-256 is
+The femtologging wheel[^1] uses
+`cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64`. Its SHA-256 is
 `ecffec727358aa37bce18579707a5636420e3b35d76d3cbf9cdf9872ad8677dc`.
 
 ## Revision note
@@ -128,3 +127,24 @@ separate.
 The first Markdown check found third-party licences in the probe directories.
 Use the existing excluded `.venv` directory name under `build` for both the
 environment and cache so the example leaves repository checks usable.
+
+## Default interpreter correction
+
+A fresh worktree on 27 December 2026 selected free-threaded CPython 3.15.2 and
+tried to build femtologging from source. Explicit interpreter selection in the
+first probe had concealed that path. With a fresh environment,
+`uv sync --dry-run --locked --no-dev --no-install-project --no-build` failed
+because no matching binary existed. Restrict the manifest to Python 3.14 and
+prohibit uv source builds of femtologging. The lock drops wheels for other
+interpreter versions. The developer example now exercises default selection.
+Repeat it with a new cache, then run the ordinary project sync.
+
+- [x] 2026-12-27 11:30 UTC. Default selection chose CPython 3.14.7 with
+  the global interpreter lock enabled. Eleven wheels installed, all imports
+  passed and `uv sync --locked --no-dev` installed the editable project. This
+  confirms the local development workflow only.
+
+Revision note: include default selection in EP-M1 because a clean installation
+must work without an interpreter override. Renew review on the repaired head.
+
+[^1]: <https://files.pythonhosted.org/packages/de/50/604a16c0d83219f8f0e8dff137248fdd2a636657e10a29460b1e2e66dd2d/femtologging-0.2.0b1-cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64.whl>

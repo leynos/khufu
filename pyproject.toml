@@ -3,7 +3,7 @@ name = "khufu-cli"
 version = "0.1.0"
 description = "khufu package"
 readme = "README.md"
-requires-python = ">=3.14"
+requires-python = ">=3.14,<3.15"
 license = { text = "ISC" }
 dependencies = [
     "cuprum==0.1.0",
@@ -352,6 +352,7 @@ pythonpath = ["."]
 
 [tool.uv]
 package = true
+no-build-package = ["femtologging"]
 
 
 [build-system]

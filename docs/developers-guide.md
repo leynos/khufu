@@ -309,11 +309,14 @@ the repository root in Bash.
   mkdir -p build/.venv
   root=$(mktemp -d "$PWD/build/.venv/runtime.XXXXXXXX")
   export UV_CACHE_DIR="$root/cache" UV_PROJECT_ENVIRONMENT="$root/venv"
-  uv sync --locked --no-dev --no-build --no-install-project --python 3.14
+  uv sync --locked --no-dev --no-build --no-install-project
   "$root/venv/bin/python" -I -c 'import cyclopts, cuprum, femtologging, espresso'
   uv pip freeze --python "$root/venv/bin/python"
 )
 ```
+
+The manifest restricts Python to the 3.14 series. The uv configuration refuses
+to build femtologging from source if a wheel is missing.
 
 The imports must succeed and the installed versions must match `uv.lock`. The
 espressoTUI distribution provides `espresso`. The current femtologging pin is a
