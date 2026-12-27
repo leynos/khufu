@@ -1,0 +1,250 @@
+# 1.4.5. Persist host profiles and explain effective settings
+
+Status: APPROVED after peer review under the owner’s marathon mandate.
+
+## Purpose and conformance basis
+
+An operator can create a named host profile, override one setting for a run and
+explain which source won without exposing credentials. Implement
+[roadmap 1.4.5](../roadmap.md) on 1.4.2 at
+`57c37172ac2863cc6b0b0fd280b766ed1e9dcfa2`. Follow [design](../khufu-design.md)
+sections 5.1, 6.1, 8, 9, 10, 11 and 13.2–13.3, the terms of reference and
+accepted ADRs 0001 and 0002. Reconcile the actual parent and sibling changes
+before publication. EP-M1 can proceed on 1.4.2. EP-M2 integration requires
+1.4.3 pagination and 1.4.4 composition. Record their exact integrated revisions
+and repeat all gates on the resulting stack. Require the predecessors to land
+before merging.
+
+## Context and orientation
+
+Read AGENTS.md and the developer and user guides. The registry already declares
+five profile commands in `khufu/cli/descriptors.py`. Create, update and delete
+take a positional identifier. Get accepts an optional identifier. List takes
+limit and cursor. The registry binds a Request whose values are strings,
+booleans or integers. `khufu.cli.protocol.invoke` accepts an operation and owns
+the one-document response. Use its Success, Failure and Exit types. There is no
+installed executable at this parent. Coordinate the shared entry point with
+1.4.4 using context pack `pk_6savbxql`. Its projection needs only sorted
+validated profile names.
+
+The 1.4.2 plan allowed 900 code and test lines including installed probes. The
+1.3.1 plan increased from 100 to 250 lines for omitted failure coverage. There
+is no comparable profile persistence history. Budget for filesystem failure
+controls and installed command tests from the start.
+
+## Constraints and non-goals
+
+Keep domain resolution pure, application services dependent on a storage port
+and concrete wiring outside the CLI and adapters. Maintain one registry and one
+machine response writer. Never store or echo secret material, unknown values,
+rejected input, file contents or untrusted paths in errors. Do not accept
+backend selection, arbitrary keys, credential fields, references as values or
+platform version overrides. No new dependencies, terminal prompts, cluster
+activity, application discovery or release claims.
+
+## Tolerances (exception triggers)
+
+Measure staged additions minus deletions with
+`git diff --cached --numstat 57c3717`, excluding ExecPlans and adjusting the
+comparison for integrated predecessors. Allow 1250 code lines for domain and
+services (250), storage (240), CLI and composition (160), tests and installed
+probes (500) and 100 contingency. Allow 60 configuration lines for packaging,
+lock metadata and fixtures, including 15 contingency, and 130 documentation
+lines for both guides, design and roadmap, including 20 contingency. Keep each
+module within 400 lines. Reassess before expanding a category.
+
+## Verification plan
+
+Model each layer as a partial map from a closed setting vocabulary to typed
+values. Validate each supplied layer even if shadowed. For each key, choose the
+first present value in flags, environment, selected profile, workspace,
+application contract, packaged defaults. Return its value and winning layer
+together. Absence differs from a supplied zero or false. A lower layer cannot
+replace a higher winner. Selection never writes back overrides. The platform
+lock is a separate compatibility constraint and cannot be changed by any layer.
+Enforce this by excluding its fields from the profile vocabulary. Leave lock
+qualification to its owning task.
+
+Use Hypothesis to vary sparse layers and conflicts. Compare with an independent
+reverse-overlay oracle and force each of the six layers to win. Test a
+conflicting lower layer, equal values from distinct sources and disjoint keys.
+No solver is needed for this finite priority rule. For storage model names as a
+map of complete records. Successful updates preserve unrelated keys and other
+names. Refusal leaves bytes unchanged. Assume Linux local storage and
+cooperating writers. Check concurrent creation, failed replacement, interrupted
+writes, malformed records and reloading from a fresh process. Verify permission
+bits, no-follow handling and output with real temporary XDG directories. Never
+exercise the user's actual config.
+
+## EP-M1. Resolve and persist closed profile records
+
+Start with failing tests in `tests/test_profiles.py`. Implement
+`khufu/domain/profiles.py`, `khufu/ports/profiles.py`,
+`khufu/application/profiles.py` and `khufu/adapters/profiles.py`. Use a
+versioned, closed JSON record. Propose positive integer limits `cpu`,
+`memory_mib`, `disk_mib` and `deadline_seconds`, and an enumerated delivery
+preference for standard output or local file delivery. A preference does not
+authorize writing a file. Use explicit units, documented finite integer bounds
+and no arbitrary free text. Confirm spellings against the shared vocabulary
+before implementation. Keep unset limits absent. Use the packaged
+standard-output preference as a concrete default. Accept workspace and contract
+settings through typed service inputs only. Their future readers own parsing
+and discovery. Do not invent consumer file keys in this task.
+
+Use a validated short lower-case profile identifier and reject traversal,
+flags, URI syntax and recognizable credential forms. Resolve XDG_CONFIG_HOME
+with the standard home fallback. Keep a private Khufu directory and a single
+bounded profiles document. Reject symlinks, special files, foreign ownership,
+unsafe modes, unknown versions, duplicate keys and oversized reads. Read-only
+get and list must not initialize storage. Use descriptor-relative no-follow
+operations and serialize writers with an exclusive directory lock. Re-read
+under lock. Encode the entire candidate in UTF-8 before writing. Use the same
+byte limit for reads and writes. Refuse an oversized candidate before creating
+a temporary file or attempting replacement. Exercise the exact limit and one
+byte over with a controlled limit against valid encoded documents. Verify the
+accepted bytes reload and every rejected write preserves previous bytes
+exactly. Bound reads to the limit plus one byte.
+
+Create a same-directory exclusive temporary file with mode 0600, flush and sync
+the file, atomically replace, then sync the directory. Track ownership only
+after successful exclusive creation. Never unlink a colliding name or a
+replacement belonging to another writer. Inject collisions and write and
+replace failures, checking the old document and unrelated sentinel survive.
+After successful replacement relinquish temporary ownership. Inject a directory
+sync failure, report indeterminate durability (exit 10), and reopen the visible
+record to reconcile before any retry. Verify the new contents are visible
+without claiming crash durability or attempting rollback. Test two creators
+racing for the same name and independent updates. Seed a symlink pointing to a
+sentinel and verify unchanged bytes.
+
+## EP-M2. Exercise installed commands and provenance
+
+Extend the existing profile descriptors. Use typed flags matching the fields
+above and corresponding allowlisted `KHUFU_` environment names. Create and
+update persist only supplied profile fields. Require at least one change on
+update. A positional name on `profile get` inspects that profile, even when
+KHUFU_PROFILE names another one. This never changes the selection for later
+commands. Without a name, explain the selected environment profile if set. With
+a clean environment and no selection, `profile get --json` explains packaged
+defaults without choosing an arbitrary stored name or creating storage. Unknown
+requested names fail. Return only bounded names from list using the integrated
+1.4.3 limit and cursor implementation. Test two pages, invalid cursors and a
+limit beyond the supported bound. Keep create conflicts at exit 5, missing
+resources at 4, invalid input at 2 and unsafe storage at 6. Use fixed safe
+messages and JSON Pointer field locations. Never print raw exception strings or
+trust ambient credentials.
+
+Add the shared `--profile` selector to the plan and run descriptors. Resolve
+explicit selection before KHUFU_PROFILE, then no selection. Preserve the
+registry's sparse Request.values mapping. Never insert an absent option as a
+false, empty or zero override. Resolve each supplied setting independently
+through section 6.1 and report its source. Use parsed
+`plan create --app episodic --suite smoke --profile local` and
+`run create --plan plan_7e4c --profile local` requests as inputs to the
+resolver in tests. Check explicit selection wins over a conflicting
+environment, omission falls back correctly, and inherited keys preserve
+provenance. Do not execute a job, synthesize a successful plan, or allow
+configuration to alter frozen plan identity.
+
+Wire operations through the integrated 1.4.4 composition root and its one
+`[project.scripts]` entry. Preserve unsupported operations as explicit
+failures. Expose only validated public names to the context projection. Do not
+duplicate its implementation. Update registry metadata tests and focused syrupy
+snapshots. Exercise both consumer names as illustrative profile IDs,
+independently of discovery.
+
+Add pytest-bdd cases in `tests/features/profiles.feature` bound in
+`tests/test_profiles_bdd.py`. Create an episodic profile, shadow its budget
+from the environment, override it by flag, then remove the override and recover
+its stored value. Create a ghillie profile, update one key, list both, delete
+one and verify the other survives. Reject a generated credential canary before
+persistence and assert absence from both streams and all temporary files.
+Verify a malformed record cannot leak the canary on read. Mutate precedence in
+a temporary copy and require the source assertion to fail. Remove the
+credential guard in an isolated copy and require the rejection case to fail.
+Restore both and rerun.
+
+Build and install an independent wheel in `tests/test_profiles_wheel.py`. Run
+the executable outside the checkout with PYTHONPATH cleared, isolated HOME and
+XDG paths and a finite process timeout. Check all five commands, non-TTY JSON,
+exact channels and exits, no ANSI or prompts, fresh-process persistence and the
+documented examples. Include these invocations.
+
+```sh
+khufu profile create episodic --cpu 2 --json
+KHUFU_CPU=3 khufu profile get episodic --cpu 4 --json
+khufu profile update episodic --cpu 5 --json
+khufu profile get episodic --json
+khufu profile list --json
+khufu profile delete episodic --json
+khufu profile get --json
+```
+
+Expect 4 from flags then 5 from the profile and a final default-only result in
+an otherwise empty environment. Repeat unnamed get before creating any profile
+and while a named profile exists. Clear all KHUFU_ variables and require
+identical effective values and source layers in both cases. Document units,
+selection, precedence, storage and failure recovery in both guides. Update the
+design with the reuse boundary and the roadmap only after installed evidence
+passes.
+
+## Concrete steps and acceptance
+
+Run in the dedicated worktree. Record the expected missing API or failing
+behaviour before each change. Require zero restored exits. Run the full
+sequence after each milestone, with the installed probe included in EP-M2.
+
+```sh
+export UV_PYTHON=3.14
+uv sync --locked
+uv run --locked pytest -q tests/test_profiles.py
+uv run --locked pytest -q tests/test_profiles_bdd.py tests/test_profiles_wheel.py
+make fmt
+make check-fmt
+make typecheck
+make lint
+make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+git diff --check
+```
+
+## Risks, recovery and rollback
+
+Never retry an uncertain post-replacement failure blindly. Read the selected
+record again before deciding whether a retry is safe. Refuse compromised
+storage without modifying it. Remove only owned test artefacts. Revert the
+implementation commits to withdraw support, preserving existing user data. If
+the shared entry point or bounds are unavailable, continue the independent
+domain and storage work and record the precise integration dependency.
+
+## Progress
+
+- [x] 27 December 2026. Inspected parent metadata, protocol and design.
+- [ ] EP-M1. Implement and verify the resolver and storage boundary.
+- [ ] EP-M2. Integrate and verify installed commands and examples.
+
+## Surprises & discoveries
+
+The registry includes the five verbs but the current get example has no
+identifier. Preserve that read as a useful default-only explanation.
+
+## Decision log
+
+Keep the platform lock outside the resolver. A closed schema with no free-form
+settings reduces both persistence risk and diagnostic exposure. Provide
+lower-layer inputs without taking over future application discovery.
+
+## Outcomes & retrospective
+
+Approved for EP-M1. No implementation or gate evidence yet.
+
+## Revision note
+
+Initial draft from Wyvern findings and the actual parent command descriptors.
+
+Peer review separated inspection from selection and made pagination and
+composition prerequisites explicit. Added exact byte boundaries, ownership
+controls and recovery checks for a failed directory sync.
