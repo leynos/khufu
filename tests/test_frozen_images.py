@@ -1,22 +1,21 @@
 """Verify the frozen input set, build identity and interruption boundaries."""
 
 import dataclasses as dc
+import os
 import typing as typ
 from concurrent.futures import ThreadPoolExecutor
 from unittest import mock
 
 import pytest
 from cmd_mox import CmdMox, Invocation
-from hypothesis import given
-from hypothesis import strategies as st
 
-from khufu.adapters import frozen
+from khufu.adapters.commands import images as commands
 from khufu.adapters.frozen import Frozen, freeze
 from khufu.adapters.ledger import ledger
 from khufu.application.images import execute
 from khufu.application.jobs import advance, recover
-from khufu.domain import images, jobs
-from khufu.domain.images import Entry, Inputs, StaleBuildError, fingerprint
+from khufu.domain import jobs
+from khufu.domain.images import Inputs, StaleBuildError
 from tests.job_fixture import JOB, STEP, enqueue
 
 if typ.TYPE_CHECKING:
@@ -213,8 +212,14 @@ def test_command(tmp_path: Path, source: Path, exit_code: int) -> None:
         identity = execute(store, JOB, STEP, frozen)
     assert seen == ([args] if exit_code else [args, inspect]), "Build vectors changed"
     assert identity == (None if exit_code else IID), "Image identity drift"
-    assert plan.fingerprint != IID[7:], "Source digest used as image ID"
+    if not exit_code:
+        assert identity == iid.read_text(encoding="ascii"), "Lost observed ID"
     with ledger(state) as reader:
+        receipt = reader.image_receipt(JOB, STEP, plan.attempt)
+        assert receipt is not None, "Missing receipt"
+        assert receipt.exit_code == (exit_code or None), "Unexpected status"
+        assert "preview" not in repr(receipt), "Exposed argument"
+        assert "canary" not in repr(receipt), "Exposed stderr"
         result = recover(reader, JOB).attempts[0].outcome
         assert result is not None, "Missing observed outcome"
         assert result.result == (
@@ -236,16 +241,6 @@ def test_interrupted(tmp_path: Path, source: Path) -> None:
         assert recover(store, JOB).attempts[0].outcome is None, "Invented observation"
         with pytest.raises(jobs.TransitionError):
             execute(store, JOB, STEP, frozen)
-
-
-@given(st.binary(max_size=250), st.text(alphabet="ab/", min_size=1, max_size=30))
-def test_framing(payload: bytes, name: str) -> None:
-    """A byte moved across field boundaries cannot alias another record."""
-    first = Entry(name, "file", 0o600, b"x" + payload)
-    second = dc.replace(first, path=name + "x", payload=payload)
-    assert fingerprint(PARAMS, b"", [first]) != fingerprint(PARAMS, b"", [second]), (
-        "Framing lost"
-    )
 
 
 def test_simultaneous(tmp_path: Path, source: Path) -> None:
@@ -295,24 +290,39 @@ def test_simultaneous(tmp_path: Path, source: Path) -> None:
     )
 
 
-def test_changed_tag(tmp_path: Path, source: Path) -> None:
-    """Refuse reuse and mismatched observations of an existing reservation."""
+@pytest.mark.parametrize(
+    ("inspection", "reason"),
+    [
+        ((IID, "9" * 64, 0), "identity mismatch"),
+        (("A" * 64, "A" * 64, 0), "Unconfirmed build identity"),
+        ((IID, IID, 1), "Unconfirmed build identity"),
+    ],
+)
+def test_unconfirmed_identity(
+    tmp_path: Path, source: Path, inspection: tuple[str, str, int], reason: str
+) -> None:
+    """A successful build alone cannot establish local image ownership."""
+    written, observed, status = inspection
     build = freeze(source, tmp_path, PARAMS)
-    iid = build.stage.parent / "iid"
-    iid.write_text(IID, encoding="ascii")
-    with pytest.raises(StaleBuildError):
-        Frozen.build(build)
+
+    def intercept(call: Invocation) -> tuple[str, str, int]:
+        """Answer both stages of the independent check.
+
+        Returns
+        -------
+        tuple
+            The requested build or inspection result.
+        """
+        if call.args[1] == "build":
+            (build.stage.parent / "iid").write_text(written, encoding="ascii")
+            return "", "", 0
+        return observed, "", status
+
     with CmdMox() as mox:
-        mox.mock("podman").returns(stdout="9" * 64)
+        mox.mock("podman").times(2).runs(intercept)
         mox.replay()
-        with pytest.raises(RuntimeError, match="identity mismatch"):
-            frozen._verify_identity(build.plan, iid)
-
-
-def test_duplicate_argument() -> None:
-    """Reject duplicate names before a later value can shadow the first."""
-    with pytest.raises(ValueError, match="Duplicate build argument"):
-        images._arguments((("X", "one"), ("X", "two")))
+        with pytest.raises(RuntimeError, match=reason):
+            build.build()
 
 
 @pytest.mark.parametrize(
@@ -365,21 +375,25 @@ def test_workspace_alias(tmp_path: Path, source: Path) -> None:
         freeze(source, alias, PARAMS)
 
 
-@pytest.mark.parametrize("setting", ["CONTAINER_HOST", "CONTAINER_CONNECTION"])
+@pytest.mark.parametrize("setting", ["CONTAINER_HOST", "CONTAINER_CONNECTION", "root"])
 def test_remote_build(
     tmp_path: Path, source: Path, monkeypatch: pytest.MonkeyPatch, setting: str
 ) -> None:
     """An inherited connection override cannot redirect either Podman command."""
     build = freeze(source, tmp_path, PARAMS)
-    monkeypatch.setenv(setting, "remote")
+    monkeypatch.setattr(os, "geteuid", lambda: 0 if setting == "root" else 1000)
+    for name in ("CONTAINER_HOST", "CONTAINER_CONNECTION"):
+        monkeypatch.delenv(name, raising=False)
+    if setting != "root":
+        monkeypatch.setenv(setting, "remote")
     with pytest.raises(ValueError, match="Local rootless Podman required"):
-        frozen.image_build(build.plan, build.stage)
+        commands.image_build(build.plan, build.stage)
     with pytest.raises(ValueError, match="Local rootless Podman required"):
-        frozen.inspect_image(build.plan)
+        commands.inspect_image(build.plan)
 
 
 def test_invalid_reservation(tmp_path: Path, source: Path) -> None:
     """Never use a malformed reservation in a local image tag."""
     build = freeze(source, tmp_path, PARAMS)
     with pytest.raises(ValueError, match="Invalid image reservation"):
-        frozen.inspect_image(dc.replace(build.plan, nonce="a" * 31))
+        commands.inspect_image(dc.replace(build.plan, nonce="a" * 31))

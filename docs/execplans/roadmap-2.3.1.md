@@ -41,13 +41,17 @@ images into kind. Archive transport and cleanup belong to 2.3.2.
 - Planned consumer witnesses are Episodic revision
   `93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c` and Ghillie revision
   `bbdfa6177783d620ec905c1f3171669bdb07c6a1`. Verify the exact revisions and
-  their build inputs before qualification. These are source witnesses; an image
-  build result does not prove application runtime parity.
+  their build inputs before qualification. Keep that Ghillie revision as the
+  failure control. The corrected image witness is PR 271 at
+  `2a11d890b2d257edf3108777a4333a5e214ae3ea`. These source witnesses do not
+  establish application runtime parity or adoption.
 
 ## Constraints
 
-- Freeze uncommitted and untracked inputs as well as tracked files. The staged
-  context is immutable for the build lifetime and is content-addressed.
+- Freeze uncommitted and untracked inputs as well as tracked files. Use a
+  content-addressed private stage, exclusive worker ownership and preflight and
+  completion checks. Refuse observed changes during execution. This does not
+  enforce isolation against another process with the same UID.
 - Encode the fingerprint canonically using sorted normalized relative paths
   and length-framed fields for path, entry type, mode, link target, and file
   bytes, plus Dockerfile bytes, build arguments, platform, and effective ignore
@@ -78,8 +82,8 @@ images into kind. Archive transport and cleanup belong to 2.3.2.
   actual application inputs, not synthetic substitutes. Their image build
   success does not close their database, Secret, migration, or report-domain
   acceptance.
-- No new dependency is expected. Do not change accepted ADRs or consumer
-  repositories in this Khufu task.
+- Use `cmd-mox==0.2.0` only in the locked development group for executable
+  tests. Do not change accepted ADRs or consumer repositories here.
 
 ## Tolerances
 
@@ -94,8 +98,8 @@ This task adds staging, fingerprint verification, unique build identity, and
 build qualification. Reuse those boundaries and keep archive handling out of
 scope.
 
-- Files: stop above 14 changed non-ExecPlan files.
-- Code: stop above 550 net lines.
+- Files: review the revised scope below before adding unrelated files.
+- Code: stop above the revised 2,200 net Python lines.
 - Configuration: stop above 100 net lines.
 - Documentation: stop above 140 net lines, excluding ExecPlans.
 - Interface: stop if a second build engine or production extension point is
@@ -136,7 +140,8 @@ scope.
   layers.
 - [x] Verify concurrent isolation and recoverability.
 - [x] Integrate the combined catalogue and submission predecessor locally.
-- [ ] Pass full local and hosted gates.
+- [x] Pass full local and hosted gates on `3c66552`.
+- [ ] Repeat acceptance after integrating `dc9bd2d` and review repairs.
 
 ## Surprises & discoveries
 
@@ -149,6 +154,10 @@ scope.
   application passes domain smoke tests.
 
 ## Decision log
+
+- Use the locked development-only `cmd-mox==0.2.0` to intercept Podman at
+  the executable boundary while keeping the catalogue and its argument
+  construction real. The installed runtime has no such dependency.
 
 - Freeze content before the asynchronous execution boundary. Execution checks
   the frozen fingerprint and never silently replaces it with newer source.
@@ -187,7 +196,7 @@ Verify these obligations:
 3. Mutating either the original source or only the frozen stage after plan
    creation makes the build fail before the Podman command sentinel is invoked.
    Include separate stage-only tamper controls. No implicit refresh occurs.
-4. Two parallel builds receive non-overlapping immutable staging locations,
+4. Two parallel builds receive non-overlapping private staging locations,
    unique qualified tags, and disjoint future archive-path reservations. No
    archive is created or transported by this milestone.
 5. Rootless Podman reports a real built image identity. The content fingerprint
@@ -235,7 +244,7 @@ belong behind the existing filesystem/build ports; pure fingerprint inputs and
 drift decisions belong in domain/application code. Do not place mutable stage
 paths or build credentials in public plan fields.
 
-No new dependency is planned.
+The only added dependency, `cmd-mox==0.2.0`, is for development tests.
 
 ## Plan of work
 
@@ -248,7 +257,7 @@ link target, bytes, Dockerfile, build parameters, platform, and effective
 ignore rules. Reproduce the exact ignore semantics of the installed Podman
 version, including `.containerignore`, `.dockerignore`, Dockerfile-specific
 files, and an ignored nested sentinel. Define the permitted input inclusion
-rules and implement a job-owned immutable stage. Prove a working-tree mutation
+rules and implement a job-owned private stage. Prove a working-tree mutation
 after plan creation is detected before the builder is called. Add bounded
 recovery for partial staging and interruption.
 
@@ -330,7 +339,7 @@ full build logs, or plaintext secret values in the plan.
 
 ## Milestones and plateaus
 
-- EP-M1: immutable stage and drift detection; verify all relevant inputs and
+- EP-M1: private stage and drift detection; verify all relevant inputs and
   pre-build refusal.
 - EP-M2: qualified Podman build and independent image identity.
 - EP-M3: concurrent isolation and actual Episodic/Ghillie image builds.
@@ -557,7 +566,7 @@ release and adoption remain unqualified.
 
 ## Combined catalogue and submission integration
 
-The pending merge of `c41ecb5ab57e00fcc2180dbaefe19c865e47b441` into
+The merge of `c41ecb5ab57e00fcc2180dbaefe19c865e47b441` into
 `02606b95789ce7417c0d851c300dacf4ece6e0bd` retained both developer guide
 sections. The staged package tree was
 `e179b726fc1b320191afb7a8b52ea572f67d2d1f`. The following focused command
@@ -720,5 +729,134 @@ covering 19 additional executable lines and ten additional branches across the
 domain, staging and command modules. Both runs exited zero. Reports and logs
 are under `/tmp/khufu-231-{before,final}.{json,out}`. The ordinary focused run
 passed 36 tests. Ruff, ty, DF12 lint, Vulture and duplication checks passed.
-CodeScene scored the test module 10.00. The hosted coverage threshold still
-needs verification on the complete candidate.
+CodeScene scored the test module 10.00. The full instrumented run then passed
+708 cases at 97.24% local coverage. All nine local gates passed with five
+snapshots. At `3c66552`,
+[CI](https://github.com/leynos/khufu/actions/runs/52136909829) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52136909893) both
+succeeded.
+
+## Review repair on the combined lifecycle base
+
+Assessment 8125015726 and pre-merge review 8124605310 identified omitted
+descendant exceptions, incomplete restart evidence and gaps around the actual
+build call. Integrate `dc9bd2d` before the next migration. The lead approved
+2,200 net Python lines for the split input adapters, typed recovery records,
+migration and substantive controls. Before lint repairs the 19 Python files
+totalled 2,035 net lines against `dc9bd2d`.
+
+Verify literal descendant exceptions against rootless Podman and assert
+last-match behaviour on generated rules. Exercise reservation transitions, late
+drift, interrupted commands and invalid image IDs at the real command boundary.
+Recover typed ownership and outcome records through a reopened ledger. Rebuild
+the isolated wheel and repeat the two consumer probes after these changes. Keep
+the previous receipts tied to their original package.
+
+Cuprum's controlled command runner exposes no stdin file descriptor for a
+sealed tar stream. Preserve private worker ownership, verify the stage before
+and after the command and refuse changed results. This does not enforce
+isolation from another process running as the same user. Do not rely on the
+design §11.6 lock exemption for immutable snapshots here.
+
+### Review controls and architecture
+
+The parent integration with `dc9bd2d8a51b1904b8e15a45f85b046c18bfb36f` includes
+lifecycle schema 4. Version 5 adds image receipts. The reservation and intent
+commit together. The dispatch marker commits before invoking Podman. Completion
+and the typed observation commit together. Recover with
+`store.image_receipt(job, step, attempt)`. A dispatch marker is uncertain,
+including the interval after that transaction and before launch. Never infer
+liveness from this marker or replay an indeterminate build. Back up the
+database before migration. Previous rows remain valid without an image receipt.
+Older software cannot read the upgraded schema.
+
+The receipt records the public plan, an argument digest, the reservation nonce
+and the verified ID or failure status. The nonce and fingerprint identify the
+private stage under the worker's workspace. The ledger supplies the operator's
+bounded diagnostic for a definite failure. The query stays read-only and
+reports drift separately from invalid configuration and I/O errors. Do not
+retain raw stderr or create a second logging path. The existing build port and
+CmdMox isolate external effects. Keep nonce generation private to prevent
+callers from choosing existing reservations.
+
+Ten rootless fixture builds used the scratch recipe and local output procedure
+above. With `cache/` excluded, `!cache/keep.txt` restored one child,
+`!cache/*.txt` restored both matching files, and `!cache/sub/keep` restored the
+nested file and its parents. A wildcard parent alone did not reopen the
+excluded directory. A later exclusion removed a restored input. Each inspected
+fixture tag was removed with `--no-prune`. Three descendant cases and both
+during-command mutation cases failed before correction.
+
+The split adapters cover ignore rules, traversal, reservation and command
+identity. Generated rules check ordered overrides. A state machine exercises
+reserve, verify, changed input, changed nonce, existing ID file and attempted
+dispatch. The before/after Linux change-time comparison detects a write
+followed by restoration of the original bytes. This check is supplementary to
+the content fingerprint. It does not create an immutable filesystem.
+
+Six independent in-memory mutations each exited 1. Removing the second
+verification reached the forbidden Podman call. Removing ID syntax or
+inspection status validation failed the corresponding identity case. Removing
+the UID check admitted root. Removing the remote guard admitted both connection
+overrides. Omitting the change-time comparison accepted a transient edit. The
+restored command below passed 140 tests.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_frozen_images.py tests/test_image_boundaries.py \
+    tests/test_image_receipts.py tests/test_step_intents.py \
+    tests/test_import_boundaries.py::test_production_dependencies \
+    tests/test_substrate_fitness.py::test_the_package_introduces_no_plugin_surface tests/test_command_builders.py \
+    tests/test_command_builders_bdd.py tests/test_submission_consumers.py
+```
+
+### Installed receipt verification after review
+
+The staged `khufu/` tree was `72baf8cda4a34ddce950d0de852f7054162e288f`. The
+project and lock blobs matched the earlier combined candidate. Repeating the
+offline wheel commands in `verify-3c665.HDeRO9a` produced SHA-256
+`9de5da8ccd94a5e952dfe2ecfbbc1e7102eec56396d02a772d963f9983fbc77e`. All 57
+package files matched the isolated installation and working tree. The repeated
+`refresh.py` and `restored.py` probes now also reopen each receipt and compare
+its nonce, attempt, fingerprint, tag, platform, recipe, phase, ID and exit
+status with the actual operation. Local bases matched the previously recorded
+digests. Both pristine fingerprints were unchanged.
+
+- Episodic exited zero and reproduced the pristine ID and manifest under
+  `localhost/khufu/build:74f5e7841af04cba97b993c209524f27`.
+- Pristine Ghillie recorded Podman exit 1 and no image under
+  `localhost/khufu/build:456076333aae4721b8dc634578e8145c`. The harness exited
+  7. This remains a failure control.
+- The repaired Ghillie archive at the exact PR 271 commit above produced
+  the same fingerprint as `18dd9fb`. Both offline controls in `ghillie-2a11d89`
+  hit all four RUN layers. The installed probe ran under the same restricted
+  address families and exited zero using
+  `localhost/khufu/build:e688a98ff2584ca883768fb2409e19ce`. All three IDs were
+  `47c4f6ce219f98c31e6bd5da46f6b32ed0721781f84f4db3184934cdfa1bfcdc`. The
+  inspected manifest was
+  `sha256:5acd16bd5fdb804ae494a10c2deda8bd500c6d6dbf92f5bceff05a5e362c2260`.
+
+The isolated runtime repeated UID 1000, imports, exact admitted native
+extension digest, absence of build tools and HTTP 200 on loopback with the stub
+broker. The driver remained absent. These are warm image checks only. The
+harness removed its containers, stages and private cache copy. Verified tag
+removals used `--no-prune`. All five tag absence checks returned 1. No registry
+publication, cluster, platform lock or report operation was involved.
+
+### Receipt validation after lint
+
+Skylos missed the inherited writer and the two checks invoked during dataclass
+construction. Exercise the concrete writer's transaction refusal and check
+valid exit endpoints, invalid process statuses and mutually exclusive success
+and failure evidence. All 20 receipt tests passed. Skylos, Nose, both Pylint
+checks, Ruff and ty passed without suppressions. The production package tree
+and installed receipts remain unchanged.
+
+### Additional coverage controls
+
+The integrated run passed 815 tests. Its XML reported 8,789 covered project
+lines out of 9,092 across Khufu, tests and scripts (96.67%). Five additional
+cases exercise a same-content foreign reservation, a FIFO, failed directory
+enumeration and two unconfirmed process statuses. All 24 boundary tests passed
+under SlipCover. The focused report covers seven previously unexecuted lines in
+the image adapters and domain. Repeat the project coverage measurement after
+integrating the separate 2.2.5 control tests.

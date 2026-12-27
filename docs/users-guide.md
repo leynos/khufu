@@ -645,13 +645,26 @@ Run `make clean` to remove local build and cache outputs, including `.venv`,
 `.uv-cache`, `.uv-tools`, Python cache directories, coverage outputs, and Rust
 `target` output when the Rust extension is enabled.
 
+### Detached worker guarantees
+
+Khufu's internal supervisor requires a reachable systemd user manager before it
+reserves a new job. A degraded manager can still run a service. Closing an
+observer does not cancel that service. Without lingering, the last logout can
+stop the user manager after its configured delay. A reboot stops the service. A
+missing unit alone cannot tell you whether the work finished.
+
+These guarantees describe the internal worker. This increment adds no public
+job command or application deployment operation.
+
 ## Frozen image inputs
 
 Image builds use a private copy of the selected working directory. Review
 uncommitted and untracked files as well as tracked files. Use the effective
 Podman ignore file to exclude credentials, local caches and unrelated data. A
 changed input or damaged copy prevents the queued build from starting. Create a
-new plan for the changed content.
+new plan for the changed content. If the private copy changes during the build,
+Khufu refuses the result. A recorded dispatch alone cannot establish that the
+image exists. Check the stored receipt before repeating work.
 
 The worker uses local rootless Podman with a unique, fully qualified image tag.
 Base images must already be present. The source fingerprint identifies what was

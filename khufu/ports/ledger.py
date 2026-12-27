@@ -5,6 +5,7 @@ import typing as typ
 if typ.TYPE_CHECKING:
     import contextlib
 
+    from khufu.domain.image_receipts import ImageReceipt
     from khufu.domain.jobs import Change
     from khufu.domain.ledger import (
         Artefact,
@@ -149,4 +150,20 @@ class Ledger(typ.Protocol):
         LedgerError
             If the job is unknown or has unclassified legacy evidence.
         """
+        ...
+
+    def image_receipt(
+        self, job: Digest, step: Digest, attempt: Digest
+    ) -> ImageReceipt | None:
+        """Recover one image declaration and its confirmed status.
+
+        Returns
+        -------
+        ImageReceipt | None
+            No receipt for unrelated or legacy attempts.
+        """
+        ...
+
+    def save_image(self, job: Digest, step: Digest, receipt: ImageReceipt) -> None:
+        """Record image provenance inside the corresponding writer transaction."""
         ...

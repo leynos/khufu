@@ -27,6 +27,8 @@ class FrozenBuild(typ.Protocol):
     def build(self) -> str | None:
         """Repeat verification and submit one local build.
 
+        Concrete Podman failures raise BuildFailedError with the exit status.
+
         Returns
         -------
         str | None

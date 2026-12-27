@@ -7,16 +7,25 @@ import sqlite3
 import typing as typ
 
 from khufu.adapters import job_history
+from khufu.adapters.control_records import ControlRecords
+from khufu.adapters.image_records import ImageRecords
 from khufu.adapters.ledger_location import prepare
 from khufu.adapters.ledger_schema import (
+    CONTROL_VERSION,
+    CONTROLS,
     CURRENT_VERSION,
+    HISTORY_VERSION,
+    IMAGES,
+    SERVICE_VERSION,
     TABLES,
+    WORKERS,
     bind_digest,
     decode_event,
     verify,
 )
 from khufu.domain import ledger as model
 from khufu.domain.ledger import Digest
+from khufu.domain.supervision import Attempt, Stop, Worker
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -26,7 +35,7 @@ if typ.TYPE_CHECKING:
     from khufu.domain.submission import Request
 
 
-class _Store:
+class _Store(ControlRecords, ImageRecords):
     """One bounded local connection."""
 
     def __init__(self, db: sqlite3.Connection) -> None:
@@ -252,6 +261,58 @@ class _Store:
         )
         return tuple(decode_event(row) for row in rows)
 
+    def worker(self, job: Digest) -> Worker | None:
+        """Read the newest attempt, for example store.worker(job).
+
+        Returns
+        -------
+        Worker | None
+            Typed status or no committed dispatch.
+        """
+        row = self._db.execute(
+            "SELECT attempt,invocation,denied,finalized,result,status FROM workers "
+            "WHERE job=? ORDER BY attempt DESC LIMIT 1",
+            (bind_digest(job),),
+        ).fetchone()
+        if row is None:
+            return None
+        number, identity, denied, finalized, result, status = row
+        stop = Stop(result, status) if finalized else None
+        return Worker(Attempt(job, number), identity, stop, denied=bool(denied))
+
+    def save_worker(self, worker: Worker) -> None:
+        """Store only monotonic changes, for example store.save_worker(intent).
+
+        Raises
+        ------
+        LedgerError
+            For an absent writer lock or a conflicting update.
+        """
+        if not self._db.in_transaction:
+            message = "worker transaction required"
+            raise model.LedgerError(message)
+        stop = worker.stop
+        cursor = self._db.execute(
+            "INSERT INTO workers VALUES (?,?,?,?,?,?,?) "
+            "ON CONFLICT(job,attempt) DO UPDATE SET invocation=excluded.invocation,"
+            " denied=excluded.denied,finalized=excluded.finalized,"
+            " result=excluded.result,status=excluded.status "
+            "WHERE NOT denied AND NOT finalized AND "
+            "(invocation IS NULL OR invocation=excluded.invocation)",
+            (
+                bind_digest(worker.attempt.job),
+                worker.attempt.number,
+                worker.invocation,
+                worker.denied,
+                stop is not None,
+                stop.result if stop else None,
+                stop.status if stop else None,
+            ),
+        )
+        if cursor.rowcount != 1:
+            message = "conflicting worker record"
+            raise model.LedgerError(message)
+
     def record(self, job: Digest, change: Change, event: Digest | None) -> None:
         """Append a typed change to an open writer transaction."""
         job_history.record(self._db, job, change, event)
@@ -296,9 +357,15 @@ def _migrate(db: sqlite3.Connection, extension: tuple[str, ...]) -> None:
     if current == CURRENT_VERSION:
         return
     initial = () if current else (table.ddl() for table in TABLES.values())
-    for statement in itertools.chain(initial, extension):
+    for statement in itertools.chain(
+        initial,
+        extension if current < HISTORY_VERSION else (),
+        (WORKERS,) if current < SERVICE_VERSION else (),
+        (CONTROLS,) if current < CONTROL_VERSION else (),
+        (IMAGES,),
+    ):
         db.execute(statement)
-    db.execute("PRAGMA user_version=2")
+    db.execute("PRAGMA user_version=5")
 
 
 @contextlib.contextmanager

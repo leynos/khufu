@@ -82,7 +82,42 @@ TABLES: dict[type[model.Record], _Table] = {
 }
 
 
-CURRENT_VERSION = 2
+CURRENT_VERSION = 5
+CONTROL_VERSION = 4
+IMAGES = (
+    "CREATE TABLE image_receipts (job BLOB NOT NULL REFERENCES jobs,"
+    " step BLOB NOT NULL REFERENCES steps ON DELETE CASCADE,"
+    " attempt BLOB PRIMARY KEY CHECK(length(attempt)=32),"
+    " fingerprint TEXT NOT NULL CHECK(length(fingerprint)=64),"
+    " nonce TEXT NOT NULL UNIQUE CHECK(length(nonce)=32),"
+    " name TEXT NOT NULL UNIQUE CHECK(name='localhost/khufu/build:'||nonce),"
+    " platform TEXT NOT NULL CHECK(length(platform) BETWEEN 1 AND 128),"
+    " recipe TEXT NOT NULL CHECK(length(recipe) BETWEEN 1 AND 4096),"
+    " arguments BLOB NOT NULL CHECK(length(arguments)=32),"
+    " phase TEXT NOT NULL CHECK(phase IN "
+    "('reserved','dispatching','failed','succeeded')),"
+    " identity TEXT CHECK(length(identity)=71),"
+    " exit_code INTEGER CHECK(exit_code BETWEEN 1 AND 255),"
+    " CHECK(phase='failed' OR exit_code IS NULL),"
+    " CHECK((phase='succeeded')=(identity IS NOT NULL))) STRICT"
+)
+SERVICE_VERSION = 3
+CONTROLS = (
+    "CREATE TABLE controls (job BLOB NOT NULL PRIMARY KEY REFERENCES jobs,"
+    " pruned INTEGER NOT NULL CHECK(pruned IN (0,1))) STRICT"
+)
+HISTORY_VERSION = 2
+WORKERS = (
+    "CREATE TABLE workers (job BLOB NOT NULL REFERENCES jobs,"
+    " attempt INTEGER NOT NULL CHECK(attempt BETWEEN 1 AND 9999),"
+    " invocation TEXT UNIQUE CHECK(length(invocation)=32),"
+    " denied INTEGER NOT NULL CHECK(denied IN (0,1)),"
+    " finalized INTEGER NOT NULL CHECK(finalized IN (0,1)),"
+    " result TEXT CHECK(length(result)<=16), status TEXT CHECK(length(status)<=8),"
+    " CHECK(NOT denied OR invocation IS NULL),"
+    " CHECK(NOT finalized OR invocation IS NOT NULL),"
+    " PRIMARY KEY(job,attempt)) STRICT"
+)
 
 
 def verify(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
@@ -104,9 +139,15 @@ def verify(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
         for row in db.execute("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL")
     }
     expected = set(map(_Table.ddl, TABLES.values())) if version else set()
-    if version == CURRENT_VERSION:
+    if version >= HISTORY_VERSION:
         expected.update(extension)
-    if version not in {0, 1, 2} or actual != expected:
+    migrations = (
+        (SERVICE_VERSION, WORKERS),
+        (CONTROL_VERSION, CONTROLS),
+        (CURRENT_VERSION, IMAGES),
+    )
+    expected.update(ddl for minimum, ddl in migrations if version >= minimum)
+    if version not in range(CURRENT_VERSION + 1) or actual != expected:
         message = "unsupported ledger schema"
         raise model.LedgerError(message)
     return version

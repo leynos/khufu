@@ -1,0 +1,185 @@
+"""Run only with the installed wheel and finite verification task."""
+
+import asyncio
+import os
+import signal
+import sys
+import tempfile
+import time
+import typing as typ
+from pathlib import Path
+from unittest import mock
+
+import khufu
+from khufu.adapters.commands import _systemctl, service_argv
+from khufu.adapters.commands import supervision as adapter
+from khufu.adapters.ledger import ledger
+from khufu.application.jobs import recover
+from khufu.application.ledger import append
+from khufu.application.supervision import supervise
+from khufu.domain.jobs import State
+from khufu.domain.ledger import Digest, Environment, Idempotency, Plan
+from khufu.domain.submission import Manager, Request
+from khufu.domain.supervision import Attempt, Stop, Verdict
+
+if typ.TYPE_CHECKING:
+    import collections.abc as cabc
+
+
+def _wait(condition: cabc.Callable[[], object]) -> None:
+    """Wait for explicit evidence within the independent observer budget.
+
+    Raises
+    ------
+    TimeoutError
+        If the expected state never arrives.
+    """
+    until = time.monotonic() + 10
+    while time.monotonic() < until:
+        if condition():
+            return
+        time.sleep(0.1)
+    message = "observation deadline"
+    raise TimeoutError(message)
+
+
+def _observe(directory: Path, attempt: Attempt) -> None:
+    """Read from a fresh process before signalling readiness."""
+    with ledger(directory) as store:
+        assert recover(store, attempt.job).state is State.RUNNING, (
+            "Observer missed running worker"
+        )
+        (directory / "observing").touch(exist_ok=False)
+        time.sleep(20)
+
+
+def _properties(attempt: Attempt) -> None:
+    """Prove manager-side service type and cgroup before the observer exits."""
+    query = _systemctl(
+        "--user", "show", attempt.unit, "--property=Type,ControlGroup,CollectMode"
+    )
+    reply = asyncio.run(adapter._run(query, 5))
+    assert reply, "No property response"
+    assert reply.exit_code == 0, "Property request failed"
+    values = (reply.stdout or "").splitlines()
+    assert "Type=exec" in values, "Unexpected service type"
+    assert "CollectMode=inactive-or-failed" in values, "Collection disabled"
+    group = next(line for line in values if line.startswith("ControlGroup="))
+    assert group.endswith("/" + attempt.unit), "Wrong service cgroup"
+
+
+async def _disconnect(directory: Path, attempt: Attempt) -> int:
+    """Terminate the child only after it has independently read the ledger.
+
+    Returns
+    -------
+    int
+        Verified observer termination status.
+    """
+    isolated = ("-I",) if sys.flags.isolated else ()
+    observer = await asyncio.create_subprocess_exec(
+        sys.executable,
+        *isolated,
+        __file__,
+        "observe",
+        str(directory),
+        attempt.job.value.hex(),
+    )
+    try:
+        await asyncio.to_thread(_wait, (directory / "observing").exists)
+    finally:
+        if observer.returncode is None:
+            observer.terminate()
+        async with asyncio.timeout(3):
+            status = await observer.wait()
+    assert status == -signal.SIGTERM, "Observer not terminated"
+    return status
+
+
+def _detach(host: adapter.UserServices, attempt: Attempt) -> None:
+    """Terminate only this process's child while the service remains held."""
+    _properties(attempt)
+    directory = host.directory
+    status = asyncio.run(_disconnect(directory, attempt))
+    with ledger(directory) as store:
+        worker = store.worker(attempt.job)
+        assert worker, "Missing attempt after termination"
+        state = worker.classify(host.inspect(attempt))
+        assert state is Verdict.LIVE, "Worker lost on disconnect"
+        print(attempt.unit, worker.invocation, status, "active")
+
+
+def witness(directory: Path) -> None:
+    """Exercise one real worker, for example witness(private_path)."""
+    assert khufu.__file__, "Missing package path"
+    assert Path(khufu.__file__).is_relative_to(sys.prefix), "Checkout import"
+    uid = os.getuid()
+    group = Path(f"/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service")
+    _delegation(group)
+    _exercise(adapter.UserServices(directory), uid)
+
+
+def _delegation(group: Path) -> None:
+    """Fail closed before submission if the required controllers are absent."""
+    assert {"memory", "pids"} <= set(
+        (group / "cgroup.controllers").read_text(encoding="utf-8").split()
+    ), "Missing user delegation"
+
+
+def _exercise(host: adapter.UserServices, uid: int) -> None:
+    """Run the same independent observer sequence against a selected host."""
+    directory = host.directory
+    env = Digest(b"episodic")
+    owner = Manager(env, uid)
+    assert host.probe(env) == owner, "No usable manager"
+    req = Request(Plan(Digest(b"plan"), env), ("run", "create"), Digest(b"key"))
+    with (
+        mock.patch.object(service_argv, "_ENTRY", "test_supervision_barrier"),
+        ledger(directory) as store,
+    ):
+        append(store, Environment(env), req.plan)
+        result = supervise(store, host, req, owner)
+        key = store.lookup(Idempotency, env, req.scope, req.key)
+        assert key, "No committed receipt"
+        attempt = Attempt(key.job)
+        print(
+            sys.executable,
+            attempt.unit,
+            repr(result),
+            host.inspect(attempt),
+            flush=True,
+        )
+        try:
+            _wait((directory / "ready").exists)
+            held = supervise(store, host, req, owner)
+            assert held is Verdict.LIVE, "Barrier released too early"
+            _detach(host, attempt)
+        finally:
+            (directory / "release").touch()
+        _wait(lambda: getattr(store.worker(key.job), "stop", None))
+    with ledger(directory) as reader:
+        worker = reader.worker(attempt.job)
+        assert worker, "Missing reopened worker"
+        assert worker.stop == Stop("success", "0"), "Wrong stop result"
+        _wait(lambda: getattr(host.inspect(attempt), "load", None) == "not-found")
+        collected = supervise(reader, host, req, owner)
+        assert collected is Verdict.COMPLETE, "Lost collected outcome"
+        print(worker.stop, "collected")
+
+
+def main() -> None:
+    """Dispatch only the witness and its independent observer."""
+    if sys.argv[1] == "observe":
+        _observe(
+            Path(sys.argv[2]), Attempt(Digest._restore(bytes.fromhex(sys.argv[3])))
+        )
+        return
+    with tempfile.TemporaryDirectory(dir=sys.argv[1]) as private:
+        path = Path(private)
+        path.chmod(0o700)
+        witness(path)
+    assert not path.exists(), "Fixture directory still present"
+
+
+if __name__ == "__main__":
+    main()

@@ -12,6 +12,27 @@ if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
 
+_MAX_EXIT_CODE = 255
+
+
+class BuildFailedError(RuntimeError):
+    """Report a definitive engine failure without retaining command output."""
+
+    def __init__(self, exit_code: int) -> None:
+        """Keep only an ordinary process exit, for example Podman status 125.
+
+        Raises
+        ------
+        ValueError
+            A signal or missing status cannot establish a definite failure.
+        """
+        if not 1 <= exit_code <= _MAX_EXIT_CODE:
+            msg = "Unconfirmed build exit"
+            raise ValueError(msg)
+        super().__init__("Image build failed")
+        self.exit_code = exit_code
+
+
 class StaleBuildError(ValueError):
     """Refuse execution when either source no longer matches the plan."""
 

@@ -137,6 +137,10 @@ provider-surface checks.
 
 ### Test tooling
 
+The locked development group includes `cmd-mox==0.2.0`.
+`tests/test_frozen_images.py` uses it to mock external executables while
+running the actual Podman command builders.
+
 The development group pins `pytest-bdd==9.0.1` and `hypothesis==6.170.42` in
 `pyproject.toml`. Use the locked development requirement `syrupy>=7.0.4` for
 snapshot assertions in `tests/test_command_registry.py` against
@@ -658,6 +662,56 @@ A uniqueness collision without a resolvable winner returns `LEDGER_INTEGRITY`.
 Both storage failures use exit 7. The service performs no manager probe or
 dispatch and has no public command in this increment.
 
+### Supervising a committed job
+
+The internal `khufu.application.supervision.supervise` service calls
+`Supervisor.probe` before the existing submission boundary. A fresh receipt
+permits one start after the worker intent commits. A replay only inspects the
+deterministic unit. A crash before dispatch leaves an uncertain reservation.
+Never infer permission to launch from a missing service.
+
+Version 3 adds the `workers` table to the existing ledger, preserving versions
+1 and 2 through additive migration. Back up the database before upgrading. Keep
+a compatible reader when rolling back. The `WorkerStore` port extends the
+ledger for this purpose. Its writer transaction binds one attempt to a verified
+invocation and records a single terminal event. Pending, partial, denied and
+complete service outcomes are distinct. A service outcome alone does not
+establish the application's result.
+
+Use the same private directory for `ledger(directory)` and
+`UserServices(directory)`. The adapter uses the installed interpreter and the
+local user bus. Use absolute paths containing only letters, digits, slashes,
+dots, underscores, plus signs and hyphens to avoid systemd expansion. The
+service name uses the full 64 hexadecimal digits of the job digest. The display
+prefix `job_` would exceed the accepted component limit.
+
+The worker confirms its own cgroup and compares systemd's invocation ID with
+the manager before recording the running transition. A waiting client can
+disconnect without sending the service a signal. Only the installed test
+fixture performs bounded local work here. The production entry refuses to
+report success until application operations are connected. Future operations
+must use this same claim and the existing step intent and outcome boundary.
+
+### Job control service boundaries
+
+Use `application.job_controls.mutation` around the worker's effect window.
+Supply `EnvironmentLocks` rooted at the same private directory as the ledger.
+The worker checks the durable attempt before and after the bounded lock wait.
+Keep the SQLite writer free during the wait. Leave lock files in place so that
+all contenders open the same inode. A process exit releases the kernel lock
+when the last descriptor closes.
+
+Observers use `observe` with a separate ledger connection. An expired wait
+returns `None` and leaves the worker untouched. For listing, pass the last
+digest from the previous page as `after` to `job_ids`. Each page holds at most
+100 job identities.
+
+Use `application.lifecycle` for explicit control requests. Cancellation records
+the request before calling the stop adapter. Resume checks the saved job and
+enters reconciliation only once the old worker is known to have stopped.
+Callers must still establish the outcome of uncertain effects. Prune accepts
+one terminal job at a time and preserves its submission key.
+
 ## Freezing image inputs
 
 Use `khufu.adapters.frozen.freeze(source, workspace, settings)` before handoff
@@ -692,19 +746,22 @@ The staging matcher targets Podman 5.8.2 with Buildah 1.43.1. With an explicit
 recipe, check its appended `.dockerignore` and `.containerignore` names first,
 then root `.containerignore` and `.dockerignore`, in that order. Use the first
 existing file. Root-relative slash patterns support shell globs, recursive
-double stars and ordered exceptions. Excluded directories are pruned. Keep
-exceptions in traversable parents. Backslash escapes and parent traversal are
+double stars and ordered exceptions. An excluded directory is traversed when an
+exception names it as a literal parent. For example, after `cache/`,
+`!cache/keep.txt` restores the file and its parent. The pattern `!**/keep.txt`
+alone does not reopen `cache/`. Backslash escapes and parent traversal are
 unsupported. Nested ignore files are ordinary inputs. Explicitly exclude `.git`
 and nested caches when appropriate. Keep the recipe and effective rules in the
 permitted set. The stage must reproduce both.
 
 Call `khufu.application.images.execute(store, job, step, frozen)` on a running
 job with its registered step. It verifies source and stage before recording
-intent. The adapter verifies again immediately before Podman. The worker must
-own the private stage exclusively while the engine reads it. The adapter does
-not make the filesystem immutable against another process with the same UID.
-Treat a stale stage as a refusal and create a fresh plan. Never refresh a
-queued job behind the caller's back.
+intent. The adapter verifies again immediately before and after Podman. The
+worker owns the stage exclusively. Linux change times detect edits that restore
+the original bytes during the command. A changed stage invalidates the result.
+This check provides no isolation against another process with the same UID.
+Hold the environment lock during execution. Create a fresh plan after drift and
+reconcile any unconfirmed effects before proceeding.
 
 The ledger links intent to the fingerprint and attempt-specific image name. The
 outcome references the independently confirmed image ID. Keep the reservation
@@ -712,3 +769,29 @@ and its ID file until the owner records the receipt and finishes using the
 image. An unresolved intent forbids automatic replay. Observe it through the
 existing job reconciliation path. Never infer success from a tag. The future
 export path is reserved only. This task does not export archives.
+
+Reuse `khufu.adapters.image_ignore` for rule selection and
+`khufu.adapters.image_snapshot` for source and stage traversal.
+`khufu.adapters.frozen` owns the private reservation. The Podman catalogue in
+`khufu.adapters.commands.images` compares the ID file with a separate lookup.
+Only the runtime adapter allocates random reservation IDs. Keep deterministic
+test controls at the command boundary.
+
+### Recovering image builds
+
+Back up the ledger before migrating to version 5. Existing rows survive. A
+missing receipt for an older job cannot rule out a previous build. Read
+`store.image_receipt(job, step, attempt)` to check the tag, nonce, fingerprint,
+recipe, platform, argument digest and outcome. Match the private reservation by
+nonce and fingerprint. The writer commits `reserved` with intent and records
+`dispatching` before the command. That phase cannot tell whether a process
+started or is still running. Reconcile before any retry.
+
+A `succeeded` receipt carries the verified image ID. A `failed` receipt for a
+normal Podman exit carries its non-zero status. Use that bounded code and the
+step identity to locate the failed operation. Child output can contain
+credentials, so no stderr tail or raw argument values enter the receipt. The
+existing job history records transitions. A drift refusal raises
+`StaleBuildError`, invalid configuration raises `ValueError` and unreadable
+input propagates `OSError`. A preflight refusal records no intent. A later
+interruption or identity mismatch leaves the dispatch unconfirmed.

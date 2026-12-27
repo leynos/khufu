@@ -30,14 +30,51 @@ def test_schema(tmp_path: Path) -> None:
         ledger(tmp_path),
         contextlib.closing(sqlite3.connect(tmp_path / "ledger.db")) as db,
     ):
-        assert db.execute("pragma user_version").fetchone() == (2,), (
+        assert db.execute("pragma user_version").fetchone() == (5,), (
             "Incorrect schema version"
         )
         assert db.execute("pragma journal_mode").fetchone() == ("wal",), "WAL disabled"
         tables = dict(
             db.execute("SELECT name,sql FROM sqlite_schema WHERE type='table'")
         )
+        assert tables.pop("image_receipts").endswith(" STRICT"), "Untyped image data"
+        expected_images = {
+            "job": "BLOB",
+            "step": "BLOB",
+            "attempt": "BLOB",
+            "fingerprint": "TEXT",
+            "nonce": "TEXT",
+            "name": "TEXT",
+            "platform": "TEXT",
+            "recipe": "TEXT",
+            "arguments": "BLOB",
+            "phase": "TEXT",
+            "identity": "TEXT",
+            "exit_code": "INTEGER",
+        }
+        columns = db.execute("PRAGMA table_xinfo(image_receipts)")
+        assert dict(row[1:3] for row in columns) == expected_images, (
+            "Image schema drift"
+        )
+        assert tables.pop("controls").endswith(" STRICT"), "Control type drift"
+        assert [row[1:3] for row in db.execute("PRAGMA table_xinfo(controls)")] == [
+            ("job", "BLOB"),
+            ("pruned", "INTEGER"),
+        ], "Unexpected control fields"
         _check_history(db, tables.pop("job_history"))
+        assert tables.pop("workers").endswith(" STRICT"), "Worker type drift"
+        expected_workers = [
+            ("job", "BLOB", 1, None, 1, 0),
+            ("attempt", "INTEGER", 1, None, 2, 0),
+            ("invocation", "TEXT", 0, None, 0, 0),
+            ("denied", "INTEGER", 1, None, 0, 0),
+            ("finalized", "INTEGER", 1, None, 0, 0),
+            ("result", "TEXT", 0, None, 0, 0),
+            ("status", "TEXT", 0, None, 0, 0),
+        ]
+        assert [
+            row[1:] for row in db.execute("PRAGMA table_xinfo(workers)")
+        ] == expected_workers, "Worker declarations changed"
         assert tables.keys() == COLUMNS.keys(), "Table allowlist violated"
         for name, fields in COLUMNS.items():
             rows = db.execute("SELECT * FROM pragma_table_xinfo(?)", (name,))
@@ -135,7 +172,7 @@ def test_partial_migration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     statements = iter(["CREATE TABLE partial(x)", "invalid ddl"])
     with monkeypatch.context() as patch:
         patch.setattr(adapter._Table, "ddl", lambda _: next(statements))
-        require_refusal(tmp_path, "^ledger migration v2 transaction failed$")
+        require_refusal(tmp_path, "^ledger migration v5 transaction failed$")
     assert not list(statements), "Second schema statement never attempted"
     with (
         contextlib.closing(sqlite3.connect(path)) as restored,
@@ -217,3 +254,19 @@ def test_complete_record_mapping() -> None:
     assert TABLES.keys() == set(kinds), "Incomplete record mapping"
     names = {table.name for table in TABLES.values()}
     assert len(names) == len(kinds), "Two records share a table"
+
+
+def test_control_migration(tmp_path: Path) -> None:
+    """Upgrade a v3 ledger without removing the pre-existing job identity."""
+    from tests.job_fixture import JOB, enqueue
+
+    with ledger(tmp_path) as store:
+        enqueue(store)
+    with contextlib.closing(sqlite3.connect(tmp_path / "ledger.db")) as db, db:
+        db.execute("DROP TABLE image_receipts")
+        db.execute("DROP TABLE controls")
+        db.execute("PRAGMA user_version=3")
+    with ledger(tmp_path) as updated:
+        assert updated.job_ids() == (JOB,), "lost legacy job"
+        assert not updated.cancelling(JOB), "invented cancellation"
+        assert updated.control(JOB) is None, "invented control marker"

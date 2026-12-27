@@ -5,6 +5,7 @@ import re
 import typing as typ
 
 from khufu.adapters.commands import _podman
+from khufu.adapters.image_snapshot import read_file
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
@@ -72,3 +73,27 @@ def inspect_image(plan: ImagePlan) -> cuprum.SafeCmd:
     return _podman(
         "--remote=false", "image", "inspect", "--format", "{{.Id}}", plan.name
     )
+
+
+def verify_identity(plan: ImagePlan, iid: Path) -> str:
+    """Compare the image ID file with an independent tagged-image lookup.
+
+    Returns
+    -------
+    str
+        Canonical sha256 identifier.
+
+    Raises
+    ------
+    RuntimeError
+        The local tag does not resolve to the ID that Podman produced.
+    """
+    identity = read_file(iid).decode("ascii").strip().removeprefix("sha256:")
+    check = inspect_image(plan).run_sync()
+    if not re.fullmatch(r"[0-9a-f]{64}", identity) or check.exit_code:
+        msg = "Unconfirmed build identity"
+        raise RuntimeError(msg)
+    if identity != (check.stdout or "").strip().removeprefix("sha256:"):
+        msg = "Image identity mismatch"
+        raise RuntimeError(msg)
+    return "sha256:" + identity
