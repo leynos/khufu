@@ -117,14 +117,21 @@ def _text(value: str, forms: list[str]) -> str:
             canonical = _normalize_escapes(form)
             if canonical in normalized:
                 result = normalized.replace(canonical, _MASK)
-    # Mixed quoting can encode even unreserved characters. Mask the complete
-    # value when decoding exposes a residual credential, without publishing
-    # the decoded string or guessing which source bytes formed the match.
-    if "%" in result:
-        decoded = (urls.unquote(result), urls.unquote_plus(result))
-        if any(form in text for text in decoded for form in forms):
-            return _MASK
-    return result
+    return _MASK if _contains_encoded(result, forms) else result
+
+
+def _contains_encoded(result: str, forms: list[str]) -> bool:
+    """Check decoded views without releasing decoded credential material.
+
+    Returns
+    -------
+    bool
+        Whether a credential remains under mixed percent quoting.
+    """
+    if "%" not in result:
+        return False
+    decoded = (urls.unquote(result), urls.unquote_plus(result))
+    return any(form in text for text in decoded for form in forms)
 
 
 def _fields(
