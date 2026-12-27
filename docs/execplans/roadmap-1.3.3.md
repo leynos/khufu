@@ -327,3 +327,25 @@ its encoded form appeared in the captured reports. No child log was saved. With
 mutations removed all 63 focused tests passed. Ruff, ty, DF12 lint and Nose
 passed. CodeScene scored all four test modules 10.00. The change totals 1045
 lines against `529931e`, including all five feature lines.
+
+## Deep snapshot after assessment 8123410649
+
+At `cb2531c`, the shared test helper remained untracked. Hosted runs
+52126370701 and 52126370709 failed. The corrected head `1328b23` includes
+`tests/diagnostic_reports.py` and passed 314 tests and hosted runs 52126803308
+and 52126803381.
+
+Four isolated controls mutated the caller's fields after serialization while
+returning the original rendered message. They appended to a nested list,
+changed a nested mapping, cleared the credential spellings and removed the
+outer manifest. All four passed with the shallow snapshot. Deep-copy the entire
+field mapping before serialization and compare it afterwards.
+
+The first deep comparison caught all four mutations but pytest exposed a canary
+while explaining a changed list. Use a conditional with a fixed failure reason
+and no traceback. All four controls then exited 1 with that reason under
+`--tb=long --showlocals`. Neither the raw canary nor its base64 form appeared
+in the captured reports. The parent inspected both streams in memory and
+discarded them. With controls removed, all 63 focused cases passed. Ruff and ty
+passed and CodeScene scored the changed module 10.00. The total including
+features is 1047 of 1060 lines against `529931e`.

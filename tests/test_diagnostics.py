@@ -1,6 +1,7 @@
 """Verify redaction before delivery and independence from diagnostic failures."""
 
 import base64
+import copy
 import json
 import secrets
 import types
@@ -58,14 +59,15 @@ def test_nested_redaction(size: int) -> None:
         urls.quote_plus(secret),
         base64.b64encode(secret.encode()).decode("ascii"),
     ]
-    original = nested.copy()
     event = Event(" ".join(forms), {"manifest": [nested], secret: forms})
+    original = copy.deepcopy(event.fields)
     rendered = serialize(event, (secret,))
     check_safe(rendered, secret)
     assert json.loads(rendered)["fields"]["manifest"] == [{"step": "safe"}], (
         "Unsafe field"
     )
-    assert nested == original, "Input mutated"
+    if event.fields != original:
+        pytest.fail("Diagnostic fields mutated", pytrace=False)
 
 
 @private_report("URL redaction failed")
