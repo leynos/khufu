@@ -360,3 +360,30 @@ def test_invalid_reservation(reservation: Frozen) -> None:
     """Never use a malformed reservation in a local image tag."""
     with pytest.raises(ValueError, match="Invalid image reservation"):
         commands.inspect_image(dc.replace(reservation.plan, nonce="a" * 31))
+
+
+def test_source_drift_during_build(reservation: Frozen) -> None:
+    """Reject a successful command if only the original context changed."""
+    before = image_snapshot.changes(reservation.stage)
+
+    def edit(*, capture: bool) -> mock.Mock:
+        """Edit outside the frozen copy after the preflight.
+
+        Returns
+        -------
+        mock.Mock
+            A successful process result.
+        """
+        assert not capture, "Captured private command output"
+        (reservation.source / "late").touch()
+        return mock.Mock(exit_code=0)
+
+    with (
+        mock.patch.object(cuprum.SafeCmd, "run_sync", side_effect=edit) as command,
+        mock.patch.object(commands, "verify_identity") as identity,
+        pytest.raises(StaleBuildError, match="input changed"),
+    ):
+        reservation.build()
+    command.assert_called_once_with(capture=False)
+    identity.assert_not_called()
+    assert image_snapshot.changes(reservation.stage) == before, "Stage changed"
