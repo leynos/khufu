@@ -7,7 +7,7 @@ from khufu.application.jobs import recover
 from khufu.application.submission import submit
 from khufu.domain.job_transitions import transition
 from khufu.domain.jobs import State
-from khufu.domain.submission import Refusal
+from khufu.domain.submission import Mode, Refusal
 from khufu.domain.supervision import Attempt, Start, Verdict, Worker
 
 if typ.TYPE_CHECKING:
@@ -90,6 +90,8 @@ def supervise(
     if isinstance(receipt, Refusal):
         return receipt
     job = receipt.job.job
+    if store.execution_mode(job) is Mode.FOREGROUND:
+        return Verdict.UNKNOWN
     attempt = Attempt(job)
     reply = Start.UNCERTAIN
     if receipt.created:

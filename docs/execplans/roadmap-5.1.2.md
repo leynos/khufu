@@ -470,7 +470,8 @@ user records.
   2.2.5 before mutations and separate owner loss from observer interruption.
 - [x] Reviewed the verified predecessor runtime and incorporated independent
   design review before the planning checkpoint.
-- [ ] EP-M1. Select and persist execution mode safely.
+- [x] 2026-12-27 16:12 UTC. EP-M1 implemented and verified with focused
+  tests and managed witness. Repository gates remain pending.
 - [ ] EP-M2. Verify loss and report semantics.
 - [ ] EP-M3. Qualify real sessions and the integrated report.
 
@@ -491,8 +492,45 @@ and storage work.
 
 ## Outcomes & retrospective
 
-No foreground implementation or host qualification has occurred yet. The actual
-manager-free host, operation and report remain to be verified.
+EP-M1 starts at planning commit `dd44d96`. The selection tests initially failed
+collection without the domain vocabulary. With that vocabulary present, nine
+tests failed against the missing adapter and storage operations. The first
+focused integration exposed a stale v2 fixture retaining the new table.
+Removing that table when constructing v2 restored the actual legacy shape.
+
+The staged runtime tree `45691e88a1e96d465ec7e1710c1f5303ae964bf6` passed Ruff
+format checks, Ruff lint and ty on the changed Python files. These focused
+tests exited zero with 151 passes.
+
+```sh
+uv run --locked pytest -q tests/test_foreground_selection.py tests/test_submission*.py tests/test_ledger*.py \
+  tests/test_job*.py tests/test_systemd_commands.py tests/test_worker_supervision.py \
+  tests/test_supervision_state_machine.py
+```
+
+A disposable copy selecting foreground for every failed probe failed five
+cases, including both bus overrides. Omitting the mode insert failed the
+independent reader assertion. Both controls exited 1. The unchanged candidate
+passed the same assertions. A failed v3 upgrade preserved history and worker
+rows through retry. Queued legacy jobs retained their key without a guessed
+mode. Conflicting plans, busy writers and replays retained the existing
+submission guarantees.
+
+Repeated the installed 2.2.4 witness from outside the checkout with a new
+leased build directory, the locked runtime and CPython 3.14.7. Wheel SHA-256
+`f6f0ba1fec6b925681f97a24dce67220c2ccd00ee0897c62c1c3e7f1d3d0c9cf` passed. Unit
+`khufu-job-61c0b3f9f616084288bd17feb8fefe9c274269924fac829d2da7a9b53e51b6c8-a1.service`
+retained invocation `05d682e0dabc4d468b1389e9ab80c696` through observer exit
+−15, finalized with success and status zero, and was collected. The harness
+removed its private fixture and exited zero. This proves detached supervision
+only. No foreground effect, live consumer or actual report was exercised.
+
+The current candidate uses schema v4 over 2.2.4. Concurrent task 2.2.5 now also
+needs v4 for cancellation. Before merging, stack on its qualified change,
+advance execution modes to v5 and test the v4 upgrade preserving cancellation
+records. Keep the two development databases isolated. Requalify the integrated
+wheel and update the developer guide. The environment lock contract comes from
+the 2.2.5 implementation. No foreground dispatch is enabled here.
 
 ## Revision note
 

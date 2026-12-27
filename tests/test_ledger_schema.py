@@ -30,7 +30,7 @@ def test_schema(tmp_path: Path) -> None:
         ledger(tmp_path),
         contextlib.closing(sqlite3.connect(tmp_path / "ledger.db")) as db,
     ):
-        assert db.execute("pragma user_version").fetchone() == (3,), (
+        assert db.execute("pragma user_version").fetchone() == (4,), (
             "Incorrect schema version"
         )
         assert db.execute("pragma journal_mode").fetchone() == ("wal",), "WAL disabled"
@@ -38,6 +38,14 @@ def test_schema(tmp_path: Path) -> None:
             db.execute("SELECT name,sql FROM sqlite_schema WHERE type='table'")
         )
         _check_history(db, tables.pop("job_history"))
+        assert tables.pop("execution_modes").endswith(" STRICT"), "Mode type drift"
+        expected_modes = [
+            ("job", "BLOB", 1, None, 1, 0),
+            ("mode", "INTEGER", 1, None, 0, 0),
+        ]
+        assert [
+            row[1:] for row in db.execute("PRAGMA table_xinfo(execution_modes)")
+        ] == expected_modes, "Mode declarations changed"
         assert tables.pop("workers").endswith(" STRICT"), "Worker type drift"
         expected_workers = [
             ("job", "BLOB", 1, None, 1, 0),
@@ -116,7 +124,7 @@ def _declarations(
     return expected
 
 
-@pytest.mark.parametrize("version", [0, 1, 2, 3, -1])
+@pytest.mark.parametrize("version", [0, 1, 2, 3, 4, 5, -1])
 def test_foreign_database(tmp_path: Path, version: int) -> None:
     """Refuse foreign databases without changing journal mode."""
     path = tmp_path / "ledger.db"
@@ -148,7 +156,7 @@ def test_partial_migration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     statements = iter(["CREATE TABLE partial(x)", "invalid ddl"])
     with monkeypatch.context() as patch:
         patch.setattr(adapter._Table, "ddl", lambda _: next(statements))
-        require_refusal(tmp_path, "^ledger migration v3 transaction failed$")
+        require_refusal(tmp_path, "^ledger migration v4 transaction failed$")
     assert not list(statements), "Second schema statement never attempted"
     with (
         contextlib.closing(sqlite3.connect(path)) as restored,

@@ -10,13 +10,25 @@ supervisor.
 import typing as typ
 
 from khufu.domain import ledger as m
-from khufu.domain.submission import Decision, Manager, Receipt, Refusal, Request, decide
+from khufu.domain.submission import (
+    Decision,
+    Manager,
+    Mode,
+    Receipt,
+    Refusal,
+    Request,
+    Session,
+    Status,
+    decide,
+)
 
 if typ.TYPE_CHECKING:
     from khufu.ports.ledger import Ledger
 
 
-def _reserve(store: Ledger, request: Request, *, reread: bool) -> Receipt | Refusal:
+def _reserve(
+    store: Ledger, request: Request, mode: Mode, *, reread: bool
+) -> Receipt | Refusal:
     """Reserve the writer before deciding whether creation is required.
 
     Returns
@@ -33,7 +45,7 @@ def _reserve(store: Ledger, request: Request, *, reread: bool) -> Receipt | Refu
             return Receipt(existing[0], created=False)
         if reread:
             return Refusal.LEDGER_INTEGRITY
-        job = store.reserve_submission(request, store.new_job_id())
+        job = store.reserve_submission(request, store.new_job_id(), mode)
         if job is None:
             return Refusal.PLAN_NOT_FOUND
         return Receipt(job, created=True)
@@ -49,13 +61,17 @@ def submit(
     Receipt | Refusal
         Committed identity or a classified failure. No worker starts.
     """
-    if observed != expected or expected.environment != request.plan.environment:
+    if observed is None:
+        return Refusal.USER_MANAGER_UNAVAILABLE
+    session = Session(observed.environment, observed.uid, Status.REACHABLE)
+    mode = session.select(expected, request)
+    if mode is not Mode.SUPERVISED:
         return Refusal.USER_MANAGER_UNAVAILABLE
     try:
         try:
-            return _reserve(store, request, reread=False)
+            return _reserve(store, request, mode, reread=False)
         except m.LedgerUniqueError:
-            return _reserve(store, request, reread=True)
+            return _reserve(store, request, mode, reread=True)
     except m.LedgerBusyError:
         return Refusal.LEDGER_BUSY
     except m.LedgerError:

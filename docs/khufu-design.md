@@ -890,6 +890,13 @@ foreground execution in the job and report, never claim detached durability,
 and mark the job interrupted when its process is lost. It never masquerades as
 detached execution.
 
+The execution mode belongs to the job and is committed with its scoped key.
+Only the session selection policy may choose the mode for fresh work. A replay
+retains the original choice. A missing mode on a legacy job remains unresolved.
+A manager probe that times out or uses an untrusted address cannot establish
+session absence. Foreground selection remains internal until the shared worker
+can hold the environment lock and record cancellation and recovery.
+
 ### 11.4. Job state machine
 
 For screen readers: the following state diagram shows a job moving from queued

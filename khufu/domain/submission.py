@@ -106,3 +106,46 @@ def decide(request: Request, existing: Plan | None) -> Decision:
     if existing is None:
         return Decision.CREATE
     return Decision.REPLAY if request.plan == existing else Decision.CONFLICT
+
+
+class Mode(enum.IntEnum):
+    """Stable storage codes shared by submission and reporting."""
+
+    SUPERVISED = 1
+    FOREGROUND = 2
+
+
+class Status(enum.Enum):
+    """Local session evidence before any attempt to start a service."""
+
+    REACHABLE = enum.auto()
+    ABSENT = enum.auto()
+    UNKNOWN = enum.auto()
+    UNSAFE = enum.auto()
+
+
+@dc.dataclass(frozen=True, slots=True)
+class Session:
+    """Observed local identity, including hosts without a user manager."""
+
+    environment: Digest
+    uid: int
+    status: Status
+
+    def select(self, expected: Manager, request: Request) -> Mode | None:
+        """Choose ownership, for example session.select(owner, request).
+
+        Returns
+        -------
+        Mode | None
+            Eligible execution policy or no safe selection.
+        """
+        if self.uid != expected.uid or self.environment != expected.environment:
+            return None
+        if request.plan.environment != self.environment:
+            return None
+        if self.status is Status.REACHABLE:
+            return Mode.SUPERVISED
+        if self.status is Status.ABSENT:
+            return Mode.FOREGROUND
+        return None

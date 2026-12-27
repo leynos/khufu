@@ -7,7 +7,7 @@ import typing as typ
 
 from khufu.adapters.commands import _systemctl, _systemd_run
 from khufu.adapters.commands.service_argv import session_address, worker_argv
-from khufu.domain.submission import Manager
+from khufu.domain.submission import Manager, Session, Status
 from khufu.domain.supervision import Observation, Start
 
 if typ.TYPE_CHECKING:
@@ -40,6 +40,23 @@ async def _run(command: cuprum.SafeCmd, seconds: int) -> cuprum.CommandResult | 
         return None
 
 
+def _missing_runtime(runtime: str) -> Status:
+    """Distinguish a missing canonical directory from a hidden session.
+
+    Returns
+    -------
+    Status
+        Only a definite absence can qualify for foreground selection.
+    """
+    try:
+        os.lstat(runtime)
+    except FileNotFoundError:
+        return Status.ABSENT
+    except OSError:
+        return Status.UNKNOWN
+    return Status.UNKNOWN
+
+
 @dc.dataclass(frozen=True, slots=True)
 class UserServices:
     """Launch the installed interpreter against a trusted private ledger."""
@@ -55,25 +72,41 @@ class UserServices:
         Manager | None
             A degraded manager is still usable.
         """
+        session = UserServices.session(environment)
+        if session.status is Status.REACHABLE:
+            return Manager(environment, session.uid)
+        return None
+
+    @staticmethod
+    def session(environment: Digest) -> Session:
+        """Observe local evidence, for example host.session(environment).
+
+        Returns
+        -------
+        Session
+            A missing runtime directory can establish absence only without
+            overrides. Timeout, hidden configuration and access errors cannot.
+        """
+        uid = os.getuid()
         runtime, bus = session_address()
-        if not os.getuid() or os.getenv("XDG_RUNTIME_DIR") != runtime:
-            return None
-        if os.getenv("DBUS_SESSION_BUS_ADDRESS", bus) != bus or os.getenv(
-            "SYSTEMD_BUS_ADDRESS"
-        ):
-            return None
+        configured = os.getenv("XDG_RUNTIME_DIR")
+        address = os.getenv("DBUS_SESSION_BUS_ADDRESS")
+        if not uid or "SYSTEMD_BUS_ADDRESS" in os.environ:
+            return Session(environment, uid, Status.UNSAFE)
+        if configured not in {None, runtime} or address not in {None, bus}:
+            return Session(environment, uid, Status.UNSAFE)
+        if configured is None:
+            status = _missing_runtime(runtime) if address is None else Status.UNKNOWN
+            return Session(environment, uid, status)
         result = asyncio.run(
             _run(_systemctl("--user", "is-system-running"), PROBE_SECONDS)
         )
-        if not result:
-            return None
-        state = (result.stdout or "").strip()
-        if (result.exit_code, state) in {
+        if result and (result.exit_code, (result.stdout or "").strip()) in {
             (0, "running"),
             (1, "degraded"),
         }:
-            return Manager(environment, os.getuid())
-        return None
+            return Session(environment, uid, Status.REACHABLE)
+        return Session(environment, uid, Status.UNKNOWN)
 
     def start(self, attempt: Attempt) -> Start:
         """Dispatch once, for example host.start(attempt).

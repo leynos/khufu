@@ -1,7 +1,6 @@
 """Private SQLite ledger with a closed vocabulary of fixed-width references."""
 
 import contextlib
-import itertools
 import secrets
 import sqlite3
 import typing as typ
@@ -10,15 +9,15 @@ from khufu.adapters import job_history
 from khufu.adapters.ledger_location import prepare
 from khufu.adapters.ledger_schema import (
     CURRENT_VERSION,
-    HISTORY_VERSION,
     TABLES,
-    WORKERS,
     bind_digest,
     decode_event,
+    migrate,
     verify,
 )
 from khufu.domain import ledger as model
 from khufu.domain.ledger import Digest
+from khufu.domain.submission import Mode
 from khufu.domain.supervision import Attempt, Stop, Worker
 
 if typ.TYPE_CHECKING:
@@ -113,9 +112,9 @@ class _Store:
         return Digest.of(secrets.token_bytes(32))
 
     def reserve_submission(
-        self, request: Request, identity: Digest
+        self, request: Request, identity: Digest, mode: Mode
     ) -> model.Job | None:
-        """Store both halves of a reservation under the caller's writer lock.
+        """Store job, key and execution mode under the caller's writer lock.
 
         Returns
         -------
@@ -128,7 +127,23 @@ class _Store:
         job = model.Job(identity, request.plan.plan, env)
         self.insert(job)
         self.insert(model.Idempotency(env, request.scope, request.key, identity))
+        self._db.execute(
+            "INSERT INTO execution_modes VALUES (?,?)", (bind_digest(identity), mode)
+        )
         return job
+
+    def execution_mode(self, job: Digest) -> Mode | None:
+        """Read durable ownership, for example store.execution_mode(job).
+
+        Returns
+        -------
+        Mode | None
+            No inferred ownership for legacy jobs.
+        """
+        row = self._db.execute(
+            "SELECT mode FROM execution_modes WHERE job=?", (bind_digest(job),)
+        ).fetchone()
+        return Mode(row[0]) if row else None
 
     def insert(self, record: model.Record) -> None:
         """Insert a typed record, for example store.insert(environment).
@@ -342,20 +357,7 @@ def _configure(db: sqlite3.Connection, store: _Store) -> None:
     if version == CURRENT_VERSION:
         return
     with store.transaction(migration=True):
-        _migrate(db, extension)
-
-
-def _migrate(db: sqlite3.Connection, extension: tuple[str, ...]) -> None:
-    """Recheck version under the writer lock before additive migration."""
-    current = verify(db, extension)
-    if current == CURRENT_VERSION:
-        return
-    initial = () if current else (table.ddl() for table in TABLES.values())
-    for statement in itertools.chain(
-        initial, extension if current < HISTORY_VERSION else (), (WORKERS,)
-    ):
-        db.execute(statement)
-    db.execute("PRAGMA user_version=3")
+        migrate(db, extension)
 
 
 @contextlib.contextmanager

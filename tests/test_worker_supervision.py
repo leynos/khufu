@@ -13,7 +13,7 @@ from khufu.application.submission import submit
 from khufu.application.supervision import claim, finalize, supervise
 from khufu.domain.jobs import State
 from khufu.domain.ledger import Digest, Environment, Plan
-from khufu.domain.submission import Manager, Refusal, Request
+from khufu.domain.submission import Manager, Mode, Refusal, Request
 from khufu.domain.supervision import Attempt, Observation, Start, Stop, Verdict
 
 if typ.TYPE_CHECKING:
@@ -191,6 +191,7 @@ def test_replay_before_dispatch(host: ManagerFixture) -> None:
 def test_migration(host: ManagerFixture) -> None:
     """Preserve v2 rows across the additive migration and a second open."""
     with contextlib.closing(sqlite3.connect(host.path / "ledger.db")) as db:
+        db.execute("DROP TABLE execution_modes")
         db.execute("DROP TABLE workers")
         db.execute("PRAGMA user_version=2")
     with ledger(host.path) as migrated:
@@ -208,3 +209,41 @@ def test_unregistered_plan_stays_a_refusal(host: ManagerFixture) -> None:
         result = supervise(store, host, request, _OWNER)
         assert result is Refusal.PLAN_NOT_FOUND, "Missing plan misclassified"
         assert not host.calls, "Started an unregistered plan"
+
+
+def test_preserve_legacy_worker(host: ManagerFixture) -> None:
+    """Retain the worker and history through a failed upgrade and retry."""
+    from khufu.adapters import ledger_schema
+    from tests.ledger_refusal import require_refusal
+    from tests.submission_fixture import snapshot
+
+    with ledger(host.path) as store:
+        assert _launch(store, host) is Verdict.UNKNOWN, "Missing submission"
+        attempt = host.calls[0]
+        assert claim(store, attempt, _ID, _ACTIVE), "Failed to bind initial worker"
+        worker = store.worker(attempt.job)
+        history = store.history(attempt.job)
+        assert history, "Empty history"
+    with contextlib.closing(sqlite3.connect(host.path / "ledger.db")) as db:
+        db.execute("DROP TABLE execution_modes")
+        db.execute("PRAGMA user_version=3")
+    before = snapshot(host.path)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(ledger_schema, "MODES", "invalid ddl")
+        require_refusal(host.path, "^ledger migration v4 transaction failed$")
+    assert snapshot(host.path) == before, "Partial migration"
+    with ledger(host.path) as reader:
+        assert reader.worker(attempt.job) == worker, "Lost legacy worker"
+        assert reader.history(attempt.job) == history, "Changed legacy history"
+        assert reader.execution_mode(attempt.job) is None, "Guessed ownership"
+
+
+def test_foreground_replay(host: ManagerFixture) -> None:
+    """Restored manager access cannot transfer a job to a transient unit."""
+    with ledger(host.path) as store:
+        job = store.new_job_id()
+        with store.transaction():
+            store.reserve_submission(_REQUEST, job, Mode.FOREGROUND)
+        assert _launch(store, host) is Verdict.UNKNOWN, "Invented a service outcome"
+        assert not host.calls, "Created an additional execution"
+        assert store.worker(job) is None, "Inserted a service for foreground work"

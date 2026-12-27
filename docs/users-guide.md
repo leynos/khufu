@@ -653,5 +653,9 @@ observer does not cancel that service. Without lingering, the last logout can
 stop the user manager after its configured delay. A reboot stops the service. A
 missing unit alone cannot tell you whether the work finished.
 
+The ledger records how Khufu reserved each new job. Repeating a request keeps
+its original ownership, even if manager availability changes. Old jobs without
+a recorded mode remain unclassified. Foreground execution is still unavailable.
+
 These guarantees describe the internal worker. This increment adds no public
 job command or application deployment operation.

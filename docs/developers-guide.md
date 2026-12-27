@@ -674,6 +674,19 @@ invocation and records a single terminal event. Pending, partial, denied and
 complete service outcomes are distinct. A service outcome alone does not
 establish the application's result.
 
+Version 4 adds a strict `execution_modes` table keyed by job. The existing
+reservation writer inserts the job, scoped key and mode in one transaction. Use
+`store.execution_mode(job)` for ownership. An absent row leaves legacy
+ownership unresolved. Preserve the existing worker and history during
+migration. Older readers refuse this schema, so retain a compatible reader.
+
+`UserServices.session` classifies local evidence before a start attempt. With
+no session environment or overrides, a missing canonical runtime directory
+provides evidence of absence. A directory that exists but cannot be inspected,
+an unexpected address or a failed manager probe cannot authorize foreground
+work. The detached adapter exposes only verified reachability through `probe`.
+The current submission service accepts supervised work only.
+
 Use the same private directory for `ledger(directory)` and
 `UserServices(directory)`. The adapter uses the installed interpreter and the
 local user bus. Use absolute paths containing only letters, digits, slashes,
