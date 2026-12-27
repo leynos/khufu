@@ -853,5 +853,30 @@ same package subtree and wheel digest as the predecessor integration. All four
 consumer operations, replay and refusal controls, read-only recovery and 35
 installed tests with two snapshots passed. Removed the private build. Logs use
 `/tmp/khufu-223-coverage-<case>.out` for `collision`, `environment`, `focused`
-and `wheel`. The repaired candidate needs integrated coverage and hosted
-qualification.
+and `wheel`. The integrated results follow.
+
+### Integrated coverage repair results
+
+PR #75 head `8d7e155b567b67969503099689dba7f3156bb3aa` has local gate tree
+`4d913e709526baba0eca5b292ea7cdbc1ff2fa4a`. All nine Make targets exited zero
+in sequence. Logs use `/tmp/<target>-khufu-roadmap-2.2.3-coverage-repair.out`
+for `fmt`, `check-fmt`, `typecheck`, `lint`, `test`, `test-workflow-contracts`,
+`audit`, `markdownlint` and `nixie`. Pytest passed 743 tests and seven
+snapshots in 51.92 seconds with one worker. The audit excluded the unpublished
+package `khufu-cli` 0.1.0.
+
+The full SlipCover command above passed 743 tests with one warning. See
+`/tmp/slipcover-khufu-roadmap-2.2.3-coverage-repair.out`. Counting lines outside
+`.venv` in `build/coverage.xml` gives 6,997 of 7,199 project lines. The totals
+are 5,134 of 5,289 in `tests`, 1,798 of 1,844 in `khufu` and 65 of 66 in
+`scripts`.
+
+GitHub tested merge `cf824d1c82dd1d1e4e2603ec46382d2cde6e49ad` into
+`11f39d223c49a4fa734d5de91efe4755a626a594`. This base differs from the assessed
+`1902b71` only in the 2.2.2 ExecPlan.
+[CI](https://github.com/leynos/khufu/actions/runs/52152988362) passed 743 tests
+with seven snapshots, one warning and 97.18% coverage. Its separate workflow
+suite passed 84 cases.
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52152988309)
+passed 743 tests and seven snapshots. Refresh the developer documentation check
+and formal review before merging.
