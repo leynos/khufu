@@ -163,3 +163,10 @@ violations and a safe module. Check the distinct behaviour of static imports
 and provider-name shadowing. Name the expected diagnostic values so
 failure-only messages do not span separate unexecuted lines. All 58 focused
 cases passed. Keep the hosted coverage threshold unchanged.
+
+Review of 5152a4b found that explicit process pool and multiprocessing imports
+escaped the rule. Fourteen new process cases failed before correction. All 74
+focused checks now pass, including allowed thread pools and path types. Cover
+explicit process imports and ambiguous wildcard imports from the selected
+modules. Attribute calls through an imported namespace remain outside this
+static import rule.

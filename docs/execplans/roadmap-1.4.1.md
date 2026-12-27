@@ -256,3 +256,6 @@ The revised wheel in `build/registry-revised` has SHA-256
 `d35d6152992d7eba2fbb92c95c2e5bb59096db3ae66a73dcb374007a5a5b5a3c`. After a
 locked runtime-only sync and reinstall, both isolated bindings printed the
 expected smoke values without loading espresso.
+
+Integrate the explicit process checks from #60 at da41a19 and verify the
+complete candidate against that parent before publication.
