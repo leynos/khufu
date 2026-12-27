@@ -105,7 +105,11 @@ def supervise(
         # Without a persisted intent, a name is a search key only. An
         # invocation-free worker can classify presence but never prove ownership.
         attempt = Attempt(job)
-        return Worker(attempt).classify(host.inspect(attempt))
+        observed = host.inspect(attempt)
+        with store.transaction():
+            if store.worker(job) is not None:
+                return Verdict.UNKNOWN
+            return Worker(attempt).classify(observed)
     # A claim changes the job state but can leave the worker row identical.
     prior = recover(store, job).state
     seen = host.inspect(current.attempt)

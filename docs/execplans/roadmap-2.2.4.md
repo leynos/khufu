@@ -603,3 +603,50 @@ termination, recorded successful exit zero with finalizer event
 The lingering warning still requires an installed combined candidate with
 [PR 78](https://github.com/leynos/khufu/pull/78). Keep the roadmap task open
 until that check and the repaired candidate gates have passed.
+
+### Assessment 8127581041 and manager identity controls
+
+Local tree `d2c0c1a63f91786077d390fc6e0d85bcf04eb2fe` passed the nine gates
+with 820 tests and five snapshots. The audit excluded unpublished local
+`khufu-cli` 0.1.0. Only this plan differed from the published head
+`296267268d8f359808d02226bdbd09bcc2a08585`, where both
+[CI](https://github.com/leynos/khufu/actions/runs/52152911062) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52152911134)
+succeeded. Those results precede this repair.
+
+On that head a second connection committed a receipt and claimed the worker
+during inspection. Replay incorrectly returned `ORPHAN`. After the external
+read, a short transaction now verifies that the worker is still absent. A
+concurrent receipt yields `UNKNOWN` without retrying dispatch or changing the
+claim. The lead approved 2,450 net Python lines for these controls. The
+comparison with `083fda7` uses 2,445.
+
+The isolated wheel procedure above ran offline with CPython 3.14.7 and systemd
+257. Test tree `6b5a266d9d1dc41522c6ac4380cafa694f51504a` exercised wheel
+SHA-256 `625d187fe338554e6c5053938303630a1059db6cd4b02ae097fd28a979eda25b`.
+Invocation `f33a1cc0037440cc82a6028d04ca5bd0` remained active after observer
+exit by signal 15. Finalizer event `95f97cdd4bfa4641b08dcaa959d8b9de` recorded
+success and exit zero. The service was collected.
+
+After confirming absence of both service and timer names, the test created a
+transient four-second timer for a three-second sleep under the exact service
+name. Replay returned `ORPHAN` for the pending service with an empty manager
+identity and again for active invocation `9fbe2475547e44809244e8f47cd9a12d`.
+The original receipt survived unchanged. Both units expired without signals and
+the witness verified their absence. No other unit was modified.
+
+The 82 focused tests passed, including the formerly failing receipt race. Ruff,
+ty, Pylint and the DF12 checks passed on the four edited Python files.
+
+The combined installed lingering warning with PR 78 remains outstanding. Keep
+the roadmap checkbox open pending that evidence and fresh gates.
+
+Nose identified duplicate replay assertions in the installed witness. A shared
+assertion now calls replay afresh for each observation. The final comparison
+uses 2,450 net Python lines. Nose, both observer tests, Ruff and ty passed. The
+same installed wheel repeated both real identity checks with test tree
+`6ac0eca521ff5f9aa92ea767843bcd6b79184876`. Invocation
+`3b8eb12abae74b49abd970e7373f56e6` survived observer termination. Event
+`501019a6cc904ade8f2b66e3278947e2` recorded successful exit zero. The pending
+service and replacement `8ecf8b918eec4ebcbb07ed5bd6c59fd2` were both classified
+as orphans. The service and timer were collected.

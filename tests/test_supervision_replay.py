@@ -99,3 +99,31 @@ def test_loss_during_active_read(tmp_path: Path, committed: Attempt) -> None:
         assert store.history(committed.job) == (State.RUNNING, State.INTERRUPTED), (
             "Loss history changed"
         )
+
+
+def test_receipt_during_inspection(tmp_path: Path, committed: Attempt) -> None:
+    """A concurrent dispatch can own a unit that first appeared unclaimed."""
+    worker = Worker(committed, _ACTIVE.invocation)
+
+    def dispatch(attempt: Attempt) -> Observation:
+        """Commit a competing receipt and claim during inspection.
+
+        Returns
+        -------
+        Observation
+            The now-owned service, observed outside the replay transaction.
+        """
+        with ledger(tmp_path) as other:
+            with other.transaction():
+                other.save_worker(worker)
+            assert claim(other, attempt, _ACTIVE.invocation, _ACTIVE), "Claim refused"
+        return _ACTIVE
+
+    host = _observer(mock.Mock(side_effect=dispatch))
+    with ledger(tmp_path) as store:
+        result = supervise(store, host, REQUEST, MANAGER)
+        assert result is Verdict.UNKNOWN, "Stale absence reported an orphan"
+        assert store.worker(committed.job) == worker, "Replaced concurrent receipt"
+        assert store.history(committed.job) == (State.RUNNING,), "Claim changed"
+    host.inspect.assert_called_once_with(committed)
+    host.start.assert_not_called()
