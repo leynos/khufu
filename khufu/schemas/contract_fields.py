@@ -1,4 +1,9 @@
-"""Read closed TOML tables and retain the original JSON Pointer for errors."""
+"""Read closed TOML tables and retain safe JSON Pointers for diagnostics.
+
+The contract decoder uses Table to validate individual fields. ContractError
+maps invalid locations and allowed alternatives to khufu.schemas.envelope
+failures without including the rejected values.
+"""
 
 import dataclasses as dc
 import re
@@ -10,6 +15,8 @@ from khufu.schemas.envelope import Exit, Failure
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
+
+    from khufu.domain.contract import UnavailableInputError
 
 
 class ContractError(ValueError):
@@ -36,6 +43,20 @@ def location(parent: str, key: str) -> str:
         For example, the key a/b becomes /a~1b at the document root.
     """
     return parent + "/" + key.replace("~", "~0").replace("/", "~1")
+
+
+def reject_input(error: UnavailableInputError) -> typ.Never:
+    """Translate a discovery refusal at the public schema boundary.
+
+    Raises
+    ------
+    ContractError
+        For example, the first chart overlay maps to /chart/values/0.
+    """
+    pointer = ""
+    for part in error.field:
+        pointer = location(pointer, part)
+    raise ContractError(pointer) from None
 
 
 def checkout_path(value: str) -> bool:

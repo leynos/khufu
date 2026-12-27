@@ -409,8 +409,10 @@ separately before any future mutation.
 The 33 commands in [design section 9](khufu-design.md#9-command-surface) are
 registered from `khufu.cli.descriptors.COMMANDS`. Use the same records for
 introspection and workflow examples. The parser constructs a request without
-dispatching application code. To inspect a smoke-plan request in a prepared
-development environment, run the following command.
+dispatching application code. If the parser selects help instead of a command,
+`parse_request` raises `khufu.cli.registry.NoOperationError`, a subclass of
+`ValueError`. To inspect a smoke-plan request in a prepared development
+environment, run the following command.
 
 ```sh
 uv run --locked python - <<'PY'
@@ -475,7 +477,24 @@ the observer or write diagnostics to the result streams.
 Run `uv run --locked pytest -q tests/test_protocol*.py` after protocol changes.
 Review the stable snapshots and the independent classifications in those tests.
 The isolated wheel probe in `tests/protocol_wheel.py` checks both consumer
-bindings without running a job.
+bindings without running a job. This is a manual gate outside `make test`. From
+the repository root, use a fresh directory, install the locked runtime
+dependencies and run the installed package with isolated imports and closed
+standard input.
+
+```sh
+mkdir -p build
+out=$(mktemp -d "$PWD/build/protocol-wheel.XXXXXX")
+uv build --wheel --out-dir "$out"
+uv venv --python 3.14 "$out/.venv"
+UV_PROJECT_ENVIRONMENT="$out/.venv" uv sync --locked --no-dev --no-build --no-install-project
+uv pip install --no-deps --python "$out/.venv/bin/python" "$out"/*.whl
+timeout 15 "$out/.venv/bin/python" -I tests/protocol_wheel.py </dev/null
+```
+
+The probe must exit zero after checking both smoke bindings, invalid input and
+generated help. Keep `Request`, `Exit` and suggested arguments in the CLI
+adapter. Translate domain outcomes into envelope records there.
 
 ### Application contract discovery
 
@@ -486,6 +505,24 @@ then checks each referenced input without loading charts or application code.
 The immutable values in `khufu.domain.contract` preserve overlay order and sort
 environment bindings by name. Do not treat successful discovery as a durable
 authorization to use a path.
+
+The v1 schema owns the version, service references, codec pairings, instance
+counts and paired ingress fields. Direct construction of the immutable data
+classes does not validate these rules. Chart bindings describe application
+requirements and carry no Helm execution behaviour. Discovery uses the same
+pure decoder as in-memory validation.
+
+The filesystem adapter checks containment and translates access failures to
+`SourceError` at the `ContractSource` port. Discovery reports an
+`UnavailableInputError` with field components, for example
+`("chart", "values", "0")` for the first overlay. An empty tuple identifies the
+application declaration. Keep host paths and underlying diagnostics out of
+these components. The public `discover(source)` boundary passes that error to
+`khufu.schemas.contract_fields.reject_input`. Only the schema builds the JSON
+Pointer and `ContractError.failure`. Existing workspace consumers can handle
+checkout and decoding failures identically. Reuse this translation for
+application discovery only. Workspace identity errors retain their own
+diagnostics.
 
 Reuse `khufu.schemas.contract.decode` for in-memory application contracts. The
 local table reader in `khufu.schemas.contract_fields` tracks escaped pointers
