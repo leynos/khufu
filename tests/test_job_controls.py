@@ -259,3 +259,87 @@ def test_page_boundary(tmp_path: Path) -> None:
         last = store.job_ids(after=first[-1])
         assert first + last == tuple(sorted(keys, key=lambda x: x.value)), "lost key"
         assert not store.job_ids(environment=keys[0]), "cross-environment read"
+
+
+def test_unclaimed_running_job(tmp_path: Path, queued: Attempt) -> None:
+    """A running state alone cannot identify any service to stop."""
+    from unittest import mock
+
+    from khufu.application.lifecycle import cancel
+
+    stop = mock.Mock()
+    with ledger(tmp_path) as store:
+        advance(store, queued.job, State.RUNNING)
+        assert cancel(store, queued.job, stop) is State.RUNNING, "Guessed an owner"
+        assert store.cancelling(queued.job), "Lost cancellation request"
+        assert store.worker(queued.job) is None, "Invented a worker"
+        stop.assert_not_called()
+
+
+def test_expired_stop(tmp_path: Path, running: Worker) -> None:
+    """A leader exit alone cannot stand in for the finalizer."""
+    from unittest import mock
+
+    from khufu.application import lifecycle
+
+    job = running.attempt.job
+    with ledger(tmp_path) as store, mock.patch.object(lifecycle, "time") as clock:
+        with mock.patch.object(clock, "monotonic", side_effect=[0, 1, 5]):
+            result = lifecycle.cancel(store, job, lambda _: True)
+        assert result is State.RUNNING, "Lost pending worker"
+        assert store.cancelling(job), "Lost stop request"
+        assert store.worker(job) == running, "Invented a finalizer"
+        assert clock.sleep.call_args_list == [mock.call(0.05)], "Unbounded polling"
+
+
+def test_replacement_during_stop(tmp_path: Path, running: Worker) -> None:
+    """The old stop cannot settle a new attempt that now owns the job."""
+    from khufu.application.lifecycle import cancel
+
+    job = running.attempt.job
+    replacement = Worker(Attempt(job, 2), "f" * 32, Stop("signal", "TERM"))
+
+    def replace(owner: Worker) -> bool:
+        """Publish the newer service's result on a competing connection.
+
+        Returns
+        -------
+        bool
+            Whether this callback saw the old worker.
+        """
+        with ledger(tmp_path) as other, other.transaction():
+            other.save_worker(replacement)
+        return owner == running
+
+    with ledger(tmp_path) as store:
+        assert cancel(store, job, replace) is State.RUNNING, (
+            "Settled a different attempt"
+        )
+        assert store.worker(job) == replacement, "Missing competing result"
+
+
+def test_completion_during_stop(tmp_path: Path, running: Worker) -> None:
+    """An independently completed application outranks a racing cancellation."""
+    from unittest import mock
+
+    from khufu.application.lifecycle import cancel
+
+    job = running.attempt.job
+
+    def complete(owner: Worker) -> bool:
+        """Commit a terminal outcome while a stop request is in flight.
+
+        Returns
+        -------
+        bool
+            A stop was no longer necessary.
+        """
+        with ledger(tmp_path) as other:
+            advance(other, owner.attempt.job, State.SUCCEEDED)
+        return False
+
+    with ledger(tmp_path) as store:
+        assert cancel(store, job, complete) is State.SUCCEEDED, "Completion lost"
+        retry = mock.Mock()
+        assert cancel(store, job, retry) is State.SUCCEEDED, "Retry changed result"
+        retry.assert_not_called()

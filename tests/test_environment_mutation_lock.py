@@ -1,7 +1,8 @@
 """Cross-process exclusion for independent validation workers."""
 
-import multiprocessing as mp
+import asyncio
 import signal
+import sys
 import typing as typ
 
 import pytest
@@ -12,14 +13,14 @@ from khufu.ports.mutation_lock import LockBusyError
 from tests.rejected_effect import assert_rejected
 
 if typ.TYPE_CHECKING:
-    from multiprocessing.synchronize import Event
     from pathlib import Path
 
 
-def _owner(path: Path, ready: Event) -> None:
+def _owner(path: Path) -> None:
     """Hold until killed by the parent after signalling ownership."""
     with EnvironmentLocks(path).hold(Digest(b"one"), 1):
-        ready.set()
+        signal.alarm(20)
+        print("locked", flush=True)
         signal.pause()
 
 
@@ -27,19 +28,32 @@ def test_worker_death(tmp_path: Path) -> None:
     """Kill only the owned child after it has entered the critical section."""
     locks = EnvironmentLocks(tmp_path)
     identity = Digest(b"one")
-    context = mp.get_context("spawn")
-    ready = context.Event()
-    child = context.Process(target=_owner, args=(tmp_path, ready))
-    child.start()
-    try:
-        assert ready.wait(10), "worker never acquired"
-        with locks.hold(Digest(b"two"), 0), pytest.raises(LockBusyError):
-            assert_rejected(locks.hold(identity, 0.02), "concurrent mutation")
-    finally:
-        child.kill()
-        child.join(timeout=5)
-    assert child.exitcode == -signal.SIGKILL, "wrong process exit"
-    child.close()
+    # A fresh interpreter avoids inheriting locks or coverage import hooks.
+    command = (
+        sys.executable,
+        "-m",
+        "tests.test_environment_mutation_lock",
+        str(tmp_path),
+    )
+
+    async def contend() -> None:
+        """Observe the lock before killing the holder and waiting for reaping."""
+        child = await asyncio.create_subprocess_exec(
+            *command, stdout=asyncio.subprocess.PIPE
+        )
+        try:
+            assert child.stdout is not None, "missing barrier pipe"
+            marker = await asyncio.wait_for(child.stdout.readline(), 10)
+            assert marker == b"locked\n", "unverified lock owner"
+            with locks.hold(Digest(b"two"), 0), pytest.raises(LockBusyError):
+                assert_rejected(locks.hold(identity, 0.02), "concurrent mutation")
+        finally:
+            if child.returncode is None:
+                child.kill()
+            status = await asyncio.wait_for(child.wait(), 5)
+        assert status == -signal.SIGKILL, "wrong process exit"
+
+    asyncio.run(contend())
     with locks.hold(identity, 0):
         assert len(tuple(tmp_path.iterdir())) == 2, "wrong lock scope"
 
@@ -68,3 +82,9 @@ def test_invalid_timeout(tmp_path: Path, seconds: float) -> None:
             "invalid deadline accepted",
         )
     assert not list(tmp_path.iterdir()), "unexpected lock"
+
+
+if __name__ == "__main__":
+    from pathlib import Path
+
+    _owner(Path(sys.argv[1]))
