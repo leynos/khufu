@@ -1,0 +1,259 @@
+# 2.1.3. Verify private kubeconfig and mutation target
+
+Status: Approved for execution under the roadmap mandate. This task binds every
+Kubernetes mutation to the exact fresh rootless kind environment recorded by
+Khufu. Success means a correct target works through an installed candidate,
+while each wrong or stale identity is refused with exit `6` before a mutation
+command runs.
+
+## Governing contracts and dependency
+
+Roadmap 2.1.3 requires a per-environment kubeconfig with mode `0600`, explicit
+path and context on every Kubernetes operation, and verification before each
+mutation of node container identity, API-server CA fingerprint, and marker UID.
+Wrong ambient context, a similarly named cluster, stale marker, changed CA, and
+wrong Podman connection each refuse with exit `6`.
+
+Follow Khufu design §§4.1, 5, 8.1–8.3, 9, 10.2–10.4, 11, 13.3, 14 and 15.1,
+terms of reference §§5–8, and context definitions. Preserve accepted ADR 0002
+and the fixed Linux/rootless Podman/kind/kubectl/Helm substrate. Do not alter
+accepted ADRs.
+
+The branch starts at `ee2008f` on
+[PR 80](https://github.com/leynos/khufu/pull/80), targeting doctor at
+`060b956`. The predecessor is task 2.1.2 and
+[its current ExecPlan](roadmap-2.1.2.md). The positive rootless host
+qualification in that plan remains open. Record the exact predecessor head,
+base, PR state, review and check results, and host qualification receipt before
+relying on its environment identity API. A draft or simulated result does not
+satisfy the dependency. Safe independent work includes pure typed identity
+comparison, command argument tests, and negative-control fixtures that do not
+access a cluster. Do not merge those results into an end-to-end pass while the
+2.1.2 qualification remains open.
+
+The 2.1.2 creation API context from the parent describes
+`khufu.domain.bootstrap.authenticate` returning a typed `Identity` with
+`Creation`, `Backend`, container and image identities, manifest digest,
+`Marker`, and endpoint. `Backend` records UID, storage and connection SHA-256
+fingerprints, and rootless-local status. `Marker` records CA fingerprint and
+namespace UID. Reconcile this exact interface with the landed predecessor using
+CodeGraph before binding to the live service. The marker is the authenticated
+Kubernetes object recorded by UID. Bind it to fresh environment creation. Do
+not enrol an existing cluster or create a separate marker object, since that
+would require an unverified mutation before ownership is established. The 2.1.2
+plan records the baseline namespace UID as marker.
+
+## Contract and invariants
+
+- Create and own one private kubeconfig per environment with file mode `0600`
+  and owner-only parent directory. Use atomic creation and reject symlinks or
+  unsafe existing files. Never read, modify, merge, or infer configuration from
+  `~/.kube/config`.
+- Use the private `--kubeconfig` for both clients, with kubectl `--context` or
+  Helm `--kube-context`. Reuse the creation checks against insecure TLS, remote
+  references and executable credential plugins. If a caller explicitly supplies
+  a conflicting context, refuse with exit `6`. Never inspect ambient kubeconfig
+  to decide which context the caller intended. Before sanitizing the submitted
+  environment, reject a non-empty inherited `KUBECONFIG` other than the exact
+  private path or a conflicting `HELM_KUBECONTEXT`. Do not open the selected
+  foreign file or include its value in diagnostics.
+- Before every mutation, compare the live target with the authenticated
+  creation identity: local rootless Podman connection fingerprint, exact node
+  container ID, qualified node image identity, effective configuration and
+  platform fingerprint, endpoint and CA fingerprint, explicit context, and
+  marker UID. Verification and mutation use the same private path, context,
+  connection and engine invocation boundary.
+- Refuse when any identity component is absent, stale, or mismatched. Names,
+  labels, prefixes, namespace presence, and a similarly named cluster are not
+  ownership proof. Do not create a marker as part of the verification path.
+- Target mismatch maps to exit `6` and a bounded redacted error. Invalid
+  input remains exit `2`; missing host prerequisite remains exit `3`; other
+  infrastructure and policy outcomes retain their own taxonomy.
+- A failed target check invokes no mutating child process and leaves inventory
+  unchanged. Retain the required durable refusal record for an admitted job. If
+  target identity can change between verification and effect in a way the fixed
+  tool boundary cannot bind, fail closed before mutation.
+
+The abstract target is a typed tuple of authenticated environment ID, Podman
+connection fingerprint, node container ID, node image identity, effective
+configuration/platform fingerprint, endpoint, CA fingerprint, explicit context,
+and marker UID. The representation relation maps these fields to 2.1.2's
+creation identity and authenticated live observations. The proof obligation is
+simple component equality before mutation. Generate tuples that differ in
+exactly one component and establish that the mutating port is never called. Use
+a real fresh rootless kind environment to establish the real boundary. This
+finite identity comparison does not warrant Verus.
+
+## Acceptance criteria
+
+- File tests prove atomic `0600` creation, private parent permissions,
+  symlink refusal, and no interaction with `~/.kube/config`.
+- Every Kubernetes and Helm command includes the recorded private kubeconfig
+  and explicit context. A conflicting caller-supplied context is rejected
+  without reading ambient config. CmdMox captures argv and sanitized
+  environment and proves there is no ambient fallback.
+- Hypothesis varies each recorded/live identity component independently.
+  Every mismatch returns exit `6`, calls no mutation port, and preserves ledger
+  and inventory history. Coverage assertions require every mismatch class to
+  run.
+- Real acceptance uses a newly created test-owned rootless kind environment.
+  It does not enrol an existing cluster. The authenticated marker is bound to
+  the fresh creation identity and verified by UID before the test mutation.
+- E2E negative controls independently exercise each foreign inherited selector
+  with no explicit conflict, conflicting explicit context, similarly named
+  decoy cluster, stale/replaced marker UID, changed CA fingerprint, wrong
+  Podman connection, node container replacement, and image identity mismatch.
+  Each refuses before mutation with exit `6`.
+- The valid target test proves a harmless authenticated read and a bounded,
+  test-owned mutation, then revalidates exact marker and node IDs before
+  cleanup. Teardown confirms only the owned cluster is removed.
+- Use pinned Episodic and Ghillie application contracts. Khufu supplies each
+  fresh private target and its identity. Keep application-specific tests
+  intact. Record exact consumer SHAs, Khufu candidate or wheel digest, platform
+  lock digest when available (use the immutable 2.1.2 inputs until task 3.1.1),
+  image identities, commands, assertions, failures, and teardown. Source-level
+  fixture evidence, installed-candidate evidence, and real-kind evidence are
+  distinct.
+- Acceptance runs from an installed wheel. If publication has not happened,
+  label this installed-candidate evidence and do not claim registry
+  publication, pinned adoption, or completed migration.
+
+## Non-goals
+
+This task does not create clusters, deploy application charts, add providers,
+support Docker or k3d, expose arbitrary kubeconfig selection, enrol existing
+clusters, create an independent marker, or adopt unrecognized resources. It
+does not substitute for 2.1.2 rootless host qualification or prove full
+consumer application parity.
+
+## Milestones
+
+### M1. Reconcile predecessor and identity API
+
+Record exact 2.1.2 branch/head/base/PR and qualified host receipt. Through
+CodeGraph, inspect the landed `Identity`, `Creation`, `Backend`, `Marker`, and
+authenticate API along with ledger fields and command ports. Map every required
+identity component to its recorded value and live observation. Confirm that the
+marker is the fresh creation namespace UID. If a necessary field is absent,
+coordinate the smallest typed migration with the predecessor owner. Do not
+invent a dedicated marker creation mutation.
+
+Acceptance: a table maps each identity field to its creation source, ledger
+representation, live verification command, and refusal behaviour. Until the
+positive rootless 2.1.2 receipt exists, M4 and final host sign-off remain
+blocked while pure M2 work can proceed.
+
+### M2. Add red file, pure comparison, and command tests
+
+Test file permissions, atomic creation, path safety, private context, and
+conflicting explicit context. Build a pure comparison over typed creation and
+live identity values. Use Hypothesis to vary one tuple component at a time. Use
+CmdMox to assert explicit kubeconfig/context, sanitized environment, classified
+exits, and zero mutation calls on any mismatch.
+
+Acceptance: negative controls fail for each identity field independently,
+ambient config reads, missing explicit context, and mutation-before-check.
+
+### M3. Implement verification at the mutation boundary
+
+Use the typed 2.1.2 identity and existing application/port structure. Load only
+the private environment kubeconfig. Verify connection, node, image,
+configuration, endpoint/CA, context, and fresh marker UID immediately before
+each mutation. Pass the same private kubeconfig, context, and verified
+connection into the typed mutation command. Refuse missing or stale identity
+before invoking a mutating child. Hold the shared environment lock from
+observation through the effect and use one controlled local user. Compare the
+node-admin and private-client UIDs independently with the persisted fresh
+`kube-system` UID. Repeat the check immediately before dispatch. A lock
+serializes cooperating workers only. Do not promise atomicity against a hostile
+same-UID process or external backend replacement after dispatch.
+
+Acceptance: M2 tests pass and every mismatch maps to exit `6` without an
+inventory change or external mutation.
+
+### M4. Prove real rootless-kind consumer boundaries
+
+After the 2.1.2 dependency and qualified host are ready, install the exact
+Khufu candidate wheel in a clean CPython 3.14 environment. Use a newly created
+rootless Podman kind cluster and fresh authenticated creation identity. Run the
+valid target test and each negative control. Exercise actual Episodic and
+Ghillie chart inputs against Khufu-owned targets without replacing their own
+tests. Before teardown, verify exact marker UID and node container ID; then
+remove only that owned cluster and confirm it is absent.
+
+Acceptance: valid target proceeds, every mismatch refuses before mutation, and
+teardown is proved. For each case first run a passing control that creates and
+removes a unique test ConfigMap. Inject replacement before the final check,
+count zero mutation calls and verify both clusters unchanged. Vary only the
+expected UID for stale-marker controls. Never replace the live namespace.
+Without 2.1.2's host qualification receipt, report this milestone blocked
+rather than simulated or passed.
+
+### M5. Verify installed artefact and repository gates
+
+Build/install the wheel and bind the complete test evidence to its digest. Run
+all repository gates. Update user and developer documentation only for verified
+private kubeconfig and target behaviour. Record exact consumer and platform
+identities, and distinguish installation from publication/adoption.
+
+Acceptance: exact installed candidate passes the unit and real rootless-kind
+boundaries with all negative controls reached, and all available mandatory
+gates pass. A required unavailable check is blocked.
+
+## Exact validation commands
+
+From the Khufu repository root and locked CPython 3.14 environment, capture
+each gate's output in `/tmp` and retain exit status.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+Focused tests should follow actual predecessor module names. These paths
+describe responsibilities and may adapt to the existing test layout without
+weakening assertions.
+
+```sh
+uv run --locked pytest -q tests/test_private_kubeconfig.py
+uv run --locked pytest -q tests/test_target_verification.py
+uv run --locked pytest -q tests/test_target_verification_hypothesis.py
+uv run --locked pytest -q tests/manual/target_verification.py
+```
+
+Run the real-kind test as a distinct host integration command, outside ordinary
+mocked test collection. If rootless Podman, kind, required delegated
+user-systemd, or network access is unavailable, the host command fails as
+blocked. It may not skip into a passing result. Check that the generated
+test-owned cluster identity is fresh and not used by another process before
+creation. The test owns its kubeconfig, node IDs, namespace UID, and teardown.
+
+## Failure handling and rollback
+
+If the predecessor identity contract or positive host receipt is missing,
+continue only pure/test work and keep real integration blocked. If kubeconfig
+creation is interrupted, remove only the private partial file created by that
+attempt and verify it is absent. Never repair, read, or modify `~/.kube/config`.
+
+On mismatch, do not invoke the mutation adapter. Keep bounded redacted
+diagnostics and no credentials. If identity may have changed during an
+operation, preserve an uncertain result for reconciliation; never retry through
+ambient context. Before cleanup, reverify exact marker UID and node container
+ID. If either differs, retain the environment and report the mismatch. Do not
+delete similarly named or unrecognized clusters. Code rollback must not rewrite
+identity records or weaken verification.
+
+## Completion record
+
+Update this plan with the 2.1.2 dependency receipt, exact branch/base/head,
+wheel digest, platform lock digest, consumer SHAs, Podman connection/node/image
+identities, CA and marker UID, kubeconfig permissions, every negative-control
+result, command assertions, failures, and teardown. Keep credentials and
+unbounded logs out of the plan.
