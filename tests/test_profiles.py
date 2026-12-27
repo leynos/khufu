@@ -368,3 +368,17 @@ def test_invalid_profile_retains_only_setting_names() -> None:
     """Expose a domain identifier without adopting a transport path."""
     assert InvalidProfileError("cpu").setting == "cpu", "Known key lost"
     assert InvalidProfileError("unrecognized").setting is None, "Unknown key exposed"
+
+
+@pytest.mark.parametrize("operation", ["update", "delete"])
+def test_missing_edit(profiles: Profiles, operation: str) -> None:
+    """A missing target must never create or remove a record."""
+    profiles.create("existing", {})
+    before = profiles.names()
+    if operation == "update":
+        with pytest.raises(MissingProfileError):
+            profiles.update("absent", {"cpu": 2})
+    else:
+        with pytest.raises(MissingProfileError):
+            profiles.delete("absent")
+    assert profiles.names() == before, "Failed edit changed the inventory"

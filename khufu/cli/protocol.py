@@ -1,4 +1,10 @@
-"""Render one application outcome through the generated CLI parser.
+"""Own the machine-output boundary for one CLI invocation.
+
+The registry generates a Cyclopts parser from descriptors.COMMANDS and
+binds a Request with automatic printing and exits disabled. This module
+routes help and errors, passes requests to the supplied operation and uses
+schemas.envelope.encode to render Success or Failure on one stream. Concrete
+operation dispatch belongs to the caller.
 
 Route Page outcomes through the command layer and khufu.schemas.bounds using
 the same request identity for selection and encoding. Enforce the wire limit
@@ -162,12 +168,19 @@ def _dispatch(app: cyclopts.App, argv: tuple[str, ...]) -> Request | Success | F
         return dc.replace(_INVALID, field=argument_pointer(exc))
 
 
-def _overflow(outcome: Success | Failure) -> tuple[Exit, str]:
+def _observe(context: Invocation | None, code: str, command: str, stage: str) -> None:
+    """Report only fixed classifications and canonical names on the private sink."""
+    if context is not None and context.report_error is not None:
+        with contextlib.suppress(Exception):
+            context.report_error(code, command, stage)
+
+
+def _overflow(outcome: Success | Failure) -> Failure:
     """Preserve the coarse classification even for excessive diagnostic data.
 
     Returns
     -------
-    tuple[Exit, str]
+    Failure
         A bounded error with no sensitive payload.
     """
     error = TOO_LARGE
@@ -176,12 +189,22 @@ def _overflow(outcome: Success | Failure) -> tuple[Exit, str]:
     document = encode(error, command="", request_id="")
     if wire_size(document) > WIRE_LIMIT:
         error = Failure(error.exit, TOO_LARGE.code, TOO_LARGE.message)
-        document = encode(error, command="", request_id="")
-    return error.exit, document
+    return error
+
+
+class _Identity(typ.NamedTuple):
+    """Keep the canonical command and its public request identifier together."""
+
+    command: str = ""
+    request_id: str = ""
 
 
 def _render(
-    command: str, outcome: Success | Failure, *, machine: bool, request_id: str = ""
+    identity: _Identity,
+    outcome: Success | Failure,
+    *,
+    machine: bool,
+    context: Invocation | None = None,
 ) -> tuple[Exit, str]:
     """Serialize before selecting the destination so errors cannot mix channels.
 
@@ -190,10 +213,17 @@ def _render(
     tuple[Exit, str]
         A shell exit and complete message.
     """
+    command, request_id = identity
     document = encode(outcome, command=command, request_id=request_id)
     if machine and wire_size(document) > WIRE_LIMIT:
-        return _overflow(outcome)
+        outcome = _overflow(outcome)
+        document = encode(outcome, command=command, request_id=request_id)
     if isinstance(outcome, Failure):
+        if outcome.exit == Exit.INTERNAL and outcome.code in {
+            TOO_LARGE.code,
+            "CONTINUATION_UNAVAILABLE",
+        }:
+            _observe(context, outcome.code, command, "render")
         return outcome.exit, document if machine else outcome.message
     summary = outcome.summary or f"{command} {outcome.status}"
     return Exit.SUCCESS, document if machine else summary
@@ -236,11 +266,11 @@ def _response(
             if isinstance(parsed, Request)
             else parsed
         )
-        return _render(command, response, machine=machine, request_id=request_id)
-    if context is not None and context.report_error is not None:
-        with contextlib.suppress(Exception):
-            context.report_error(_INTERNAL.code, command, stage)
-    return _render("", _INTERNAL, machine=machine)
+        return _render(
+            _Identity(command, request_id), response, machine=machine, context=context
+        )
+    _observe(context, _INTERNAL.code, command, stage)
+    return _render(_Identity(), _INTERNAL, machine=machine)
 
 
 def _write(destination: typ.TextIO, message: str, *, machine: bool) -> None:
@@ -281,7 +311,7 @@ def invoke(
     try:
         status, message = _response(tokens, operation, machine=machine)
     except KeyboardInterrupt:
-        status, message = _render("", _INTERRUPTED, machine=machine)
+        status, message = _render(_Identity(), _INTERRUPTED, machine=machine)
     destination = stdout if status == Exit.SUCCESS else stderr
     _write(destination, message, machine=machine)
     return int(status)

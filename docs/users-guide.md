@@ -221,6 +221,11 @@ missing name with 4, a conflict with 5 and unsafe storage with 6. After exit
 10, inspect the named profile or list before retrying. Replacement succeeded
 but its durability is uncertain.
 
+Updating or deleting a missing name leaves storage unchanged, even before the
+first profile exists. If the inventory cannot be read safely, `agent-context`
+exits with 6 and reports `CONTEXT_INVENTORY_UNAVAILABLE`. It leaves the
+original file untouched.
+
 ## Validation workflow
 
 The planned workflow is a check, a plan, and a run. `doctor` is read-only.
@@ -386,12 +391,15 @@ between pages. This parser support does not provide a report producer.
 
 When `truncated` is true, pass `next_cursor` as `--cursor` on the same query
 with the same effective limit. A null cursor ends the sequence. An invalid
-limit or token returns `INVALID_PAGE` (exit 2). A changed source returns
-`STALE_PAGE` (exit 5). Restart from the beginning in that case. If an
-individual record cannot fit, `RESPONSE_TOO_LARGE` (exit 70) replaces the
-result. An oversized failure retains its shell category and drops excessive
-detail. A producer that attempts to return an unusable cursor fails with
-`CONTINUATION_UNAVAILABLE` (exit 70). No partial JSON is written.
+limit or token returns `INVALID_PAGE` (exit 2). A revision mismatch returns
+`STALE_PAGE` (exit 5). Restart from the beginning in that case. The producer
+must update its revision whenever the source changes. The cursor cannot detect
+changes under an unchanged revision. If an individual record cannot fit,
+`RESPONSE_TOO_LARGE` (exit 70) replaces the result. An oversized failure
+retains its shell category and drops excessive detail. A producer that attempts
+to return an unusable cursor fails with `CONTINUATION_UNAVAILABLE` (exit 70).
+Both exit 70 codes also reach the private diagnostic observer when configured.
+No partial JSON is written.
 
 ## Durable jobs
 

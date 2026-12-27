@@ -1,6 +1,7 @@
 # 1.4.4. Expose command metadata and the installed workflow skill
 
-Status: IMPLEMENTED. The pagination correction passed focused verification.
+Status: Awaiting integrated verification. Local and hosted gates passed at
+`9c6d539`. Renew gates and formal review after integrating `3721f17`.
 
 ## Purpose
 
@@ -265,6 +266,25 @@ packaging regresses. Preserve predecessor work and unrelated changes.
 - [x] Integrated with `e8ad3f0`. All local gates passed, including 457 tests
       with one pytest worker on `fae73dfe6941dd7946386d9d2a3771fe09649b0d`.
       Hosted runs 52119413628 and 52119413494 passed on that head.
+- [x] 27 December 2026. Head `9d35e6f` integrated pagination stream repairs.
+      Local gates passed with 529 tests and both hosted runs passed.
+- [x] 27 December 2026. Parent `a03bd1b` made summary cursors addressable.
+      Integrated into the command index at `44bfc8b`.
+- [x] 27 December 2026. Head `44bfc8b` paged commands and inventory IDs and
+      declared local writes independently. Local gates passed with 574 tests
+      and both hosted runs passed.
+- [x] 27 December 2026. Parent `4269b5d` fixed request ID width across replay.
+      Integrated into the page accounting repair at `d5ce180`.
+- [x] 27 December 2026. Head `d5ce180` measured emitted records. All local
+      gates and both hosted runs passed. See the candidate evidence below.
+- [x] 27 December 2026. Head `9c6d539` recorded the paged index results.
+      Local gates passed with 602 tests. Hosted CI 52129474242 and Act
+      Validation 52129474280 passed. Assessment 8123865329 confirmed the
+      documentation repair and found no remaining in-scope omission.
+- [x] 27 December 2026. Integrated parent `3721f17` and repeated the focused
+      suite, installed executable checks and in-memory boundary probes.
+- [ ] Renew integrated gates and obtain formal review before merging after
+      the predecessor lands.
 
 ## Surprises & discoveries
 
@@ -475,9 +495,78 @@ skill command. A temporary always-missing skill outcome defeated
 reject continuations across changed public inventories.
 
 The following run passed 285 tests and five snapshots. The pinned duplicate
-detector passed. Repeat full checks and the saved review before merge.
+detector passed. The integrated gate and review results follow.
 
 ```sh
 uv run --locked pytest tests/test_{agent_context,console_context,context_pages,installed_context}.py \
   tests/test_{bounds,page_identity,protocol,protocol_channels}.py -q --tb=short
 ```
+
+## Candidate evidence for d5ce180
+
+On 27 December 2026 the full candidate
+`d5ce1804d02dbb8aaf267851a91b78f54346197d` targeted
+`4269b5d2174a6c2e10936d5a2f31e6be7f0a4639`. Formatting, format checks,
+typechecking, lint, workflow contracts, Markdown lint, spelling and Mermaid
+validation passed. The test suite passed 602 tests and six snapshots. The audit
+found no known vulnerabilities in audited dependencies and excluded the
+unpublished local package. Both hosted checks passed on that head,
+[CI](https://github.com/leynos/khufu/actions/runs/52127734014) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52127733981).
+
+The installed executable returned 20 commands on each first page. The index
+occupied 1,287 bytes and detail occupied 15,368 bytes. A separate probe used
+the installed context handler and shared writer with in-memory streams. For
+both views, the final profile pages of 65,535 and 65,536 bytes exited zero with
+empty stderr. The 65,537-byte case exited 70 with empty stdout and a 205-byte
+error. These sizes include the terminating newline.
+
+The
+[assessment](https://github.com/leynos/khufu/pull/67#issuecomment-8123614344)
+confirmed the accounting, boundary tests and skill instructions. The
+[saved checks](https://github.com/leynos/khufu/pull/67#issuecomment-8122078726)
+reported nine passes, including all testing checks. The sole warning concerned
+stale developer documentation. This revision records the missing progress and
+gate evidence. Recheck that warning on the next head.
+
+## Integration with 3721f17
+
+Against `3721f17207433de1e0d7ef531eb7fc9ff9cf81a7`, keep the shared child
+process capture and ten-second deadline for both the installed console and
+isolated protocol fixtures. The focused run below passed 291 tests and five
+snapshots. Ruff, ty, DF12 Pylint, Nose and Skylos passed. CodeScene scored the
+three wheel test modules 10.00.
+
+```sh
+uv run --locked pytest tests/test_{agent_context,console_context,context_pages,installed_context}.py \
+  tests/test_{bounds,page_identity,protocol,protocol_channels,protocol_wheel}.py -q --tb=short
+```
+
+The wheel in `build/context-3721f17.e28lAL` had SHA-256
+`cddec6118c3760834708e137a0b6773383e8624d0436289e1723858dfe017bb4`. Both
+installed probes above passed. Outside the checkout, follow the returned cursor
+once for each console view, check a null terminal cursor and compare all 33
+names with the installed descriptors. Both views returned 20 and 13 commands.
+The first index and detail pages measured 1,287 and 15,368 bytes respectively.
+The earlier 1,692-byte figure described the unpaged index. Both installed
+handler probes with in-memory streams accepted 65,535 and 65,536 bytes. At
+65,537 each returned exit 70, empty stdout and 205 bytes on stderr. The skill
+matched the source and retained both consumer smoke plans.
+
+The change against this parent uses 406 net Python implementation lines, 851
+test and fixture lines and 115 skill and guide lines.
+
+Integrating `0269781` into `9c6d539` produced `28ef66f`. The test gate passed
+619 tests and six snapshots. The earlier claim that all nine gates passed was
+incorrect. Local lint recorded C0302 in
+`/tmp/lint-roadmap-1.4.4-roadmap-1.4.4-pr67-repair.out`.
+[Hosted CI](https://github.com/leynos/khufu/actions/runs/52133300296) reported
+the same failure. The protocol channel module contained 403 lines against the
+400-line limit.
+
+Naming the single-item page fixture and reusing the empty result reduced
+`tests/test_protocol_channels.py` to 396 lines. Pylint 4.0.9 checked the entire
+file with its ordinary rules enabled and scored 10.00. All 53 channel tests
+passed. Ruff, ty, Nose and CodeScene passed on the repair. All nine local gates
+passed after the repair with 619 tests and six snapshots. Logs are at
+`/tmp/<target>-roadmap144-c0302.out`. Hosted checks are separate.

@@ -7,8 +7,8 @@ from unittest import mock
 import pytest
 
 from khufu.cli.protocol import Invocation, invoke
-from khufu.schemas.bounds import Page
-from khufu.schemas.envelope import Success, encode
+from khufu.schemas.bounds import Page, select_page
+from khufu.schemas.envelope import Failure, Success, encode
 
 _FIRST = "req_" + "a" * 16
 _LAST = "req_" + "b" * 16
@@ -63,3 +63,72 @@ def test_identity_replay(invalid: str) -> None:
             assert body["next_cursor"] is None, "Trailing cursor"
             assert len(out.getvalue().encode()) == 65536, "Unexpected wire size"
     assert body["request_id"] == _LAST, "Replay reused the old identity"
+
+
+def _read_logs(
+    page: Page, cursor: str | None = None
+) -> tuple[list[str], str | None, int]:
+    """Measure the complete machine response including its final newline.
+
+    Returns
+    -------
+    tuple[list[str], str | None, int]
+        Lines, optional continuation and physical byte count.
+    """
+    args = ["logs", "get", "--job", "job"]
+    if cursor:
+        args.extend(("--cursor", cursor))
+    out, err = io.StringIO(), io.StringIO()
+    context = Invocation(lambda _: page, request_id_factory=lambda: _FIRST)
+    status = invoke(args, context, stdout=out, stderr=err)
+    assert status == 0, "Fitting log page rejected"
+    assert not err.getvalue(), "Unexpected diagnostic"
+    wire = out.getvalue()
+    assert wire.endswith("\n"), "Missing final newline"
+    size = len(wire.encode())
+    assert size <= 65536, "Oversized log response"
+    body = json.loads(wire)
+    assert body["request_id"] == _FIRST, "Unexpected wire identity"
+    return body["result"]["items"], body["next_cursor"], size
+
+
+@pytest.mark.parametrize("size", [65196, 65197])
+def test_cursor_reservation(size: int) -> None:
+    """A record fitting alone may still be too large for a continuing page."""
+    line = "x" * size
+    page = Page([line, line], "rev")
+    first, token, length = _read_logs(page)
+    assert length == 65536 + size - 65197, "Unexpected cursor reservation"
+    assert token, "Missing continuation"
+    last, end, _ = _read_logs(page, token)
+    assert first + last == [line, line], "Lost or repeated log line"
+    assert end is None, "Trailing cursor"
+
+
+@pytest.mark.parametrize(("size", "count"), [(65193, 2), (65194, 2), (65195, 1)])
+def test_cursor_moves_one_record(size: int, count: int) -> None:
+    """A leading empty line adds three bytes and a safe continuation point."""
+    lines = ["", "x" * size, "tail" * 100]
+    page = Page(lines, "rev")
+    items, token, _ = _read_logs(page)
+    assert items == lines[:count], "Incorrect first page"
+    assert token, "Missing continuation"
+    while token and len(items) < len(lines):
+        more, token, _ = _read_logs(page, token)
+        assert more, "Cursor did not advance"
+        items.extend(more)
+    assert items == lines, "Replayed records changed"
+    assert token is None, "Trailing cursor"
+
+
+def test_indivisible_continuation() -> None:
+    """Reject an oversized first page even though the same line fits alone."""
+    line = "x" * 65198
+    page = Page([line, line], "rev")
+    # Inspect before the protocol can hide a one-byte overflow.
+    selected = select_page(page, "logs.get", {"job": "job"}, _FIRST)
+    assert isinstance(selected, Failure), "Cursor budget exceeded"
+    assert selected.code == "RESPONSE_TOO_LARGE", "Wrong rejection"
+    items, cursor, _ = _read_logs(Page([line], "rev"))
+    assert items == [line], "Terminal line rejected"
+    assert cursor is None, "Trailing cursor"

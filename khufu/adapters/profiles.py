@@ -1,4 +1,8 @@
-"""Private, bounded host profiles for Linux local filesystems."""
+"""Private, bounded host profiles for Linux local filesystems.
+
+FileProfiles implements the ProfileStore port. A failed directory sync after
+replacement leaves the outcome uncertain. Read the record before retrying.
+"""
 
 import contextlib
 import dataclasses as dc
@@ -11,6 +15,7 @@ import stat
 import typing as typ
 
 from khufu.adapters import profile_codec
+from khufu.domain.profiles import MissingProfileError
 from khufu.ports.profiles import IndeterminateWriteError, UnsafeStorageError
 
 if typ.TYPE_CHECKING:
@@ -186,6 +191,54 @@ def _replace(directory: int, raw: bytes) -> None:
         raise IndeterminateWriteError from exc
 
 
+@contextlib.contextmanager
+def _writer(root: Path, *, create: bool) -> cabc.Generator[int]:
+    """Acquire the writer lock without initializing storage for existing edits.
+
+    Yields
+    ------
+    int
+        The exclusively locked directory.
+
+    Raises
+    ------
+    MissingProfileError
+        An existing profile was requested on an uninitialized host.
+    FileNotFoundError
+        A component disappeared during creation.
+    """
+    with contextlib.ExitStack() as stack:
+        try:
+            directory = stack.enter_context(_directory(root, create=create))
+        except FileNotFoundError:
+            if create:
+                raise
+            raise MissingProfileError from None
+        fcntl.flock(directory, fcntl.LOCK_EX)
+        yield directory
+
+
+def _encode(records: model.Records) -> bytes:
+    """Check that the next snapshot can be read back before publication.
+
+    Returns
+    -------
+    bytes
+        Canonical UTF-8 snapshot.
+
+    Raises
+    ------
+    UnsafeStorageError
+        The candidate exceeds the document size limit.
+    """
+    doc = {"version": 1, "profiles": records}
+    raw = json.dumps(doc, sort_keys=True, separators=(",", ":")).encode()
+    if len(raw) > _LIMIT:
+        raise UnsafeStorageError
+    profile_codec.decode(raw)
+    return raw
+
+
 @dc.dataclass(frozen=True, slots=True)
 class FileProfiles:
     """A private collection beneath an XDG configuration root."""
@@ -206,21 +259,12 @@ class FileProfiles:
         except FileNotFoundError:
             return {}
 
-    def change(self, edit: Change) -> None:
+    def change(self, edit: Change, *, create: bool = True) -> None:
         """Serialize writers around a complete edit, e.g. a profile creation.
 
-        Raises
-        ------
-        UnsafeStorageError
-            The candidate exceeds the document size limit.
+        UnsafeStorageError propagates for unsafe or oversized snapshots.
         """
-        with _directory(self.root, create=True) as directory:
-            fcntl.flock(directory, fcntl.LOCK_EX)
+        with _writer(self.root, create=create) as directory:
             records = _read(directory)
             edit(records)
-            doc = {"version": 1, "profiles": records}
-            raw = json.dumps(doc, sort_keys=True, separators=(",", ":")).encode()
-            if len(raw) > _LIMIT:
-                raise UnsafeStorageError
-            profile_codec.decode(raw)
-            _replace(directory, raw)
+            _replace(directory, _encode(records))

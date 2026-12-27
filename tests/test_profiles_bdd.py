@@ -46,13 +46,25 @@ def _command(*args: str, expected: int = 0, canary: str = "") -> dict:
     dict
         The decoded envelope.
     """
+    return _machine("profile", *args, expected=expected, canary=canary)
+
+
+def _machine(*args: str, expected: int = 0, canary: str = "") -> dict:
+    """Check machine output for profile commands and inventory queries.
+
+    Returns
+    -------
+    dict
+        A bounded envelope on the expected stream.
+    """
     out, err = io.StringIO(), io.StringIO()
-    status = invoke(["profile", *args], console.dispatch, stdout=out, stderr=err)
+    status = invoke(list(args), console.dispatch, stdout=out, stderr=err)
     if canary and canary in out.getvalue() + err.getvalue():
         pytest.fail("Credential reached console output")
-    assert status == expected, "Unexpected profile exit"
+    assert status == expected, "Unexpected command exit"
     response, other = (err, out) if expected else (out, err)
     assert not other.getvalue(), "Mixed streams"
+    assert len(response.getvalue().encode()) <= 65536, "Oversized response"
     return json.loads(response.getvalue())
 
 
@@ -205,12 +217,7 @@ def test_large_context(tmp_path: Path, detail: tuple[str, ...]) -> None:
     cursor = []
     commands, profiles = [], []
     for _ in range(12):
-        out, err = io.StringIO(), io.StringIO()
-        status = invoke([*args, *cursor], console.dispatch, stdout=out, stderr=err)
-        assert status == 0, "Large inventory rejected"
-        assert not err.getvalue(), "Unexpected diagnostic"
-        assert len(out.getvalue().encode()) <= 65536, "Oversized context"
-        body = json.loads(out.getvalue())
+        body = _machine(*args, *cursor)
         commands.extend(item["name"] for item in body["result"]["commands"])
         profiles.extend(body["result"]["profiles"])
         if not body["truncated"]:
@@ -273,3 +280,24 @@ def test_bad_field(flag: str, value: str, pointer: str) -> None:
     error = _command("get", flag, value, expected=2)["error"]
     assert error["field"] == pointer, "Wrong profile field"
     assert error["received"] is None, "Reflected input"
+
+
+@pytest.mark.parametrize(
+    "args", [("update", "absent", "--cpu", "2"), ("delete", "absent")]
+)
+def test_absent_edit(tmp_path: Path, args: tuple[str, ...]) -> None:
+    """Failed edits on a fresh host must leave no configuration directory."""
+    error = _command(*args, expected=4)["error"]
+    assert error["code"] == "PROFILE_MISSING", "Wrong missing target diagnostic"
+    assert not list(tmp_path.iterdir()), "Absent edit created storage"
+
+
+def test_invalid_inventory(tmp_path: Path) -> None:
+    """Inspection refuses invalid storage without changing or disclosing it."""
+    _command("create", "local")
+    path = tmp_path / "khufu/profiles.json"
+    original = secrets.token_hex(12)
+    path.write_text(original, encoding="utf-8")
+    error = _machine("agent-context", expected=6, canary=original)["error"]
+    assert error["code"] == "CONTEXT_INVENTORY_UNAVAILABLE", "Wrong context diagnostic"
+    assert path.read_text(encoding="utf-8") == original, "Inspection changed storage"

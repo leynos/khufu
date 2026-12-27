@@ -118,22 +118,48 @@ def profile_root(env: cabc.Mapping[str, str]) -> Path:
     return root if root.is_absolute() else Path.home() / ".config"
 
 
-def _profiles(request: Request) -> Success | Failure | Page:
+def _service(env: cabc.Mapping[str, str]) -> Profiles:
+    """Bind the host store at the composition boundary.
+
+    Returns
+    -------
+    Profiles
+        Profile operations rooted at the selected configuration directory.
+    """
+    return Profiles(FileProfiles(profile_root(env)))
+
+
+def _inspect(request: Request, env: cabc.Mapping[str, str]) -> Page | Failure:
+    """Supply only public names to the context projection.
+
+    Returns
+    -------
+    Page | Failure
+        Context or a fixed diagnostic when the inventory cannot be trusted.
+    """
+    try:
+        inventory = Inventory(profiles=_service(env).names())
+    except UnsafeStorageError, OSError:
+        return Failure(
+            Exit.POLICY_REFUSAL,
+            "CONTEXT_INVENTORY_UNAVAILABLE",
+            "Cannot safely read inventory.",
+        )
+    return _context(request, inventory)
+
+
+def _profiles(
+    request: Request, env: cabc.Mapping[str, str]
+) -> Success | Failure | Page:
     """Keep host errors out of the protocol, including private path names.
 
     Returns
     -------
     Success | Failure | Page
-        An inventory, profile operation or fixed failure.
+        A profile operation or fixed failure.
     """
     try:
-        env = os.environ
-        profiles = Profiles(FileProfiles(profile_root(env)))
-        return (
-            _context(request, Inventory(profiles=profiles.names()))
-            if request.command.path == ("agent-context",)
-            else commands.handle(request, profiles, env)
-        )
+        return commands.handle(request, _service(env), env)
     except model.InvalidProfileError as exc:
         return Failure(
             Exit.INVALID_INPUT,
@@ -172,9 +198,12 @@ def dispatch(request: Request) -> Success | Failure | Page:
     Success | Failure | Page
         The operation outcome for the shared renderer.
     """
+    env = os.environ
     match request.command.path:
-        case ("agent-context",) | ("profile", _):
-            return _profiles(request)
+        case ("agent-context",):
+            return _inspect(request, env)
+        case ("profile", _):
+            return _profiles(request, env)
         case ("skill-path",):
             return _skill()
         case _:

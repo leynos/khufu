@@ -1,8 +1,8 @@
 # 1.4.5. Persist host profiles and explain effective settings
 
-Status: PR #70 passed local and hosted checks at `6cf4f82`. Integration with
-`d5ce180` reuses the parent wheel fixture. Repeat candidate gates and confirm
-the landed predecessors before merging.
+Status: PR #70 passed local gates (674 tests) and hosted checks at `17068fd`
+with parent `d5ce180`. The subsequent review repairs passed focused checks.
+Repeat candidate gates and confirm the landed predecessors before merging.
 
 ## Purpose and conformance basis
 
@@ -48,9 +48,9 @@ activity, application discovery or release claims.
 
 Measure staged additions minus deletions with
 `git diff --cached --numstat 57c3717`, excluding ExecPlans and adjusting the
-comparison for integrated predecessors. Allow 1800 code lines for domain and
-services (290), storage (325), CLI and composition (270), tests and installed
-probes (865) and 50 contingency. Allow 60 configuration lines for packaging,
+comparison for integrated predecessors. Allow 1900 code lines for domain and
+services (290), storage (365), CLI and composition (270), tests and installed
+probes (930) and 45 contingency. Allow 60 configuration lines for packaging,
 lock metadata and fixtures, including 15 contingency, and 130 documentation
 lines for both guides, design and roadmap, including 20 contingency. Keep each
 module within 400 lines. Reassess before expanding a category.
@@ -241,7 +241,12 @@ domain and storage work and record the precise integration dependency.
       [Act Validation](https://github.com/leynos/khufu/actions/runs/52127027545)
       and [CI](https://github.com/leynos/khufu/actions/runs/52127027527)
       passed at that revision.
-- [ ] Repeat integrated gates and hosted checks after the latest parent update.
+- [x] Integrated local gates passed with 674 tests at
+      `17068fd391851c3f9e23cc93057d3b5feecea169`.
+      [Act Validation](https://github.com/leynos/khufu/actions/runs/52128339324)
+      and [CI](https://github.com/leynos/khufu/actions/runs/52128339428)
+      passed on the same head.
+- [ ] Repeat gates and hosted checks for the review repairs.
 - [ ] Confirm the landed predecessors and renew the pre-merge assessment.
 
 ## Surprises & discoveries
@@ -314,7 +319,7 @@ share a typed example. Selection on parsed plan and run requests consults only
 explicit inputs and allowlisted environment variables. No application operation
 or deployment is claimed.
 
-The combined profile, context, registry and import checks passed 264 tests and
+The earlier profile, context, registry and import checks passed 264 tests and
 three snapshots. After extracting a shared directory sync fault and environment
 fixture, the following command passed 63 tests and one snapshot.
 
@@ -459,7 +464,8 @@ profile page uses the actual emitted strings for budgeting. The profile and
 context witnesses now share the `installed_python` context manager but still
 build and install independently. Each produced SHA-256
 `5074bc09678e7f2df708f3ce3d494b6b923394e4bff40ba455aacc972c5d5a5b`. The focused
-run passed 260 tests and three snapshots, including full reconstruction of both
+run used bounds and page identity checks in place of the earlier registry and
+import checks. It passed 260 tests and three snapshots, reconstructing both
 2,000-profile inventories and exact page boundaries. The scoped comparison
 totals 832 production and 837 test lines.
 
@@ -467,3 +473,47 @@ totals 832 production and 837 test lines.
 uv run --locked pytest tests/test_profiles*.py tests/test_{console_context,context_pages,installed_context}.py \
   tests/test_{agent_context,bounds,page_identity}.py -s -q --tb=short
 ```
+
+## Review repairs after 17068fd
+
+The initial controls reproduced two unwanted directory creations on missing
+edits and a profile diagnostic on invalid context inventory. The store now
+separates acquisition of a locked directory from snapshot encoding. Existing
+edits require an existing directory. Inspection has its own read-only path and
+diagnostic. A lock test probes actual contention with a non-blocking request
+before releasing the held directory. The timeout bounds a missing signal.
+In-memory mutations replaced update with creation, ignored deletion and omitted
+the lock. All three corresponding controls failed as expected.
+
+The focused command above then passed 266 tests and three snapshots. Both
+installed witnesses reported wheel SHA-256
+`82504107a179f996f0d0c431185964dc6726d3862068bfe14c9ec4f76d2b292b`. CodeScene
+reported no findings for the adapter, console or lock test against `d5ce180`.
+The revised 1900-line allowance covers the writer policy, separate handlers and
+deterministic checks. Staged Python and snapshot changes against that parent
+total 902 production and 906 test lines (1808 overall).
+
+Review 8123805925 identified newer predecessor revisions of PRs #65 and #67.
+Reconcile the landed changes, including pagination and error handling, before
+the final integrated run. Renew the testing and unit architecture assessment
+against that candidate.
+
+## Integrated review repairs with 2307dd0
+
+Both predecessor revisions named in assessment 8123805925 are ancestors of
+`2307dd0d3963889e083e804f70a467010540fdee`. PR #65 subsequently advanced to
+`58d8854`. Reconcile its landed changes before final verification. The two
+pre-merge errors on the previous head concern testing and unit architecture.
+The missing edit, lock contention and invalid inventory controls above exercise
+the separate profile and inventory paths. Renew that assessment after pushing.
+
+Nose detected duplicate diagnostic assertions after integration. The profile
+and inventory tests now share one machine assertion for stream selection, exit
+status, canary exclusion and encoded byte bounds. Documenting storage recovery
+in the adapters uses five contingency lines for the storage budget. The
+comparison with `2307dd0` totals 910 production and 907 test lines.
+
+Pinned Nose 0.20.0, Ruff, ty and Pylint passed. Adding `tests/test_protocol.py`
+to the focused command above passed 325 tests and six snapshots. Both installed
+probes reported wheel SHA-256
+`0bb2d3efdbc575739d5c016fdb7b96d106615bc458f6db4e4f56a3f07e9b7fb4`.

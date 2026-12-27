@@ -1,4 +1,9 @@
-"""Verify installed parser bindings from an isolated Python interpreter."""
+"""Verify installed parser bindings from an isolated Python interpreter.
+
+Exercise khufu.cli.protocol with consumer requests, help and invalid input.
+Running outside the checkout detects packaging omissions and accidental
+dependencies on development tools or the caller's working directory.
+"""
 
 import asyncio
 import io
@@ -11,7 +16,7 @@ from pathlib import Path
 from khufu.cli import protocol
 from khufu.cli.registry import build_app, parse_request
 from khufu.schemas.bounds import Page
-from khufu.schemas.envelope import Success
+from khufu.schemas.envelope import Exit, Failure, Success, encode
 
 if typ.TYPE_CHECKING:
     from khufu.cli.registry import Request
@@ -67,7 +72,9 @@ def _verify(name: str) -> None:
     print(name, "smoke")
 
 
-async def _child(*argv: str, installed: bool = False) -> tuple[int, str, str]:
+async def capture(
+    *argv: str | Path, env: dict[str, str] | None = None
+) -> tuple[int, str, str]:
     """Exercise installed dispatch on real pipes with no available input.
 
     Returns
@@ -75,24 +82,35 @@ async def _child(*argv: str, installed: bool = False) -> tuple[int, str, str]:
     tuple[int, str, str]
         Exit status, standard output and diagnostics for a fixed test vector.
     """
-    command = [sys.executable, "-I", __file__, "--child"]
-    if installed:
-        command = [str(Path(sys.executable).with_name("khufu"))]
     child = await asyncio.create_subprocess_exec(
-        *command,
         *argv,
+        env=env,
         stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
     try:
-        async with asyncio.timeout(10):
-            out, err = await child.communicate()
+        out, err = await child.communicate()
     finally:
         if child.returncode is None:
             child.kill()
             await child.wait()
     return await child.wait(), out.decode(), err.decode()
+
+
+async def _child(*argv: str, installed: bool = False) -> tuple[int, str, str]:
+    """Run a fresh installed interpreter for one invocation.
+
+    Returns
+    -------
+    tuple[int, str, str]
+        The status, output and diagnostic from the real pipes.
+    """
+    command = [sys.executable, "-I", __file__, "--child"]
+    if installed:
+        command = [str(Path(sys.executable).with_name("khufu"))]
+    async with asyncio.timeout(10):
+        return await capture(*command, *argv)
 
 
 def _input_error(status: int, out: str, err: str) -> bool:
@@ -116,39 +134,77 @@ def _input_error(status: int, out: str, err: str) -> bool:
     ))
 
 
-def _listing() -> bool:
-    """Follow an installed parser continuation.
+def _fixture(name: str) -> Page | Success | Failure:
+    """Supply deterministic operation results solely inside the child probe.
 
     Returns
     -------
-    bool
-        True only after both pages have been decoded in order.
+    Page | Success | Failure
+        An ordered source, a boundary-sized success or a large conflict.
     """
-    apps = ("episodic", "ghillie")
-    args = ["app", "list", "--limit", "1"]
-    listing = Page(apps, "r")
-    return _recover(args, listing, list(apps[:1]), list(apps[1:]))
+    if name == "apps":
+        return Page(("episodic", "ghillie"), "apps-1")
+    if name == "report":
+        return Page(range(21), "checks-1", key="checks")
+    if name == "conflict":
+        return Failure(Exit.CONFLICT, "LOST", "x" * 70000)
+    empty = encode(Success({"x": ""}), command="doctor", request_id="req_" + "0" * 16)
+    return Success({"x": "x" * (int(name) - len(empty.encode()) - 1)})
 
 
-def _recover(
-    args: list[str], page: Page, prefix: list[object], tail: list[object]
+async def _recover(
+    args: list[str], key: str, prefix: list[object], tail: list[object]
 ) -> bool:
-    """Check continuation and terminal state through the installed parser.
+    """Check continuation and terminal state across installed processes.
 
     Returns
     -------
     bool
         True only if both pages match the expected complete records.
     """
-    first = _response(args, lambda _: page)
-    if not first["truncated"] or first["result"][page.key] != prefix:
+    status, out, err = await _child("--fixture", *args)
+    if (status, err) != (0, ""):
         return False
-    last = _response([*args, "--cursor", first["next_cursor"]], lambda _: page)
+    first = json.loads(out)
+    if (first["truncated"], first["result"][key]) != (True, prefix):
+        return False
+    status, out, err = await _child(
+        "--fixture", *args, "--cursor", first["next_cursor"]
+    )
+    if (status, err) != (0, ""):
+        return False
+    last = json.loads(out)
     return all((
         last["next_cursor"] is None,
         last["truncated"] is False,
-        last["result"][page.key] == tail,
+        last["result"][key] == tail,
     ))
+
+
+async def _boundaries() -> bool:
+    """Exercise exact framing and failure classification on real pipes.
+
+    Returns
+    -------
+    bool
+        Whether success and both bounded failures used the expected stream.
+    """
+    limit = 65536
+    status, out, err = await _child("--fixture", str(limit), "doctor")
+    if (status, err, len(out.encode())) != (0, "", limit):
+        return False
+    if not json.loads(out)["result"]["x"]:
+        return False
+    for name, expected, code in (
+        ("65537", 70, "RESPONSE_TOO_LARGE"),
+        ("conflict", 5, "LOST"),
+    ):
+        status, out, err = await _child("--fixture", name, "doctor")
+        if (status, out) != (expected, "") or len(err.encode()) > limit:
+            return False
+        if json.loads(err)["error"]["code"] != code:
+            return False
+    return True
 
 
 async def _pipes() -> bool:
@@ -163,12 +219,29 @@ async def _pipes() -> bool:
     if not _input_error(status, out, err):
         return False
     status, out, diagnostic = await _child("plan", "create", "--help")
-    if status or diagnostic:
+    if (status, diagnostic) != (0, ""):
         return False
-    if "\\u001b" in err + out or "\x1b" in err + out:
+    if any(marker in err + out for marker in ("\\u001b", "\x1b")):
         return False
     help_text = json.loads(out)["result"]["help"]
     return "--suite" in help_text and "smoke" in help_text
+
+
+async def _paging() -> bool:
+    """Check page reconstruction and wire limits in successive processes.
+
+    Returns
+    -------
+    bool
+        True only if both continuations and all framing cases pass.
+    """
+    apps = ["apps", "app", "list", "--limit", "1"]
+    report = ["report", "report", "get", "report_a"]
+    return all((
+        await _recover(apps, "items", ["episodic"], ["ghillie"]),
+        await _recover(report, "checks", list(range(20)), [20]),
+        await _boundaries(),
+    ))
 
 
 async def _result(*args: str) -> dict[str, typ.Any]:
@@ -249,18 +322,22 @@ def main() -> int:
     """
     if not Path(protocol.__file__).is_relative_to(sys.prefix):
         return 1
+    if sys.argv[1:3] == ["--child", "--fixture"]:
+        return protocol.invoke(
+            sys.argv[4:],
+            lambda _: _fixture(sys.argv[3]),
+            stdout=sys.stdout,
+            stderr=sys.stderr,
+        )
     if sys.argv[1:2] == ["--child"]:
         return protocol.invoke(
             sys.argv[2:], lambda _: sys.exit(99), stdout=sys.stdout, stderr=sys.stderr
         )
     for name in ("episodic", "ghillie"):
         _verify(name)
-    if not _listing() or "espresso" in sys.modules:
+    if not asyncio.run(_paging()) or "espresso" in sys.modules:
         return 1
-    report = Page(range(21), "checks-1", key="checks")
-    if not _recover(["report", "get", "report_a"], report, list(range(20)), [20]):
-        return 1
-    print("listing and report continuations verified")
+    print("paging and wire boundaries verified")
     if not all((asyncio.run(_context()), asyncio.run(_pipes()))):
         return 1
     print("invalid input rejected and generated help verified")
