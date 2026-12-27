@@ -1,7 +1,7 @@
 # 1.3.3. Redact diagnostic events before handler dispatch
 
-Status: Local and hosted checks passed at `195d624` on PR #63. Verification of
-the documentation update and formal review remain open.
+Status: Integrated local gates passed with 460 tests. Hosted checks on the
+combination and formal review remain open.
 
 ## Purpose and conformance basis
 
@@ -388,3 +388,9 @@ Discard all child output. Without mutations,
 Ruff, ty, DF12 Pylint, Nose and Skylos passed. CodeScene scored each changed
 Python module 10.00. The change against `529931e` uses 1077 net code and
 fixture lines and 29 documentation lines outside this plan.
+
+### Local verification on the updated stack
+
+The candidate at `fbf3daa` with predecessor `d2ac7a2` passed all nine local
+Make gates, including 460 tests. The audit excluded the unpublished local
+package.
