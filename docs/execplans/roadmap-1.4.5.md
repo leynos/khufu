@@ -1,8 +1,8 @@
 # 1.4.5. Persist host profiles and explain effective settings
 
-Status: PR #70 passed local gates (674 tests) and hosted checks at `17068fd`
-with parent `d5ce180`. The subsequent review repairs passed focused checks.
-Repeat candidate gates and confirm the landed predecessors before merging.
+Status: PR #70 passed all nine local gates with 713 tests and both hosted
+checks at `54da877` on `6b0625a`. Pre-merge repairs and final verification
+against landed predecessors remain open.
 
 ## Purpose and conformance basis
 
@@ -48,10 +48,10 @@ activity, application discovery or release claims.
 
 Measure staged additions minus deletions with
 `git diff --cached --numstat 57c3717`, excluding ExecPlans and adjusting the
-comparison for integrated predecessors. Allow 1960 code lines for domain and
-services (290), storage (365), CLI and composition (270), tests and installed
-probes (990) and 45 contingency. Allow 60 configuration lines for packaging,
-lock metadata and fixtures, including 15 contingency, and 130 documentation
+comparison for integrated predecessors. Allow 2350 code lines for domain and
+services (290), storage (390), CLI and composition (370), tests and installed
+probes (1255) and 45 contingency. Allow 60 configuration lines for packaging,
+lock metadata and fixtures, including 15 contingency, and 200 documentation
 lines for both guides, design and roadmap, including 20 contingency. Keep each
 module within 400 lines. Reassess before expanding a category.
 
@@ -246,7 +246,16 @@ domain and storage work and record the precise integration dependency.
       [Act Validation](https://github.com/leynos/khufu/actions/runs/52128339324)
       and [CI](https://github.com/leynos/khufu/actions/runs/52128339428)
       passed on the same head.
-- [ ] Repeat gates and hosted checks for the review repairs.
+- [x] `5f5d696` integrated the parent and passed 707 tests.
+- [x] `a373a8d` added failure controls through installed profile commands.
+- [x] `54da877c902cd76b3bb206e1f3f39c5c124d6307` reduced the descriptor module
+      to 398 lines. All nine gates passed, including 713 tests on one worker
+      after a Hypothesis deadline failure.
+      [Act Validation](https://github.com/leynos/khufu/actions/runs/52146118333)
+      and [CI](https://github.com/leynos/khufu/actions/runs/52146118265)
+      passed. Both isolated installations reproduced SHA-256
+      `c913a99a0d244709146f69f65902c49dff702b5287b6eb6a753feac03d6875c7`.
+- [ ] Repeat all gates after pre-merge architecture and property repairs.
 - [ ] Confirm the landed predecessors and renew the pre-merge assessment.
 
 ## Surprises & discoveries
@@ -525,8 +534,8 @@ tracked-project SlipCover result of 5,289 of 5,455 lines (96.96%). The lead
 approved 1,960 net Python lines for additional failure controls, including a
 possible installed-probe extension. The parent team is supplying the shared
 probe controls in 1.4.4. Keep them there and remeasure coverage after merging.
-The current profile comparison adds 1,897 net Python lines. The three affected
-test modules contain 386, 48 and 44 lines.
+That interim comparison added 1,897 net Python lines. The three affected test
+modules contain 386, 48 and 44 lines.
 
 The split preserves the disappearing-directory test for profile creation and
 checks the distinct missing-profile result on edit. The CLI controls verify
@@ -535,4 +544,45 @@ successful create. The first run failed because the read-only assertion
 expected pytest's own temporary directory to be absent. Require the directory
 to remain empty. Run `.venv/bin/python -m pytest -q tests/test_profiles*.py`
 for the profile suite. All 84 tests and one snapshot passed. The staged
-CodeScene delta was clean. Repeat all gates after integration.
+CodeScene delta was clean. The 713-test run above supersedes this result.
+
+## Review of 54da877
+
+Assessment 8126588754 and pre-merge report 8122360241 require a clearer
+composition boundary, injected temporary identities, existing-file read
+controls, generated storage invariants and closed observer classifications. The
+lead approved 2,350 net Python lines and 200 documentation lines against
+`6b0625a` before editing. The assessed head used 1,896 Python lines. Keep
+profile reads free of writes and introduce no additional diagnostic sink.
+GitHub has no published release, and there is no previous release boundary for
+a migration guide. Document initial adoption in the users' guide and reassess
+migration at release qualification.
+
+Four new tests failed against the assessed head. The injected home lost to the
+ambient home and none of the three storage fault categories reached the private
+observer. Reading a saved profile already preserved its bytes and modification
+time. The regression test now verifies the inode and exact public names across
+get, list and context too.
+
+The repair separates profile composition and diagnostic mapping from console
+routing. The file adapter accepts an injected byte source for staging names.
+The CLI separates reads and edits. The existing invocation observer receives a
+closed storage category, canonical command and fixed stage, even when its
+callback then fails. Tests cover generated codec round trips, name grammar,
+budget and environment boundaries, and sequences of successful and refused
+edits checked against a dictionary after every reopen.
+
+```sh
+.venv/bin/python -m pytest -q -s tests/test_profile*.py tests/test_installed_context.py \
+    tests/test_console_context.py tests/test_protocol*.py \
+    tests/test_import_boundaries.py::test_production_dependencies --tb=short
+cs delta --staged 6b0625a
+```
+
+The focused command passed 291 tests and four snapshots without a deadline
+change. The independent profile and context installations both reported wheel
+SHA-256 `ab473554bc0b66eced33c812079823c607a4c490786599eac5ea207fecde5b67`. The
+staged CodeScene comparison found no issues and all eight revised Python
+modules scored 10.00. The comparison includes 1,002 production and 1,225 test
+lines, totalling 2,227. Full local gates, hosted checks, review and
+reconciliation against landed predecessors remain pending.

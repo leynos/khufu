@@ -158,7 +158,7 @@ def _same(directory: int, name: str, identity: os.stat_result) -> bool:
     return os.path.samestat(current, identity)
 
 
-def _replace(directory: int, raw: bytes) -> None:
+def _replace(directory: int, raw: bytes, nonce: bytes) -> None:
     """Publish a flushed file before acknowledging directory durability.
 
     Raises
@@ -168,7 +168,7 @@ def _replace(directory: int, raw: bytes) -> None:
     IndeterminateWriteError
         The new file is visible but the directory sync failed.
     """
-    name = f".profiles-{secrets.token_hex(16)}"
+    name = f".profiles-{nonce.hex()}"
     flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW
     fd = os.open(name, flags, _PRIVATE_FILE, dir_fd=directory)
     with os.fdopen(fd, "wb") as stream:
@@ -244,6 +244,7 @@ class FileProfiles:
     """A private collection beneath an XDG configuration root."""
 
     root: Path
+    nonce: cabc.Callable[[int], bytes] = secrets.token_bytes
 
     def read(self) -> model.Records:
         """Read a snapshot without creating directories.
@@ -267,4 +268,4 @@ class FileProfiles:
         with _writer(self.root, create=create) as directory:
             records = _read(directory)
             edit(records)
-            _replace(directory, _encode(records))
+            _replace(directory, _encode(records), self.nonce(16))

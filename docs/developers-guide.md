@@ -450,6 +450,14 @@ is retained. An observer failure cannot replace the public outcome. Never send
 tracebacks, exception names or argument contents to the observer or write
 diagnostics to the result streams.
 
+Profile failures use the same observer at stage `storage` with the canonical
+command. The fixed categories are `PROFILE_UNSAFE` for a policy or validation
+failure, `PROFILE_IO` for an operating system error and `PROFILE_UNCERTAIN` for
+a failed directory sync after publication. `StorageFailure` carries a closed
+classification outside the serialized envelope. Keep the public
+`PROFILE_STORAGE` and `CONTEXT_INVENTORY_UNAVAILABLE` diagnostics independent
+of these categories. No observer is installed by default.
+
 After protocol changes run the focused suite.
 
 ```sh
@@ -524,19 +532,27 @@ hidden records cannot appear in the summary.
 
 ## Reusing host profiles
 
-Compose `application.profiles.Profiles` with the `ProfileStore` port in the
-console. Resolve the host configuration root there and pass it to the file
-adapter. The adapter serializes cooperating editors using an exclusive lock on
-the private directory. Each change starts from a fresh bounded snapshot and
-replaces it atomically. Readers get detached values. Keep the versioned storage
-codec private to the adapter. The list revision covers sorted names because no
-other content appears in a page.
+Use `khufu.profile_host` to compose `application.profiles.Profiles` with the
+`ProfileStore` port. Its `profile_root` selects the absolute XDG root or the
+supplied absolute home plus `.config`. It refuses missing roots without
+consulting the account database. The adapter serializes cooperating editors
+using an exclusive lock on the private directory. Each change starts from a
+fresh bounded snapshot and replaces it atomically. Readers get detached values.
+Keep the versioned storage codec private to the adapter. The list revision
+covers sorted names because no other content appears in a page.
+
+The `FileProfiles` constructor accepts a byte source for staging identities.
+Production uses `secrets.token_bytes` for 16 random bytes. The adapter owns the
+prefix and hexadecimal encoding. Use deterministic bytes in collision tests
+only. Never let a contract supply staging filenames or identities.
 
 The console passes its environment explicitly to separate inspection and
 profile handlers. Inspection reads names only and maps unsafe storage to an
 inventory failure. Only creation can initialize the directory. Update and
 delete pass `create=False` to the store and check the target under the same
-writer lock as the edit.
+writer lock as the edit. Keep inventory and get in the query path of
+`cli.profiles` and edits in the command path. Only the terminal presenter
+builds the list summary after pagination.
 
 Use `cli.profiles.effective` to interpret a parsed profile inspection or a
 future plan or run request. The service accepts sparse typed workspace and

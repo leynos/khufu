@@ -13,6 +13,7 @@ on the complete machine response and preserve failure classifications.
 
 import contextlib
 import dataclasses as dc
+import enum
 import io
 import itertools
 import secrets
@@ -47,6 +48,21 @@ _INTERNAL = Failure(Exit.INTERNAL, "INTERNAL_ERROR", "Could not produce a respon
 _INTERRUPTED = Failure(
     Exit.CLIENT_INTERRUPTED, "CLIENT_INTERRUPTED", "Client interrupted."
 )
+
+
+class StorageFault(enum.Enum):
+    """Fixed private categories for the optional invocation observer."""
+
+    UNSAFE = "PROFILE_UNSAFE"
+    IO = "PROFILE_IO"
+    UNCERTAIN = "PROFILE_UNCERTAIN"
+
+
+@dc.dataclass(frozen=True, slots=True, kw_only=True)
+class StorageFailure(Failure):
+    """Pair a public refusal with one non-serialized observer category."""
+
+    fault: StorageFault
 
 
 def _request_id() -> str:
@@ -254,6 +270,10 @@ def _response(
             command = ".".join(parsed.command.path)
             stage = "operation"
             outcome = context.operation(parsed)
+            if isinstance(outcome, StorageFailure) and isinstance(
+                outcome.fault, StorageFault
+            ):
+                _observe(context, outcome.fault.value, command, "storage")
         else:
             command = "help"
             outcome = parsed

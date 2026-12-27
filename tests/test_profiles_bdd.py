@@ -6,6 +6,7 @@ import os
 import secrets
 import typing as typ
 from pathlib import Path
+from unittest import mock
 
 import pytest
 from pytest_bdd import given, scenarios, then, when
@@ -15,8 +16,9 @@ from khufu.adapters.profiles import FileProfiles
 from khufu.application.profiles import Profiles
 from khufu.cli.descriptors import COMMANDS
 from khufu.cli.profiles import effective
-from khufu.cli.protocol import invoke
+from khufu.cli.protocol import Invocation, invoke
 from khufu.cli.registry import build_app, parse_request
+from khufu.ports.profiles import IndeterminateWriteError, UnsafeStorageError
 from tests.profile_failures import refuse_directory_sync
 
 if typ.TYPE_CHECKING:
@@ -301,3 +303,69 @@ def test_invalid_inventory(tmp_path: Path) -> None:
     error = _machine("agent-context", expected=6, canary=original)["error"]
     assert error["code"] == "CONTEXT_INVENTORY_UNAVAILABLE", "Wrong context diagnostic"
     assert path.read_text(encoding="utf-8") == original, "Inspection changed storage"
+
+
+def test_existing_profile_reads_preserve_storage(tmp_path: Path) -> None:
+    """Every read path keeps the same snapshot bytes, inode and write time."""
+    _command("create", "episodic", "--cpu", "2")
+    path = tmp_path / "khufu/profiles.json"
+    original = path.read_bytes()
+    before = path.stat()
+    for tokens, key, expected in (
+        (("profile", "get", "episodic"), "profile", "episodic"),
+        (("profile", "list"), "items", ["episodic"]),
+        (("agent-context", "--limit", "200"), "profiles", ["episodic"]),
+    ):
+        result = _machine(*tokens)["result"]
+        assert result[key] == expected, "Read did not see the saved name"
+        after = path.stat()
+        assert path.read_bytes() == original, "Read changed existing bytes"
+        assert after.st_ino == before.st_ino, "Read replaced existing snapshot"
+        assert after.st_mtime_ns == before.st_mtime_ns, "Read touched modification time"
+
+
+@pytest.mark.parametrize(
+    ("fault", "private", "public", "expected"),
+    [
+        (UnsafeStorageError, "PROFILE_UNSAFE", "PROFILE_STORAGE", 6),
+        (OSError, "PROFILE_IO", "PROFILE_STORAGE", 6),
+        (IndeterminateWriteError, "PROFILE_UNCERTAIN", "PROFILE_UNCERTAIN", 10),
+    ],
+)
+def test_private_storage_diagnostics(
+    fault: type[Exception], private: str, public: str, expected: int
+) -> None:
+    """Report one fixed classification even if the private observer fails."""
+    canary = secrets.token_hex(16)
+    callback = mock.Mock(side_effect=RuntimeError(canary))
+    context = Invocation(console.dispatch, report_error=callback)
+    out, err = io.StringIO(), io.StringIO()
+    with mock.patch.object(FileProfiles, "change", side_effect=fault(canary)):
+        status = invoke(["profile", "create", "local"], context, stdout=out, stderr=err)
+    assert status == expected, "Observer replaced storage exit"
+    assert not out.getvalue(), "Failure polluted stdout"
+    raw = err.getvalue()
+    assert canary not in raw, "Leaked private fault"
+    assert json.loads(raw)["error"]["code"] == public, "Changed public diagnostic"
+    callback.assert_called_once_with(private, "profile.create", "storage")
+
+
+def test_private_inventory_diagnostic(tmp_path: Path) -> None:
+    """Corrupt inventory never leaks the private classification or file data."""
+    _command("create", "local")
+    path = tmp_path / "khufu/profiles.json"
+    marker = secrets.token_hex(16)
+    path.write_text(marker, encoding="utf-8")
+    reporter = mock.Mock()
+    operation = Invocation(console.dispatch, report_error=reporter)
+    out, err = io.StringIO(), io.StringIO()
+    status = invoke(["agent-context"], operation, stdout=out, stderr=err)
+    reporter.assert_called_once_with("PROFILE_UNSAFE", "agent-context", "storage")
+    assert status == 6, "Wrong inventory status"
+    assert not out.getvalue(), "Inventory failure published a result"
+    raw = err.getvalue()
+    assert marker not in raw, "Leaked profile bytes"
+    assert str(tmp_path) not in raw, "Leaked storage data"
+    assert "PROFILE_UNSAFE" not in raw, "Leaked private classification"
+    code = json.loads(raw)["error"]["code"]
+    assert code == "CONTEXT_INVENTORY_UNAVAILABLE", "Inventory misclassified"

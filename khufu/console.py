@@ -4,31 +4,22 @@ Dispatch exposes the khufu.cli.agent_context projection as a
 khufu.schemas.bounds.Page and resolves the skill through khufu.skills.workflow.
 The entry point delegates parsing, rendering and stream selection to
 khufu.cli.protocol.invoke so both inspections use the same wire contract.
-Profile operations bind khufu.application.profiles.Profiles to the private
-FileProfiles store and use the same response renderer.
+The profile_host boundary binds profile operations to private storage.
 """
 
 import json
 import os
 import sys
 import typing as typ
-from pathlib import Path
 
-from khufu.adapters.profiles import FileProfiles
-from khufu.application.profiles import Profiles
-from khufu.cli import profiles as commands
+from khufu import profile_host
 from khufu.cli.agent_context import Inventory, agent_context
 from khufu.cli.protocol import invoke
-from khufu.cli.registry import setting_pointer
-from khufu.domain import profiles as model
-from khufu.ports.profiles import IndeterminateWriteError, UnsafeStorageError
 from khufu.schemas.bounds import Page
 from khufu.schemas.envelope import Exit, Failure, Success
 from khufu.skills import workflow
 
 if typ.TYPE_CHECKING:
-    import collections.abc as cabc
-
     from khufu.cli.registry import Request
 
 
@@ -109,93 +100,6 @@ def _skill() -> Success | Failure:
     return Success({"path": path}, summary=path)
 
 
-def profile_root(env: cabc.Mapping[str, str]) -> Path:
-    """Choose the configuration root before constructing the file adapter.
-
-    Returns
-    -------
-    Path
-        An absolute XDG root or the current user's .config directory.
-
-    Examples
-    --------
-    >>> profile_root({"XDG_CONFIG_HOME": "/config"}) == Path("/config")
-    True
-    """
-    root = Path(env.get("XDG_CONFIG_HOME", ""))
-    return root if root.is_absolute() else Path.home() / ".config"
-
-
-def _service(env: cabc.Mapping[str, str]) -> Profiles:
-    """Bind the host store at the composition boundary.
-
-    Returns
-    -------
-    Profiles
-        Profile operations rooted at the selected configuration directory.
-    """
-    return Profiles(FileProfiles(profile_root(env)))
-
-
-def _inspect(request: Request, env: cabc.Mapping[str, str]) -> Page | Failure:
-    """Supply only public names to the context projection.
-
-    Returns
-    -------
-    Page | Failure
-        Context or a fixed diagnostic when the inventory cannot be trusted.
-    """
-    try:
-        inventory = Inventory(profiles=_service(env).names())
-    except UnsafeStorageError, OSError:
-        return Failure(
-            Exit.POLICY_REFUSAL,
-            "CONTEXT_INVENTORY_UNAVAILABLE",
-            "Cannot safely read inventory.",
-        )
-    return _context(request, inventory)
-
-
-def _profiles(
-    request: Request, env: cabc.Mapping[str, str]
-) -> Success | Failure | Page:
-    """Keep host errors out of the protocol, including private path names.
-
-    Returns
-    -------
-    Success | Failure | Page
-        A profile operation or fixed failure.
-    """
-    try:
-        return commands.handle(request, _service(env), env)
-    except model.InvalidProfileError as exc:
-        return Failure(
-            Exit.INVALID_INPUT,
-            "INVALID_PROFILE",
-            "Invalid profile input.",
-            field=setting_pointer(exc.setting) or "/profile",
-        )
-    except model.MissingProfileError:
-        return Failure(
-            Exit.MISSING_RESOURCE,
-            "PROFILE_MISSING",
-            "Profile does not exist.",
-            field="/profile",
-        )
-    except model.ConflictError:
-        return Failure(
-            Exit.CONFLICT, "PROFILE_EXISTS", "Profile already exists.", field="/profile"
-        )
-    except IndeterminateWriteError:
-        return Failure(
-            Exit.INDETERMINATE, "PROFILE_UNCERTAIN", "Read the profile before retrying."
-        )
-    except UnsafeStorageError, OSError:
-        return Failure(
-            Exit.POLICY_REFUSAL, "PROFILE_STORAGE", "Cannot safely access profiles."
-        )
-
-
 def dispatch(request: Request) -> Success | Failure | Page:
     """Handle a registered operation without simulating unavailable services.
 
@@ -209,9 +113,10 @@ def dispatch(request: Request) -> Success | Failure | Page:
     env = os.environ
     match request.command.path:
         case ("agent-context",):
-            return _inspect(request, env)
+            public = profile_host.inventory(env)
+            return public if isinstance(public, Failure) else _context(request, public)
         case ("profile", _):
-            return _profiles(request, env)
+            return profile_host.profiles(request, env)
         case ("skill-path",):
             return _skill()
         case _:

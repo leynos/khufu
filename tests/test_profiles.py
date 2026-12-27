@@ -11,7 +11,6 @@ from hypothesis import strategies as st
 from khufu.adapters import profiles as storage
 from khufu.adapters.profiles import FileProfiles
 from khufu.application.profiles import Profiles
-from khufu.console import profile_root
 from khufu.domain.profiles import (
     ConflictError,
     InvalidProfileError,
@@ -19,6 +18,7 @@ from khufu.domain.profiles import (
     resolve,
 )
 from khufu.ports.profiles import IndeterminateWriteError, UnsafeStorageError
+from khufu.profile_host import profile_root
 from tests.profile_failures import refuse_directory_sync
 
 
@@ -81,15 +81,14 @@ def _set_cpu(profiles: Profiles, count: int) -> None:
     profiles.update("local", {"cpu": count})
 
 
-def test_fresh_host(
-    tmp_path: Path, profiles: Profiles, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_fresh_host(tmp_path: Path, profiles: Profiles) -> None:
     """Reads without selection never create files or choose a saved profile."""
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
-    assert profile_root(os.environ) == tmp_path / ".config", "Wrong fallback"
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
-    assert profile_root(os.environ) == tmp_path, "Wrong XDG root"
+    assert profile_root({"HOME": str(tmp_path)}) == tmp_path / ".config", (
+        "Wrong fallback"
+    )
+    assert profile_root({"XDG_CONFIG_HOME": str(tmp_path)}) == tmp_path, (
+        "Wrong XDG root"
+    )
     before = profiles.get()
     assert profiles.names() == (), "Unexpected initial record"
     assert not list(tmp_path.iterdir()), "Read initialized storage"
@@ -249,7 +248,7 @@ def test_failed_publication(
     root = tmp_path / "khufu"
     path = root / "profiles.json"
     previous = path.read_bytes()
-    sentinel = root / ".profiles-fixed"
+    sentinel = root / (".profiles-" + "00" * 16)
     sentinel.write_bytes(b"untouched")
 
     def refuse(*_args: object, **_kwargs: object) -> None:
@@ -285,7 +284,7 @@ def test_failed_publication(
 
             monkeypatch.setattr(os, "fdopen", fail_write)
         case "collision":
-            monkeypatch.setattr(storage.secrets, "token_hex", lambda _: "fixed")
+            profiles = Profiles(FileProfiles(tmp_path, nonce=bytes))
         case _:
             monkeypatch.setattr(
                 os, "replace" if failure == "replace" else "fsync", refuse
@@ -307,8 +306,8 @@ def test_lost_ownership(
 ) -> None:
     """A changed staging entry is neither published nor cleaned up by us."""
     _create_empty(profiles)
-    path = tmp_path / "khufu/.profiles-fixed"
-    monkeypatch.setattr(storage.secrets, "token_hex", lambda _: "fixed")
+    path = tmp_path / "khufu" / (".profiles-" + "00" * 16)
+    profiles = Profiles(FileProfiles(tmp_path, nonce=bytes))
 
     def substitute(_fd: int) -> None:
         """Remove the staging entry while the descriptor remains open."""
@@ -384,3 +383,12 @@ def test_missing_edit(profiles: Profiles, operation: str) -> None:
         with pytest.raises(MissingProfileError):
             profiles.delete("absent")
     assert profiles.names() == before, "Failed edit changed the inventory"
+
+
+def test_injected_home_only(tmp_path: Path) -> None:
+    """A missing or relative XDG setting must respect the injected home."""
+    env = {"HOME": str(tmp_path), "XDG_CONFIG_HOME": "relative"}
+    assert profile_root(env) == tmp_path / ".config", "Ambient home won"
+    for invalid in ({}, {"HOME": "relative"}):
+        with pytest.raises(UnsafeStorageError):
+            profile_root(invalid)
