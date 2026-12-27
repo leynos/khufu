@@ -31,7 +31,7 @@ def run_writer(path: Path, *, crash: bool = False) -> None:
         pytest.fail(f"Writer missed {mode} boundary, exit {result.exit_code}")
 
 
-def _publish(path: Path) -> None:
+def publish(path: Path) -> None:
     """Commit a graph with two events before closing the writer."""
     objects = path / "objects"
     objects.mkdir(mode=0o700)
@@ -67,4 +67,4 @@ def _crash(path: Path) -> None:
 
 
 if __name__ == "__main__":
-    {"publish": _publish, "crash": _crash}[sys.argv[1]](Path(sys.argv[2]))
+    {"publish": publish, "crash": _crash}[sys.argv[1]](Path(sys.argv[2]))

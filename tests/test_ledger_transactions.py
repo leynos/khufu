@@ -109,3 +109,17 @@ def test_late_observer(tmp_path: Path) -> None:
         assert writer.lookup(m.Environment, owner.environment) == owner, (
             "Committed identity missing"
         )
+
+
+def test_required_transaction(tmp_path: Path) -> None:
+    """A refused autocommit cannot publish state or poison a later retry."""
+    owner = m.Environment(m.Digest.of(b"owner"))
+    root = tmp_path / "new" / "state"
+    with ledger(root) as store:
+        with pytest.raises(m.LedgerError, match="transaction required"):
+            store.insert(owner)
+        assert not store.lookup(m.Environment, owner.environment), "Autocommit"
+        append(store, owner)
+    with ledger(root) as reopened:
+        row = reopened.lookup(m.Environment, owner.environment)
+        assert row == owner, "Retry did not persist"

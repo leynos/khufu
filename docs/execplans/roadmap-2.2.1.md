@@ -334,3 +334,39 @@ transaction, and subsequent independent reads are preserved. The XML includes
 branch and line measurements for the ledger adapters. No coverage exclusion or
 production change was needed. This focused result does not establish the hosted
 result for the repaired head.
+
+### Ledger safety and coverage after process isolation
+
+[Hosted run 52122723974](https://github.com/leynos/khufu/actions/runs/52122723974)
+on `97eee929417eb7d237831f8d05c73527be1026de` passed the tests. Coverage fell
+from 97.99% to 96.45%, exceeding the one percentage point tolerance. Repeat the
+focused measurement before and after the repair with distinct XML output names.
+
+```sh
+mkdir -p build
+CI=true PYTEST_XDIST_AUTO_NUM_WORKERS=2 \
+  uv run --locked --with slipcover==1.1.0 --with coverage \
+  python -m slipcover --branch --xml --out build/ledger-coverage-after.xml \
+  -m pytest -q -n auto tests/test_ledger*.py
+```
+
+All 21 original cases and all 32 revised cases passed in their respective runs.
+For the ledger modules under `khufu/` in the focused XML, sum the covered and
+valid lines and branch outcomes before calculating percentages. Line coverage
+rose from 277/294 (94.22%) to 289/294 (98.30%). Branch coverage rose from 45/54
+(83.33%) to 51/54 (94.44%). The three adapters covered 228/231 lines and 48/50
+branches after repair. The remaining five production lines are imports guarded
+by `TYPE_CHECKING`. Repository-wide coverage still requires the integrated run.
+No exclusions changed.
+
+The new cases reject hard links to the database or sidecars, ambiguous
+directories, an unreadable database, unavailable WAL and writes outside an
+explicit transaction. A second opener commits between initial inspection and
+migration, proving the delayed opener preserves the winning state. A separate
+recovery test reuses the publisher to remove an inventory object and verify
+that ownership, job and plan survive. The independent process and crash tests
+still run. The record union must map completely to distinct storage tables.
+
+A process-local mutation that opened an implicit transaction inside insert
+failed the missing-transaction assertion. The unmodified code passed the same
+case under SlipCover. All five changed test files scored 10.00 in CodeScene.
