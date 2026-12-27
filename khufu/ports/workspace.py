@@ -1,4 +1,9 @@
-"""Workspace reads are separate from opening any mapped consumer."""
+"""Workspace reads are separate from opening any mapped consumer.
+
+WorkspaceSource lets khufu.application.workspace read a declaration before
+opening any applications. Adapters return a khufu.ports.contract.ContractSource
+for each mapping, limiting subsequent contract reads to a single checkout.
+"""
 
 import typing as typ
 

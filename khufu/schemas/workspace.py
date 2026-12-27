@@ -1,4 +1,9 @@
-"""Decode workspace v1 without touching the application filesystem."""
+"""Decode workspace v1 without touching the application filesystem.
+
+The decoder constructs khufu.domain.workspace values and raises WorkspaceError
+for invalid declarations. The inspection_failure mapper translates discovery
+refusals into khufu.schemas.envelope diagnostics without exposing paths.
+"""
 
 import dataclasses as dc
 import re

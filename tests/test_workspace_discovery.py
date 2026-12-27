@@ -1,9 +1,15 @@
-"""Test the ordering of workspace validation and consumer access."""
+"""Test the ordering of workspace validation and consumer access.
+
+Exercise khufu.application.workspace with khufu.adapters.workspace.WorkspaceFile
+and a trap that detects premature checkout access. Check sibling discovery,
+ordering and containment against the consumer contracts on disk.
+"""
 
 import dataclasses as dc
 import secrets
 import typing as typ
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import hypothesis
 import pytest
@@ -313,3 +319,40 @@ def test_unknown_consumer_key(tmp_path: Path) -> None:
     assert failure.field is not None, "Missing root pointer"
     assert not failure.field, "Expected the root of the consumer document"
     assert "schema_version" in failure.allowed, "Missing consumer alternatives"
+
+
+@hypothesis.given(
+    st.dictionaries(
+        st.from_regex(r"[a-z0-9][a-z0-9_-]*", fullmatch=True),
+        st.text(alphabet="ab01_-", min_size=1, max_size=12),
+        min_size=1,
+        max_size=5,
+    )
+)
+def test_mapping_order(names: dict[str, str]) -> None:
+    """Check sorted IDs and their individual paths through discovery on disk."""
+    with TemporaryDirectory() as folder:
+        root = Path(folder)
+        mappings = {}
+        for index, name in enumerate(sorted(names, reverse=True)):
+            directory = f"{index}-{names[name]}"
+            _prepare(root / directory, "episodic")
+            mappings[name] = f"{directory}/episodic"
+            file = root / mappings[name] / ".khufu.toml"
+            text = file.read_text(encoding="utf-8")
+            file.write_text(
+                text.replace('application = "episodic"', f'application = "{name}"'),
+                encoding="utf-8",
+            )
+        data = document(
+            mappings="\n".join(f'{key} = "{value}"' for key, value in mappings.items())
+        )
+        assert decode(data).applications == tuple(sorted(mappings.items())), (
+            "Mapping drift"
+        )
+        path = root / "khufu.workspace.toml"
+        path.write_bytes(data)
+        contracts = inspect_workspace(WorkspaceFile(path), PIN)
+        assert [item.application for item in contracts] == sorted(names), (
+            "Discovery order changed"
+        )
