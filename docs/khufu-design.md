@@ -349,6 +349,28 @@ the selected profile, the workspace, the application contract, and packaged
 defaults. The platform lock is a hard compatibility constraint, not a layer in
 that order. A credential reference is never a plaintext profile value.
 
+#### Workspace schema version 1
+
+The [workspace example](users-guide.md#workspace-version-1) shows the required
+fields. The integer version, non-empty application map and toolchain table are
+mandatory. Keys in the map follow the application ID grammar. Values are
+literal local directory names, absolute or relative to the selected workspace
+file. No shell substitution occurs. The two tables accept no other settings.
+
+The distribution must be `khufu-cli`. Exact versions use three decimal
+components without leading zeroes, optionally followed by an explicit `rcN`
+candidate suffix with the same numeric rule. Both SHA-256 fields take 64
+hexadecimal digits and compare independently after case normalization. The lock
+digest covers the complete release requirements file defined in ADR 0001. The
+workspace records no tag provenance or installation authority.
+
+The application service compares every field with a separately selected
+identity before opening or resolving any consumer. Only then does it read each
+checkout in ID order and check the declared application ID. This order keeps
+pin failures independent of checkout state. An accepted workspace alone cannot
+authenticate an installation. The caller must establish the expected identity
+using verified local artefacts or trusted release evidence.
+
 ### 6.2. Application contract schema
 
 The following illustrative Corbusier contract shows the implemented schema

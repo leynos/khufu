@@ -1,6 +1,6 @@
 # 1.5.2. Validate local workspaces against the selected Khufu toolchain
 
-Status: APPROVED after expert review under the owner mandate.
+Status: IMPLEMENTED. The integrated workspace candidate passed local gates.
 
 ## Purpose / big picture
 
@@ -16,7 +16,7 @@ Follow [roadmap 1.5.2](../roadmap.md), [design](../khufu-design.md) sections
 4.3, 5 and 6.1, and [ADR 0001](../adrs/adr-0001-implementation-home.md),
 especially the release identity and candidate rules. ADR 0002 continues to fix
 the substrate. This worktree starts at 1.5.1 revision
-`93f57e61b6d9b0b63d56243d345d4999a004a6a2`. Parent integration is pending.
+`93f57e61b6d9b0b63d56243d345d4999a004a6a2`. Integrated with `b910a10`.
 Reconcile the actual parent and its gates before publishing. Read AGENTS.md,
 docs/contents.md, the 1.5.1 ExecPlan and the developer and user guides.
 
@@ -193,11 +193,81 @@ UV_PROJECT_ENVIRONMENT=build/workspace-wheel/.venv uv sync --locked --no-dev --n
 uv pip install --no-deps --python build/workspace-wheel/.venv/bin/python build/workspace-wheel/*.whl
 ```
 
-Record the exact isolated Python invocation in this plan when the API is
-implemented. Use the installed interpreter with `-I`, require both consumer
-assertions and compare the mismatch to its exact pointer and code. Check
-CodeScene on changed files and the published parent delta. Require zero exits
-except deliberate red controls. Missing inputs block their checks.
+Set `w` to the leased witness directory containing the prepared sibling
+checkouts `episodic` and `ghillie` and empty directories `estate` and
+`foreign`. Run the following command from the source root.
+
+```sh
+build="$PWD/build/workspace-wheel"
+cat > "$w/estate/khufu.workspace.toml" <<EOF
+schema_version = 1
+
+[applications]
+ghillie = "../ghillie"
+episodic = "../episodic"
+
+[toolchain]
+distribution = "khufu-cli"
+version = "$(uv version --short)"
+wheel_sha256 = "$(sha256sum "$build"/*.whl | cut -d' ' -f1)"
+release_lock_sha256 = "$(sha256sum "$build/runtime.txt" | cut -d' ' -f1)"
+EOF
+"$build/.venv/bin/python" -I - "$build" "$w" <<'PY'
+import email, hashlib, os, sys, zipfile
+from importlib.metadata import version
+from pathlib import Path
+from khufu.adapters.workspace import WorkspaceFile
+from khufu.application.workspace import inspect_workspace
+from khufu.domain.workspace import Toolchain
+from khufu.schemas.workspace import WorkspaceError
+
+assert Path(sys.prefix) in Path(inspect_workspace.__code__.co_filename).parents
+build, root = map(Path, sys.argv[1:])
+os.chdir(root / "foreign")
+wheel, = build.glob("*.whl")
+lock = build / "runtime.txt"
+with zipfile.ZipFile(wheel) as archive:
+    entry, = [name for name in archive.namelist() if name.endswith(".dist-info/METADATA")]
+    metadata = email.message_from_bytes(archive.read(entry))
+assert metadata["Name"] == "khufu-cli"
+assert version("khufu-cli") == metadata["Version"]
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+def selection(w, requirements):
+    return Toolchain(metadata["Name"], metadata["Version"], digest(w), digest(requirements))
+pin = selection(wheel, lock)
+assert f"khufu-cli=={pin.version} --hash=sha256:{pin.wheel_sha256}" in lock.read_text()
+source = WorkspaceFile(root / "estate/khufu.workspace.toml")
+first, second = inspect_workspace(source, pin)
+assert first.application == "episodic" and first.storage.writable_paths == ("/tmp",)
+assert first.checks.migrations == ("alembic-upgrade",)
+assert first.checks.functional == ("series-profile-create-read",)
+assert first.chart.bindings.application_secret == "existingSecretName"
+assert second.application == "ghillie"
+assert second.chart.bindings.application_secret == "secrets.existingSecretName"
+assert second.environment[0].name == "GHILLIE_DATABASE_URL"
+assert second.environment[0].codec == "postgresql-asyncpg-uri"
+assert second.checks.functional == ("deterministic-report",)
+for path, field in ((wheel, "wheel_sha256"), (lock, "release_lock_sha256")):
+    altered = root / path.name
+    altered.write_bytes(path.read_bytes() + b"\n")
+    trial = selection(altered, lock) if path == wheel else selection(wheel, altered)
+    try:
+        inspect_workspace(source, trial)
+    except WorkspaceError as error:
+        assert error.failure.code == "TOOLCHAIN_PIN_MISMATCH"
+        assert error.failure.field == "/toolchain/" + field
+    else:
+        raise AssertionError(field)
+assert inspect_workspace(source, pin) == (first, second)
+print(first.application, second.application, pin.version, "both digest controls passed")
+PY
+```
+
+Use the installed interpreter with `-I`, require both consumer assertions and
+compare the mismatch to its exact pointer and code. Check CodeScene on changed
+files and the published parent delta. Require zero exits except deliberate red
+controls. Missing inputs block their checks.
 
 ## Tolerances (exception triggers)
 
@@ -230,7 +300,9 @@ checkout, cluster or external release needs modification.
 - [x] 27 December 2026 13:41 UTC. Reconciled ADR 0001 and parent boundaries.
 - [x] 27 December 2026. Incorporated expert review of pin provenance and access
       order.
-- [ ] EP-M1. Implement and verify the installed reader.
+- [x] 27 December 2026. EP-M1 installed reader and negative controls.
+- [x] Local gates passed with 438 tests and six snapshots using one worker.
+      Hosted results are tracked on the task pull request.
 
 ## Surprises & discoveries
 
@@ -244,7 +316,22 @@ comparison can later use the estate manifest without network discovery.
 
 ## Outcomes & retrospective
 
-Awaiting the red controls and installed-candidate evidence.
+The initial run failed to import the missing workspace modules. Replacing the
+version expression with a match-all expression in one isolated pytest process
+made all twelve non-exact cases fail (exit 1). Omitting the wheel field from
+the comparison in a second process reached the checkout trap (exit 1). The
+restored suite passed 40 workspace cases. The combined run including
+application, package import and substrate checks passed 201 tests and two
+snapshots. Focused Ruff, ty, DF12 Python lint and Nose passed.
+
+At checkpoint 6479aa5 with the local implementation the wheel SHA-256 was
+`a4b5a620749b734bf1fbffe9ab3a181048e066c9c83a51d307dae4d429824cca`. The
+candidate requirements fixture SHA-256 was
+`d488cd5b0e56ff97671d77f8b443cf3688152b0688f19b833972569195951799`. The
+isolated interpreter on CPython 3.14.7 printed
+`episodic ghillie 0.1.0 both digest controls passed` (exit 0). The witness
+checked local selection and both pinned consumers. No release, cluster,
+platform lock or application runtime was exercised.
 
 ## Revision note
 
@@ -253,3 +340,21 @@ Initial draft covers strict identity validation and actual consumer paths.
 Expert review clarified that commit provenance belongs to release evidence.
 Both hash checks now precede every consumer metadata access. The local
 candidate witness measures selected files independently of workspace input.
+
+The implementation shares the v1 TOML and identifier rules, keeps checkout
+access behind exact selection and exercises both independent hash changes. The
+remaining work is integration and review against the published parent.
+
+Integration with parent `b910a109bf9bcaac402a57558307da61af469b64` passed 437
+tests. Skylos flagged the adapter checkout method because the service calls it
+through a protocol. A direct adapter test now changes the working directory to
+a decoy after selecting a relative workspace and requires the original checkout
+contents. All 41 focused workspace cases, Skylos, Nose and Ruff passed. Repeat
+full gates after this repair.
+
+The integrated wheel SHA-256 is
+`1d502b122817bba19e67f157b880e05b2358910a7bb7175b819329f8dae44ba5`. The
+corresponding local requirements fixture SHA-256 is
+`33ff971493e5437eb412bd378121553f1fa27452c8750fb26fd7d9e14a633cfe`. The
+reinstalled candidate passed both consumer assertions and both digest controls
+in a fresh witness directory (exit 0).

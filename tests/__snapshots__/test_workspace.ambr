@@ -1,0 +1,18 @@
+# serializer version: 1
+# name: test_rejected_value
+  dict({
+    'allowed': tuple(
+      'khufu-cli',
+    ),
+    'code': 'INVALID_TOOLCHAIN_PIN',
+    'exit': <Exit.INVALID_INPUT: 2>,
+    'field': '/toolchain/distribution',
+    'job_id': None,
+    'message': 'Workspace validation failed',
+    'received': None,
+    'retryable': False,
+    'step': None,
+    'suggested_argv': tuple(
+    ),
+  })
+# ---

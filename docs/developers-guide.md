@@ -396,6 +396,12 @@ and vocabulary before returning a Cyclopts app. A submitted job has separate
 execution and observation timeouts. Neither a parsed force flag nor a
 descriptor grants authority to act.
 
+Declare the expected typed values alongside each example in the descriptor. For
+instance, `example("--limit 100 --json", limit=100, json=True)` supplies the
+option tokens and their separate expectations. Include only explicitly supplied
+values. The registry checks command ownership, key sets, values and exact
+Python types. Consumers continue to read token tuples from `Command.examples`.
+
 Add each command to the independent effect and submission expectations in
 `tests/test_command_registry.py`. Run
 `uv run --locked pytest -q tests/test_command_registry.py`. Keep the syrupy
@@ -443,3 +449,21 @@ input-error taxonomy. Pass that failure to the existing renderer without
 including raw parser exceptions or rejected values. Exercise the installed
 witness in the [ExecPlan](execplans/roadmap-1.5.1.md) separately from live
 application qualification.
+
+### Workspace inspection
+
+Use `inspect_workspace` in `khufu.application.workspace` with the
+`WorkspaceFile` adapter and a `Toolchain` from `khufu.domain.workspace`. Supply
+the expected distribution, version, wheel SHA-256 and release lock SHA-256
+independently of the workspace. An absent selection produces
+`MISSING_TOOLCHAIN_IDENTITY`. An exact version with a different digest produces
+a conflict at the affected toolchain field. The reader performs no installation
+or network discovery.
+
+The `WorkspaceSource` port separates the workspace read from checkout
+construction. Keep paths opaque until the comparison passes. Reuse
+`version_one_document`, the shared identifier grammar and the closed-table
+reader for application and workspace declarations. The workspace decoder
+translates table errors to its own safe `WorkspaceError.failure`. Application
+contract errors retain their own field pointers. Do not duplicate checkout
+containment or provenance checks in individual consumers.

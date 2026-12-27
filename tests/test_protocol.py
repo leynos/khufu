@@ -198,3 +198,94 @@ def test_schema_controls(field: str, value: object) -> None:
         body[field] = value
     with pytest.raises(AssertionError, match="Invalid input schema"):
         _check_input(json.dumps(body) + "\n")
+
+
+class UnexpectedError(Exception):
+    """Represent an application exception unknown to the CLI."""
+
+
+@pytest.mark.parametrize(
+    "defect",
+    [
+        AssertionError("private"),
+        UnexpectedError("private"),
+        {"status": "private"},
+        {"truncated": 1},
+        {"warnings": (False,)},
+        {"artifacts": "private"},
+        {"job_id": 1},
+        {"environment_id": False},
+        {"next_cursor": []},
+        {"result": ["private"]},
+        {"result": {1: "private"}},
+        {"summary": 1},
+        {"retryable": 1},
+    ],
+)
+def test_operation_defects(defect: Exception | dict[str, typ.Any]) -> None:
+    """Contain application failures and serializable malformed records."""
+    if isinstance(defect, Exception):
+        operation = mock.Mock(side_effect=defect)
+    elif "retryable" in defect:
+        operation = mock.Mock(
+            return_value=Failure(Exit.CONFLICT, "private", "private", **defect)
+        )
+    else:
+        defect.setdefault("result", {})
+        operation = mock.Mock(return_value=Success(**defect))
+    out = io.StringIO()
+    err = io.StringIO()
+    status = invoke(["doctor"], operation, stdout=out, stderr=err)
+    operation.assert_called_once()
+    assert status == 70, "Defect escaped classification"
+    assert not out.getvalue(), "Partial response"
+    assert "private" not in err.getvalue(), "Exposed internal details"
+    assert json.loads(err.getvalue())["error"]["code"] == "INTERNAL_ERROR", "Wrong code"
+
+
+def _check_success(text: str, *, accepted: bool) -> None:
+    """Compare every field and JSON type against a fixed external witness."""
+    expected = {
+        "schema_version": "1.0",
+        "status": "accepted" if accepted else "succeeded",
+        "command": "doctor",
+        "request_id": "req_sample",
+        "result": {"ready": True},
+        "artifacts": ["report"],
+        "warnings": ["sample"],
+        "truncated": False,
+        "next_cursor": None,
+    }
+    if accepted:
+        expected.update(job_id="job_sample", environment_id="env_sample")
+    actual = json.dumps(json.loads(text), sort_keys=True)
+    assert actual == json.dumps(expected, sort_keys=True), "Invalid success schema"
+
+
+@pytest.mark.parametrize("accepted", [False, True])
+def test_success_schema(*, accepted: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Exercise exact emitted bytes and prove that the oracle detects drift."""
+    monkeypatch.setattr(protocol.secrets, "token_hex", lambda _: "sample")
+    outcome = Success(
+        {"ready": True},
+        status="accepted" if accepted else "succeeded",
+        job_id="job_sample" if accepted else None,
+        environment_id="env_sample" if accepted else None,
+        artifacts=("report",),
+        warnings=("sample",),
+    )
+    out = io.StringIO()
+    err = io.StringIO()
+    status = invoke(["doctor"], lambda _: outcome, stdout=out, stderr=err)
+    assert status == 0, "Unexpected failure"
+    assert not err.getvalue(), "Unexpected diagnostic"
+    _check_success(out.getvalue(), accepted=accepted)
+    body = json.loads(out.getvalue())
+    for key in body:
+        missing = body.copy()
+        del missing[key]
+        with pytest.raises(AssertionError, match="Invalid success schema"):
+            _check_success(json.dumps(missing), accepted=accepted)
+    for patch in ({"extra": True}, {"status": "error"}, {"truncated": 0}):
+        with pytest.raises(AssertionError, match="Invalid success schema"):
+            _check_success(json.dumps(body | patch), accepted=accepted)

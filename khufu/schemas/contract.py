@@ -12,7 +12,7 @@ from khufu.schemas.contract_fields import (
     container_path,
 )
 
-_ID = r"[a-z0-9][a-z0-9_-]*"
+IDENTIFIER = r"[a-z0-9][a-z0-9_-]*"
 _BINDING = r"[A-Za-z_][A-Za-z0-9_-]*(?:\.[A-Za-z_][A-Za-z0-9_-]*)*"
 _CODECS = {
     "postgres.application-uri": ("postgresql-uri", "postgresql-asyncpg-uri"),
@@ -84,8 +84,8 @@ def _postgres(services: Table) -> model.Postgres | None:
     if type(count) is not int or count < 1:
         raise ContractError(table.at("instances"))
     return model.Postgres(
-        table.text("database", _ID),
-        table.text("owner", _ID),
+        table.text("database", IDENTIFIER),
+        table.text("owner", IDENTIFIER),
         count,
         table.text("storage", r"[1-9][0-9]*(?:Ki|Mi|Gi|Ti)"),
     )
@@ -191,13 +191,13 @@ def _checks(table: Table) -> model.Checks:
     table.closed(*categories)
     return model.Checks(
         *(
-            table.strings(key, lambda text: bool(re.fullmatch(_ID, text)))
+            table.strings(key, lambda text: bool(re.fullmatch(IDENTIFIER, text)))
             for key in categories
         )
     )
 
 
-def _document(data: bytes) -> Table:
+def version_one_document(data: bytes) -> Table:
     """Separate malformed TOML from unknown schema versions.
 
     Returns
@@ -232,7 +232,7 @@ def decode(data: bytes) -> model.Contract:
     --------
     Calling decode with the section 6.2 example returns application corbusier.
     """
-    root = _document(data)
+    root = version_one_document(data)
     root.closed(
         "schema_version",
         "application",
@@ -249,7 +249,7 @@ def decode(data: bytes) -> model.Contract:
     services = root.child("services", optional=True)
     services.closed("postgres", "cache")
     return model.Contract(
-        root.text("application", _ID),
+        root.text("application", IDENTIFIER),
         model.Image(image.path("context"), image.path("dockerfile")),
         _chart(root.child("chart")),
         _postgres(services),

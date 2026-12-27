@@ -1,0 +1,130 @@
+"""Protect exact toolchain identity, strict workspace fields and safe diagnostics."""
+
+import dataclasses as dc
+import secrets
+import typing as typ
+
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+
+from khufu.domain.workspace import Toolchain
+from khufu.schemas import workspace
+from khufu.schemas.envelope import Exit
+
+if typ.TYPE_CHECKING:
+    import syrupy
+
+PIN = Toolchain("khufu-cli", "0.1.0", "a" * 64, "b" * 64)
+
+
+def document(pin: Toolchain = PIN, mappings: str = 'episodic = "../episodic"') -> bytes:
+    """Render a test pin separately from the caller's selection.
+
+    Returns
+    -------
+    bytes
+        A version 1 document.
+    """
+    return f"""schema_version = 1
+
+[toolchain]
+distribution = "{pin.distribution}"
+version = "{pin.version}"
+wheel_sha256 = "{pin.wheel_sha256}"
+release_lock_sha256 = "{pin.release_lock_sha256}"
+
+[applications]
+{mappings}
+""".encode()
+
+
+@pytest.mark.parametrize(
+    "version",
+    [
+        "latest",
+        "*",
+        "1.2.*",
+        ">=1.2.3",
+        "v1.2.3",
+        "1.02.3",
+        "1.2.3rc",
+        "1.2.3rc01",
+        "1.2.3+local",
+        "1.2.3 ",
+        "\uff11.2.3",
+        "https://example.com",
+    ],
+)
+def test_non_exact(version: str) -> None:
+    """Floating or non-canonical versions fail before identity comparison."""
+    with pytest.raises(workspace.WorkspaceError) as caught:
+        workspace.decode(document().replace(b"0.1.0", version.encode()))
+    problem = caught.value.failure
+    assert problem.code == "INVALID_TOOLCHAIN_PIN", "Wrong invalid pin code"
+    assert problem.field == "/toolchain/version", "Wrong version location"
+    assert problem.exit == Exit.INVALID_INPUT, "Wrong syntax exit"
+
+
+@given(
+    st.tuples(st.integers(0, 999), st.integers(0, 999), st.integers(0, 999)),
+    st.sampled_from(("", "rc0", "rc23")),
+)
+def test_exact_version(parts: tuple[int, int, int], suffix: str) -> None:
+    """An explicitly selected candidate keeps the complete version spelling."""
+    version = ".".join(map(str, parts)) + suffix
+    pin = dc.replace(PIN, version=version)
+    assert workspace.decode(document(pin)).toolchain == pin, "Exact version changed"
+
+
+@given(st.binary(min_size=32, max_size=32))
+def test_hash_case(value: bytes) -> None:
+    """Digest normalization is idempotent and preserves the independent lock."""
+    digest = value.hex()
+    raw = document().replace(PIN.wheel_sha256.encode(), digest.upper().encode())
+    pin = workspace.decode(raw).toolchain
+    assert pin.wheel_sha256 == digest, "Wrong wheel bytes"
+    assert pin.release_lock_sha256 == PIN.release_lock_sha256, "Lock was overwritten"
+    assert workspace.decode(document(pin)).toolchain == pin, (
+        "Non-idempotent normalization"
+    )
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "pointer"),
+    [
+        (b"khufu-cli", b"khufu", "/toolchain/distribution"),
+        (b"a" * 64, b"a" * 63, "/toolchain/wheel_sha256"),
+        (b"b" * 64, b"z" * 64, "/toolchain/release_lock_sha256"),
+        (b"schema_version = 1", b"schema_version = true", "/schema_version"),
+        (b"schema_version = 1", b"schema_version = 2", "/schema_version"),
+        (b"[applications]", b'[applications]\n"bad~/"="x"', "/applications/bad~0~1"),
+        (b'episodic = "../episodic"', b"", "/applications"),
+        (b'"../episodic"', b"false", "/applications/episodic"),
+        (b'"../episodic"', b'""', "/applications/episodic"),
+        (b"[toolchain]", b"[toolchain]\nsource = 1", "/toolchain/source"),
+        (b"[toolchain]", b"source = 1\n[toolchain]", "/source"),
+        (b"[toolchain]", b"[toolchain]\nversion = 1", ""),
+        (b"[toolchain]", b"\xff", ""),
+    ],
+)
+def test_invalid_document(old: bytes, new: bytes, pointer: str) -> None:
+    """Reject malformed input with an exact escaped field pointer."""
+    with pytest.raises(workspace.WorkspaceError) as caught:
+        workspace.decode(document().replace(old, new))
+    assert caught.value.failure.field == pointer, "Wrong malformed input location"
+
+
+def test_rejected_value(
+    snapshot: syrupy.SnapshotAssertion, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """A rejected value cannot reach diagnostics or output."""
+    secret = secrets.token_hex(18)
+    with pytest.raises(workspace.WorkspaceError) as caught:
+        workspace.decode(document().replace(b"khufu-cli", secret.encode()))
+    out, err = capfd.readouterr()
+    error = caught.value
+    if any(secret in text for text in (out, err, str(error), repr(error.failure))):
+        pytest.fail("Unsafe pin diagnostic")
+    assert error.failure.allowed == ("khufu-cli",), "Wrong distribution alternatives"
+    assert dc.asdict(error.failure) == snapshot, "Distribution error changed"

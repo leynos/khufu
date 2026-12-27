@@ -192,6 +192,36 @@ When values conflict, precedence from highest to lowest is: explicit flags,
 application contract, and packaged defaults. The platform lock is a hard
 compatibility constraint, not a layer in that order.
 
+### Workspace version 1
+
+Save `khufu.workspace.toml` alongside your checkout directories or in a
+separate directory. The following example uses illustrative hashes. Replace
+both with independently verified SHA-256 values for the exact release and
+version. These example values do not identify a published release.
+
+<!-- tested-example: workspace-v1 -->
+```toml
+schema_version = 1
+
+[applications]
+episodic = "../episodic"
+ghillie = "../ghillie"
+
+[toolchain]
+distribution = "khufu-cli"
+version = "0.1.0"
+wheel_sha256 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+release_lock_sha256 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+```
+
+The paths are relative to the workspace file. Each checkout must have a
+`.khufu.toml` declaring the mapped ID. An application cannot use its own
+contract to read a neighbouring checkout. The library rejects floating pins with
+`INVALID_TOOLCHAIN_PIN` and different selections with
+`TOOLCHAIN_PIN_MISMATCH`. Check the distribution, exact version, wheel and
+release requirements file before retrying. Never copy a mismatched pin into the
+expected identity to bypass verification.
+
 ## Validation workflow
 
 The planned workflow is a check, a plan, and a run. `doctor` is read-only.
@@ -280,6 +310,10 @@ Registration alone does not provide an executable service for every command. An
 invalid command or option returns exit 2. In machine mode the error code is
 `INVALID_ARGUMENTS` and the response omits the original argument text. A piped
 stdout selects machine mode even when stderr is a terminal.
+
+Requesting help for a command such as `plan create --help` shows the generated
+options and choices without starting an operation. In machine mode, read the
+text from `result.help` and the matching paths from `result.commands`.
 
 Non-interactive use is the default: ordinary commands do not prompt, and
 missing inputs fail before side effects. JSON is the non-TTY default and is
