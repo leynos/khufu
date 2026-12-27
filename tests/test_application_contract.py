@@ -20,6 +20,7 @@ if typ.TYPE_CHECKING:
 
 FIXTURES = Path(__file__).parent / "fixtures/contracts"
 EXAMPLE = (FIXTURES / "corbusier.toml").read_bytes()
+_MINIMAL = EXAMPLE.split(b"[services.postgres]")[0]
 FORBIDDEN = (
     "cluster_engine",
     "kind",
@@ -176,14 +177,34 @@ def test_optional_fields(extra: str, field: str) -> None:
     assert caught.value.failure.field == field, "Wrong optional input"
 
 
+@pytest.mark.parametrize(
+    ("present", "missing"),
+    [("ingress_enabled", "ingress_host"), ("ingress_host", "ingress_enabled")],
+)
+def test_incomplete_ingress(present: str, missing: str) -> None:
+    """Identify the absent binding whichever half of the pair is supplied."""
+    with pytest.raises(ContractError) as caught:
+        decode(_MINIMAL + f'{present} = "network.switch"'.encode())
+    expected = f"/chart/bindings/{missing}"
+    assert caught.value.failure.field == expected, "Wrong missing binding"
+
+
+def test_complete_ingress() -> None:
+    """Preserve both application-defined paths in their respective roles."""
+    bindings = decode(
+        _MINIMAL
+        + b'ingress_enabled = "network.enabled"\n'
+        + b'ingress_host = "network.hostname"\n'
+    ).chart.bindings
+    assert bindings.ingress_enabled == "network.enabled", "Lost ingress switch"
+    assert bindings.ingress_host == "network.hostname", "Lost ingress host"
+
+
 def test_minimal_contract() -> None:
     """A stateless application does not acquire a database by default."""
-    minimal = EXAMPLE.split(b"[services.postgres]")[0]
-    with pytest.raises(ContractError) as caught:
-        decode(minimal + b'ingress_enabled="ingress.enabled"')
-    expected = "/chart/bindings/ingress_host"
-    assert caught.value.failure.field == expected, "Incomplete ingress accepted"
-    result = decode(minimal)
+    result = decode(_MINIMAL)
+    assert result.chart.bindings.ingress_enabled is None, "Invented ingress switch"
+    assert result.chart.bindings.ingress_host is None, "Invented ingress host"
     assert result.postgres is None, "Unexpected postgres service"
     assert result.cache is None, "Unexpected cache service"
     assert not result.environment, "Unexpected environment"

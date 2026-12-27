@@ -1,4 +1,8 @@
-"""Immutable application requirements, independent of TOML and the filesystem."""
+"""Describe immutable application requirements independently of TOML and I/O.
+
+The schema decoder constructs these values for discovery. Consumers can
+inspect service and chart requirements without accessing the checkout.
+"""
 
 import dataclasses as dc
 

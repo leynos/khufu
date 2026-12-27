@@ -1,4 +1,9 @@
-"""Check repository-relative inputs against one canonical consumer root."""
+"""Provide filesystem access to a single consumer checkout for discovery.
+
+Checkout implements khufu.ports.contract.ContractSource. Check relative
+references with khufu.schemas.contract_fields.checkout_path, then resolve
+symlinks and verify containment and file kinds under the canonical root.
+"""
 
 import typing as typ
 
