@@ -99,7 +99,9 @@ def _safe_report(left: str, right: str, size: int, escape: str) -> bool:
 @given(actions=st.lists(st.sampled_from(["emit", "drop", "close"]), max_size=24))
 def test_worker_history(actions: list[str]) -> None:
     """Only accepted writes reach the logger and the first close drains once."""
+    delivered: list[str] = []
     logger = mock.Mock()
+    logger.configure_mock(info=delivered.append)
     stream = mock.Mock(failed=False)
     with (
         mock.patch.object(adapter.femto, "FemtoLogger", return_value=logger),
@@ -108,7 +110,7 @@ def test_worker_history(actions: list[str]) -> None:
         worker = adapter.Diagnostics()
         closed = False
         healthy = True
-        writes = 0
+        attempted: list[str] = []
         for action in [*actions, "emit", "close", "close", "emit"]:
             if action == "close":
                 assert worker.close() is healthy, "Close lost sticky state"
@@ -116,12 +118,12 @@ def test_worker_history(actions: list[str]) -> None:
                 continue
             logger.configure_mock(**{"get_dropped.return_value": int(action == "drop")})
             if healthy and not closed:
-                writes += 1
+                attempted.append(action)
                 healthy = action != "drop"
-            assert worker.emit("probe") is (healthy and not closed), (
+            assert worker.emit(action) is (healthy and not closed), (
                 "Emission state diverged"
             )
-            assert logger.info.call_count == writes, "Unexpected write"
+            assert delivered == attempted, "Unexpected delivery history"
         logger.flush_handlers.assert_called_once()
         logger.clear_handlers.assert_called_once()
         stream.handler.close.assert_called_once()

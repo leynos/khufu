@@ -338,7 +338,8 @@ def _verify_worker(
     assert result == (7, True), "Diagnostic delivery changed the outcome"
     assert not out, "Unexpected stdout"
     assert json.loads(message)["fields"]["stage"] == "safe", "Lost safe field"
-    assert message in err, "Missing worker output"
+    assert err.rstrip().endswith(message), "Unexpected worker output"
+    assert message == serialize(event, credentials), "Worker changed the safe record"
 
 
 @pytest.mark.timeout(8)
@@ -377,3 +378,22 @@ def test_publication_result(*, accepted: bool) -> None:
     assert original is outcome, "Outcome replaced"
     assert queued is accepted, "Sink result lost"
     sink.emit.assert_called_once_with('{"message":"probe","fields":{}}')
+
+
+@pytest.mark.timeout(8)
+@pytest.mark.parametrize("case", ["overlap", "empty", "duplicate", "encoded"])
+@private_report("Multiple credential redaction failed")
+def test_registrations(case: str, capfd: pytest.CaptureFixture[str]) -> None:
+    """Mask a whole credential once without corrupting surrounding text."""
+    secret = secrets.token_hex(18)
+    encoded = base64.b64encode(secret.encode()).decode("ascii")
+    other = {"overlap": secret[:-1], "empty": "", "encoded": encoded}
+    credentials = (other.get(case, secret), secret)
+    value = encoded if case == "encoded" else secret
+    event = Event(value, {"stage": "safe", "note": f"before {value} after"})
+    expected = {"stage": "safe", "note": "before [redacted] after"}
+    rendered = serialize(event, credentials)
+    _verify_worker(event, capfd, (secret,), credentials)
+    record = {"message": "[redacted]", "fields": expected}
+    assert json.loads(rendered) == record, "Masking changed safe text"
+    assert rendered == serialize(event, (secret,)), "Repeated spelling changed output"

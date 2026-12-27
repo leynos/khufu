@@ -373,16 +373,21 @@ allowed. The check does not analyse attribute access at runtime.
 
 ### Application diagnostics
 
-Use `khufu.application.publication.publish_diagnostic` with the original
-command outcome, an application `Event` and an explicitly owned `Diagnostics`
-sink. Unpack the result as `outcome, accepted`. The first item preserves the
-original object. The second reports sink acceptance and is false for invalid
-events, rejected writes and ordinary diagnostic exceptions. Pass known
-credentials separately for removal from text and keys. The serializer removes
-sensitive subtrees, URLs and known literal, percent-encoded and base64 forms
-before dispatch. Percent escape hex digits can use either case. Credential
-fields include access keys, private keys, passphrases and password hashes.
-Never include raw process output or unregistered secrets in free text.
+Construct `khufu.adapters.diagnostics.Diagnostics()` at the composition
+boundary. The caller owns that instance and passes it through the
+`khufu.ports.diagnostics.DiagnosticSink` port. Call
+`khufu.application.publication.publish_diagnostic` with the original command
+outcome, a `khufu.application.diagnostics.Event` and the sink. Publication calls
+`khufu.application.diagnostics.serialize` before invoking the sink. Unpack the
+result as `outcome, accepted`. The first item preserves the original object.
+The second reports sink acceptance and is false for invalid events, rejected
+writes and ordinary diagnostic exceptions. Pass known credentials separately
+for removal from text and keys. The serializer removes sensitive subtrees, URLs
+and known literal, percent-encoded and base64 forms before dispatch. It ignores
+empty registrations, deduplicates spellings and masks longer spellings first to
+avoid leaving a visible suffix. Percent escape hex digits can use either case.
+Credential fields include access keys, private keys, passphrases and password
+hashes. Never include raw process output or unregistered secrets in free text.
 Unsupported values invalidate the observation.
 
 Serialize access and call `close()` in a finally block. The adapter flushes,

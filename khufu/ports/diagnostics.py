@@ -1,4 +1,8 @@
-"""Outbound diagnostic contract for already redacted messages."""
+"""Outbound diagnostic contract for already redacted messages.
+
+The application publishes safe records through DiagnosticSink. The
+khufu.adapters.diagnostics.Diagnostics adapter supplies the stderr worker.
+"""
 
 import typing as typ
 

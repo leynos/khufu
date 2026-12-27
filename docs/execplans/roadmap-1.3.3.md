@@ -1,7 +1,7 @@
 # 1.3.3. Redact diagnostic events before handler dispatch
 
-Status: IMPLEMENTED. The worker repair passed local gates. Hosted run
-identities and review outcomes are tracked on PR #63.
+Status: Awaiting renewal of integrated checks. Local and hosted gates passed at
+`1a75852` on PR #63. Assessment 8123649858 covered that revision.
 
 ## Purpose and conformance basis
 
@@ -32,7 +32,7 @@ output. The serializer cannot infer arbitrary secrets from untrusted prose.
 ## Tolerances
 
 Measure staged net lines against 529931e with
-`git diff --cached --numstat 529931e`. Allow 1060 code lines including tests
+`git diff --cached --numstat 529931e`. Allow 1100 code lines including tests
 and features, 70 documentation lines excluding this plan, no configuration
 changes. Reassess before expanding scope or budget. Keep each file below 400
 lines.
@@ -95,6 +95,13 @@ application results.
 - [x] Verify review regressions on a real worker.
 - [x] Worker repair passed all local gates, including 287 tests with one
       pytest worker and unchanged deadlines.
+- [x] Include the test reporting helper at `1328b23`. All 314 tests and
+      hosted runs 52126803308 and 52126803381 passed.
+- [x] Verify the nested mutation repair at `1a75852` with 314 tests and
+      hosted runs 52128339743 and 52128339778.
+- [x] Verify four multiple-registration cases with the real worker and safe
+      failure controls. All 67 focused tests passed.
+- [ ] Renew integrated gates and hosted checks for the registration coverage.
 
 ## Surprises & discoveries
 
@@ -108,8 +115,10 @@ results independent of the diagnostic queue.
 
 ## Outcomes & retrospective
 
-The 20 focused tests and all repository gates passed at 0c0df69 (240 tests).
-The audit excluded the unpublished local project. CodeScene delta was clear.
+The candidate `1a758528c662cad5b967b32c65b5de3d9cdfc4b9` passed the 63 focused
+cases and all local gates, including 314 tests. The audit excluded the
+unpublished local project. Hosted Act Validation and CI passed. Assessment
+8123649858 found no remaining in-scope defect on that head.
 
 ## Revision note
 
@@ -349,3 +358,29 @@ in the captured reports. The parent inspected both streams in memory and
 discarded them. With controls removed, all 63 focused cases passed. Ruff and ty
 passed and CodeScene scored the changed module 10.00. The total including
 features is 1047 of 1060 lines against `529931e`.
+
+## Multiple credential registrations
+
+Reassess before expanding. With 13 lines left, raise the net code and fixture
+allowance to 1100 lines for overlapping, empty and duplicate registrations at
+the serializer and real worker, plus generated delivery history checks. Keep
+the existing 70-line documentation allowance and the same public interfaces.
+
+Exercise the long value with a registered prefix, an empty registration, a
+repeated registration and a base64 spelling shared by two registrations.
+Require exactly one mask in the message, preserved adjacent text in the note,
+the same result as a single registration, matching callback and stderr output
+and empty stdout. Compare generated delivery histories by message sequence.
+Retain the drain and close counts to detect repeated cleanup.
+
+Run the registration cases in fresh Python processes with
+`--tb=long --showlocals`. Replace descending order with ascending order for the
+overlap case, then bypass the empty guard for the empty case. Separately
+forward a canary to the real handler and force a failed close after draining.
+Each mutation exited 1 with a fixed reason. The parent checked both streams in
+memory for the canary, its prefix and its base64 spelling and found none.
+Discard all child output. Without mutations,
+`uv run --locked pytest tests/test_diagnostics*.py -q --tb=no` passed 67 tests.
+Ruff, ty, DF12 Pylint, Nose and Skylos passed. CodeScene scored each changed
+Python module 10.00. The staged change against `529931e` uses 1077 net code and
+fixture lines and 28 documentation lines outside this plan.

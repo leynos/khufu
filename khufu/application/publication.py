@@ -1,4 +1,8 @@
-"""Publish sanitized diagnostics independently of application outcomes."""
+"""Publish sanitized diagnostics independently of application outcomes.
+
+Serialize before offering a record to the DiagnosticSink port. The caller
+retains the original outcome and owns the adapter's lifetime.
+"""
 
 import contextlib
 import typing as typ
