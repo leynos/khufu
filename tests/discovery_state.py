@@ -7,6 +7,7 @@ interpreter to detect checkout access, hook execution and network effects.
 """
 
 import typing as typ
+from pathlib import PurePosixPath
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
@@ -85,6 +86,7 @@ def expected_contract(name: str) -> dict[str, object]:
         "cache_requirements": None,
         "persistence_required": False,
         "writable_mounts": int(first),
+        "writable_paths": [str(PurePosixPath("/", "tmp"))] if first else [],
     }
 
 

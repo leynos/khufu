@@ -92,7 +92,7 @@ workspace pin and mapping semantics. This task is narrower and should reuse its
 composition work and the 1.4.3 wire bounds.
 
 - Files: stop above 20 changed non-ExecPlan files.
-- Code: allow 450 production and 900 test lines after the review below.
+- Code: allow 450 production and 920 test lines after the review below.
 - Configuration: stop above 80 net lines.
 - Documentation: stop above 160 net lines, excluding ExecPlans.
 - Interface: stop if a second dispatcher or public execution API is needed.
@@ -699,4 +699,63 @@ uv run --locked pytest -q tests/test_installed_context.py tests/test_app_discove
 All 292 tests and four snapshots passed (exit 0,
 `/tmp/khufu-154-review-focused.out`). Ruff, ty, Pylint, Interrogate, DF12,
 Vulture and Nose passed. CodeScene scored the eight changed Python files 10.00.
-Full gates and requalification on the restacked parents remain due.
+The following receipt records the full gates on this candidate.
+
+### Combined qualification on a436af3
+
+The combined candidate `a436af34e49005bf649c75b63ebe648847016214` had source
+tree `ebdffc497679a1f5425c0922889a651e60635331` and package subtree
+`6e63a89495e6778072cc5def4d8b08a0d5b29dd7`, matching the installed wheel above.
+Each command below exited zero. The suite passed 811 tests and ten snapshots.
+Logs use `/tmp/<target>-khufu154-repairs.out`.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+Hosted [CI](https://github.com/leynos/khufu/actions/runs/52149737184) and
+[Act validation](https://github.com/leynos/khufu/actions/runs/52149737261)
+passed on this head.
+
+### Container path disclosure after assessment 8127087076
+
+The lead approved projecting the validated container paths and increasing the
+test allowance to 920 lines for equal-count replacements and stale
+continuations. Against `09fed6c`, this change uses 387 production lines, 918
+test lines, 124 documentation lines and 37 fixture and snapshot lines across 19
+files excluding this plan. Keep the existing count. Include the ordered
+`writable_paths` array only in public details and expanded context. Never
+resolve these container paths against the host. Checkout paths, credentials and
+raw Secret sources stay private.
+
+Both consumer comparisons and the initial path check failed against the
+previous projection (exit 1). The independent `test_mount_change` now changes
+only the Episodic container path from `/tmp` to `/var/cache`, compares the
+entire detail and checks that the original detail cursor becomes stale.
+Replacing every non-empty path array with the constant `("/tmp",)` in both
+projections failed the changed-path comparison (exit 1). The focused command
+above passed 293 tests and four snapshots. Ruff, ty, Pylint, Interrogate, DF12,
+Vulture and Nose passed. CodeScene scored the three changed files 10.00.
+
+Repeated the installed commands above with staged tree
+`c2e0a25470e193808c3e55b8375f59ef80a9affb`, package
+`c1c755316c6dcfb7d08e53ccece910acb639294b` and unchanged lock. Wheel SHA-256
+`96b0d4bd5923385f5f8a35a4aa9674f1776324de9bb374dbf32b6fb47d32746c` passed both
+pinned consumers. The first probe incorrectly accessed the result twice.
+Correcting the probe and repeating the clean installation produced the same
+digest. The list remained 341 bytes. Episodic get and selected context measured
+881 and 2,439 bytes. Ghillie measured 869 and 2,426 bytes. Changing only the
+private Episodic fixture path gave 887 and 2,445 bytes with the same mount
+count. After restoration, the Ghillie Dockerfile escape gave exit 2 and a
+214-byte error. Episodic get still passed in 881 bytes. Restored the
+Dockerfile. Logs use `/tmp/khufu-154-mount-<case>.out` for `red`, `control`,
+`focused`, `probe-error` and `wheel`. The repaired candidate still requires
+full gates and qualification after restacking.

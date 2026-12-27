@@ -99,6 +99,7 @@ def public_contract(
         else None,
         persistence_required=contract.storage.persistence_required,
         writable_mounts=len(contract.storage.writable_paths),
+        writable_paths=contract.storage.writable_paths,
         codecs={item.name: item.codec for item in contract.environment},
         chart_binding=bindings.application_secret,
         variables=[item.name for item in contract.environment],

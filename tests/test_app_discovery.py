@@ -368,3 +368,19 @@ def test_unreadable_workspace(
         "Wrong lookup failure"
     )
     assert str(workspace) not in text, "Private workspace path disclosed"
+
+
+def test_mount_change(workspace: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """A changed mount with the same count invalidates the expanded cursor."""
+    args = ("agent-context", "--detail", "--limit", "1")
+    cursor = json.loads(_invoke(capsys, 0, *args))["next_cursor"]
+    assert cursor, "No continuation"
+    get = ("app", "get", "episodic")
+    before = json.loads(_invoke(capsys, 0, *get))["result"]
+    (mount,) = before["writable_paths"]
+    path = workspace / "episodic/.khufu.toml"
+    path.write_bytes(path.read_bytes().replace(mount.encode(), b"/var/cache"))
+    after = json.loads(_invoke(capsys, 0, *get))["result"]
+    assert after == {**before, "writable_paths": ["/var/cache"]}, "Lost mount change"
+    stale = _invoke(capsys, 5, *args, "--cursor", cursor)
+    assert json.loads(stale)["error"]["code"] == "STALE_PAGE", "Stale mount accepted"

@@ -765,9 +765,11 @@ only its checkout. The result includes image and optional ingress chart
 bindings, the application Secret binding name, environment variable names,
 service families, codecs, check identifiers and health endpoints. It includes
 PostgreSQL database and owner identifiers, instance count and storage, cache
-protocol and topology, writable mount count and persistence requirements.
-Credentials, raw Secret sources, mount paths and checkout paths stay private.
-An unknown ID returns `APPLICATION_NOT_FOUND` with exit 4.
+protocol and topology, writable mount count and persistence requirements. The
+`writable_paths` array lists the absolute paths inside the container in
+declaration order. It is empty when no writable mounts are required. Host
+paths, checkout paths, credentials and raw Secret sources stay private. An
+unknown ID returns `APPLICATION_NOT_FOUND` with exit 4.
 
 The default agent context lists application IDs. Use `--application` for one
 application or `--detail` for all applications. Follow the returned cursor with

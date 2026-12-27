@@ -661,7 +661,9 @@ expanded agent context. Do not serialize domain records wholesale. The
 validated source vocabulary is closed, so `postgres` and `cache` identify the
 dependency without copying credential references. Preserve the chart keys in
 `image_bindings` and the optional `ingress_bindings` pair. A null pair means
-the contract declares no ingress mapping.
+the contract declares no ingress mapping. Project only the validated container
+paths from `storage.writable_paths`. Preserve the existing `writable_mounts`
+count and keep host paths and checkout inputs out of the response.
 
 The default context contains IDs. Expanded contexts paginate public contracts
 in a separate array alongside the other record groups. Include those records in

@@ -468,11 +468,14 @@ Container mount names follow filesystem rules independently. Optional
 `checks.migrations`, `checks.fixtures` and `checks.functional` contain ordered
 check IDs. They grant no execution authority. Optional `storage.writable_paths`
 contains absolute container paths, while `storage.persistence_required`
-defaults to false. Arrays contain distinct entries and default to empty. Parent
-traversal is invalid in all paths. Discovery validates checkout-relative paths
-against the canonical consumer root, including symlinks, and checks file and
-directory kinds. This is a snapshot of the checkout. Execution must revalidate
-inputs before use.
+defaults to false. Application detail and expanded agent context expose the
+ordered container paths and their count. Summary listings omit them. Never
+resolve them against the host or return checkout paths in the projection.
+Arrays contain distinct entries and default to empty. Parent traversal is
+invalid in all paths. Discovery validates checkout-relative paths against the
+canonical consumer root, including symlinks, and checks file and directory
+kinds. This is a snapshot of the checkout. Execution must revalidate inputs
+before use.
 
 ### 6.3. Checks and trust
 
