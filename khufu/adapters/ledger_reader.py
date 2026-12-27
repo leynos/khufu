@@ -1,0 +1,176 @@
+"""Read the ledger through one SQLite connection owned by the opener.
+
+The ledger adapter reuses these queries for both independent observers and
+writers. The schema codec restores references, and job_history decodes
+ordered transitions. This module cannot reserve or migrate the database.
+"""
+
+import sqlite3
+import typing as typ
+
+from khufu.adapters import job_history
+from khufu.adapters.ledger_schema import (
+    TABLES,
+    bind_digest,
+    decode_event,
+    restore_digest,
+)
+from khufu.domain import ledger as model
+
+if typ.TYPE_CHECKING:
+    from khufu.domain.jobs import Change
+    from khufu.domain.ledger import Digest
+
+
+class SQLiteReader:
+    """Typed queries shared by observers and transactional writers."""
+
+    def __init__(self, db: sqlite3.Connection) -> None:
+        """Retain the connection for this context only."""
+        self._db = db
+
+    def _query(self, sql: str, values: tuple[bytes, ...]) -> list[tuple]:
+        """Translate failures while SQLite is reading the result.
+
+        Returns
+        -------
+        list[tuple]
+            Rows materialized before leaving the storage boundary.
+
+        Raises
+        ------
+        LedgerError
+            If the query or row retrieval fails.
+        """
+        try:
+            return self._db.execute(sql, values).fetchall()
+        except sqlite3.Error:
+            message = "ledger query failed"
+            raise model.LedgerError(message) from None
+
+    def lookup[T: model.Record](self, kind: type[T], *identity: Digest) -> T | None:
+        """Find a row, for example store.lookup(Environment, digest).
+
+        Returns
+        -------
+        T | None
+            A typed record if present.
+
+        Invalid references or unavailable storage propagate LedgerError.
+        """
+        table = TABLES[kind]
+        clause = " AND ".join(f"{col}=?" for col in table.key.split(","))
+        rows = self._query(
+            " ".join(("SELECT * FROM", table.name, "WHERE", clause)),
+            tuple(map(bind_digest, identity)),
+        )
+        if not rows:
+            return None
+        (row,) = rows
+        if kind is model.Event:
+            return typ.cast("T", decode_event(row[1:]))
+        return kind(*(restore_digest(part) for part in row))
+
+    def _references[T: (model.Plan, model.Inventory, model.Step, model.Artefact)](
+        self, kind: type[T], parent: Digest
+    ) -> tuple[T, ...]:
+        """Read a two-digest relation using its closed table declaration.
+
+        Returns
+        -------
+        tuple[T, ...]
+            Records matching the parent in stable child order.
+        """
+        table = TABLES[kind]
+        child, owner = table.columns.split(",")
+        sql = " ".join((
+            "SELECT",
+            child,
+            "FROM",
+            table.name,
+            "WHERE",
+            owner,
+            "=? ORDER BY 1",
+        ))
+        rows = self._query(sql, (bind_digest(parent),))
+        return tuple(kind(restore_digest(row[0]), parent) for row in rows)
+
+    def owned[T: (model.Plan, model.Inventory)](
+        self, kind: type[T], environment: Digest
+    ) -> tuple[T, ...]:
+        """Enumerate scoped references, for example store.owned(Plan, owner).
+
+        Returns
+        -------
+        tuple[T, ...]
+            Plans or resources in digest order.
+
+        Raises
+        ------
+        LedgerError
+            On invalid relations, malformed references or unavailable storage.
+        """
+        if kind not in {model.Plan, model.Inventory}:
+            message = "invalid environment relation"
+            raise model.LedgerError(message)
+        return self._references(kind, environment)
+
+    def steps(self, job: Digest) -> tuple[model.Step, ...]:
+        """Enumerate steps, for example store.steps(job_id).
+
+        Returns
+        -------
+        tuple[model.Step, ...]
+            All steps for this job in digest order.
+
+        Invalid references or unavailable storage propagate LedgerError.
+        """
+        return self._references(model.Step, job)
+
+    def artefacts(self, event: Digest) -> tuple[model.Artefact, ...]:
+        """Enumerate artefacts, for example store.artefacts(event_id).
+
+        Returns
+        -------
+        tuple[model.Artefact, ...]
+            All artefacts for this event in digest order.
+
+        Invalid references or unavailable storage propagate LedgerError.
+        """
+        return self._references(model.Artefact, event)
+
+    def events(self, job: Digest) -> tuple[model.Event, ...]:
+        """Read a job history, for example store.events(job.job).
+
+        Returns
+        -------
+        tuple[model.Event,...]
+            Intent and outcome records in commit order.
+
+        Invalid references or unavailable storage propagate LedgerError.
+        """
+        rows = self._query(
+            "SELECT event,events.step,kind FROM events "
+            "JOIN steps USING(step) WHERE job=? ORDER BY sequence",
+            (bind_digest(job),),
+        )
+        return tuple(decode_event(row) for row in rows)
+
+    def history(self, job: Digest) -> tuple[Change, ...]:
+        """Read typed changes in order.
+
+        Returns
+        -------
+        tuple[Change,...]
+            The immutable replay sequence.
+
+        Raises
+        ------
+        LedgerError
+            On inaccessible history, an unknown job or legacy evidence.
+        """
+        try:
+            return job_history.history(self._db, job)
+        except sqlite3.Error:
+            message = "ledger unavailable"
+            raise model.LedgerError(message) from None

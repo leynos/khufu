@@ -88,16 +88,28 @@ def test_recover_missing_resource(tmp_path: Path) -> None:
         assert recovered.lookup(m.Job, job.job) == job, "Job metadata changed"
 
 
+def _private_object(objects: Path) -> tuple[m.Digest, Path]:
+    """Start refusal tests with a matching private object.
+
+    Returns
+    -------
+    tuple[m.Digest, Path]
+        Content reference and its initial unaliased file.
+    """
+    objects.mkdir(mode=0o700, parents=True)
+    reference = m.Digest.of(b"reviewed")
+    target = objects / reference.value.hex()
+    target.touch(mode=0o600)
+    target.write_bytes(b"reviewed")
+    return reference, target
+
+
 def test_object_ancestry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Relative and traversing references cannot bypass repository ancestors."""
     (tmp_path / ".git").touch()
     nested = tmp_path / "subdirectory"
     objects = nested / "objects"
-    objects.mkdir(mode=0o700, parents=True)
-    reference = m.Digest.of(b"object")
-    target = objects / reference.value.hex()
-    target.touch(mode=0o600)
-    target.write_bytes(b"object")
+    reference, _ = _private_object(objects)
     read = partial(read_object, objects)
     monkeypatch.chdir(nested)
     with pytest.raises(m.LedgerError, match="invalid ledger path"):
@@ -116,3 +128,26 @@ def test_substitute_reader() -> None:
     data[expected] = b"changed"
     with pytest.raises(m.LedgerError, match="object mismatch"):
         resolve(data.__getitem__, expected)
+
+
+@pytest.mark.parametrize(
+    ("defect", "reason"),
+    [
+        ("file", "unsafe ledger permissions"),
+        ("directory", "unsafe ledger permissions"),
+        ("alias", "linked ledger file"),
+    ],
+)
+def test_object_privacy(tmp_path: Path, defect: str, reason: str) -> None:
+    """Matching content does not authorize public or hard-linked objects."""
+    objects = tmp_path / "objects"
+    reference, target = _private_object(objects)
+    match defect:
+        case "alias":
+            (tmp_path / "alias").hardlink_to(target)
+        case "file":
+            target.chmod(0o644)
+        case "directory":
+            objects.chmod(0o755)
+    with pytest.raises(m.LedgerError, match=reason):
+        resolve(partial(read_object, objects), reference)

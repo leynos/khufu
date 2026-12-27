@@ -483,3 +483,29 @@ integration are separate.
 uv run --locked pytest -q tests/test_job*.py tests/test_step_intents.py \
   tests/test_ledger*.py tests/test_import_boundaries*.py --tb=short
 ```
+
+### Integration with the WAL setup and exception repair
+
+The staged integration of `a9e5b4af1886d112d432e98bdfb0d93064eb1518` and
+`e0a6e8ed450536c724e874d1e1f9e3dde4e43679` verifies foreign keys on both
+connection types. A blocked WAL switch reports `ledger busy`. A blocked
+migration reports `ledger migration v2 busy`. Both preserve journal mode and
+version. The version 2 migration and the job history writer now translate only
+their own SQLite failures. A caller's SQLite exception retains its identity and
+rolls back pending work.
+
+The combined adapter exceeded the file limit. Moving typed queries into
+`ledger_reader.SQLiteReader` keeps the writer and connection module at 244
+lines and the reader at 176 lines. Both history and record queries use the
+adapter's checked reference decoder. No schema or port changes were needed.
+
+A new test writes history for a valid job followed by an absent job. It
+requires rollback of the first write, a bounded failure and a successful retry
+observed from a fresh reader. Removing the history writer's exception
+translation in memory exposed a raw foreign-key failure and failed this test
+(pytest exit 1). The focused command above passed 216 tests (exit 0). Ruff, ty,
+Pylint, DF12, interrogate, Skylos, Vulture and Nose passed. CodeScene scored
+all six checked Python modules 10.00.
+
+The staged repair on `a9e5b4a+e0a6e8e` passed all nine local gates, including
+636 tests. Hosted checks and review remain separate.

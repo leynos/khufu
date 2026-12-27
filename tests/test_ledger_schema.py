@@ -242,14 +242,23 @@ def test_complete_record_mapping() -> None:
     assert len(names) == len(kinds), "Two records share a table"
 
 
-def test_busy_migration(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("mode", "reason"),
+    [("DELETE", r"^ledger busy$"), ("WAL", r"^ledger migration v2 busy$")],
+)
+def test_busy_migration(tmp_path: Path, mode: str, reason: str) -> None:
     """Hold the writer reservation across another connection's migration."""
     path = tmp_path / "ledger.db"
     path.touch(mode=0o600)
     with contextlib.closing(sqlite3.connect(path)) as rival:
-        rival.execute("PRAGMA journal_mode=WAL")
+        assert rival.execute(f"PRAGMA journal_mode={mode}").fetchone() == (
+            mode.lower(),
+        ), "Wrong contention stage"
         rival.execute("BEGIN IMMEDIATE")
-        require_refusal(tmp_path, reason=r"^ledger migration v2 busy$")
+        require_refusal(tmp_path, reason=reason)
+        assert rival.execute("PRAGMA journal_mode").fetchone() == (mode.lower(),), (
+            "Journal changed"
+        )
         assert rival.execute("PRAGMA user_version").fetchone() == (0,), (
             "Version changed"
         )

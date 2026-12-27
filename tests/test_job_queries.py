@@ -68,3 +68,23 @@ def test_read_failure(tmp_path: Path) -> None:
     assert denied, "SQLite did not reach the protected read"
     with read_ledger(tmp_path) as reopened:
         assert reopened.history(JOB) == (j.State.RUNNING,), "Failed read lost state"
+
+
+def test_failed_history_insert(tmp_path: Path) -> None:
+    """An adapter-owned foreign-key failure must roll back prior job changes."""
+    missing = Digest.of(b"absent")
+    with ledger(tmp_path) as writer:
+        enqueue(writer)
+
+        def record_orphan() -> None:
+            """Try to append history for a valid job and then an absent one."""
+            with writer.transaction():
+                writer.record(JOB, j.State.RUNNING, None)
+                writer.record(missing, j.State.RUNNING, None)
+
+        with pytest.raises(LedgerError, match=r"^ledger transaction failed$"):
+            record_orphan()
+        assert not writer.history(JOB), "Failed batch left a partial history"
+        advance(writer, JOB, j.State.RUNNING)
+    with read_ledger(tmp_path) as reader:
+        assert reader.history(JOB) == (j.State.RUNNING,), "Retry lost or duplicated"
