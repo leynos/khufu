@@ -13,6 +13,7 @@ accepted = []
 [patterns]
 ignore = [
   # Preserve the version 1.0 wire key in design section 10.2.
+  '(?m)^ +artifacts: tuple\[str, \.\.\.\] = \(\)$',
   '(?m)^ +artifacts=outcome\.artifacts,$',
   "(?m)^ +'artifacts': list[(]\\[$",
   # The vendored uv_gate.py lists uv's short flags (-U, -P, -n) as the string

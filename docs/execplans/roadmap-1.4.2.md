@@ -210,6 +210,6 @@ serialization failure controls.
 
 The initial 310 tests and local gates passed. The integrated spelling check
 then flagged the wire key in the tracked serializer and two snapshots. Preserve
-the exact section 10.2 spelling with two line-specific exceptions. Allow these
-configuration changes and the generated spelling configuration without changing
-the vocabulary or the dependency set.
+the exact section 10.2 spelling with three line-specific exceptions. Allow
+these configuration changes and the generated spelling configuration without
+changing the vocabulary or the dependency set.
