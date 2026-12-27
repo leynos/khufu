@@ -1,6 +1,6 @@
 # 1.2.2. Capture Corbusier operator hosting
 
-Status: IMPLEMENTED. Local and hosted gates passed on `5c516c2`.
+Status: IMPLEMENTED. Preflight review repairs await repository gates.
 
 ## Purpose and conformance basis
 
@@ -32,9 +32,9 @@ Do not infer ownership of existing resources from names.
 ## Tolerances (exception triggers)
 
 Measure net additions with `git diff --numstat 568e19d` after staging. Exclude
-ExecPlans. Allow 230 lines of test and Make code for decoding and exercising
+ExecPlans. Allow 320 lines of test and Make code for decoding and exercising
 the record, 160 lines of configuration for one TOML fixture covering both
-services and the chart, and 40 lines of documentation for roadmap and
+services and the chart, and 50 lines of documentation for roadmap and
 provenance. Reassess before exceeding any category or altering contracts.
 
 ## Risks
@@ -243,3 +243,33 @@ The combined tree `f5a66a7d` from `158423f` and `bf4d5c3` passed all nine local
 Make gates, including 285 tests. The audit excluded the unpublished package.
 Logs are at `/tmp/<target>-khufu-roadmap-1.2.2-merged-bf4d5c3.out`. Both
 baseline procedures remain separate in the developer guide.
+
+### Automated preflight after PR review
+
+Hosted Act validation 52139452379 and lint-test 52139452356 passed on
+`105fe2856ee6d4716b9a0eda4fc7c9c9628c0f8a`. Review identified that manual
+preflight controls alone cannot detect a regression during ordinary pytest.
+Measure this change against the integrated base `bf4d5c3`, excluding the landed
+Episodic work. The previous 182 lines of tests and Make logic leave 48 of 230.
+Allow 320 lines in total to exercise the real Make recipe, Git tree lookup and
+archive extraction against a temporary repository. Allow 50 guide lines to
+distinguish automated and manual evidence. Retain the real render as a separate
+consumer gate.
+
+The positive case writes a temporary Git tree, edits the working copy and
+requires the recorder to forward the archived value. The negative cases check
+the Make exit, diagnostic, absence of the invocation marker and absence of
+archive setup. A first mutation removing the repository argument only from the
+revision lookup still reached the later Git archive command. Its diagnostic
+matched the intended refusal. The archive setup check now catches that defect
+before the Helm sentinel. Separately removing the empty setting, absolute path
+or tree checks also failed their respective controls.
+
+All ten focused tests passed with the original recipe. The separate
+`make test-corbusier-render` gate passed against the local Corbusier repository
+at tree `7694372837d2513dce395113ba8314e2239450ab`. Ruff, ty, interrogate,
+Pylint, DF12 lint and Nose passed. CodeScene scored the new test 10.00.
+
+All nine Make gates passed on the preflight repair (tree `ff9808b2` before
+formatting), including 290 tests. Logs are at
+`/tmp/<target>-khufu-roadmap-1.2.2-preflight-guard.out`.
