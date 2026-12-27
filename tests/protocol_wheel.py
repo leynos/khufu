@@ -7,6 +7,7 @@ import typing as typ
 from pathlib import Path
 
 from khufu.cli import protocol
+from khufu.schemas.bounds import Page
 from khufu.schemas.envelope import Exit, Success
 
 if typ.TYPE_CHECKING:
@@ -46,6 +47,31 @@ def _verify(name: str) -> None:
     print(name, "smoke")
 
 
+def _listing() -> bool:
+    """Follow an installed parser continuation.
+
+    Returns
+    -------
+    bool
+        True only after both pages have been decoded in order.
+    """
+    apps = ("episodic", "ghillie")
+    args = ["app", "list", "--limit", "1"]
+    for name in apps:
+        out = io.StringIO()
+        err = io.StringIO()
+        status = protocol.invoke(
+            args, lambda _: Page(apps, "r"), stdout=out, stderr=err
+        )
+        if status or err.getvalue():
+            return False
+        body = json.loads(out.getvalue())
+        if body["result"]["items"] != [name]:
+            return False
+        args.extend(("--cursor", body["next_cursor"]))
+    return args[-1] is None
+
+
 def main() -> int:
     """Check package origin, valid inputs and invalid input.
 
@@ -58,7 +84,7 @@ def main() -> int:
         return 1
     for name in ("episodic", "ghillie"):
         _verify(name)
-    if "espresso" in sys.modules:
+    if not _listing() or "espresso" in sys.modules:
         return 1
     out = io.StringIO()
     err = io.StringIO()

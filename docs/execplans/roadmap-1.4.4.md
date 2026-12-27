@@ -1,6 +1,6 @@
 # 1.4.4. Expose command metadata and the installed workflow skill
 
-Status: IN PROGRESS after expert review under the marathon mandate.
+Status: IMPLEMENTED. Integrated local gates passed on the candidate below.
 
 ## Purpose
 
@@ -249,7 +249,9 @@ packaging regresses. Preserve predecessor work and unrelated changes.
 - [x] Review the plan with the expert team.
 - [x] Commit the plan before implementation.
 - [x] Verify the independent projection and packaged workflow.
-- [ ] Complete EP-M1, verify the installed wheel and publish the evidence.
+- [x] Complete EP-M1 and verify the installed console and wire limits.
+- [x] Integrated with `e8ad3f0`. All local gates passed, including 457 tests
+      with one pytest worker. Track hosted results on the task pull request.
 
 ## Surprises & discoveries
 
@@ -264,7 +266,7 @@ only. Reuse the sibling response path for terminal behaviour.
 ## Outcomes & retrospective
 
 The independent projection passed the focused controls recorded below.
-Executable integration remains pending.
+Executable integration passed the installed probes recorded below.
 
 ## Revision note
 
@@ -293,9 +295,9 @@ payloads encoded to 1,647 and 10,916 bytes respectively using the standard JSON
 encoder. These exclude the outer envelope. Repeat qualification after
 dispatcher integration. No release or live deployment was attempted.
 
-The implementation separates pure projection from resource lookup. Remaining
-work includes the shared response path, full wire limits, terminal examples and
-all publication gates. Leave the roadmap item open.
+The implementation separates pure projection from resource lookup. At this
+checkpoint the shared response path, full wire limits and terminal examples
+still required integration.
 
 Use the excluded virtual environment name under build/context so Markdown
 checks avoid third-party licence text. Recreate it for fresh qualification
@@ -319,3 +321,29 @@ oversized response because 1.4.2 does not enforce the cap. Wait for the shared
 1.4.3 writer before qualifying the integrated candidate. The installed probes
 replace the provisional pytest invocation to keep wheel qualification separate
 from repository tests.
+
+## Integrated bounded writer
+
+Merged the 1.4.3 writer from `e8ad3f0a0565c299b8fe3fdffba77c3b1ca90921` into
+the candidate based on `759ae7ab124b28cb6696eafe1bfc5d0bceb208e5`. CodeScene
+flagged increased module complexity after combining the new capability flags
+and registry validation. Moving signature order and vocabulary resolution into
+`_Inputs.parameters` kept the descriptor factory focused on assembling
+metadata. All 33 paths retained their pre-merge execution, network, effect,
+submission and argument contracts. The six changed Python files scored 10.00.
+Ruff, ty and 208 focused tests passed, including six snapshots.
+
+Both installed probes above exited zero using `build/context-final-controls`.
+The wheel SHA-256 was
+`66e2c91fb9b59b89084afcde6efeb17e0bbae7fd218bfb7899d569f1fa631521`. From the
+filesystem root the installed console returned all 33 commands in 1,692 bytes
+by default and 10,180 bytes with detail. The guide selector for `plan create`
+returned just that command. The installed skill matched the source bytes and
+both Episodic and Ghillie examples bound their smoke suites with JSON enabled.
+The installed protocol probe verified paging and malformed input rejection with
+closed stdin.
+
+Both expansions emitted exactly 65,535 and 65,536 bytes with exit zero and
+empty stderr. At 65,537 bytes each yielded exit 70, empty stdout and a 205-byte
+`RESPONSE_TOO_LARGE` error. These are installed library and console checks.
+Application execution remains outside this task.

@@ -163,7 +163,7 @@ is the headless contract every later command inherits. See khufu-design.md
   - See khufu-design.md §5.3 and §10.1.
   - Success: CI fails when a descriptor introduces a banned alias or an
     inconsistent flag name.
-- [ ] 1.4.2. Implement the success and error envelopes, exit taxonomy, and
+- [x] 1.4.2. Implement the success and error envelopes, exit taxonomy, and
   output-channel rules.
   - Requires 1.4.1.
   - Emit exactly one JSON document on stdout in machine mode, one structured
@@ -177,7 +177,7 @@ is the headless contract every later command inherits. See khufu-design.md
   - Requires 1.4.2.
   - Success: no response exceeds its bound, and no truncation produces
     invalid JSON.
-- [ ] 1.4.4. Implement `khufu agent-context` and `khufu skill-path`.
+- [x] 1.4.4. Implement `khufu agent-context` and `khufu skill-path`.
   - Requires 1.4.1.
   - Default to a bounded index; expand with `--command`, `--application`,
     and `--detail`.

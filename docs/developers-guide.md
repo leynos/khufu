@@ -396,6 +396,12 @@ and vocabulary before returning a Cyclopts app. A submitted job has separate
 execution and observation timeouts. Neither a parsed force flag nor a
 descriptor grants authority to act.
 
+Declare the expected typed values alongside each example in the descriptor. For
+instance, `example("--limit 100 --json", limit=100, json=True)` supplies the
+option tokens and their separate expectations. Include only explicitly supplied
+values. The registry checks command ownership, key sets, values and exact
+Python types. Consumers continue to read token tuples from `Command.examples`.
+
 Add each command to the independent effect and submission expectations in
 `tests/test_command_registry.py`. Run
 `uv run --locked pytest -q tests/test_command_registry.py`. Keep the syrupy
@@ -451,3 +457,31 @@ with an operation returning a shared success or failure object. Never render a
 response in a handler. Unavailable commands must fail without attempting work.
 When profile discovery lands, supply only validated profile names to the
 context projection.
+
+## Selecting bounded records
+
+Operations that expose a listing, log or pageable summary return
+`khufu.schemas.bounds.Page` to `khufu.cli.protocol.invoke`. Supply an
+authorized, immutable ordered sequence, a public revision, the collection key
+and any additional success metadata. For example,
+`Page(("episodic", "ghillie"), "apps-1")` uses the default `items` key. Reserve
+that key for the collection. Supply log lines without terminators. Change the
+revision whenever record order, contents or metadata change. A plain `Success`
+represents an indivisible response.
+
+The selector uses fixed-width request identifiers and cursor tokens. It
+measures the encoded empty page, then charges each complete JSON item and
+separator once. The escaped string representation costs at least the UTF-8 line
+length. Thus the 65,536-byte wire cap also enforces the aggregate log budget,
+including separators. No separate log byte limit is specified in design table
+3. Check the terminal candidate independently because dropping the token can
+make it fit. The renderer checks the whole machine document, including the
+newline, before choosing a destination.
+
+The cursor binds the offset, source revision, command, collection key, resource
+filters and effective limit. Its public checksum detects accidental changes. It
+cannot authenticate a caller. Always authorize access before returning records,
+even for an apparently valid continuation. Recomputing a token can only
+reposition within the authorized source. Keep all records, revision inputs and
+error codes safe for publication. Supply short stable error codes so that
+removing oversized detail preserves the original code.

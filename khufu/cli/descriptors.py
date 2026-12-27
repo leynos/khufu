@@ -9,6 +9,8 @@ import enum
 import re
 import shlex
 
+from khufu.cli.examples import Bindings, Example, aligned, example
+
 
 class Effect(enum.StrEnum):
     """Classify a command by its potential effect before any dry run."""
@@ -39,6 +41,7 @@ class Command:
     required: frozenset[str]
     submits: bool
     examples: tuple[tuple[str, ...], ...]
+    expected: tuple[Bindings, ...] = ((),)
     aliases: tuple[str, ...] = ()
     execution: bool = False
     network: bool = False
@@ -56,28 +59,9 @@ class Command:
         return f"{stem}.request", f"{stem}.result"
 
 
-_SWITCHES = (
-    "json",
-    "no-input",
-    "wait",
-    "dry-run",
-    "force",
-    "allow-data-loss",
-    "detail",
-)
-_STRINGS = (
-    "app",
-    "plan",
-    "job",
-    "step",
-    "deliver",
-    "timeout",
-    "wait-timeout",
-    "idempotency-key",
-    "command",
-    "application",
-    "cursor",
-)
+_BOOL = ("json", "no-input", "wait", "dry-run", "force", "allow-data-loss", "detail")
+_TARGETS = ("app", "plan", "job", "step", "command", "application")
+_TEXT = (*_TARGETS, "deliver", "timeout", "wait-timeout", "idempotency-key", "cursor")
 
 
 def _option(name: str, kind: type[str] | type[bool] | type[int]) -> Parameter:
@@ -94,8 +78,8 @@ def _option(name: str, kind: type[str] | type[bool] | type[int]) -> Parameter:
 _ID = Parameter("identifier", None)
 _PARAMETERS = (
     _ID,
-    *(_option(name, bool) for name in _SWITCHES),
-    *(_option(name, str) for name in _STRINGS),
+    *(_option(name, bool) for name in _BOOL),
+    *(_option(name, str) for name in _TEXT),
     _option("limit", int),
     Parameter("suite", "--suite", choices=("contract", "smoke", "integration")),
 )
@@ -112,9 +96,21 @@ class _Inputs:
 
     required: tuple[str, ...] = ()
     options: tuple[str, ...] = ()
-    examples: tuple[str, ...] = ("",)
+    examples: tuple[Example, ...] = (Example(),)
     execution: bool = False
     network: bool = False
+
+    def parameters(self, *, submits: bool) -> tuple[Parameter, ...]:
+        """Resolve leaf options and shared controls in signature order.
+
+        Returns
+        -------
+        tuple[Parameter, ...]
+            Required arguments followed by options and applicable controls.
+        """
+        controls = SUBMISSION if submits else ()
+        names = (*self.required, *self.options, *controls, *COMMON)
+        return tuple(VOCABULARY[name] for name in names)
 
 
 _EMPTY = _Inputs()
@@ -135,15 +131,14 @@ def _command(
         One descriptor including any shared submission controls.
     """
     tokens = tuple(shlex.split(path))
-    controls = SUBMISSION if submits else ()
-    names = (*inputs.required, *inputs.options, *controls, *COMMON)
     return Command(
         tokens,
         effect,
-        tuple(VOCABULARY[name] for name in names),
+        inputs.parameters(submits=submits),
         frozenset(inputs.required),
         submits,
-        tuple((*tokens, *shlex.split(example)) for example in inputs.examples),
+        tuple((*tokens, *sample.argv) for sample in inputs.examples),
+        expected=tuple(sample.expected for sample in inputs.examples),
         execution=inputs.execution or submits,
         network=inputs.network or submits,
     )
@@ -163,12 +158,9 @@ def _identified(
     Command
         A leaf with an illustrative identifier.
     """
-    return _command(
-        path,
-        effect,
-        _Inputs(required=("identifier",), examples=(identifier,)),
-        submits=submits,
-    )
+    sample = example(identifier, identifier=identifier)
+    inputs = _Inputs(required=("identifier",), examples=(sample,))
+    return _command(path, effect, inputs, submits=submits)
 
 
 COMMANDS = (
@@ -183,8 +175,18 @@ COMMANDS = (
             required=("app", "suite"),
             options=("dry_run",),
             examples=(
-                "--app ghillie --suite smoke --json",
-                "--app episodic --suite smoke --json",
+                example(
+                    "--app ghillie --suite smoke --json",
+                    app="ghillie",
+                    suite="smoke",
+                    json=True,
+                ),
+                example(
+                    "--app episodic --suite smoke --json",
+                    app="episodic",
+                    suite="smoke",
+                    json=True,
+                ),
             ),
         ),
     ),
@@ -200,8 +202,20 @@ COMMANDS = (
             required=("identifier",),
             options=("force", "allow_data_loss"),
             examples=(
-                "env_5c9a --dry-run --json",
-                "env_5c9a --force --allow-data-loss --wait --json",
+                example(
+                    "env_5c9a --dry-run --json",
+                    identifier="env_5c9a",
+                    dry_run=True,
+                    json=True,
+                ),
+                example(
+                    "env_5c9a --force --allow-data-loss --wait --json",
+                    identifier="env_5c9a",
+                    force=True,
+                    allow_data_loss=True,
+                    wait=True,
+                    json=True,
+                ),
             ),
         ),
         submits=True,
@@ -212,7 +226,14 @@ COMMANDS = (
         inputs=_Inputs(
             required=("plan",),
             examples=(
-                "--plan plan_7e4c --idempotency-key ghillie-pr-42-smoke --wait --json",
+                example(
+                    "--plan plan_7e4c --idempotency-key ghillie-pr-42-smoke "
+                    "--wait --json",
+                    plan="plan_7e4c",
+                    idempotency_key="ghillie-pr-42-smoke",
+                    wait=True,
+                    json=True,
+                ),
             ),
         ),
         submits=True,
@@ -222,7 +243,15 @@ COMMANDS = (
         inputs=_Inputs(
             required=("identifier",),
             options=_OBSERVE,
-            examples=("job_93bd --wait --wait-timeout 60s --json",),
+            examples=(
+                example(
+                    "job_93bd --wait --wait-timeout 60s --json",
+                    identifier="job_93bd",
+                    wait=True,
+                    wait_timeout="60s",
+                    json=True,
+                ),
+            ),
         ),
     ),
     _command("jobs list", inputs=_Inputs(options=_PAGE)),
@@ -234,7 +263,15 @@ COMMANDS = (
         inputs=_Inputs(
             required=("job",),
             options=("step", *_PAGE),
-            examples=("--job job_93bd --step application-check --limit 100 --json",),
+            examples=(
+                example(
+                    "--job job_93bd --step application-check --limit 100 --json",
+                    job="job_93bd",
+                    step="application-check",
+                    limit=100,
+                    json=True,
+                ),
+            ),
         ),
     ),
     _command(
@@ -242,7 +279,14 @@ COMMANDS = (
         inputs=_Inputs(
             required=("identifier",),
             options=("deliver",),
-            examples=("report_93bd --deliver file:./validation-report.json --json",),
+            examples=(
+                example(
+                    "report_93bd --deliver file:./validation-report.json --json",
+                    identifier="report_93bd",
+                    deliver="file:./validation-report.json",
+                    json=True,
+                ),
+            ),
         ),
     ),
     _command("endpoint create", Effect.CLUSTER, submits=True),
@@ -323,6 +367,20 @@ def validate(item: Command) -> None:
     """Check a descriptor before registration.
 
     For example, validate(COMMANDS[0]) accepts the doctor descriptor.
+
+    Raises
+    ------
+    ValueError
+        If control metadata is invalid.
     """
+    if not aligned(item.examples, item.expected):
+        msg = f"Invalid command example: {item.path}"
+        raise ValueError(msg)
+    if type(item.effect) is not Effect:
+        msg = f"Invalid effect: {item.path}"
+        raise ValueError(msg)
+    if type(item.submits) is not bool:
+        msg = f"Invalid submission marker: {item.path}"
+        raise ValueError(msg)
     _validate_path(item)
     _validate_parameters(item)
