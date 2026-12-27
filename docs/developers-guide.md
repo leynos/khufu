@@ -479,11 +479,16 @@ The immutable values in `khufu.domain.contract` preserve overlay order and sort
 environment bindings by name. Do not treat successful discovery as a durable
 authorization to use a path.
 
-The v1 schema owns the version, service references, codec pairings, instance
-counts and paired ingress fields. Direct construction of the immutable data
-classes does not validate these rules. Chart bindings describe application
-requirements and carry no Helm execution behaviour. Discovery uses the same
-pure decoder as in-memory validation.
+Use the domain constructors for in-memory requirements. They enforce the v1
+version, service references, codec pairings, instance counts, paired ingress
+fields and lexical path rules. The decoder shares these predicates and
+vocabularies so it can locate an invalid leaf before construction. Direct
+construction raises a fixed ValueError without the rejected value. Preserve the
+distinction between the static types `CheckoutPath` and `ContainerPath` when
+passing requirements to adapters. Their string representations retain the
+original spelling. Only the checkout adapter verifies physical containment.
+Chart bindings describe application requirements and carry no Helm execution
+behaviour. Discovery uses the same pure decoder as in-memory validation.
 
 The filesystem adapter checks containment and translates access failures to
 `SourceError` at the `ContractSource` port. Discovery reports an
@@ -568,6 +573,15 @@ event, discover its evidence with `store.artefacts(event.event)`. Use
 enumerate each environment's references. These four two-digest relations share
 a private reader for child and parent pairs in the closed schema. Use a
 separate reader when ordering depends on sequence, as for events.
+
+For event evidence, `store.artefacts(event_id)` searches the covering
+`artefacts_by_event` index on `(event, digest)`. It returns only matching
+references in digest order. Primary lookup keeps the original `(digest, event)`
+argument order. The index belongs to the initial version 1 schema. A database
+made by an earlier unpublished build without the index fails verification.
+Preserve that database and its sidecars for inspection. Use a fresh private
+directory for a new development ledger. Opening a ledger never silently repairs
+a missing or altered index.
 
 Inventory lookup requires both identities, as in
 `store.lookup(Inventory, resource, environment)`. Two environments can

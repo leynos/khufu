@@ -6,7 +6,6 @@ verify a read-only connection and never enter a write transaction.
 """
 
 import contextlib
-import itertools
 import secrets
 import sqlite3
 import typing as typ
@@ -15,6 +14,7 @@ from khufu.adapters import job_history
 from khufu.adapters.ledger_location import prepare
 from khufu.adapters.ledger_reader import SQLiteReader
 from khufu.adapters.ledger_schema import (
+    ARTEFACT_INDEX,
     CURRENT_VERSION,
     TABLES,
     bind_digest,
@@ -216,8 +216,11 @@ def _migrate(db: sqlite3.Connection, extension: tuple[str, ...]) -> None:
     current = verify(db, extension)
     if current == CURRENT_VERSION:
         return
-    initial = () if current else (table.ddl() for table in TABLES.values())
-    for statement in itertools.chain(initial, extension):
+    if not current:
+        for table in TABLES.values():
+            db.execute(table.ddl())
+        db.execute(ARTEFACT_INDEX)
+    for statement in extension:
         db.execute(statement)
     db.execute("PRAGMA user_version=2")
 

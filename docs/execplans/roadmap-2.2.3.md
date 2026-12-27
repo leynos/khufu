@@ -763,4 +763,49 @@ processes, appending text to the new diagnostic and changing a creation receipt
 to replay each failed its intended snapshot (exit 1). The invalid status
 control failed before serialization. Logs use
 `/tmp/khufu-223-broken-<case>.out` for `red`, `focused`, `unsafe`, `wheel`,
-`message`, `created` and `status`. Full integrated gates remain pending.
+`message`, `created` and `status`.
+
+### M5 completion after assessment 8127048820
+
+All nine local targets passed on `a7a2c0143c7fdd7ce7f58ad16b1640c8c266bb77`,
+tree `804e24af5bb95bf972c32841a85d2dd3c0acc969`. The suite passed 705 tests and
+seven snapshots. Logs use
+`/tmp/<target>-khufu-pr75-roadmap-2.2.3-broken-ref.out`. Its package subtree
+`dcafa6b3d37a99442665c708dd69fc75287cfc76` matches the M4 wheel above, which
+passed 33 installed tests, two snapshots and four consumer reservations. Hosted
+[CI](https://github.com/leynos/khufu/actions/runs/52148321366)
+and [Act validation](https://github.com/leynos/khufu/actions/runs/52148321288)
+both passed on that head.
+
+### Integration with the indexed ledger predecessor
+
+Merged `1902b71b3b2338d5dc040275bbb46b165bd8b6a8` into `a7a2c01` without
+committing. The staged tree before updating this evidence was
+`3aa61f39da90ea7584ff2bb577135eaa0ebbbfbb` with package subtree
+`f487ef6487c18fffe36554c219db1abbfe407f51`. The schema verifier, history
+queries and migration and artefact tests match the predecessor. The merged
+adapter creates the artefact index only on bootstrap and retains the typed
+submission reference refusal. Removing `db.execute(ARTEFACT_INDEX)` from
+`_migrate` in an isolated interpreter failed all four artefact tests (exit 1).
+The following command passed 257 tests and two snapshots on the restored
+implementation.
+
+```sh
+uv run --locked pytest -q tests/test_submission*.py tests/test_job*.py tests/test_step_intents.py \
+  tests/test_ledger*.py tests/test_import_boundaries*.py --tb=short
+```
+
+Repeated M4 on a private archive of that tree with the unchanged lock. Wheel
+SHA-256 `e98c4768127e5cea5cae52c0a0e0a87c5effbf6e057836f713e7c112022367d2`
+passed 33 installed tests, two snapshots and both operations for each pinned
+consumer. Receipt, replay and conflict sizes matched the previous run. A
+read-only observer found all four jobs queued.
+
+Repeated the leased `upgrade74.py` control in separate isolated interpreters.
+Version 1 from `d7d31c9146ec04a9878c907ead0fecd7c44f16e4` created the private
+ledger. The installed wheel migrated it to version 2. Both processes verified
+the job, two separate event references to one digest and the exact
+`artefacts_by_event(event,digest)` index order. Both exited zero. Removed the
+private installation, source and ledger. Logs use
+`/tmp/khufu-223-1902b71-<case>.out` for `index-red`, `focused`, `wheel` and
+`upgrade`. Full gates and hosted checks for this merge remain due.
