@@ -9,9 +9,12 @@ validate source evidence and assignments only. Application behaviour remains unp
 import hashlib
 import tomllib
 import typing as typ
+from itertools import combinations
 from pathlib import Path
 
+import hypothesis as hp
 import pytest
+from hypothesis import strategies as st
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTER = ROOT / "tests/fixtures/baseline/hazards/register.toml"
@@ -217,17 +220,22 @@ def _check_observation(case_id: str, observed: dict[str, str]) -> None:
         pytest.fail("Source observation drift")
 
 
-@pytest.mark.parametrize(
-    ("case_id", "left", "right"),
-    [
-        ("KH-HZ-VALKEY-GVK", "helpers", "upstream"),
-        ("KH-HZ-VALKEY-GVK", "nodes", "replicas"),
-        ("KH-HZ-GHILLIE-ENV", "helper", "runtime"),
-        ("KH-HZ-URI-SCHEME", "corbusier", "ghillie"),
-    ],
-)
-def test_reversed_observation(case_id: str, left: str, right: str) -> None:
-    """Swapping two real observations must fail even with all roles present."""
+REVERSALS = [
+    (case_id, left, right)
+    for case_id, roles in FACTS.items()
+    for left, right in combinations(roles, 2)
+    if roles[left] != roles[right]
+]
+
+
+@hp.given(swap=st.sampled_from(REVERSALS))
+@hp.example(swap=("KH-HZ-VALKEY-GVK", "helpers", "upstream"))
+@hp.example(swap=("KH-HZ-VALKEY-GVK", "nodes", "replicas"))
+@hp.example(swap=("KH-HZ-GHILLIE-ENV", "helper", "runtime"))
+@hp.example(swap=("KH-HZ-URI-SCHEME", "corbusier", "ghillie"))
+def test_reversed_observation(swap: tuple[str, str, str]) -> None:
+    """Swapping distinct observations must fail even with all roles present."""
+    case_id, left, right = swap
     (row,) = [item for item in _register() if item["case_id"] == case_id]
     facts = row["observed"].copy()
     facts[left], facts[right] = facts[right], facts[left]

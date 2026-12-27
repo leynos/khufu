@@ -115,7 +115,7 @@ roadmap/provenance updates. This task adds only the hazard register and
 regression indexing, so use a tighter budget.
 
 - Files: stop above 5 changed non-ExecPlan files.
-- Code: stop above 235 net lines.
+- Code: stop above 250 net lines.
 - Configuration: stop above 180 net lines.
 - Documentation: stop above 100 net lines, excluding ExecPlans.
 - Dependencies: stop if a new dependency is required.
@@ -543,3 +543,24 @@ review before merging this increment.
 
 The eight hazards remain pending with their assigned owners. The manual Helm
 render check remains separate from this indexing receipt.
+
+### Reversed observation coverage
+
+Hosted Act validation 52145320240 and CI 52145320108 passed at
+`b5559b2eee768826781819d61653660aaf953b88`. The property review correctly
+identified that four explicit reversals covered only four of 26 distinct role
+pairs. The current module consumes all 235 lines. Allow 250 lines for one
+focused repair using the existing Hypothesis dependency. Preserve the four
+named examples and draw from all unequal role pairs in each case. Check
+exhaustion of the finite domain and weaken the comparison in an isolated copy
+to verify a previously uncovered reversal fails.
+
+The register independently yielded the same 26 unordered pairs across eight
+cases as the strategy. The focused run used
+`uv run --offline --locked pytest -q tests/test_source_hazards.py --hypothesis-show-statistics`.
+All ten tests passed. Hypothesis exhausted the domain with 26 passing examples
+and no invalid inputs. Bypassing the comparison for `KH-HZ-GHILLIE-DRIVER`
+alone in the disposable copy produced one failure and nine passes. The reported
+counterexample swapped `driver` and `group`. Logs are `/tmp/73-property.out` and
+`/tmp/73-driver-mutation.out`. Ruff, ty and Pylint passed. The revised module
+uses 243 lines.
