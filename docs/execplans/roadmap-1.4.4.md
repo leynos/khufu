@@ -1,8 +1,7 @@
 # 1.4.4. Expose command metadata and the installed workflow skill
 
-Status: Hosted checks passed at `f3d287a` with parent `b6677b9`. The descriptor
-and installed skill repairs passed focused verification. Integrated gates and
-formal review remain outstanding.
+Status: Local and hosted gates passed at `6b0625a`. PR #65 must land before
+final integration verification and merge. Formal review remains open.
 
 ## Purpose
 
@@ -292,8 +291,10 @@ packaging regresses. Preserve predecessor work and unrelated changes.
       tests, six snapshots and 97.09% project coverage.
 - [x] 27 December 2026. Head `f3d287a` passed hosted checks. The review
       repair verified the installed bytes and bindings as recorded below.
-- [ ] Renew integrated gates and obtain formal review for the repaired
-      candidate before merging after the predecessor lands.
+- [x] Verify the integrated repair on `6b0625a` with 629 tests and hosted
+      project coverage of 97.82%.
+- [ ] Obtain formal review and verify the integrated candidate after PR #65
+      lands.
 
 ## Surprises & discoveries
 
@@ -667,9 +668,43 @@ The lead approved 915 test and fixture lines for these controls. The measured
 total is 907 against `b6677b9`. Ruff, ty, Pylint, DF12, Nose and CodeScene
 passed. The focused run below passed 12 tests with the existing SlipCover
 assertion rewriting warning. It covered 156 of 183 lines in the wheel probe.
-Repeat the full coverage run before claiming a project result.
+The full project coverage result follows below.
 
 ```sh
 uv run --locked --with slipcover==1.1.0 python -m slipcover --branch --xml --out build/context-coverage.xml \
   -m pytest -n 2 -q tests/test_{installed_context,protocol_wheel}.py --tb=short
 ```
+
+### Integrated verification at `6b0625a`
+
+The tested revision was `6b0625a2a44ebb1d2a0ced82f7087c4973328326` with parent
+`2314a3651bba4e7adbeba7359c6af06baf3df202`. Each command below exited zero. The
+test target passed 629 tests and 6 snapshots. The audit excluded the
+unpublished local package. Local gate logs are at
+`/tmp/<target>-khufu144-2314a36.out`.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+make test PYTEST_XDIST_WORKERS=1
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52144255644) and
+[CI](https://github.com/leynos/khufu/actions/runs/52144255652) passed on that
+head. The hosted coverage run reported 629 passes, one warning and 97.82%
+project coverage against a 97.99% baseline.
+
+The separate local coverage run in `/tmp/coverage-khufu144-2314a36.out` passed
+629 tests and six snapshots with a pytest assertion rewriting warning. The
+installed executable checks and the installed handler's in-memory byte boundary
+checks remain separate. The 97.09% result belongs to `94dc4c9`.
+
+PR #65 has advanced since this integration. Recheck the landed base, head,
+required checks and observability warning before merge. The implementation
+assessment does not complete formal review.
