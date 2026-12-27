@@ -1,7 +1,7 @@
 # 1.4.1. Generate Cyclopts registration from command descriptors
 
-Status: IMPLEMENTED. The integrated registry passed all nine local gates.
-Hosted verification of this combination remains open.
+Status: Local and hosted gates passed for the 9ffba48 increment. Formal review
+and integration after PR #60 lands remain open.
 
 ## Purpose
 
@@ -46,7 +46,7 @@ provider flag, compatibility alias or change to accepted decisions.
 ## Tolerances (exception triggers)
 
 Measure additions minus deletions by purpose with
-`git diff --cached --numstat 529931e` after staging all intended files. Exclude
+`git diff --cached --numstat d2ac7a2` after staging all intended files. Exclude
 ExecPlans. Allow 950 code lines including up to 310 for the vocabulary and
 command definitions, 220 for validation and Cyclopts integration, 320 for tests
 and 100 contingency. Allow 180 configuration lines for the development-only
@@ -373,5 +373,15 @@ before final integration verification and merge.
 ### Integration with the lockfile correction
 
 The combination of `174ec35` and `d2ac7a2` passed all nine local gates,
-including 457 tests. The audit excluded the unpublished package. Hosted checks
-and predecessor review remain separate.
+including 457 tests. The audit excluded the unpublished package.
+
+### Hosted verification at `9ffba48`
+
+The assessed head was `9ffba4872c81f6a962b3e1796c8e3b015415e2c8` against
+`d2ac7a214064dac583ff5890de0b99d4f6a4581c`. The local suite passed 457 tests.
+Hosted
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52143014598) and
+[CI](https://github.com/leynos/khufu/actions/runs/52143014585) passed on that
+head. PR #60 has since advanced. Require its merge first, then verify the
+landed base, integrated head, local gates, required hosted checks and formal
+review before merging this increment.
