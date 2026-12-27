@@ -1,8 +1,12 @@
-"""Check actual protocol channels against independent expectations."""
+"""Check actual protocol channels against independent expectations.
+
+Drive khufu.cli.protocol.invoke with controlled operation results. Compare
+wire documents and shell statuses with independent examples so changes to
+the envelope encoder cannot silently redefine the expected contract.
+"""
 
 import io
 import json
-import re
 import secrets
 import typing as typ
 from unittest import mock
@@ -384,17 +388,3 @@ def test_success_schema(*, accepted: bool) -> None:
     for patch in ({"extra": True}, {"status": "error"}, {"truncated": 0}):
         with pytest.raises(AssertionError, match="Invalid success schema"):
             _check_success(json.dumps(body | patch), accepted=accepted)
-
-
-def test_default_request_id() -> None:
-    """Issue fresh, fixed-width hexadecimal identifiers on ordinary calls."""
-    identifiers = set()
-    for _ in range(2):
-        out, err = io.StringIO(), io.StringIO()
-        status = invoke(["doctor"], lambda _: Success({}), stdout=out, stderr=err)
-        assert status == 0, "Default invocation failed"
-        assert not err.getvalue(), "Unexpected diagnostic"
-        request_id = json.loads(out.getvalue())["request_id"]
-        assert re.fullmatch(r"req_[0-9a-f]{16}", request_id), "Invalid identity"
-        identifiers.add(request_id)
-    assert len(identifiers) == 2, "Reused request identifier"

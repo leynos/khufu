@@ -242,7 +242,7 @@ def test_giant_record() -> None:
 
 
 def test_encoded_overhead() -> None:
-    """Escaped UTF-8 data and cursor overhead can bind before the line limit."""
+    """Escaped UTF-8 data can exhaust the byte budget before the line limit."""
     line = '🙂"\t' * 2500
     page = Page([line, line], "r")
     args = ("logs", "get", "--job", "job")

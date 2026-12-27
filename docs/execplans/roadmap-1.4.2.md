@@ -148,7 +148,7 @@ the plan and evidence in a PR targeting roadmap-1.4.1.
 
 Measure with `git diff --numstat origin/roadmap-1.4.1` after staging. The
 registry precedent uses two implementation modules and a test module. Allow
-1400 net code and test lines including the wheel harness and fixtures, 90 guide
+1520 net code and test lines including the wheel harness and fixtures, 90 guide
 and roadmap lines excluding this plan, no configuration changes and at most 400
 lines per code file. Reassess before expanding. A schema validator dependency
 requires checking the lock and recording a separate rationale. If a parser
@@ -384,3 +384,28 @@ The manual probe in the developers' guide passed in
 both consumer bindings, help and invalid input through isolated imports. Against
 `ad787c39ebb2a7177c1e2e96fe0c36998b838d37`, the task uses 1398 net code and
 fixture lines and 67 guide and roadmap lines.
+
+## Module documentation and generated routing checks
+
+At `d0d87c9`, 414 tests and hosted runs 52127379902 and 52127379922 passed. The
+pre-merge review identified terse module descriptions and three remaining input
+families covered only by fixed examples. Before implementation, allow 1520 net
+code and fixture lines against `ad787c3`, up from 1400. The current 1398 lines
+leave two spare. Reserve 122 for seven expanded module descriptions and
+generated delimiter, repeated control and Boolean conversion checks. Move the
+default request identifier check beside the other wire properties to keep each
+module below 400 lines. Preserve the existing fixed examples.
+
+Each module now states its role at the parser, wire or verification boundary.
+The literal property checks exact identifiers and terminal routing after the
+delimiter. The control sequence oracle compares unique names with argument
+count and uses Cyclopts Boolean conversion for assignments. On terminals, the
+assignment property checks the resulting help format. Retain the fixed tables,
+including flags on both sides of help.
+
+Three separate in-memory mutations ignored the delimiter, accepted duplicates
+and forced JSON respectively. Each new property failed its corresponding
+control with exit 1. After restoration, all 102 focused tests and three
+snapshots passed. Ruff, ty, DF12 Pylint and Nose passed. CodeScene scored all
+seven changed modules 10.00. The measured total against `ad787c3` is 1458 net
+Python lines and 61 fixture lines, or 1519 of 1520.

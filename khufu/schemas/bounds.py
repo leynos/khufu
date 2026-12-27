@@ -1,4 +1,4 @@
-"""Select complete records from an authorized immutable revision.
+"""Select complete records for the bounded version 1.0 wire response.
 
 The CLI protocol passes Page outcomes to select_page, which uses the envelope
 encoder to budget items and bind continuation cursors to the same revision.
@@ -215,6 +215,10 @@ def select_page(
 
     Notes
     -----
+    The producer must authorize access before constructing the page and
+    change the revision whenever records, ordering or metadata change.
+    Cursor checks establish continuity only. Limits and exit classifications
+    belong to this wire projection, outside the domain model.
     Producer errors propagate to the protocol before writing either stream.
     The encoder raises TypeError for a non-serializable record or metadata
     and ValueError for non-finite numbers or circular references. Invalid

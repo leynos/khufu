@@ -1,4 +1,10 @@
-"""Render one application outcome through the generated CLI parser.
+"""Own the machine-output boundary for one CLI invocation.
+
+The registry generates a Cyclopts parser from descriptors.COMMANDS and
+binds a Request with automatic printing and exits disabled. This module
+routes help and errors, passes requests to the supplied operation and uses
+schemas.envelope.encode to render Success or Failure on one stream. Concrete
+operation dispatch belongs to the caller.
 
 Route Page outcomes through the command layer and khufu.schemas.bounds using
 the same request identity for selection and encoding. Enforce the wire limit

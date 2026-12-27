@@ -422,3 +422,40 @@ with wheel SHA-256
 `d0d87c9` the task uses 1068 net code and fixture lines and 93 guide and
 roadmap lines. Renew repository gates, hosted checks and pre-merge review
 before landing.
+
+## Continuation reservation and terminal review
+
+All nine local gates passed on the integration of `4f0f1c6`, with 479 tests.
+The audit excluded the unpublished local project. Reassess the 1130-line
+ceiling before adding exact reservation, page recovery and human output checks.
+Allow 1180 net Python and fixture lines against `4f0f1c6`. The starting 1067
+lines leave 113 lines for these checks and clarification of the wire contract.
+Keep the 120-line guide and roadmap allowance.
+
+Design section 10.1 defines response caps, list limits and log defaults as CLI
+protocol rules. Page describes a wire projection for that boundary. It does not
+participate in domain transitions. Command descriptors declare options and
+examples. The wire selector owns the effective limits and measures the actual
+envelope including its identity and cursor. Retain one source of byte
+accounting and keep domain objects independent of it. Producers authorize reads
+and supply revisions. The selector checks continuity only.
+
+Two identical log records of 65,197 ASCII characters require a continuation
+after the first. Its envelope fills 65,536 bytes including LF. One character
+less leaves one spare byte. One character more fits only as a terminal line, so
+the selector must refuse the pair before the overflow fallback can mask a bad
+reservation. A short leading item provides an earlier continuation point for
+the separate recovery check. Accounting for its three bytes shifts the
+threshold to 65,194. At 65,195 the first page contains one fewer item, and
+replay still recovers all three in order.
+
+Vary the measured initial token length in memory by one byte while keeping the
+emitted token unchanged. Both directions failed two targeted assertions. The
+restored candidate passed 14 focused checks, including the terminal summary and
+the failure message for a command without continuation support. The existing
+machine test checks the corresponding stable error code. Ruff, ty, Pylint, DF12
+lint and Nose passed. CodeScene scored the four modules 10.00. The total
+including fixtures is 1147 of 1180 lines.
+
+On the integration of `4f0f1c6` into `3721f17`, all nine local gates passed
+with 487 tests and five snapshots, including the cursor reservation controls.
