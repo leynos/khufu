@@ -417,3 +417,25 @@ control with exit 1. After restoration, all 102 focused tests and three
 snapshots passed. Ruff, ty, DF12 Pylint and Nose passed. CodeScene scored all
 seven changed modules 10.00. The measured total against `ad787c3` is 1458 net
 Python lines and 61 fixture lines, or 1519 of 1520.
+
+### Integrated wheel verification
+
+For `737981561cf3a5ed87431f1c8e56bf1b8fb556dd` on `ad787c3`, the fresh wheel
+SHA-256 was `8c206de6abdcb04c08274d526308b5bf15d94be8b529184307b0b80fe1868aa1`.
+The isolated interpreter imported the installed protocol from site-packages.
+The probe passed both consumer smoke bindings, invalid input and generated
+help. Assigned true and false help switches each exited zero with empty stderr.
+An invalid assignment and a repeated switch each exited two with empty stdout.
+The worktree remained clean. With `root` set to the checkout and `out` to an
+empty private directory, the following sequence succeeded.
+
+```sh
+uv build --wheel --out-dir "$out"
+sha256sum "$out"/*.whl
+uv venv --python 3.14 "$out/.venv"
+UV_PROJECT_ENVIRONMENT="$out/.venv" uv sync --locked --no-dev --no-build --no-install-project
+uv pip install --no-deps --python "$out/.venv/bin/python" "$out"/*.whl
+unset PYTHONPATH
+cd /
+timeout 15 "$out/.venv/bin/python" -I "$root/tests/protocol_wheel.py" </dev/null
+```
