@@ -409,8 +409,10 @@ separately before any future mutation.
 The 33 commands in [design section 9](khufu-design.md#9-command-surface) are
 registered from `khufu.cli.descriptors.COMMANDS`. Use the same records for
 introspection and workflow examples. The parser constructs a request without
-dispatching application code. To inspect a smoke-plan request in a prepared
-development environment, run the following command.
+dispatching application code. If the parser selects help instead of a command,
+`parse_request` raises `khufu.cli.registry.NoOperationError`, a subclass of
+`ValueError`. To inspect a smoke-plan request in a prepared development
+environment, run the following command.
 
 ```sh
 uv run --locked python - <<'PY'
@@ -465,17 +467,178 @@ the operation. Import `Invocation` from `khufu.cli.protocol`. This object owns
 a single parser generated from the same command descriptors for help and
 dispatch. Reuse it for sequential calls. The factory supplies the complete
 public request ID. The optional error observer receives only
-`("INTERNAL_ERROR", command, stage)`, where the command is the canonical name
-or empty before selection, and the stage is `parse`, `operation` or `render`.
-Route these fields to the private diagnostic sink at composition time. Without
-an observer no diagnostic is retained. An observer failure cannot replace the
-public outcome. Never send tracebacks, exception names or argument contents to
-the observer or write diagnostics to the result streams.
+`(code, command, stage)`, where the command is the canonical name or empty
+before selection. Unexpected faults use `INTERNAL_ERROR` at stage `parse`,
+`operation` or `render`. At render time it also receives
+`CONTINUATION_UNAVAILABLE` and `RESPONSE_TOO_LARGE` for exit 70. The version
+1.0 error envelope omits the command and request ID. Route these fields to the
+private diagnostic sink at composition time. Without an observer no diagnostic
+is retained. An observer failure cannot replace the public outcome. Never send
+tracebacks, exception names or argument contents to the observer or write
+diagnostics to the result streams.
 
-Run `uv run --locked pytest -q tests/test_protocol*.py` after protocol changes.
+After protocol changes run the focused suite.
+
+```sh
+uv run --locked pytest -q tests/test_bounds*.py tests/test_page_identity.py tests/test_protocol*.py
+```
+
 Review the stable snapshots and the independent classifications in those tests.
 The isolated wheel probe in `tests/protocol_wheel.py` checks both consumer
-bindings without running a job.
+bindings, two-page listing and report reconstruction, terminal cursors,
+generated help and rejection of invalid input without running a job.
+
+The pytest case in `tests/test_protocol_wheel.py` runs this probe as part of
+`make test`. It builds a wheel in a temporary directory under `build`, installs
+the locked runtime dependencies and checks installed dispatch in fresh child
+processes. It uses the protocol with test operations for paging and the
+installed console for `agent-context` and `skill-path`. The additional
+`tests/test_installed_context.py` check runs outside the checkout with an
+isolated configuration directory. To reproduce the probe from the repository
+root, use a fresh directory, install the locked runtime dependencies and run
+the installed package with isolated imports and closed standard input.
+
+```sh
+mkdir -p build
+out=$(mktemp -d "$PWD/build/protocol-wheel.XXXXXX")
+uv build --wheel --out-dir "$out"
+uv venv --python 3.14 "$out/.venv"
+UV_PROJECT_ENVIRONMENT="$out/.venv" uv sync --locked --no-dev --no-build --no-install-project
+uv pip install --no-deps --python "$out/.venv/bin/python" "$out"/*.whl
+timeout 15 "$out/.venv/bin/python" -I tests/protocol_wheel.py </dev/null
+```
+
+The probe must exit zero after checking both smoke bindings, continuations, the
+exact wire ceiling, one extra byte, conflict exit 5, invalid input and
+generated help. Keep `Request`, `Exit` and suggested arguments in the CLI
+adapter. Translate domain outcomes into envelope records there.
+
+## Command metadata and packaged instructions
+
+Use `khufu.cli.agent_context.agent_context` with a parsed request and an
+`Inventory` containing only public application and profile IDs. No deployment
+settings or Secret paths belong in this input. The projection deduplicates and
+sorts IDs. Its version describes the index. Descriptor schema names identify
+logical contracts. Expand the parsed request as JSON Schema from each parameter
+and its required set. Include the shared response schema once per expanded
+projection to avoid repeating the same envelope for every command. Keep encoded
+response limits in the shared writer.
+
+Use the same descriptors for the compact index and expanded contracts. Record
+process and network requirements when declaring inputs. Submission implies
+execution and network access. Keep cluster writes separate from submission.
+Cancellation can stop owned Jobs without submitting another job. Endpoint
+forwarding changes local state only. File delivery makes report retrieval a
+potential local write. The reported effects describe potential operations
+before dry-run handling. The workflow path resolves beside the installed
+package. Do not extract it into a temporary directory that vanishes when the
+CLI exits.
+
+Keep each command in `khufu/skills/SKILL.md` on its own line inside a shell
+fence marked `sh`. Run `uv run --locked pytest -q tests/test_agent_context.py`
+after any change. The behavioural test parses every invocation with Cyclopts
+and checks both smoke plans independently.
+
+The console script calls `khufu.console.main`, which passes the original
+arguments and streams to `khufu.cli.protocol.invoke`. Extend the dispatcher
+with an operation returning a shared success or failure object. Never render a
+response in a handler. Unavailable commands must fail without attempting work.
+The console supplies validated profile names to the context projection. It
+pages names alongside commands and application IDs with the same cursor. The
+revision covers the full index, including its public identifiers and selected
+command details. Render terminal profile listings only after page selection so
+hidden records cannot appear in the summary.
+
+## Reusing host profiles
+
+Compose `application.profiles.Profiles` with the `ProfileStore` port in the
+console. Resolve the host configuration root there and pass it to the file
+adapter. The adapter serializes cooperating editors using an exclusive lock on
+the private directory. Each change starts from a fresh bounded snapshot and
+replaces it atomically. Readers get detached values. Keep the versioned storage
+codec private to the adapter. The list revision covers sorted names because no
+other content appears in a page.
+
+The console passes its environment explicitly to separate inspection and
+profile handlers. Inspection reads names only and maps unsafe storage to an
+inventory failure. Only creation can initialize the directory. Update and
+delete pass `create=False` to the store and check the target under the same
+writer lock as the edit.
+
+Use `cli.profiles.effective` to interpret a parsed profile inspection or a
+future plan or run request. The service accepts sparse typed workspace and
+application settings as separate layers for future readers. Always reuse
+`domain.profiles.resolve`. It validates even shadowed values before returning
+each winning value with its source. Unset budgets stay absent. The platform
+lock remains outside this map. Avoid storing secrets in names or settings.
+
+## Selecting bounded records
+
+Operations that expose a listing, log or pageable summary return
+`khufu.schemas.bounds.Page` to `khufu.cli.protocol.invoke`. Supply an
+authorized, immutable ordered sequence, a public revision, the collection key
+and any additional success metadata. For example,
+`Page(("episodic", "ghillie"), "apps-1")` uses the default `items` key. Reserve
+that key for the collection. Supply log lines without CR or LF. Change the
+revision whenever record order, contents or metadata change. A plain `Success`
+represents an indivisible response.
+
+Declare the shared limit and cursor options on every command offering a
+pageable summary, as in `report get`. The command adapter
+`khufu.cli.paging.resolve_response` selects from the operation's result without
+running the operation again. It rejects a continuation when the command cannot
+parse a cursor. The pure selector can raise TypeError or ValueError for invalid
+producer data, including non-JSON values and multi-line log records. The
+protocol handles these faults before writing either stream.
+
+The selector uses fixed-width request identifiers and cursor tokens. The
+default request identifier occupies 22 JSON bytes including quotes. Injected
+factories must preserve that encoded width for pageable responses so that a
+fresh identifier cannot change the page boundary on replay. A mismatch fails at
+rendering with exit 70 and no partial standard output. Other responses retain
+the ordinary identifier contract.
+
+The selector belongs beside the envelope encoder because it must account for
+the exact serialized metadata, identifiers and framing when choosing a page.
+The selector measures the encoded empty page, then charges each complete JSON
+item and separator once. The escaped string representation costs at least the
+UTF-8 line length. Thus the 65,536-byte wire cap also enforces the aggregate
+log budget, including separators. No separate log byte limit is specified in
+design table 3. Check the terminal candidate independently because dropping the
+token can make it fit. The renderer checks the whole machine document,
+including the newline, before choosing a destination.
+
+Machine output uses the destination's binary buffer when available. It writes
+UTF-8 and one LF, bypassing text encodings and newline translation on stdout
+and stderr. A text-only sink such as `StringIO` receives the framed string. If
+forwarding that string to a transport, preserve UTF-8 and LF unchanged. Human
+summaries use the text stream directly.
+
+The cursor binds the offset, source revision, command, collection key, resource
+filters and effective limit. The producer owns revision accuracy. A revision
+mismatch yields `STALE_PAGE`. Reusing a revision for changed records can
+silently mix pages. The public checksum detects accidental token changes. It
+cannot authenticate a caller. Always authorize access before returning records,
+even for an apparently valid continuation. Recomputing a token can only
+reposition within the authorized source. Keep all records, revision inputs and
+error codes safe for publication. Supply short stable error codes so that
+removing oversized detail preserves the original code.
+
+The context handler supplies a single ordered collection to the shared page
+selector. It groups selected records back into command, application and profile
+arrays. A tuple marks each profile internally so an application and profile
+with identical names stay distinct. Measure each emitted string without the
+marker. Charge a comma only after an earlier record in the same contiguous
+group. The revision covers all public data. Supply both ID sets in one
+Inventory so neither requires a second cursor. Declare local writes explicitly
+on non-submitting command inputs, even when the highest effect is a cluster
+write. Submitting a job writes local state.
+
+When a Page implementation changes the representation of an item, its
+`record_cost` method must measure the exact bytes added to the rendered page.
+Use the same empty envelope and shared selector. The installed context test
+runs the protocol probe with closed input. Other wheel witnesses can reuse the
+`installed_python` context manager in `tests/test_installed_context.py`.
 
 ### Application contract discovery
 

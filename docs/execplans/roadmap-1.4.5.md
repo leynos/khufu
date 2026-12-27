@@ -1,0 +1,519 @@
+# 1.4.5. Persist host profiles and explain effective settings
+
+Status: PR #70 passed local gates (674 tests) and hosted checks at `17068fd`
+with parent `d5ce180`. The subsequent review repairs passed focused checks.
+Repeat candidate gates and confirm the landed predecessors before merging.
+
+## Purpose and conformance basis
+
+An operator can create a named host profile, override one setting for a run and
+explain which source won without exposing credentials. Implement
+[roadmap 1.4.5](../roadmap.md) on 1.4.2 at
+`57c37172ac2863cc6b0b0fd280b766ed1e9dcfa2`. Follow [design](../khufu-design.md)
+sections 5.1, 6.1, 8, 9, 10, 11 and 13.2–13.3, the terms of reference and
+accepted ADRs 0001 and 0002. Reconcile the actual parent and sibling changes
+before publication. EP-M1 can proceed on 1.4.2. EP-M2 integration requires
+1.4.3 pagination and 1.4.4 composition. Record their exact integrated revisions
+and repeat all gates on the resulting stack. Require the predecessors to land
+before merging.
+
+## Context and orientation
+
+Read AGENTS.md and the developer and user guides. The registry already declares
+five profile commands in `khufu/cli/descriptors.py`. Create, update and delete
+take a positional identifier. Get accepts an optional identifier. List takes
+limit and cursor. The registry binds a Request whose values are strings,
+booleans or integers. `khufu.cli.protocol.invoke` accepts an operation and owns
+the one-document response. Use its Success, Failure and Exit types. There is no
+installed executable at this parent. Coordinate the shared entry point with
+1.4.4 using context pack `pk_6savbxql`. Its projection needs only sorted
+validated profile names.
+
+The 1.4.2 plan allowed 900 code and test lines including installed probes. The
+1.3.1 plan increased from 100 to 250 lines for omitted failure coverage. There
+is no comparable profile persistence history. Budget for filesystem failure
+controls and installed command tests from the start.
+
+## Constraints and non-goals
+
+Keep domain resolution pure, application services dependent on a storage port
+and concrete wiring outside the CLI and adapters. Maintain one registry and one
+machine response writer. Never store or echo secret material, unknown values,
+rejected input, file contents or untrusted paths in errors. Do not accept
+backend selection, arbitrary keys, credential fields, references as values or
+platform version overrides. No new dependencies, terminal prompts, cluster
+activity, application discovery or release claims.
+
+## Tolerances (exception triggers)
+
+Measure staged additions minus deletions with
+`git diff --cached --numstat 57c3717`, excluding ExecPlans and adjusting the
+comparison for integrated predecessors. Allow 1900 code lines for domain and
+services (290), storage (365), CLI and composition (270), tests and installed
+probes (930) and 45 contingency. Allow 60 configuration lines for packaging,
+lock metadata and fixtures, including 15 contingency, and 130 documentation
+lines for both guides, design and roadmap, including 20 contingency. Keep each
+module within 400 lines. Reassess before expanding a category.
+
+## Verification plan
+
+Model each layer as a partial map from a closed setting vocabulary to typed
+values. Validate each supplied layer even if shadowed. For each key, choose the
+first present value in flags, environment, selected profile, workspace,
+application contract, packaged defaults. Return its value and winning layer
+together. Absence differs from a supplied zero or false. A lower layer cannot
+replace a higher winner. Selection never writes back overrides. The platform
+lock is a separate compatibility constraint and cannot be changed by any layer.
+Enforce this by excluding its fields from the profile vocabulary. Leave lock
+qualification to its owning task.
+
+Use Hypothesis to vary sparse layers and conflicts. Compare with an independent
+reverse-overlay oracle and force each of the six layers to win. Test a
+conflicting lower layer, equal values from distinct sources and disjoint keys.
+No solver is needed for this finite priority rule. For storage model names as a
+map of complete records. Successful updates preserve unrelated keys and other
+names. Refusal leaves bytes unchanged. Assume Linux local storage and
+cooperating writers. Check concurrent creation, failed replacement, interrupted
+writes, malformed records and reloading from a fresh process. Verify permission
+bits, no-follow handling and output with real temporary XDG directories. Never
+exercise the user's actual config.
+
+## EP-M1. Resolve and persist closed profile records
+
+Start with failing tests in `tests/test_profiles.py`. Implement
+`khufu/domain/profiles.py`, `khufu/ports/profiles.py`,
+`khufu/application/profiles.py` and `khufu/adapters/profiles.py`. Use a
+versioned, closed JSON record. Propose positive integer limits `cpu`,
+`memory_mib`, `disk_mib` and `deadline_seconds`, and an enumerated delivery
+preference for standard output or local file delivery. A preference does not
+authorize writing a file. Use explicit units, documented finite integer bounds
+and no arbitrary free text. Confirm spellings against the shared vocabulary
+before implementation. Keep unset limits absent. Use the packaged
+standard-output preference as a concrete default. Accept workspace and contract
+settings through typed service inputs only. Their future readers own parsing
+and discovery. Do not invent consumer file keys in this task.
+
+Use a validated short lower-case profile identifier and reject traversal,
+flags, URI syntax and recognizable credential forms. Resolve XDG_CONFIG_HOME
+with the standard home fallback. Keep a private Khufu directory and a single
+bounded profiles document. Reject symlinks, special files, foreign ownership,
+unsafe modes, unknown versions, duplicate keys and oversized reads. Read-only
+get and list must not initialize storage. Use descriptor-relative no-follow
+operations and serialize writers with an exclusive directory lock. Re-read
+under lock. Encode the entire candidate in UTF-8 before writing. Use the same
+byte limit for reads and writes. Refuse an oversized candidate before creating
+a temporary file or attempting replacement. Exercise the exact limit and one
+byte over with a controlled limit against valid encoded documents. Verify the
+accepted bytes reload and every rejected write preserves previous bytes
+exactly. Bound reads to the limit plus one byte.
+
+Create a same-directory exclusive temporary file with mode 0600, flush and sync
+the file, atomically replace, then sync the directory. Track ownership only
+after successful exclusive creation. Never unlink a colliding name or a
+replacement belonging to another writer. Inject collisions and write and
+replace failures, checking the old document and unrelated sentinel survive.
+After successful replacement relinquish temporary ownership. Inject a directory
+sync failure, report indeterminate durability (exit 10), and reopen the visible
+record to reconcile before any retry. Verify the new contents are visible
+without claiming crash durability or attempting rollback. Test two creators
+racing for the same name and independent updates. Seed a symlink pointing to a
+sentinel and verify unchanged bytes.
+
+## EP-M2. Exercise installed commands and provenance
+
+Extend the existing profile descriptors. Use typed flags matching the fields
+above and corresponding allowlisted `KHUFU_` environment names. Create and
+update persist only supplied profile fields. Require at least one change on
+update. A positional name on `profile get` inspects that profile, even when
+KHUFU_PROFILE names another one. This never changes the selection for later
+commands. Without a name, explain the selected environment profile if set. With
+a clean environment and no selection, `profile get --json` explains packaged
+defaults without choosing an arbitrary stored name or creating storage. Unknown
+requested names fail. Return only bounded names from list using the integrated
+1.4.3 limit and cursor implementation. Test two pages, invalid cursors and a
+limit beyond the supported bound. Keep create conflicts at exit 5, missing
+resources at 4, invalid input at 2 and unsafe storage at 6. Use fixed safe
+messages and JSON Pointer field locations. Never print raw exception strings or
+trust ambient credentials.
+
+Add the shared `--profile` selector to the plan and run descriptors. Resolve
+explicit selection before KHUFU_PROFILE, then no selection. Preserve the
+registry's sparse Request.values mapping. Never insert an absent option as a
+false, empty or zero override. Resolve each supplied setting independently
+through section 6.1 and report its source. Use parsed
+`plan create --app episodic --suite smoke --profile local` and
+`run create --plan plan_7e4c --profile local` requests as inputs to the
+resolver in tests. Check explicit selection wins over a conflicting
+environment, omission falls back correctly, and inherited keys preserve
+provenance. Do not execute a job, synthesize a successful plan, or allow
+configuration to alter frozen plan identity.
+
+Wire operations through the integrated 1.4.4 composition root and its one
+`[project.scripts]` entry. Preserve unsupported operations as explicit
+failures. Expose only validated public names to the context projection. Do not
+duplicate its implementation. Update registry metadata tests and focused syrupy
+snapshots. Exercise both consumer names as illustrative profile IDs,
+independently of discovery.
+
+Add pytest-bdd cases in `tests/features/profiles.feature` bound in
+`tests/test_profiles_bdd.py`. Create an episodic profile, shadow its budget
+from the environment, override it by flag, then remove the override and recover
+its stored value. Create a ghillie profile, update one key, list both, delete
+one and verify the other survives. Reject a generated credential canary before
+persistence and assert absence from both streams and all temporary files.
+Verify a malformed record cannot leak the canary on read. Mutate precedence in
+a temporary copy and require the source assertion to fail. Remove the
+credential guard in an isolated copy and require the rejection case to fail.
+Restore both and rerun.
+
+Build and install an independent wheel in `tests/test_profiles_wheel.py`. Run
+the executable outside the checkout with PYTHONPATH cleared, isolated HOME and
+XDG paths and a finite process timeout. Check all five commands, non-TTY JSON,
+exact channels and exits, no ANSI or prompts, fresh-process persistence and the
+documented examples. Include these invocations.
+
+```sh
+khufu profile create episodic --cpu 2 --json
+KHUFU_CPU=3 khufu profile get episodic --cpu 4 --json
+khufu profile update episodic --cpu 5 --json
+khufu profile get episodic --json
+khufu profile list --json
+khufu profile delete episodic --json
+khufu profile get --json
+```
+
+Expect 4 from flags then 5 from the profile and a final default-only result in
+an otherwise empty environment. Repeat unnamed get before creating any profile
+and while a named profile exists. Clear all KHUFU_ variables and require
+identical effective values and source layers in both cases. Document units,
+selection, precedence, storage and failure recovery in both guides. Update the
+design with the reuse boundary and the roadmap only after installed evidence
+passes.
+
+## Concrete steps and acceptance
+
+Run in the dedicated worktree. Record the expected missing API or failing
+behaviour before each change. Require zero restored exits. Run the full
+sequence after each milestone, with the installed probe included in EP-M2.
+
+```sh
+export UV_PYTHON=3.14
+uv sync --locked
+uv run --locked pytest -q tests/test_profiles.py
+uv run --locked pytest -q tests/test_profiles_bdd.py tests/test_profiles_wheel.py
+make fmt
+make check-fmt
+make typecheck
+make lint
+make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+git diff --check
+```
+
+## Risks, recovery and rollback
+
+Never retry an uncertain post-replacement failure blindly. Read the selected
+record again before deciding whether a retry is safe. Refuse compromised
+storage without modifying it. Remove only owned test artefacts. Revert the
+implementation commits to withdraw support, preserving existing user data. If
+the shared entry point or bounds are unavailable, continue the independent
+domain and storage work and record the precise integration dependency.
+
+## Progress
+
+- [x] 27 December 2026. Inspected parent metadata, protocol and design.
+- [x] EP-M1. Implement the resolver and storage boundary. Pass focused tests.
+- [x] EP-M1. The checkpoint at `282972b` passed 361 local tests.
+- [x] EP-M2. Integrate and verify installed commands and examples.
+- [x] EP-M2. All local gates passed with 520 tests on the integration with
+      `fae73df`. Runs 52121187910 and 52121187890 passed at `7ab48c1`.
+- [x] Verify the four review repairs with focused and installed checks.
+- [x] All local gates passed with 600 tests at
+      `436f023155753aa7636484c4cbdf00daf4b620cc`.
+      [Act Validation](https://github.com/leynos/khufu/actions/runs/52124407147)
+      and [CI](https://github.com/leynos/khufu/actions/runs/52124407146)
+      passed on the same head.
+- [x] Local gates passed with 646 tests at
+      `6cf4f82f020a3e3cfb319c4d3005a9ff09f9cf03`.
+      [Act Validation](https://github.com/leynos/khufu/actions/runs/52127027545)
+      and [CI](https://github.com/leynos/khufu/actions/runs/52127027527)
+      passed at that revision.
+- [x] Integrated local gates passed with 674 tests at
+      `17068fd391851c3f9e23cc93057d3b5feecea169`.
+      [Act Validation](https://github.com/leynos/khufu/actions/runs/52128339324)
+      and [CI](https://github.com/leynos/khufu/actions/runs/52128339428)
+      passed on the same head.
+- [ ] Repeat gates and hosted checks for the review repairs.
+- [ ] Confirm the landed predecessors and renew the pre-merge assessment.
+
+## Surprises & discoveries
+
+The registry includes the five verbs but the current get example has no
+identifier. Preserve that read as a useful default-only explanation.
+
+## Decision log
+
+Keep the platform lock outside the resolver. A closed schema with no free-form
+settings reduces both persistence risk and diagnostic exposure. Provide
+lower-layer inputs without taking over future application discovery.
+
+## Outcomes & retrospective
+
+At the EP-M1 checkpoint on 1c3eb50, the initial focused test exited 2 on the
+missing module. The restored suite passed 51 tests. Ruff 0.17.8 and ty 0.0.56
+passed on all six new modules. CodeScene reported 9.38 for the storage adapter
+due to overall complexity and 10 for each other module. No individual method
+was flagged. Subsequent repairs and verification follow below.
+
+Two isolated Python processes compiled mutated copies of the resolver in memory
+and ran the corresponding tests with pytest. Overwriting the first winner
+failed test_provenance on the explicit choice. Removing the credential prefix
+check failed the sk-canary case of test_name_refusal. Both exited 1. The
+on-disk implementation was unchanged.
+
+EP-M1 uses 965 lines. The 262 domain, service and port lines and 325 storage
+lines used 97 lines of the original contingency. Separating JSON validation
+into profile_codec.py keeps duplicate detection and shape checks independent of
+descriptor handling. The 378 test lines include concurrent writes, injected
+write, sync and replacement failures, interrupted publication and lost
+temporary ownership. The original 1250-line budget left only 285 lines for
+EP-M2. The revised allowance of 1600 covers those measured storage costs, CLI
+composition, parsed-request checks, behavioural tests and installed probes.
+
+## Revision note
+
+Initial draft from Wyvern findings and the actual parent command descriptors.
+
+Peer review separated inspection from selection and made pagination and
+composition prerequisites explicit. Added exact byte boundaries, ownership
+controls and recovery checks for a failed directory sync.
+
+The first lint run flagged a constant comparison chain in failure injection.
+Replaced it with a match and extracted repeated test operations after the
+duplication detector identified four families. Focused DF12 Pylint, Nose
+0.20.0, Ruff and all 51 tests passed after repair.
+
+Skylos could not trace the concrete storage operations through the port. A
+direct adapter test now changes a record transactionally, mutates a detached
+snapshot and reopens the store through the environment to verify isolation. All
+52 focused tests, Skylos 4.33.2, Vulture 2.16, Nose 0.20.0, Ruff and ty passed
+without suppressions.
+
+Separated snapshot opening from bounded reading and kept regular-file and
+link-count checks beside the read. The common permission check compares the
+owner and mode together. CodeScene now reports 10 for the adapter. All 52
+focused tests passed. Reallocated five lines from services to storage within
+the revised total.
+
+## EP-M2 evidence
+
+The integrated predecessor is 1.4.4 at
+`fae73dfe6941dd7946386d9d2a3771fe09649b0d`, including 1.4.3 at
+`e8ad3f0a0565c299b8fe3fdffba77c3b1ca90921`. The initial default-only get failed
+on the unimplemented operation. The console now routes profile commands through
+the same parser, page selector and writer as agent context. Create and update
+share a typed example. Selection on parsed plan and run requests consults only
+explicit inputs and allowlisted environment variables. No application operation
+or deployment is claimed.
+
+The earlier profile, context, registry and import checks passed 264 tests and
+three snapshots. After extracting a shared directory sync fault and environment
+fixture, the following command passed 63 tests and one snapshot.
+
+```sh
+uv run --locked pytest tests/test_profiles.py tests/test_profiles_bdd.py tests/test_profiles_wheel.py -s -q
+```
+
+The independent installed wheel had SHA-256
+`0c9626d512a6330ca0575b681d5ac5e86bd8d418809b2c8d0dbaa20383d5a02b`. Fresh
+processes with isolated HOME and XDG roots ran outside the checkout with
+PYTHONPATH cleared. Episodic retained CPU 5 after update. The earlier override
+reported 4 from flags over 3 from the environment and 2 from storage. Ghillie
+remained after Episodic deletion. The installed agent context returned only the
+two public names before deletion. Both illustrative smoke requests and the run
+selector were exercised through the parser. These are configuration witnesses
+only. The temporary wheel installation was removed after testing.
+
+Ruff and ty passed. CodeScene scored all eight changed Python modules 10.00.
+Nose 0.20.0 passed after extracting shared test operations. Against the
+integrated predecessor the task uses 765 production lines and 707 test lines,
+including the feature and snapshot, totalling 1472 of 1600. Reallocated 60
+lines from CLI to installed and behavioural tests to cover isolation, page
+continuation, indeterminate writes and malformed storage without new scope.
+
+## Review 8122436038
+
+Reassess the original 1472 lines to permit up to 1800 before editing. The
+increase covers four concrete gaps. Preserve the full agent context metadata
+when paging profile names from a valid 2,000-record store using the shared
+cursor path. Verify human output after page selection. Provide fixed JSON
+Pointers for invalid settings without echoing input. Exercise installed
+failures at exits 2, 4, 5 and 6 with one undecorated diagnostic and no stdout.
+Repeat the integrated checks after reconciling predecessors.
+
+All eight new regression cases failed at `7ab48c1`. The repaired console keeps
+the whole command projection as metadata while the shared page selector bounds
+public names. Both the ordinary and detailed queries traversed the first two
+pages of a 76,026-byte store with 2,000 names and stayed within 65,536 bytes
+per envelope. A Linux pseudo-terminal displayed the empty list, the first name
+with a continuation and the final name. Invalid settings use allowlisted
+pointers at parser, environment and domain validation boundaries.
+
+The following focused run passed 265 tests and seven snapshots.
+
+```sh
+uv run --locked pytest tests/test_profiles*.py tests/test_console_context.py tests/test_agent_context.py \
+  tests/test_protocol.py tests/test_protocol_channels.py tests/test_command_registry.py tests/test_bounds.py -s -q
+```
+
+Installed SHA-256
+`97d1607a69f017eb3a383001b10f66c24bb7f22464059022e34c4b7a86ded26c` passed all
+success operations plus invalid input, missing profile, duplicate name and
+unsafe file mode. Each failure had the expected exit and error code, empty
+stdout and one undecorated JSON diagnostic on stderr. All seven changed Python
+files scored 10.00 in CodeScene. Ruff, ty, DF12 Pylint, Skylos and Nose passed.
+Against `fae73df`, 804 production and 805 test lines total 1609 of 1800,
+including the feature and snapshot. The updated 1.4.4 projection adds response
+metadata. Renew these checks with its actual integrated head.
+
+## Reconcile the 1.4.4 review revision
+
+Integrated `97410e713904330bc966ffcfcc15e8f0a9d511b3`. Preserve the option
+delimiter handling and narrow NoOperationError classification alongside the
+allowlisted setting pointers. Compact the two typed plan examples with their
+independent command strings and expected application names. The combined
+descriptor module now has 399 lines.
+
+The first run passed 345 tests and failed the expanded plan snapshot because
+the parent now publishes request schemas. The snapshot change adds only the
+optional string selector `--profile`. The installed wheel checks the plan and
+run selectors, budget and delivery metadata, both pagination controls and the
+response schema via the detailed index. The following run passed 346 tests and
+seven snapshots.
+
+```sh
+uv run --locked pytest tests/test_profiles*.py tests/test_console_context.py tests/test_agent_context.py \
+  tests/test_protocol.py tests/test_protocol_channels.py tests/test_command_registry.py \
+  tests/test_registry_validation.py tests/test_bounds.py -s -q --tb=short
+```
+
+The installed wheel SHA-256 was
+`de63e0936f806e12acd99daee6cbb3ce449514aa7408504cf0a6e2215193d263`. CodeScene
+scored the descriptor, protocol and installed probe 10.00. Ruff, ty, DF12
+Pylint, Nose and Skylos passed. The integrated comparison includes 797
+production lines and 830 test lines, totalling 1627 of 1800. Renew candidate
+gates before publication.
+
+## Predecessor reconciliation
+
+Candidate `4d18103` passed 598 tests and hosted validation. Its installed probe
+checks failure exits and context metadata. Separate tests exercise
+pseudo-terminal listing, 2,000-profile pagination and field pointers.
+Integrating `9d35e6f` brings in pagination revision `061195b`. Both
+predecessors still require review and landing before this branch can merge.
+
+## Review of the integrated inventory
+
+Rebuilding the immutable `436f023` archive with `uv build --wheel` produced
+SHA-256 `de63e0936f806e12acd99daee6cbb3ce449514aa7408504cf0a6e2215193d263`.
+Integrate `44bfc8bfe6a0295849e9de6e8d0cb28e5b5bf9ac`, which includes
+`a03bd1b8ab83c28e9f542864fa329c8c8ffdd6be`. The updated context selector uses
+one cursor across commands and both public ID collections. Two large store
+tests and the installed probe initially assumed profiles would appear on the
+first default page. Follow all pages across the 2,000-profile store in both
+views. The installed probe requests an explicit 200-record page to check the
+combined command schemas and both consumer names.
+
+The saved Unit Architecture check on comment 8122360241 applies to the older
+head. Move profile list summaries into the selected page and retain the
+inherited agent context summary. The protocol is independent of profile
+settings and command names. Resolve the configuration root in the console.
+Document propagated storage and policy exceptions on the port and service. Keep
+the transaction callback because uniqueness checks and publication must operate
+on the same locked snapshot. A new domain regression initially failed because
+invalid settings carried a wire pointer. Retain the closed setting identifier
+and format its pointer only at the CLI boundary.
+
+No release step is assigned by this change. The project has no published
+release to migrate from. The users' guide records the commands, profile
+variables, storage location, errors and paging behaviour. Revisit migration
+guidance when the release boundary exists.
+
+The focused integration run passed 473 tests and seven snapshots. A prior run
+hit the Hypothesis deadline in the package-tree property. The final candidate
+passed it without changing the property or its deadline. The installed profile
+wheel had SHA-256
+`ff0a250ecd89d504ba47e2b50eb449c7871c2e7d1fb24b511d9d9a2cdc655aa7`. The scoped
+comparison totals 832 production and 846 test lines, below the 1,800-line
+allowance. Reproduce the integration witness with:
+
+```sh
+uv run --locked pytest tests/test_profiles*.py tests/test_console_context.py tests/test_context_pages.py \
+  tests/test_agent_context.py tests/test_protocol.py tests/test_protocol_channels.py tests/test_command_registry.py \
+  tests/test_registry_validation.py tests/test_bounds.py tests/test_import_boundaries.py -s -q --tb=short
+```
+
+## Reuse the installed interpreter after d5ce180
+
+Integrate `d5ce1804d02dbb8aaf267851a91b78f54346197d`. The console supplies
+validated names to the same context selector used by the index. The final
+profile page uses the actual emitted strings for budgeting. The profile and
+context witnesses now share the `installed_python` context manager but still
+build and install independently. Each produced SHA-256
+`5074bc09678e7f2df708f3ce3d494b6b923394e4bff40ba455aacc972c5d5a5b`. The focused
+run used bounds and page identity checks in place of the earlier registry and
+import checks. It passed 260 tests and three snapshots, reconstructing both
+2,000-profile inventories and exact page boundaries. The scoped comparison
+totals 832 production and 837 test lines.
+
+```sh
+uv run --locked pytest tests/test_profiles*.py tests/test_{console_context,context_pages,installed_context}.py \
+  tests/test_{agent_context,bounds,page_identity}.py -s -q --tb=short
+```
+
+## Review repairs after 17068fd
+
+The initial controls reproduced two unwanted directory creations on missing
+edits and a profile diagnostic on invalid context inventory. The store now
+separates acquisition of a locked directory from snapshot encoding. Existing
+edits require an existing directory. Inspection has its own read-only path and
+diagnostic. A lock test probes actual contention with a non-blocking request
+before releasing the held directory. The timeout bounds a missing signal.
+In-memory mutations replaced update with creation, ignored deletion and omitted
+the lock. All three corresponding controls failed as expected.
+
+The focused command above then passed 266 tests and three snapshots. Both
+installed witnesses reported wheel SHA-256
+`82504107a179f996f0d0c431185964dc6726d3862068bfe14c9ec4f76d2b292b`. CodeScene
+reported no findings for the adapter, console or lock test against `d5ce180`.
+The revised 1900-line allowance covers the writer policy, separate handlers and
+deterministic checks. Staged Python and snapshot changes against that parent
+total 902 production and 906 test lines (1808 overall).
+
+Review 8123805925 identified newer predecessor revisions of PRs #65 and #67.
+Reconcile the landed changes, including pagination and error handling, before
+the final integrated run. Renew the testing and unit architecture assessment
+against that candidate.
+
+## Integrated review repairs with 2307dd0
+
+Both predecessor revisions named in assessment 8123805925 are ancestors of
+`2307dd0d3963889e083e804f70a467010540fdee`. PR #65 subsequently advanced to
+`58d8854`. Reconcile its landed changes before final verification. The two
+pre-merge errors on the previous head concern testing and unit architecture.
+The missing edit, lock contention and invalid inventory controls above exercise
+the separate profile and inventory paths. Renew that assessment after pushing.
+
+Nose detected duplicate diagnostic assertions after integration. The profile
+and inventory tests now share one machine assertion for stream selection, exit
+status, canary exclusion and encoded byte bounds. Documenting storage recovery
+in the adapters uses five contingency lines for the storage budget. The
+comparison with `2307dd0` totals 910 production and 907 test lines.
+
+Pinned Nose 0.20.0, Ruff, ty and Pylint passed. Adding `tests/test_protocol.py`
+to the focused command above passed 325 tests and six snapshots. Both installed
+probes reported wheel SHA-256
+`0bb2d3efdbc575739d5c016fdb7b96d106615bc458f6db4e4f56a3f07e9b7fb4`.
