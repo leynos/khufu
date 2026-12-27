@@ -33,11 +33,18 @@ def test_rendered_hosting_contract() -> None:
     applications = [item for item in containers if item["name"] == "app"]
     if len(applications) != 1:
         pytest.fail("Expected one app container")
-    variables = applications[0]["env"]
+    _check_bindings(applications[0]["env"], app["bindings"])
+
+
+def _check_bindings(
+    variables: list[dict[str, object]], bindings: dict[str, dict[str, object]]
+) -> None:
+    """Require each application variable to select its own key on the probe."""
     for name in ("DATABASE_URL", "VALKEY_URL"):
         matches = [item for item in variables if item["name"] == name]
         if len(matches) != 1:
             pytest.fail(f"Expected one binding for {name}")
-        reference = matches[0].get("valueFrom", {}).get("secretKeyRef")
-        if reference != {**app["bindings"][name], "name": "probe-name"}:
+        source = matches[0].get("valueFrom")
+        reference = source.get("secretKeyRef") if isinstance(source, dict) else None
+        if reference != {**bindings[name], "name": "probe-name"}:
             pytest.fail(f"Wrong rendered Secret binding for {name}")

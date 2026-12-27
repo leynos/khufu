@@ -1,6 +1,6 @@
 # 1.2.2. Capture Corbusier operator hosting
 
-Status: APPROVED for review remediation.
+Status: IMPLEMENTED. Review correction awaiting repository gates.
 
 ## Purpose and conformance basis
 
@@ -208,3 +208,13 @@ render check remains separate from ordinary collection.
 Revision note: recorded the negative controls and documented the explicit
 render target. The first lint run flagged the empty username check. The revised
 assertion rejects both an absent and a non-empty username.
+
+- [x] 2026-12-27 12:07 UTC. The EP-M2 repository gates passed on
+  `d735c21` with 143 ordinary tests and one explicit render test.
+- [x] 2026-12-27 12:08 UTC. Separated the binding check from the inventory
+  comparison after CodeScene reported complexity 12. The wrong-name control
+  still failed specifically on the database binding, the pinned render passed
+  and `cs check tests/corbusier_render.py` scored 10.00.
+
+Revision note: the helper keeps Secret selection independent of resource
+discovery. The corrected candidate needs a fresh repository gate run.
