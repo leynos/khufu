@@ -1,11 +1,15 @@
-"""Recover immutable work after a writer exits."""
+"""Recover a writer's durable graph and verify referenced objects.
+
+The ledger worker supplies a committed graph. Independent queries discover
+its pending steps, ordered events and evidence without external indexes.
+"""
 
 import typing as typ
 from functools import partial
 
 import pytest
 
-from khufu.adapters.ledger import ledger
+from khufu.adapters.ledger import read_ledger
 from khufu.adapters.ledger_location import read_object
 from khufu.application.ledger import resolve
 from khufu.domain import ledger as m
@@ -20,7 +24,7 @@ def test_recover(tmp_path: Path) -> None:
     run_writer(tmp_path)
     objects = tmp_path / "objects"
     read = partial(read_object, objects)
-    with ledger(tmp_path) as store:
+    with read_ledger(tmp_path) as store:
         job = store.lookup(m.Job, m.Digest.of(b"job"))
         assert job is not None, "Submitted job missing"
         assert store.owned(m.Plan, job.environment) == (
@@ -75,7 +79,7 @@ def test_recover_missing_resource(tmp_path: Path) -> None:
     item = m.Inventory(resource, env)
     path = objects / resource.value.hex()
     path.unlink()
-    with ledger(tmp_path) as recovered:
+    with read_ledger(tmp_path) as recovered:
         rows = recovered.owned(m.Inventory, job.environment)
         assert rows == (item,), "Missing object silently erased ownership"
         with pytest.raises(m.LedgerError, match="object unavailable"):
@@ -84,16 +88,28 @@ def test_recover_missing_resource(tmp_path: Path) -> None:
         assert recovered.lookup(m.Job, job.job) == job, "Job metadata changed"
 
 
+def _private_object(objects: Path) -> tuple[m.Digest, Path]:
+    """Start refusal tests with a matching private object.
+
+    Returns
+    -------
+    tuple[m.Digest, Path]
+        Content reference and its initial unaliased file.
+    """
+    objects.mkdir(mode=0o700, parents=True)
+    reference = m.Digest.of(b"reviewed")
+    target = objects / reference.value.hex()
+    target.touch(mode=0o600)
+    target.write_bytes(b"reviewed")
+    return reference, target
+
+
 def test_object_ancestry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Relative and traversing references cannot bypass repository ancestors."""
     (tmp_path / ".git").touch()
     nested = tmp_path / "subdirectory"
     objects = nested / "objects"
-    objects.mkdir(mode=0o700, parents=True)
-    reference = m.Digest.of(b"object")
-    target = objects / reference.value.hex()
-    target.touch(mode=0o600)
-    target.write_bytes(b"object")
+    reference, _ = _private_object(objects)
     read = partial(read_object, objects)
     monkeypatch.chdir(nested)
     with pytest.raises(m.LedgerError, match="invalid ledger path"):
@@ -112,3 +128,26 @@ def test_substitute_reader() -> None:
     data[expected] = b"changed"
     with pytest.raises(m.LedgerError, match="object mismatch"):
         resolve(data.__getitem__, expected)
+
+
+@pytest.mark.parametrize(
+    ("defect", "reason"),
+    [
+        ("file", "unsafe ledger permissions"),
+        ("directory", "unsafe ledger permissions"),
+        ("alias", "linked ledger file"),
+    ],
+)
+def test_object_privacy(tmp_path: Path, defect: str, reason: str) -> None:
+    """Matching content does not authorize public or hard-linked objects."""
+    objects = tmp_path / "objects"
+    reference, target = _private_object(objects)
+    match defect:
+        case "alias":
+            (tmp_path / "alias").hardlink_to(target)
+        case "file":
+            target.chmod(0o644)
+        case "directory":
+            objects.chmod(0o755)
+    with pytest.raises(m.LedgerError, match=reason):
+        resolve(partial(read_object, objects), reference)
