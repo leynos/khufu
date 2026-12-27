@@ -3,6 +3,7 @@
 import dataclasses as dc
 import re
 import typing as typ
+import urllib.parse as urls
 from pathlib import PurePosixPath
 
 from khufu.schemas.envelope import Exit, Failure
@@ -49,13 +50,28 @@ def checkout_path(value: str) -> bool:
     return not path.is_absolute() and ".." not in path.parts
 
 
-def container_path(value: str) -> bool:
-    """Check a mount or endpoint path without consulting the host.
+def health_path(value: str) -> bool:
+    """Check HTTP path syntax before inspecting decoded parent segments.
 
     Returns
     -------
     bool
-        True for /tmp or /health/live.
+        True for /health or /ready%20now, false for //host or /a?b.
+    """
+    if not re.fullmatch(
+        r"/(?!/)(?:[A-Za-z0-9._~!$&'()*+,;=:@/-]|%[0-9A-Fa-f]{2})*", value
+    ):
+        return False
+    return b".." not in urls.unquote_to_bytes(value).split(b"/")
+
+
+def container_path(value: str) -> bool:
+    """Check a container mount path without consulting the host.
+
+    Returns
+    -------
+    bool
+        True for /tmp or /var/data.
     """
     return value.startswith("/") and ".." not in PurePosixPath(value).parts
 

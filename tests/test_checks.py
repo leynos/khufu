@@ -12,7 +12,7 @@ from pytest_bdd import given, scenario, then, when
 
 from khufu.application.checks import HostApproval, PlannedChecks, plan_checks
 from khufu.schemas.contract import ContractError, decode
-from khufu.schemas.envelope import Exit, Failure
+from khufu.schemas.envelope import Exit, Failure, encode
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -199,9 +199,12 @@ def test_closed(key: str) -> None:
     assert "canary" not in repr(error.value.failure), "Rejected value leaked"
 
 
-def test_pinned_job() -> None:
+@pytest.mark.parametrize(
+    "repository", ["repo/image", "registry.example:5000/my__app/test--job:v1"]
+)
+def test_pinned_job(repository: str) -> None:
     """Allow an immutable test image and reject floating tags."""
-    image = "repo/image@sha256:" + "a" * 64
+    image = repository + "@sha256:" + "a" * 64
     model = decode(GH + f'image = "{image}"'.encode())
     assert model.checks.ordered[0].image == image, "Image not retained"
     with pytest.raises(ContractError) as error:
@@ -221,3 +224,57 @@ def test_dependency_order(*, deadline: int, reverse: bool) -> None:
     with pytest.raises(ContractError) as error:
         decode(raw.replace(b"180", str(deadline).encode()))
     assert error.value.failure.field == PREFIX + "deadline_seconds", "Invalid deadline"
+
+
+@hypothesis.given(name=st.from_regex(r"[a-z][a-z0-9_-]{0,40}", fullmatch=True))
+def test_duplicate_reference(name: str) -> None:
+    """A category cannot reference a check twice."""
+    raw = GH.replace(b"deterministic-report", name.encode())
+    raw = raw.replace(b"functional = [", f'functional = ["{name}", '.encode())
+    with pytest.raises(ContractError) as error:
+        decode(raw)
+    assert error.value.failure.field == "/checks/functional/1", "Lost duplicate"
+
+
+@hypothesis.given(
+    component=st.sampled_from(["", ".", "..", "-job", "job_", "a..b", "a___b", "a:b"]),
+    length=st.integers(min_value=1, max_value=30),
+)
+@hypothesis.example(component="", length=1)
+@hypothesis.example(component="/", length=5)
+def test_invalid_repository(component: str, length: int) -> None:
+    """A digest cannot make an invalid repository component safe to execute."""
+    image = f"repo/{component}/{'a' * length}@sha256:" + "a" * 64
+    with pytest.raises(ContractError) as error:
+        decode(GH + f'image = "{image}"'.encode())
+    assert (
+        error.value.failure.field == "/checks/declarations/deterministic-report/image"
+    ), "Wrong field"
+
+
+@hypothesis.settings(max_examples=15, deadline=None)
+@hypothesis.given(
+    count=st.integers(min_value=1, max_value=128),
+    size=st.integers(min_value=1, max_value=300),
+)
+@hypothesis.example(count=128, size=128)
+@hypothesis.example(count=1, size=129)
+def test_unreferenced_diagnostic(count: int, size: int) -> None:
+    """Neither user-supplied alternatives nor huge keys can inflate an error."""
+    root, declaration = GH.split(b"[checks.declarations.")
+    names = [f"probe{i:0123}" for i in range(count)]
+    ids = ", ".join(f'"{name}"' for name in names)
+    raw = root.replace(b'"deterministic-report"', ids.encode()) + b"".join(
+        b"[checks.declarations."
+        + declaration.replace(b"deterministic-report", name.encode())
+        for name in names
+    )
+    extra = "z" * size
+    with pytest.raises(ContractError) as error:
+        decode(raw + f"[checks.declarations.{extra}]".encode())
+    failure = error.value.failure
+    expected = "/checks/declarations" + (f"/{extra}" if size <= 128 else "")
+    assert failure.field == expected, "Wrong declaration"
+    assert not failure.allowed, "Dynamic IDs exposed"
+    wire = encode(failure, command="", request_id="") + "\n"
+    assert len(wire.encode()) <= 512, "Unbounded diagnostic"

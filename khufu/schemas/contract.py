@@ -11,6 +11,7 @@ from khufu.schemas.contract_fields import (
     Table,
     checkout_path,
     container_path,
+    health_path,
 )
 
 _ID = r"[a-z0-9][a-z0-9_-]*"
@@ -154,7 +155,7 @@ def _health(table: Table) -> model.Health:
     paths = {}
     for key in sorted(table.data):
         value = table.text(key)
-        if not container_path(value):
+        if not health_path(value):
             raise ContractError(table.at(key))
         paths[key] = value
     return model.Health(paths.get("live"), paths.get("ready"))

@@ -11,7 +11,13 @@ if typ.TYPE_CHECKING:
     from khufu.domain.contract import Variable
 
 _CATEGORIES = ("migrations", "fixtures", "functional")
-_IMAGE = r"[a-z0-9][a-z0-9._:/-]*@sha256:[0-9a-f]{64}"
+_LABEL = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
+_REGISTRY = rf"{_LABEL}(?:\.{_LABEL})*(?::[0-9]+)?"
+_COMPONENT = r"[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*"
+_IMAGE = (
+    rf"(?:{_REGISTRY}/)?{_COMPONENT}(?:/{_COMPONENT})*"
+    r"(?::[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127})?@sha256:[0-9a-f]{64}"
+)
 
 
 def _identifier(value: str) -> bool:
@@ -96,12 +102,21 @@ def checks(table: Table, variables: tuple[Variable, ...]) -> Checks:
     -------
     Checks
         Ordered declarations and original category lists.
+
+    Raises
+    ------
+    ContractError
+        On an unreferenced check declaration.
     """
     table.closed(*_CATEGORIES, "declarations")
     declarations = table.child("declarations", optional=True)
     groups = {key: table.strings(key, _identifier) for key in _CATEGORIES}
     items = _resolve(declarations, groups, {v.name for v in variables})
-    declarations.closed(*items)
+    # Dynamic IDs are user data, not a closed vocabulary of alternatives.
+    if extra := declarations.data.keys() - items.keys():
+        key = min(extra)
+        pointer = declarations.at(key) if _identifier(key) else declarations.pointer
+        raise ContractError(pointer)
     return Checks(
         groups["migrations"],
         groups["fixtures"],

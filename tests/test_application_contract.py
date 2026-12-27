@@ -6,11 +6,11 @@ import typing as typ
 from pathlib import Path
 
 import pytest
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 
 from khufu.schemas.contract import ContractError, decode
-from khufu.schemas.envelope import Exit
+from khufu.schemas.envelope import Exit, encode
 
 if typ.TYPE_CHECKING:
     import syrupy
@@ -42,19 +42,61 @@ def test_design_example() -> None:
     assert not model.storage.writable_paths, "Invented writable path"
 
 
+_ALLOWED = {
+    "": (
+        "schema_version application image chart services "
+        "environment health checks storage"
+    ),
+    "image": "context dockerfile",
+    "chart": "path values bindings",
+    "chart.bindings": (
+        "image_repository image_tag image_pull_policy "
+        "application_secret ingress_enabled ingress_host"
+    ),
+    "services": "postgres cache",
+    "services.postgres": "database owner instances storage",
+    "services.cache": "client_protocol topology",
+    "environment.DATABASE_URL": "source codec",
+    "health": "live ready",
+    "storage": "writable_paths persistence_required",
+    "checks": "migrations fixtures functional declarations",
+}
+_OPTIONAL = {
+    "health": 'ready = "/ready"',
+    "storage": 'writable_paths = ["/tmp"]',
+    "checks": """functional = ["report"]
+
+[checks.declarations.report]
+category = "functional"
+dependencies = []
+executor = "job"
+deadline_seconds = 90
+required = true
+result_schema = "json-v1"
+artefacts = ["report"]
+""",
+}
+
+
 @given(
-    st.sampled_from(FORBIDDEN),
-    st.sampled_from((
-        "",
-        "chart",
-        "chart.bindings",
-        "services.postgres",
-        "environment.DATABASE_URL",
-    )),
+    st.tuples(st.sampled_from(FORBIDDEN), st.sampled_from(tuple(_ALLOWED))),
+    st.from_regex(r"app[a-z0-9]{1,10}", fullmatch=True),
+    st.integers(min_value=1, max_value=5),
+    st.sets(st.sampled_from(tuple(_OPTIONAL))),
 )
-def test_forbidden_fields(field: str, table: str) -> None:
-    """A forbidden key must fail exactly where it entered the valid document."""
-    text = EXAMPLE.decode()
+@example(("cluster_engine", "checks"), "app1", 1, {"checks"})
+def test_forbidden_fields(
+    injection_site: tuple[str, str], name: str, count: int, sections: set[str]
+) -> None:
+    """Require a valid generated baseline and exact local alternatives on rejection."""
+    field, table = injection_site
+    text = EXAMPLE.decode().replace("corbusier", name)
+    text = text.replace("instances = 1", f"instances = {count}")
+    text = text.replace("[services.postgres]", "[services]\n[services.postgres]")
+    for section in sorted(sections | {table}):
+        if section in _OPTIONAL:
+            text += f"\n[{section}]\n{_OPTIONAL[section]}\n"
+    assert decode(text.encode()).application == name, "Baseline invalid"
     injection = f'"{field}" = true\n'
     marker = f"[{table}]\n"
     source = text.replace(marker, marker + injection) if table else injection + text
@@ -64,7 +106,8 @@ def test_forbidden_fields(field: str, table: str) -> None:
     prefix = "/" + table.replace(".", "/") if table else ""
     pointer = prefix + "/" + field.replace("~", "~0").replace("/", "~1")
     assert problem.field == pointer, "Wrong JSON Pointer"
-    assert problem.allowed, "No alternatives"
+    expected = tuple(sorted(_ALLOWED[table].split()))
+    assert problem.allowed == expected, "Wrong local alternatives"
     assert field not in problem.allowed, "Forbidden option advertised"
     assert problem.exit == Exit.INVALID_INPUT, "Wrong error class"
 
@@ -116,7 +159,8 @@ def test_secret_free_problem(capfd: pytest.CaptureFixture[str]) -> None:
         with pytest.raises(ContractError) as caught:
             decode(b"schema_version = 1\n" + value.encode())
         error = caught.value
-        if canary in str((error, error.failure, capfd.readouterr())):
+        rendered = encode(error.failure, command="app get", request_id="probe")
+        if canary in str((error, error.failure, rendered, capfd.readouterr())):
             pytest.fail("Unsafe contract diagnostic")
 
 
@@ -153,3 +197,55 @@ def test_minimal_contract() -> None:
     assert result.postgres is None, "Unexpected postgres service"
     assert result.cache is None, "Unexpected cache service"
     assert not result.environment, "Unexpected environment"
+
+
+@pytest.mark.parametrize("key", ["live", "ready"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "//host/health",
+        "/a?q",
+        "/a#x",
+        "/a b",
+        "/x%",
+        "/x%2",
+        "/x%gg",
+        "/a/../b",
+        "/%2e%2E",
+        "/a/%2E./b",
+        "/a%2f..%2fb",
+    ],
+)
+def test_invalid_health(key: str, path: str) -> None:
+    """Reject URL components and encoded traversal at the individual endpoint."""
+    data = EXAMPLE + f'\n[health]\n{key} = "{path}"'.encode()
+    with pytest.raises(ContractError) as caught:
+        decode(data)
+    assert caught.value.failure.field == f"/health/{key}", "Wrong endpoint pointer"
+    assert caught.value.failure.code == "INVALID_CONTRACT", "Wrong error code"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/",
+        "/health/live",
+        "/ready",
+        "/health/ready",
+        "/health",
+        "/a%20b/%3F%23",
+        "/a:b/@x!$&'()*+,;=",
+    ],
+)
+def test_valid_health(path: str) -> None:
+    """Keep the original escaped URL spelling in both endpoint fields."""
+    health = decode(
+        EXAMPLE + f'\n[health]\nlive = "{path}"\nready = "{path}"'.encode()
+    ).health
+    assert (health.live, health.ready) == (path, path), "Endpoint spelling changed"
+
+
+def test_storage_is_not_http() -> None:
+    """A container directory may contain spaces and percent characters."""
+    data = EXAMPLE + b'\n[storage]\nwritable_paths = ["/data/test %"]'
+    assert decode(data).storage.writable_paths == ("/data/test %",), "Wrong mount"

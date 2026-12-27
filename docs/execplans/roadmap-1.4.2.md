@@ -1,6 +1,6 @@
 # 1.4.2. Deliver a single machine response per request
 
-Status: IMPLEMENTED locally. Integration and hosted review pending.
+Status: IMPLEMENTED. Local integration passed. See PR #64 for hosted review.
 
 ## Purpose and conformance basis
 
@@ -147,9 +147,9 @@ the plan and evidence in a PR targeting roadmap-1.4.1.
 ## Tolerances, risks and recovery
 
 Measure with `git diff --numstat origin/roadmap-1.4.1` after staging. The
-registry precedent uses two implementation modules and a test module. Allow 900
-net code and test lines including the wheel harness and fixtures, 90 guide and
-roadmap lines excluding this plan, no configuration changes and at most 400
+registry precedent uses two implementation modules and a test module. Allow
+1050 net code and test lines including the wheel harness and fixtures, 90 guide
+and roadmap lines excluding this plan, no configuration changes and at most 400
 lines per code file. Reassess before expanding. A schema validator dependency
 requires checking the lock and recording a separate rationale. If a parser
 exception escapes, minimize the input without preserving sensitive values and
@@ -173,7 +173,9 @@ or cluster state needs reversal.
       `80ac8ccfd089f8d2665e3c3df1ebea14feb86964`.
 - [x] Verified the installed wheel after integrating the registry signature
       repair from `eb9bade`.
-- [ ] Repeat local and hosted checks against the integrated parent.
+- [x] Local gates with 350 tests and hosted runs 52117874987 and 52117874964
+      passed at `fd8dc487d5ff0884977f04ea08e9eb28a5c0643b` against `eb9bade`.
+- [x] Reproduced review 8121944982 and verified the corrected installed wheel.
 
 ## Surprises & discoveries
 
@@ -259,3 +261,28 @@ signature repair from `eb9bade`, the locked runtime installation passed the
 closed-input probe for Episodic and Ghillie smoke bindings and invalid input
 rejection. The separate help child returned JSON with the suite option and
 smoke choice, no terminal decoration and empty stderr.
+
+Review 8121944982 requires repeatable real pipe checks, malformed vectors
+starting with complete commands, and direct inspection of the record reaching
+JSON serialization. Increase the code and test allowance from 900 to 1050 lines
+to include the isolated child, input controls and parser regressions. The delta
+against `eb9bade` is 965 net Python lines and 61 fixture lines. The registry
+now signals missing operations with a specific subtype so that unexpected
+binding faults remain internal errors. Only the prefix before the first `--`
+selects flags. The parser receives the complete vector.
+
+Six regressions failed before the repair. All 52 focused tests and three
+snapshots then passed. Ruff and ty passed and CodeScene scored all five changed
+Python files 10.00. The wheel built using the commands above under
+`build/protocol-delimiter` has SHA-256
+`155c3f2f5c1ea2f79f168ceb79335b67c66e79f0c66e2c1a9aa9806c349987dc`. The
+isolated harness verified both smoke bindings and launched two children with
+closed stdin and ten-second deadlines. The invalid option returned 2 with one
+safe diagnostic on stderr. Leaf help returned 0 with generated suite choices on
+stdout. Neither child invoked an operation.
+
+The integrated repair passed the full local gates with 358 tests and four
+snapshots. The first run exceeded a Hypothesis deadline while creating a
+temporary import tree. A private runtime temporary directory and
+`make test PYTEST_XDIST_WORKERS=1` passed with unchanged assertions and
+deadlines.
