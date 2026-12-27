@@ -1313,3 +1313,20 @@ _Table 8: Principal risks._
 [^27]: Trevin Chow, "10 Principles for Agent-Native CLIs", 1 May 2026
     (user-supplied text). Tier 1 covers principles 1–5; tier 2 covers
     principles 6–10.
+
+### Job control persistence and process identity
+
+Ledger schema version 4 adds a control row per affected job. A cancellation
+request survives a client exiting before the service manager replies. A
+retention tombstone supersedes the request and excludes the job from history
+and listing. The original job and idempotency mapping remain, preventing a
+repeated submission from starting another worker. Retention removes only
+job-local detail and artefact associations. It does not authorize removal of
+shared content or infrastructure.
+
+The stop adapter verifies the recorded unit and invocation, pins the leader
+with a Linux process file descriptor, then checks the manager identity and main
+process again. Both the initial termination signal and bounded escalation
+target that descriptor. A missing or changed identity prevents signalling. Only
+a durable service result for the same attempt permits settlement. An unresolved
+effect still requires reconciliation after process exit.

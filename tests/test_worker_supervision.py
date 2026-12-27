@@ -3,6 +3,7 @@
 import contextlib
 import sqlite3
 import typing as typ
+from unittest import mock
 
 import pytest
 
@@ -64,9 +65,8 @@ class ManagerFixture:
             worker = reader.worker(attempt.job)
             assert worker, "Uncommitted dispatch"
             assert worker.attempt == attempt, "Wrong worker attempt"
-            assert recover(reader, attempt.job).state is State.QUEUED, (
-                "Worker ran before start"
-            )
+            state = recover(reader, attempt.job).state
+            assert state is State.QUEUED, "Worker ran before start"
         return self.reply
 
     def inspect(self, attempt: Attempt) -> Observation:
@@ -123,11 +123,8 @@ def test_denial_follows_legal_path(host: ManagerFixture) -> None:
     host.reply = Start.DENIED
     with ledger(host.path) as store:
         assert _launch(store, host) is Verdict.DENIED, "Denial was lost"
-        assert store.history(host.calls[0].job) == (
-            State.INTERRUPTED,
-            State.RECONCILING,
-            State.FAILED,
-        ), "Illegal state history"
+        expected = (State.INTERRUPTED, State.RECONCILING, State.FAILED)
+        assert store.history(host.calls[0].job) == expected, "Illegal state history"
         assert _launch(store, host) is Verdict.DENIED, "Denial not durable"
         assert len(host.calls) == 1, "Retried denied service"
 
@@ -138,24 +135,19 @@ def test_lost_reply_and_collection(host: ManagerFixture) -> None:
     with ledger(host.path) as store:
         assert _launch(store, host) is Verdict.ORPHAN, "Adopted by name"
         (attempt,) = host.calls
-        assert not claim(store, attempt, "b" * 32, host.seen), (
-            "Mismatched invocation accepted"
-        )
+        foreign = "b" * 32
+        assert not claim(store, attempt, foreign, host.seen), "Foreign claim"
         assert claim(store, attempt, _ID, host.seen), "Verified worker refused"
         assert not claim(store, attempt, _ID, host.seen), "Duplicate worker claimed"
         assert _launch(store, host) is Verdict.LIVE, "Live worker not recognized"
         event = Stop("success", "0")
-        assert not finalize(store, attempt, "b" * 32, event), (
-            "Foreign finalizer accepted"
-        )
-        assert not finalize(store, Attempt(attempt.job, 2), _ID, event), (
-            "Stale finalizer accepted"
-        )
+        stale = Attempt(attempt.job, 2)
+        assert not finalize(store, attempt, foreign, event), "Foreign finalizer"
+        assert not finalize(store, stale, _ID, event), "Stale finalizer"
         assert finalize(store, attempt, _ID, event), "Finalizer rejected"
         assert finalize(store, attempt, _ID, event), "Duplicate event rejected"
-        assert not finalize(store, attempt, _ID, Stop(None, None)), (
-            "Finalizer overwrote result"
-        )
+        missing = Stop(None, None)
+        assert not finalize(store, attempt, _ID, missing), "Overwrote result"
         host.seen = _ABSENT
     with ledger(host.path) as reopened:
         assert _launch(reopened, host) is Verdict.COMPLETE, "Collection erased outcome"
@@ -171,9 +163,8 @@ def test_lost_finalizer(host: ManagerFixture) -> None:
         assert _launch(store, host) is Verdict.UNKNOWN, "Guessed missing stop result"
         assert finalize(store, attempt, _ID, Stop(None, None)), "Lost partial evidence"
         assert _launch(store, host) is Verdict.UNKNOWN, "Guessed absent status"
-        assert not finalize(store, attempt, _ID, Stop("success", "0")), (
-            "Replaced missing fields"
-        )
+        success = Stop("success", "0")
+        assert not finalize(store, attempt, _ID, success), "Replaced missing fields"
 
 
 def test_replay_before_dispatch(host: ManagerFixture) -> None:
@@ -191,6 +182,7 @@ def test_replay_before_dispatch(host: ManagerFixture) -> None:
 def test_migration(host: ManagerFixture) -> None:
     """Preserve v2 rows across the additive migration and a second open."""
     with contextlib.closing(sqlite3.connect(host.path / "ledger.db")) as db:
+        db.execute("DROP TABLE controls")
         db.execute("DROP TABLE workers")
         db.execute("PRAGMA user_version=2")
     with ledger(host.path) as migrated:
@@ -208,3 +200,31 @@ def test_unregistered_plan_stays_a_refusal(host: ManagerFixture) -> None:
         result = supervise(store, host, request, _OWNER)
         assert result is Refusal.PLAN_NOT_FOUND, "Missing plan misclassified"
         assert not host.calls, "Started an unregistered plan"
+
+
+def test_late_denial_cannot_overwrite_worker(host: ManagerFixture) -> None:
+    """A committed finalizer outranks a contradictory late transport reply."""
+
+    def finish_before_reply(attempt: Attempt) -> Start:
+        """Publish the outcome before the client observes collection.
+
+        Returns
+        -------
+        Start
+            A deliberately stale failure response.
+        """
+        host.calls.append(attempt)
+        with ledger(host.path) as worker:
+            assert claim(worker, attempt, _ID, _ACTIVE), "Start not durable"
+            stop = Stop("exit-code", "4")
+            assert finalize(worker, attempt, _ID, stop), "Stop not durable"
+        return Start.DENIED
+
+    with (
+        ledger(host.path) as store,
+        mock.patch.object(host, "start", side_effect=finish_before_reply),
+    ):
+        assert _launch(store, host) is Verdict.STOPPED, "Late denial won"
+        assert _launch(store, host) is Verdict.STOPPED, "Replay lost outcome"
+        (attempt,) = host.calls
+        assert store.history(attempt.job) == (State.RUNNING,), "Invented a failure"

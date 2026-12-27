@@ -30,13 +30,18 @@ def test_schema(tmp_path: Path) -> None:
         ledger(tmp_path),
         contextlib.closing(sqlite3.connect(tmp_path / "ledger.db")) as db,
     ):
-        assert db.execute("pragma user_version").fetchone() == (3,), (
+        assert db.execute("pragma user_version").fetchone() == (4,), (
             "Incorrect schema version"
         )
         assert db.execute("pragma journal_mode").fetchone() == ("wal",), "WAL disabled"
         tables = dict(
             db.execute("SELECT name,sql FROM sqlite_schema WHERE type='table'")
         )
+        assert tables.pop("controls").endswith(" STRICT"), "Control type drift"
+        assert [row[1:3] for row in db.execute("PRAGMA table_xinfo(controls)")] == [
+            ("job", "BLOB"),
+            ("pruned", "INTEGER"),
+        ], "Unexpected control fields"
         _check_history(db, tables.pop("job_history"))
         assert tables.pop("workers").endswith(" STRICT"), "Worker type drift"
         expected_workers = [
@@ -148,7 +153,7 @@ def test_partial_migration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     statements = iter(["CREATE TABLE partial(x)", "invalid ddl"])
     with monkeypatch.context() as patch:
         patch.setattr(adapter._Table, "ddl", lambda _: next(statements))
-        require_refusal(tmp_path, "^ledger migration v3 transaction failed$")
+        require_refusal(tmp_path, "^ledger migration v4 transaction failed$")
     assert not list(statements), "Second schema statement never attempted"
     with (
         contextlib.closing(sqlite3.connect(path)) as restored,
@@ -230,3 +235,18 @@ def test_complete_record_mapping() -> None:
     assert TABLES.keys() == set(kinds), "Incomplete record mapping"
     names = {table.name for table in TABLES.values()}
     assert len(names) == len(kinds), "Two records share a table"
+
+
+def test_control_migration(tmp_path: Path) -> None:
+    """Upgrade a v3 ledger without removing the pre-existing job identity."""
+    from tests.job_fixture import JOB, enqueue
+
+    with ledger(tmp_path) as store:
+        enqueue(store)
+    with contextlib.closing(sqlite3.connect(tmp_path / "ledger.db")) as db, db:
+        db.execute("DROP TABLE controls")
+        db.execute("PRAGMA user_version=3")
+    with ledger(tmp_path) as updated:
+        assert updated.job_ids() == (JOB,), "lost legacy job"
+        assert not updated.cancelling(JOB), "invented cancellation"
+        assert updated.control(JOB) is None, "invented control marker"

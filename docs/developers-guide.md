@@ -687,3 +687,23 @@ disconnect without sending the service a signal. Only the installed test
 fixture performs bounded local work here. The production entry refuses to
 report success until application operations are connected. Future operations
 must use this same claim and the existing step intent and outcome boundary.
+
+### Job control service boundaries
+
+Use `application.job_controls.mutation` around the worker's effect window.
+Supply `EnvironmentLocks` rooted at the same private directory as the ledger.
+The worker checks the durable attempt before and after the bounded lock wait.
+Keep the SQLite writer free during the wait. Leave lock files in place so that
+all contenders open the same inode. A process exit releases the kernel lock
+when the last descriptor closes.
+
+Observers use `observe` with a separate ledger connection. An expired wait
+returns `None` and leaves the worker untouched. For listing, pass the last
+digest from the previous page as `after` to `job_ids`. Each page holds at most
+100 job identities.
+
+Use `application.lifecycle` for explicit control requests. Cancellation records
+the request before calling the stop adapter. Resume checks the saved job and
+enters reconciliation only once the old worker is known to have stopped.
+Callers must still establish the outcome of uncertain effects. Prune accepts
+one terminal job at a time and preserves its submission key.

@@ -36,6 +36,10 @@ def claim(
         run = recover(store, attempt.job)
         if run.state is not State.QUEUED:
             return False
+        if store.cancelling(attempt.job):
+            store.record(attempt.job, transition(run, State.CANCELLED).state, None)
+            store.save_worker(Worker(attempt, identity))
+            return False
         store.record(attempt.job, transition(run, State.RUNNING).state, None)
         store.save_worker(Worker(attempt, identity))
     return True
@@ -94,6 +98,8 @@ def supervise(
     reply = Start.UNCERTAIN
     if receipt.created:
         with store.transaction():
+            if recover(store, job).state is not State.QUEUED:
+                return Verdict.UNKNOWN
             store.save_worker(Worker(attempt))
         reply = host.start(attempt)
     seen = host.inspect(attempt)

@@ -82,7 +82,12 @@ TABLES: dict[type[model.Record], _Table] = {
 }
 
 
-CURRENT_VERSION = 3
+CURRENT_VERSION = 4
+SERVICE_VERSION = 3
+CONTROLS = (
+    "CREATE TABLE controls (job BLOB NOT NULL PRIMARY KEY REFERENCES jobs,"
+    " pruned INTEGER NOT NULL CHECK(pruned IN (0,1))) STRICT"
+)
 HISTORY_VERSION = 2
 WORKERS = (
     "CREATE TABLE workers (job BLOB NOT NULL REFERENCES jobs,"
@@ -118,9 +123,14 @@ def verify(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
     expected = set(map(_Table.ddl, TABLES.values())) if version else set()
     if version >= HISTORY_VERSION:
         expected.update(extension)
-    if version == CURRENT_VERSION:
+    if version >= SERVICE_VERSION:
         expected.add(WORKERS)
-    if version not in {0, 1, HISTORY_VERSION, CURRENT_VERSION} or actual != expected:
+    if version == CURRENT_VERSION:
+        expected.add(CONTROLS)
+    if (
+        version not in {0, 1, HISTORY_VERSION, SERVICE_VERSION, CURRENT_VERSION}
+        or actual != expected
+    ):
         message = "unsupported ledger schema"
         raise model.LedgerError(message)
     return version

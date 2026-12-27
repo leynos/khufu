@@ -36,7 +36,7 @@ def test_v1_upgrade(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         db.execute("PRAGMA user_version=1")
     with monkeypatch.context() as patch:
         patch.setattr(job_history, "INDEX", "invalid DDL")
-        require_refusal(path.parent, "^ledger migration v3 transaction failed$")
+        require_refusal(path.parent, "^ledger migration v4 transaction failed$")
     with contextlib.closing(sqlite3.connect(path)) as db:
         assert db.execute("pragma user_version").fetchone() == (1,), "Migration leaked"
         assert not db.execute(

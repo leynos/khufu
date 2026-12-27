@@ -303,3 +303,28 @@ unbounded logs.
 Keep the command integration based on the verified stack. The first checkpoint
 may exercise locks, state transitions and process boundaries without the CLI.
 This does not satisfy command or consumer acceptance.
+
+### Service checkpoint on planning revision 6eb96bb
+
+The version 4 control migration, private environment lock, independent observer
+and lifecycle services have focused coverage. A spawned holder prevented a
+competing reservation and released the lock on process death. A second
+environment remained available. A disposable process received SIGTERM through
+its pinned descriptor only after the second identity check. The manager reply
+tests used CmdMox. Real manager qualification is pending.
+
+Two in-memory negative controls failed as intended. Disabling lock reservation
+made the independent observer test detect an unprotected worker. Ignoring
+unresolved effects produced a false cancelled state and failed the intent
+assertion. The queued cancellation test also caught an unclaimed attempt
+reaching the stop callback. Unclaimed workers now consult the durable marker
+when claiming the job.
+
+Command wiring, installed wheel and consumer evidence remain open. Resume
+establishes the reconciliation barrier only. The effect owner still has to
+observe each uncertain result before allowing any replay.
+
+The focused ledger, job, submission, supervision, import boundary and lock run
+passed 217 tests. After simplifying the stop guard, the 18 stop and control
+tests passed again. Focused Ruff, ty, Pylint, DF12, interrogate and Vulture
+checks passed. Full candidate gates remain pending.

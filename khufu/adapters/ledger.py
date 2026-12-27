@@ -7,10 +7,13 @@ import sqlite3
 import typing as typ
 
 from khufu.adapters import job_history
+from khufu.adapters.control_records import ControlRecords
 from khufu.adapters.ledger_location import prepare
 from khufu.adapters.ledger_schema import (
+    CONTROLS,
     CURRENT_VERSION,
     HISTORY_VERSION,
+    SERVICE_VERSION,
     TABLES,
     WORKERS,
     bind_digest,
@@ -29,7 +32,7 @@ if typ.TYPE_CHECKING:
     from khufu.domain.submission import Request
 
 
-class _Store:
+class _Store(ControlRecords):
     """One bounded local connection."""
 
     def __init__(self, db: sqlite3.Connection) -> None:
@@ -352,10 +355,13 @@ def _migrate(db: sqlite3.Connection, extension: tuple[str, ...]) -> None:
         return
     initial = () if current else (table.ddl() for table in TABLES.values())
     for statement in itertools.chain(
-        initial, extension if current < HISTORY_VERSION else (), (WORKERS,)
+        initial,
+        extension if current < HISTORY_VERSION else (),
+        (WORKERS,) if current < SERVICE_VERSION else (),
+        (CONTROLS,),
     ):
         db.execute(statement)
-    db.execute("PRAGMA user_version=3")
+    db.execute("PRAGMA user_version=4")
 
 
 @contextlib.contextmanager

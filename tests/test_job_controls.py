@@ -1,0 +1,261 @@
+"""Reopen durable state across observation, ownership loss and release.
+
+Exercise the application service against independent SQLite connections and
+the real mutation lock without requiring a systemd user session.
+"""
+
+import contextlib
+import dataclasses as dc
+import typing as typ
+
+import pytest
+
+from khufu.adapters.ledger import ledger
+from khufu.adapters.mutation_lock import EnvironmentLocks
+from khufu.application.job_controls import mutation, observe
+from khufu.application.jobs import advance
+from khufu.application.submission import submit
+from khufu.application.supervision import claim, finalize
+from khufu.domain.jobs import State, TransitionError
+from khufu.domain.ledger import LedgerError
+from khufu.domain.submission import Receipt
+from khufu.domain.supervision import Attempt, Observation, Stop, Worker
+from khufu.ports.mutation_lock import LockBusyError
+from tests.rejected_effect import assert_rejected
+from tests.submission_fixture import ENV, MANAGER, REQUEST, seed, snapshot
+
+if typ.TYPE_CHECKING:
+    import collections.abc as cabc
+    from pathlib import Path
+
+    from khufu.domain.ledger import Digest
+
+_UID = "a" * 32
+
+
+@pytest.fixture
+def queued(tmp_path: Path) -> Attempt:
+    """Prepare a submitted identity without claiming the worker.
+
+    Returns
+    -------
+    Attempt
+        First attempt for a newly submitted job.
+    """
+    with ledger(tmp_path) as store:
+        seed(store)
+        receipt = submit(store, REQUEST, MANAGER, MANAGER)
+        assert isinstance(receipt, Receipt), "submission failed"
+        return Attempt(receipt.job.job)
+
+
+@pytest.fixture
+def running(tmp_path: Path, queued: Attempt) -> Worker:
+    """Commit a claimed job before starting another reader.
+
+    Returns
+    -------
+    Worker
+        Identity of the only verified attempt.
+    """
+    with ledger(tmp_path) as store:
+        attempt = queued
+        seen = Observation("loaded", "active", "success", _UID)
+        with store.transaction():
+            store.save_worker(Worker(attempt))
+        assert claim(store, attempt, _UID, seen), "claim failed"
+    return Worker(attempt, _UID)
+
+
+def test_wait_is_independent(tmp_path: Path, running: Worker) -> None:
+    """The observer can expire inside a live mutation and return later."""
+    locks = EnvironmentLocks(tmp_path)
+    job = running.attempt.job
+    with ledger(tmp_path) as writer, ledger(tmp_path) as reader:
+        before = snapshot(tmp_path)
+        with mutation(writer, locks, running, timeout=1) as owned:
+            assert owned.environment == ENV, "wrong owner"
+            assert observe(reader, job) is State.RUNNING, "worker not active"
+            assert observe(reader, job, wait=0.01) is None, "wait did not expire"
+            assert snapshot(tmp_path) == before, "observer wrote history"
+            with pytest.raises(LockBusyError):
+                assert_rejected(
+                    locks.hold(ENV, 0), "worker did not hold the mutation lock"
+                )
+            advance(writer, job, State.FAILED)
+        assert observe(reader, job, wait=0) is State.FAILED, "lost terminal state"
+        assert observe(reader, job) is State.FAILED, "plain read lost state"
+        with pytest.raises(ValueError, match="invalid observer timeout"):
+            observe(reader, job, wait=float("nan"))
+
+
+def test_stale_worker(tmp_path: Path, running: Worker) -> None:
+    """Wrong invocation and stale state fail before entering an effect."""
+    locks = EnvironmentLocks(tmp_path)
+    with ledger(tmp_path) as store:
+        wrong = dc.replace(running, invocation="b" * 32)
+        with pytest.raises(TransitionError):
+            assert_rejected(
+                mutation(store, locks, wrong, timeout=0), "wrong invocation"
+            )
+        advance(store, running.attempt.job, State.INTERRUPTED)
+        with pytest.raises(TransitionError):
+            assert_rejected(mutation(store, locks, running, timeout=0), "stale worker")
+
+
+def test_finalizer_race(tmp_path: Path, running: Worker) -> None:
+    """A finalizer can commit during acquisition and revoke the waiting owner."""
+
+    class FinishDuringWait:
+        """Force the race while a second writer can still commit."""
+
+        @contextlib.contextmanager
+        def hold(self, environment: Digest, timeout: float) -> cabc.Generator[None]:
+            """Insert the competing finalizer at a controlled boundary.
+
+            Yields
+            ------
+            None
+                The worker must now recheck its invocation.
+            """
+            assert environment == ENV, "wrong lock"
+            assert timeout == 1, "wrong deadline"
+            with ledger(tmp_path) as other:
+                assert finalize(other, running.attempt, _UID, Stop("signal", "TERM")), (
+                    "finalization failed"
+                )
+            yield
+
+    with ledger(tmp_path) as store, pytest.raises(TransitionError):
+        assert_rejected(
+            mutation(store, FinishDuringWait(), running, timeout=1),
+            "effect after worker loss",
+        )
+
+
+def test_prune_preserves_replay(tmp_path: Path, running: Worker) -> None:
+    """Pruning cannot remove live history or reopen the idempotency key."""
+    from khufu.application.lifecycle import prune
+
+    job = running.attempt.job
+    with ledger(tmp_path) as store:
+        assert not prune(store, job), "live job removed"
+        advance(store, job, State.SUCCEEDED)
+        assert not prune(store, job), "unconfirmed worker removed"
+        assert finalize(store, running.attempt, _UID, Stop("success", "0")), (
+            "finalization failed"
+        )
+        assert prune(store, job), "terminal job not pruned"
+    with ledger(tmp_path) as reopened:
+        assert not prune(reopened, job), "tombstone removed twice"
+        assert not reopened.job_ids(), "pruned job listed"
+        replay = submit(reopened, REQUEST, MANAGER, MANAGER)
+        assert isinstance(replay, Receipt), "lost key"
+        assert not replay.created, "prune enabled redispatch"
+        assert replay.job.job == job, "wrong replay identity"
+        with pytest.raises(LedgerError, match="unavailable job history"):
+            observe(reopened, job)
+
+
+def test_durable_cancel(tmp_path: Path, running: Worker) -> None:
+    """The stop boundary observes a committed request before signalling."""
+    from khufu.application.lifecycle import cancel
+
+    def stop(owner: Worker) -> bool:
+        """Check intent through an independent connection.
+
+        Returns
+        -------
+        bool
+            Whether the stop event was recorded.
+        """
+        with ledger(tmp_path) as observer:
+            assert owner == running, "wrong invocation"
+            assert observer.cancelling(owner.attempt.job), "request not durable"
+            return finalize(observer, owner.attempt, _UID, Stop("signal", "TERM"))
+
+    with ledger(tmp_path) as store:
+        job = running.attempt.job
+        assert store.job_ids() == (job,), "job unavailable"
+        assert cancel(store, job, stop) is State.CANCELLED, "cancel failed"
+        assert observe(store, job) is State.CANCELLED, "result not durable"
+
+
+def test_resume_requires_evidence(tmp_path: Path, running: Worker) -> None:
+    """An interrupted task cannot be resumed over a possibly live worker."""
+    from khufu.application.lifecycle import resume
+    from khufu.domain.ledger import Job
+
+    job = running.attempt.job
+    with ledger(tmp_path) as store:
+        expected = store.lookup(Job, job)
+        assert expected, "missing row"
+        with pytest.raises(ValueError, match="stale job identity"):
+            resume(store, dc.replace(expected, plan=ENV))
+        advance(store, job, State.INTERRUPTED)
+        assert resume(store, expected) is State.INTERRUPTED, "overlapping worker"
+        assert finalize(store, running.attempt, _UID, Stop("signal", "TERM")), (
+            "finalization failed"
+        )
+        assert resume(store, expected) is State.RECONCILING, "missing barrier"
+        assert resume(store, expected) is State.RECONCILING, "unexpected replay"
+
+
+@pytest.mark.parametrize("dispatched", [False, True])
+def test_cancel_before_claim(
+    tmp_path: Path, queued: Attempt, *, dispatched: bool
+) -> None:
+    """Cancel either before dispatch or while the manager reply is missing."""
+    from unittest import mock
+
+    from khufu.application.lifecycle import cancel
+
+    with ledger(tmp_path) as store:
+        job = queued.job
+        attempt = queued
+        if dispatched:
+            with store.transaction():
+                store.save_worker(Worker(attempt))
+        stop = mock.Mock(return_value=False)
+        result = cancel(store, job, stop)
+        stop.assert_not_called()
+        if dispatched:
+            assert result is State.QUEUED, "unconfirmed start ignored"
+            seen = Observation("loaded", "active", "success", _UID)
+            assert not claim(store, attempt, _UID, seen), "late effects allowed"
+        assert observe(store, job) is State.CANCELLED, "late claim escaped cancel"
+
+
+def test_unresolved_effect(tmp_path: Path, running: Worker) -> None:
+    """A trusted service stop is no proof about an accepted external effect."""
+    from khufu.application.ledger import append
+    from khufu.application.lifecycle import cancel, prune
+    from khufu.domain.ledger import Step
+    from tests.job_fixture import FIRST
+
+    job = running.attempt.job
+    with ledger(tmp_path) as store:
+        append(store, Step(FIRST.step, job))
+        advance(store, job, FIRST)
+        assert finalize(store, running.attempt, _UID, Stop("signal", "TERM")), (
+            "missing stop"
+        )
+        assert cancel(store, job, lambda _: False) is State.INTERRUPTED, "lost intent"
+        assert not prune(store, job), "removed uncertainty"
+        assert store.events(job), "missing intent event"
+
+
+def test_page_boundary(tmp_path: Path) -> None:
+    """Enumerate an exact page and one additional row in stable digest order."""
+    from khufu.application.ledger import append
+    from khufu.domain.ledger import Digest, Job
+
+    keys = tuple(Digest(str(i).encode()) for i in range(101))
+    with ledger(tmp_path) as store:
+        seed(store)
+        append(store, *(Job(key, REQUEST.plan.plan, ENV) for key in keys))
+        first = store.job_ids(environment=ENV)
+        assert len(first) == 100, "unbounded first page"
+        last = store.job_ids(after=first[-1])
+        assert first + last == tuple(sorted(keys, key=lambda x: x.value)), "lost key"
+        assert not store.job_ids(environment=keys[0]), "cross-environment read"

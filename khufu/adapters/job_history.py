@@ -214,7 +214,8 @@ def history(db: sqlite3.Connection, job: Digest) -> tuple[j.Change, ...]:
         "SELECT h.*, EXISTS (SELECT 1 FROM events e JOIN steps s USING(step) "
         "LEFT JOIN job_history j USING(event) WHERE s.job=jobs.job AND "
         "j.event IS NULL) AS legacy FROM jobs LEFT JOIN job_history h ON "
-        "h.job=jobs.job WHERE jobs.job=? ORDER BY h.sequence",
+        "h.job=jobs.job WHERE jobs.job=? AND NOT EXISTS (SELECT 1 FROM controls c "
+        "WHERE c.job=jobs.job AND c.pruned) ORDER BY h.sequence",
         (owner,),
     )
     first = rows.fetchone()

@@ -129,3 +129,13 @@ def read_object(directory: Path, reference: Digest) -> bytes:
     except OSError:
         message = "ledger object unavailable"
         raise LedgerError(message) from None
+
+
+def verify_directory(directory: Path) -> None:
+    """Check an existing ledger root, for example verify_directory(state).
+
+    Reuse the database location checks for sibling coordination files without
+    initializing SQLite or touching the database.
+    """
+    _check_path(directory)
+    _private(directory, stat.S_IFDIR | 0o700)
