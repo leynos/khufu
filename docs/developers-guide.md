@@ -624,6 +624,46 @@ recorded against the original attempt. Ambiguity or unsafe replay ends the job
 as indeterminate. An observer reading an intent alone cannot distinguish a live
 worker from a lost worker or tell whether an external effect ran.
 
-An invalid transition raises `TransitionError` with reason `illegal_transition`
-and appends nothing. The storage port and replay reducer are shared by future
-workers and observers. Neither launches commands.
+### Transition and history boundaries
+
+`khufu.domain.job_transitions.transition(run, change)` is the pure transition
+relation. It has no adapter dependencies. An illegal change raises
+`TransitionError` with reason `illegal_transition` and appends nothing.
+`khufu.application.jobs.advance` calls it inside the reserved writer
+transaction. The internal `khufu.adapters.job_history` module reads and writes
+version 2 history through the ledger adapter. Workers and observers reuse
+`recover`, which applies the same relation to the committed changes.
+
+### Diagnosing an interrupted job
+
+For a known job digest `job` and private ledger directory `directory`, inspect
+the latest committed state through an independent read-only connection. The
+following example selects only step and attempt identities and phases requiring
+attention. The attempt identity is a digest.
+
+```python
+from khufu.adapters.ledger import read_ledger
+from khufu.application.jobs import recover
+from khufu.domain.jobs import Phase
+
+with read_ledger(directory) as reader:
+    run = recover(reader, job)
+state = run.state.value
+attention = [
+    (item.intent.step.value.hex(), item.intent.attempt.value.hex(), item.phase.value)
+    for item in run.attempts
+    if item.phase in {Phase.NEEDS_RECONCILIATION, Phase.INDETERMINATE}
+]
+```
+
+A step in `needs_reconciliation` requires observation before deciding whether
+to retry. An `indeterminate` job is terminal. Preserve its evidence for manual
+review. A running job with an open intent alone proves neither worker loss nor
+effect completion. On `LedgerError`, treat the state as unavailable. Never
+infer success from an empty list or a failed read.
+
+The example is an internal query. It emits no logs or alerts. Avoid dumping the
+run, inputs, observer references, evidence or exception text. A rejected write
+has no committed transition to observe. Handle the refusal at the calling
+boundary. Replaying a history must never emit a fresh transition for each
+previously committed change.

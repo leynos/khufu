@@ -930,6 +930,15 @@ during retry. The proof assumes a valid ledger and the application service as
 the writer. It says nothing about whether an external system accepted a request
 whose outcome is missing.
 
+The pure relation `khufu.domain.job_transitions.transition` applies both during
+replay and inside the writer transaction in `khufu.application.jobs.advance`.
+The internal `khufu.adapters.job_history` adapter persists and reads the
+ordered changes. A reader derives the job state and each attempt phase from
+these records. In particular, `needs_reconciliation` is a step phase. A refused
+change never becomes part of the committed history. The
+[diagnostic query](developers-guide.md#diagnosing-an-interrupted-job)
+identifies unresolved attempts without emitting their inputs or evidence.
+
 Reopening the ledger is a read. A running job with an unresolved intent stays
 running until worker loss is established and interruption is recorded. A new
 reader then observes the need for reconciliation. The worker must classify the
