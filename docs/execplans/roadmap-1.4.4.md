@@ -1,6 +1,7 @@
 # 1.4.4. Expose command metadata and the installed workflow skill
 
-Status: IMPLEMENTED. The pagination correction passed focused verification.
+Status: IMPLEMENTED. Local and hosted gates passed at `d5ce180`. The
+documentation update awaits verification and formal review.
 
 ## Purpose
 
@@ -265,6 +266,19 @@ packaging regresses. Preserve predecessor work and unrelated changes.
 - [x] Integrated with `e8ad3f0`. All local gates passed, including 457 tests
       with one pytest worker on `fae73dfe6941dd7946386d9d2a3771fe09649b0d`.
       Hosted runs 52119413628 and 52119413494 passed on that head.
+- [x] 27 December 2026. Head `9d35e6f` integrated pagination stream repairs.
+      Local gates passed with 529 tests and both hosted runs passed.
+- [x] 27 December 2026. Parent `a03bd1b` made summary cursors addressable.
+      Integrated into the command index at `44bfc8b`.
+- [x] 27 December 2026. Head `44bfc8b` paged commands and inventory IDs and
+      declared local writes independently. Local gates passed with 574 tests
+      and both hosted runs passed.
+- [x] 27 December 2026. Parent `4269b5d` fixed request ID width across replay.
+      Integrated into the page accounting repair at `d5ce180`.
+- [x] 27 December 2026. Head `d5ce180` measured emitted records. All local
+      gates and both hosted runs passed. See the candidate evidence below.
+- [ ] Verify the documentation revision and obtain formal review before
+      merging after the predecessor lands.
 
 ## Surprises & discoveries
 
@@ -475,9 +489,36 @@ skill command. A temporary always-missing skill outcome defeated
 reject continuations across changed public inventories.
 
 The following run passed 285 tests and five snapshots. The pinned duplicate
-detector passed. Repeat full checks and the saved review before merge.
+detector passed. The integrated gate and review results follow.
 
 ```sh
 uv run --locked pytest tests/test_{agent_context,console_context,context_pages,installed_context}.py \
   tests/test_{bounds,page_identity,protocol,protocol_channels}.py -q --tb=short
 ```
+
+## Candidate evidence for d5ce180
+
+On 27 December 2026 the full candidate
+`d5ce1804d02dbb8aaf267851a91b78f54346197d` targeted
+`4269b5d2174a6c2e10936d5a2f31e6be7f0a4639`. Formatting, format checks,
+typechecking, lint, workflow contracts, Markdown lint, spelling and Mermaid
+validation passed. The test suite passed 602 tests and six snapshots. The audit
+found no known vulnerabilities in audited dependencies and excluded the
+unpublished local package. Both hosted checks passed on that head,
+[CI](https://github.com/leynos/khufu/actions/runs/52127734014) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52127733981).
+
+The installed executable returned 20 commands on each first page. The index
+occupied 1,287 bytes and detail occupied 15,368 bytes. A separate probe used
+the installed context handler and shared writer with in-memory streams. For
+both views, the final profile pages of 65,535 and 65,536 bytes exited zero with
+empty stderr. The 65,537-byte case exited 70 with empty stdout and a 205-byte
+error. These sizes include the terminating newline.
+
+The
+[assessment](https://github.com/leynos/khufu/pull/67#issuecomment-8123614344)
+confirmed the accounting, boundary tests and skill instructions. The
+[saved checks](https://github.com/leynos/khufu/pull/67#issuecomment-8122078726)
+reported nine passes, including all testing checks. The sole warning concerned
+stale developer documentation. This revision records the missing progress and
+gate evidence. Recheck that warning on the next head.
