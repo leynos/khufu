@@ -1,4 +1,9 @@
-"""Check actual protocol channels against independent expectations."""
+"""Check actual protocol channels against independent expectations.
+
+Drive khufu.cli.protocol.invoke with controlled operation results. Compare
+wire documents and shell statuses with independent examples so changes to
+the envelope encoder cannot silently redefine the expected contract.
+"""
 
 import io
 import json
@@ -7,7 +12,7 @@ import typing as typ
 from unittest import mock
 
 import pytest
-from hypothesis import given, settings
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from khufu.cli import protocol
@@ -41,8 +46,7 @@ def _check_input(text: str) -> None:
 
 def _reject(argv: list[str]) -> None:
     """Fail if invalid input causes an operation or produces extra output."""
-    out = io.StringIO()
-    err = io.StringIO()
+    out, err = io.StringIO(), io.StringIO()
     operation = mock.Mock()
     status = invoke(argv, operation, stdout=out, stderr=err)
     operation.assert_not_called()
@@ -111,12 +115,14 @@ def test_bad_tokens(prefix: list[str], suffix: str) -> None:
         max_size=8,
     )
 )
+@example(["doctor"])
 def test_arbitrary_tokens(tokens: list[str]) -> None:
     """Any vector yields a valid request, help, or a structured input failure."""
     operation = mock.Mock(return_value=Success({}))
-    out = io.StringIO()
-    err = io.StringIO()
+    out, err = io.StringIO(), io.StringIO()
     status = invoke(tokens, operation, stdout=out, stderr=err)
+    if tokens == ["doctor"]:
+        assert status == 0, "Rejected a valid command"
     if status == 2:
         operation.assert_not_called()
         assert not out.getvalue(), "Unexpected result"
@@ -226,7 +232,9 @@ def test_variants(outcome: Success | Failure, snapshot: SnapshotAssertion) -> No
 def test_schema_controls(field: str, value: object) -> None:
     """Check the independent error oracle against single-field corruptions."""
     err = io.StringIO()
-    invoke([], mock.Mock(), stdout=io.StringIO(), stderr=err)
+    status = invoke([], mock.Mock(), stdout=io.StringIO(), stderr=err)
+    assert status == 2, "Wrong exit for missing command"
+    _check_input(err.getvalue())
     body = json.loads(err.getvalue())
     if field == "retryable":
         body["error"][field] = value

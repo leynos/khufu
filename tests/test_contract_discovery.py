@@ -5,8 +5,12 @@ import sys
 import typing as typ
 from importlib import machinery
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import mock
 
 import pytest
+from hypothesis import given as generate
+from hypothesis import strategies as st
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -45,7 +49,7 @@ def _checkout(root: Path, name: str = "episodic") -> Path:
     values = (
         "tests/helm/fixtures/values_local.yaml"
         if name == "ghillie"
-        else "charts/episodic/values.local.yaml"
+        else f"charts/{name}/values.local.yaml"
     )
     (root / values).parent.mkdir(exist_ok=True, parents=True)
     (root / values).touch()
@@ -98,6 +102,63 @@ def test_refuse_external_files(
     assert caught.value.failure.field == pointer, "Wrong checkout failure"
 
 
+@pytest.mark.parametrize(
+    ("relative", "pointer"),
+    [("app", "/image/context"), ("charts/episodic", "/chart/path")],
+)
+@pytest.mark.parametrize("target", ["sibling", "missing", "file"])
+def test_required_directory(
+    tmp_path: Path, relative: str, pointer: str, target: str
+) -> None:
+    """Check each directory independently, even when values live under it."""
+    root = _checkout(tmp_path / "consumer")
+    document = root / ".khufu.toml"
+    document.write_bytes(
+        document.read_bytes().replace(b'context = "."', b'context = "app"')
+    )
+    (root / "app").mkdir()
+    assert discover(Checkout(root)).image.context == "app", "Invalid baseline"
+    path = root / relative
+    sibling = path.rename(tmp_path / "consumer-other")
+    match target:
+        case "sibling":
+            path.symlink_to(sibling)
+        case "file":
+            path.touch()
+        case "missing":
+            assert not path.exists(), "Directory still present"
+    with pytest.raises(ContractError) as caught:
+        discover(Checkout(root))
+    assert caught.value.failure.field == pointer, "Wrong directory location"
+
+
+@generate(
+    st.integers(min_value=1, max_value=8),
+    st.sampled_from(["internal", "external"]),
+    st.lists(st.sampled_from([".", "..", ""]), max_size=6),
+)
+def test_link_chain(depth: int, destination: str, parts: list[str]) -> None:
+    """Require public checkout validation to agree with the canonical target."""
+    with TemporaryDirectory() as folder:
+        root = Path(folder) / "app"
+        root.mkdir()
+        target = (root.parent if destination == "external" else root) / "values"
+        target.touch()
+        for index in range(depth):
+            link = root / f"link{index}"
+            link.symlink_to(target)
+            target = link
+        path = "/".join([".", *parts, target.name])
+        checkout = Checkout(root)
+        resolved = (root / path).resolve()
+        valid = resolved.is_relative_to(root.resolve()) and resolved.is_file()
+        if ".." in parts or not valid:
+            with pytest.raises(OSError, match="checkout"):
+                checkout.require(path, directory=False)
+        else:
+            checkout.require(path, directory=False)
+
+
 def test_contained_symlink(tmp_path: Path) -> None:
     """Allow a linked contract inside the same canonical checkout."""
     root = _checkout(tmp_path / "app")
@@ -107,23 +168,16 @@ def test_contained_symlink(tmp_path: Path) -> None:
     assert discover(Checkout(root)).application == "episodic", "Internal link rejected"
 
 
-def _denied() -> bytes:
-    """Simulate a permission refusal.
-
-    Raises
-    ------
-    PermissionError
-        On every attempted read.
-    """
-    raise PermissionError
-
-
-def test_unreadable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_unreadable(tmp_path: Path) -> None:
     """An OS read refusal produces a safe document error even under root."""
     checkout = Checkout(tmp_path)
-    monkeypatch.setattr(checkout, "read", _denied)
-    with pytest.raises(ContractError) as caught:
+    (tmp_path / ".khufu.toml").touch()
+    with (
+        mock.patch.object(Path, "read_bytes", side_effect=PermissionError) as read,
+        pytest.raises(ContractError) as caught,
+    ):
         discover(checkout)
+    read.assert_called_once_with()
     assert caught.value.failure.field is not None, "Missing document pointer"
     assert not caught.value.failure.field, "Wrong read error"
 
@@ -307,3 +361,33 @@ def test_foreign_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     assert documents[0] == documents[1], "Different serialized responses"
     assert errors[0] == errors[1], "Different diagnostics"
     assert errors[0].field == "/image/dockerfile", "Wrong failure"
+
+
+def test_distinct_bindings(tmp_path: Path) -> None:
+    """Discover non-default service, chart and writable mount declarations."""
+    root = _checkout(tmp_path / "example", "corbusier")
+    manifest = root / ".khufu.toml"
+    source = manifest.read_text(encoding="utf-8")
+    source = source.replace('database = "corbusier"', 'database = "records"')
+    source = source.replace('owner = "corbusier"', 'owner = "writer"')
+    source = source.replace('storage = "1Gi"', 'storage = "8Gi"')
+    source = source.replace("instances = 1", "instances = 3")
+    source = source.replace('"image.', '"worker.image.')
+    storage = """
+[storage]
+persistence_required = true
+writable_paths = ["/var/data", "/srv/state"]
+"""
+    manifest.write_text(source + storage, encoding="utf-8")
+    model = discover(Checkout(root))
+    assert model.postgres is not None, "Missing database"
+    assert model.postgres.database == "records", "Wrong database"
+    assert model.postgres.owner == "writer", "Wrong owner"
+    assert model.postgres.storage == "8Gi", "Wrong allocation"
+    assert model.postgres.instances == 3, "Wrong instance count"
+    assert model.storage.persistence_required is True, "Lost persistence"
+    assert model.storage.writable_paths == ("/var/data", "/srv/state"), "Mount order"
+    bindings = model.chart.bindings
+    assert bindings.image_repository == "worker.image.repository", "Wrong repository"
+    assert bindings.image_tag == "worker.image.tag", "Wrong tag"
+    assert bindings.image_pull_policy == "worker.image.pullPolicy", "Wrong pull policy"

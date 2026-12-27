@@ -555,3 +555,9 @@ Ruff, ty, Pylint, DF12, interrogate, Skylos, Vulture and Nose checks passed.
 All fourteen ledger Python files scored 10.00 in CodeScene. All nine local
 gates passed with 568 tests and five snapshots on the repair to `40de32f`. Logs
 are at `/tmp/<target>-khufu221-pr71-wal-reader.out`. Hosted checks are separate.
+
+### Discovery integration
+
+The combined candidate `e0a6e8e` with `4158b7b` passed all nine local gates,
+including 604 tests. Logs are at `/tmp/<target>-khufu-roadmap-2.2.1.out`. The
+audit excluded the unpublished local package.
