@@ -1,6 +1,9 @@
 # 1.2.2. Capture Corbusier operator hosting
 
-Status: IMPLEMENTED. Preflight review repairs await repository gates.
+Status: IMPLEMENTED. All nine gates passed with 290 tests for the repair
+published as `8aacad2eb62c28ba3363d529c51903cf0791706b`. Hosted Act validation
+52142186768 and lint-test 52142186688 passed on that commit. Renew gates for
+the subsequent argument and tool lookup checks before merging.
 
 ## Purpose and conformance basis
 
@@ -32,7 +35,7 @@ Do not infer ownership of existing resources from names.
 ## Tolerances (exception triggers)
 
 Measure net additions with `git diff --numstat 568e19d` after staging. Exclude
-ExecPlans. Allow 320 lines of test and Make code for decoding and exercising
+ExecPlans. Allow 350 lines of test and Make code for decoding and exercising
 the record, 160 lines of configuration for one TOML fixture covering both
 services and the chart, and 50 lines of documentation for roadmap and
 provenance. Reassess before exceeding any category or altering contracts.
@@ -273,3 +276,19 @@ Pylint, DF12 lint and Nose passed. CodeScene scored the new test 10.00.
 All nine Make gates passed on the preflight repair (tree `ff9808b2` before
 formatting), including 290 tests. Logs are at
 `/tmp/<target>-khufu-roadmap-1.2.2-preflight-guard.out`.
+
+### Helm arguments and caller tool lookup
+
+Review 8125827154 identified that the test discarded the caller's tool path.
+The pre-merge checks also found gaps in the Helm argument assertions. The
+existing 308 test and Make lines leave 12 of 320. Allow 350 in total to check
+all ordered arguments and prove a prerequisite on the caller's path runs while
+the local Helm recorder retains precedence.
+
+The caller-provided tar recorder failed to run before preserving `PATH`. All
+ten focused tests passed after the repair. In isolated copies of the Makefile,
+dropping `--set existingSecretName=probe-name`, `--namespace corbusier` or
+`--values` independently failed the ordered argument assertion. The binding
+test now checks the loaded record without testing its assertion helper in
+isolation. Ruff and ty passed. Test and Make code totals 338 lines against the
+integrated base.

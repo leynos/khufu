@@ -68,8 +68,6 @@ def test_trace_secret_binding(
     binding = app["bindings"][variable]
     assert binding["optional"] is True, "Optional flag changed"
     _check_key(variable, binding["key"])
-    with pytest.raises(AssertionError, match="Wrong key mapping"):
-        _check_key(variable, f"wrong-{binding['key']}")
     assert app["existingSecretName"] == app["secret"]["name"], (
         "Chart selects wrong Secret"
     )
