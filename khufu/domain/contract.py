@@ -136,6 +136,16 @@ def _input(value: str) -> CheckoutPath:
     return CheckoutPath(value)
 
 
+class InvalidDeclarationError(ValueError):
+    """Identify a malformed declaration by field components and safe alternatives."""
+
+    def __init__(self, field: tuple[str, ...], allowed: tuple[str, ...]) -> None:
+        """Retain only safe locations and canonical alternatives."""
+        super().__init__("Invalid application contract")
+        self.field = field
+        self.allowed = tuple(sorted(allowed))
+
+
 class UnavailableInputError(ValueError):
     """Identify an inaccessible declaration or referenced application input."""
 

@@ -497,12 +497,16 @@ The filesystem adapter checks containment and translates access failures to
 `UnavailableInputError` with field components, for example
 `("chart", "values", "0")` for the first overlay. An empty tuple identifies the
 application declaration. Keep host paths and underlying diagnostics out of
-these components. The public `discover(source)` boundary passes that error to
-`khufu.schemas.contract_fields.reject_input`. Only the schema builds the JSON
-Pointer and `ContractError.failure`. Existing workspace consumers can handle
-checkout and decoding failures identically. Reuse this translation for
-application discovery only. Workspace identity errors retain their own
-diagnostics.
+these components. The private `khufu.application._discovery` module takes a
+decoder callable. The public `discover(source)` facade binds only
+`khufu.schemas.contract.decode_requirements`. This schema adapter translates
+malformed declarations into `InvalidDeclarationError` with field components and
+sorted alternatives before returning control to discovery. The facade passes
+either refusal to `khufu.schemas.contract_fields.reject_input`. Only the schema
+builds the JSON Pointer and `ContractError.failure`. Existing workspace
+consumers can handle checkout and decoding failures identically. Reuse this
+translation for application discovery only. Workspace identity errors retain
+their own diagnostics.
 
 Reuse `khufu.schemas.contract.decode` for in-memory application contracts. The
 local table reader in `khufu.schemas.contract_fields` tracks escaped pointers

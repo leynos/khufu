@@ -692,3 +692,30 @@ checkout, the isolated interpreter also verified equality after reversing the
 Corbusier environment and rejected nine malformed direct inputs with exactly
 `Invalid application requirement`, including a null image context, unhashable
 sequence elements and a list used as a variable source.
+
+## Discovery boundary follow-up
+
+The lead approved one private orchestration module and a revised ceiling of
+2,280 net Python lines against `4f0f1c6`. Malformed declarations still carried
+a schema exception through discovery. Separate that path from the public
+compatibility facade and check that invalid bytes never reach input checks.
+Keep the one decoder, exact public errors and the domain vocabulary in §6.2.
+Run the focused refusal and boundary suites and the installed probe above.
+
+Both new malformed-input controls first failed because discovery exposed
+`ContractError.failure` for invalid encoding and an incompatible codec. The
+private use case now accepts a callable from the existing facade, which binds
+only the fixed schema decoder. A malformed declaration reaches discovery as
+field components and ordered alternatives without exception context. The schema
+creates a failure only when requested. Escaped keys round-trip, and an opaque
+in-memory source proves the supplied decoder drives all four input checks in
+order. The public signatures and wire taxonomy remain unchanged.
+
+The five focused modules above passed 270 tests and one snapshot. Ruff, ty,
+Interrogate, Pylint, DF12 lint and Nose passed. CodeScene scored each touched
+Python file 10.00. The change totals 2,168 net Python lines against `4f0f1c6`.
+Staged tree `8482f9e70ad4b17ef764224b5b023008a217278d` produced wheel SHA-256
+`21f3599075f70fa955a74fd32a346b68685e489ee85f8ed63da08cefc2276c8a`. The
+isolated probe above passed both pinned consumer copies and all three negative
+cases on CPython 3.14.7. Logs are `/tmp/r66-red.out`, `/tmp/r66-green.out` and
+`/tmp/r66-wheel.out`. No cluster was involved.
