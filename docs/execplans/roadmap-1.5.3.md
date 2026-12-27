@@ -1,0 +1,304 @@
+# 1.5.3. Declare checks and enforce host trust
+
+This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
+`Progress`, `Surprises & discoveries`, `Decision log`,
+`Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
+current.
+
+Status: APPROVED (review corrections incorporated; implementation not started)
+
+Branch: `roadmap-1.5.3`
+
+Roadmap item: `1.5.3` in `docs/roadmap.md`
+
+## Purpose / big picture
+
+Applications already describe check IDs in their versioned `.khufu.toml`
+contracts. This task gives those IDs typed declarations and makes planning
+refuse a trusted host operation unless the reviewed plan explicitly authorizes
+it. A Kubernetes Job check may be planned from declared data. A host entrypoint
+is trusted application code and may perform migrations, fixtures, or
+assertions. It cannot provision or tear down infrastructure.
+
+After this work, malformed declarations produce stable field diagnostics, a
+valid declaration produces a deterministic typed check, and a host entrypoint
+without exact reviewed authorization is refused before any effect boundary.
+Authorization is bound to the reviewed application revision, check ID, and
+complete declaration including entrypoint.
+
+## Conformance basis
+
+- Roadmap item 1.5.3, which depends on 1.5.1.
+- `docs/khufu-design.md` §6.2 for inert check references and §6.3 for required
+  check fields, Kubernetes Job defaults, Secret references, explicit host
+  trust, and the prohibition on shell execution and infrastructure lifecycle
+  work.
+- Accepted ADR 0002 for the fixed substrate and ADR 0003 for the shared
+  execution engine and dependency direction.
+- `docs/terms-of-reference.md` and `docs/context.md` for the project boundary.
+- Predecessor candidate `93f57e61b6d9b0b63d56243d345d4999a004a6a2` contains
+  the 1.5.1 application contract implementation. Integrate and verify the
+  actual predecessor before implementation; this candidate is not evidence that
+  1.5.1 has merged or been released.
+
+## Constraints
+
+- Preserve one shared contract decoder and diagnostic path from 1.5.1. Extend
+  its closed schema rather than adding a second parser or consumer-specific
+  execution route.
+- Keep schema and domain validation pure. Filesystem, command, and future
+  Kubernetes effects remain behind existing ports and adapters.
+- Check declarations remain inert data. This task does not execute checks or
+  call Cuprum.
+- Host authorization is attached to the reviewed application revision, check
+  ID, and exact declaration/entrypoint. Changes to any of these invalidate
+  authorization and require review again.
+- Authorization is not a sandbox. The schema must reject host capabilities for
+  infrastructure provisioning, cluster or namespace creation/deletion, and
+  other environment lifecycle operations.
+- Do not invoke host commands or evaluate templates in this task. Never
+  introduce shell execution or Python expression evaluation.
+- Preserve the fixed Linux, rootless Podman, kind, kubectl, and Helm substrate.
+  Do not add a dependency unless the existing locked dependencies cannot
+  express the contract. No dependency change is currently expected.
+- Keep file size within repository guidance and do not modify accepted ADRs.
+- The owner has authorized implementation without a separate plan approval.
+  Planning and design review still precede implementation.
+
+## Tolerances
+
+Comparison base: the verified immediate predecessor after 1.5.1 is integrated.
+Count non-ExecPlan files using `git diff --name-only BASE...HEAD`; count net
+lines by purpose with `git diff --numstat BASE...HEAD` and classify hunks in
+mixed-purpose files. Production and test Python count as code. TOML or workflow
+settings count as configuration. Prose outside this ExecPlan counts as
+documentation. The ExecPlan is excluded from all budgets.
+
+Reconnaissance found 1.5.1 contract code and tests in the schema, domain,
+application, ports, adapter, and test trees. The check contract should fit
+those boundaries. No comparable 1.5.3 budget revision history exists yet.
+
+- Files: stop above 12 changed non-ExecPlan files.
+- Code: stop above 450 net lines.
+- Configuration: stop above 80 net lines.
+- Documentation: stop above 100 net lines, excluding ExecPlans.
+- Interface: stop if consumer execution or infrastructure lifecycle APIs are
+  required.
+- Dependencies: stop if a new dependency is required.
+- Architecture: stop if implementation needs shell execution, a second engine,
+  implicit host trust, or a change to the substrate.
+- Iterations: stop after three focused repair rounds for a milestone.
+- Time: stop and reassess if a milestone takes more than eight hours.
+- Ambiguity: stop if trust authorization cannot be attached to the reviewed
+  plan without changing an accepted contract.
+
+## Risks
+
+- Risk: a check schema could accidentally become an execution language.
+  Severity: high. Likelihood: medium. Mitigation: allow only the design's
+  declarative fields and opaque entrypoint references; reject command strings,
+  interpolation, and infrastructure actions.
+- Risk: plan authorization could be mistaken for sandboxing. Severity: high.
+  Likelihood: medium. Mitigation: expose explicit trust state in the typed plan
+  and diagnostics, bind it to the revision, ID, and complete declaration, and
+  keep the command port untouched in all tests.
+- Risk: consumer check references could drift from declarations. Severity:
+  medium. Likelihood: medium. Mitigation: use the actual Episodic and Ghillie
+  declarations and assert reference resolution without executing application
+  code.
+
+## Progress
+
+- [x] Read roadmap 1.5.3 and design §6.3.
+- [x] Inspect the 1.5.1 plan and establish its application contract boundaries.
+- [ ] Review this plan for architectural fit, test reachability, and consumer
+  impact.
+- [ ] Implement declaration parsing and validation with red/green tests.
+- [ ] Implement reviewed-plan host trust and pre-effect refusal.
+- [ ] Verify consumer fixtures, negative controls, gates, wheel, and installed
+  candidate behaviour.
+
+## Surprises & discoveries
+
+- CodeGraph search did not identify an existing check declaration or trust
+  implementation. The 1.5.1 plan states that `checks.migrations`,
+  `checks.fixtures`, and `checks.functional` are ordered IDs that remain inert
+  until this task defines declarations. Confirm concrete reusable symbols on
+  the integrated 1.5.1 candidate before implementation.
+
+## Decision log
+
+- Authorization is exact reviewed-plan approval over the application revision,
+  check ID, and declaration/entrypoint. It cannot be reused after any of these
+  change.
+- This task models and validates trust only. It does not execute authorized
+  requests or call Cuprum.
+
+## Outcomes & retrospective
+
+Not started. Record delivered declarations, authorization behaviour, consumer
+witnesses, test results, and remaining limitations here.
+
+## Verification plan
+
+Model a declaration as a finite immutable value with a non-empty stable ID, a
+known category, a finite dependency list, one executor, a positive finite
+deadline, required or optional status, a closed result schema, and finite
+expected artefact declarations. A valid plan has an authorization set that is
+explicitly reviewed and bound to the application revision, check ID, and exact
+declaration including entrypoint. The key invariant is that a typed approved
+request can be constructed only when all three identity components match.
+Changing any component invalidates approval. No request path invokes a command.
+
+Test the following obligations:
+
+1. Valid values decode to the same typed declaration independent of mapping
+   insertion order.
+2. Missing, unknown, mistyped, duplicate, cyclic, or unresolved declaration
+   fields fail with a stable code and exact JSON Pointer, without serializing
+   rejected values.
+3. Dependencies resolve only to declared check IDs and produce deterministic
+   ordering. Cycles and duplicate IDs fail before planning effects.
+4. A host entrypoint without explicit authorization is refused before the
+   Cuprum command port is called. An authorized host entrypoint is represented
+   as trusted code, still without shell or infrastructure lifecycle access.
+5. Kubernetes Job checks retain image pinning and Secret references as data;
+   no credentials are read or printed during validation.
+6. Existing 1.5.1 check references in Episodic and Ghillie resolve against
+   declarations and preserve their application-specific operations.
+
+Use pytest and pytest-bdd for behaviour, syrupy for narrow stable diagnostic
+variants, and Hypothesis for dependency order, duplicates, malformed fields,
+and bounded responses. A command sentinel must remain untouched for both
+approved and rejected requests. Add one negative control that bypasses the
+refusal predicate and proves the refusal assertion fails while the command
+remains unexecuted. Add one that weakens dependency-cycle detection and proves
+the cycle test fails. Do not introduce Verus or CrossHair obligations unless a
+real implementation invariant benefits from them.
+
+## Interfaces and dependencies
+
+Reuse the 1.5.1 schema decoder, domain validation, structured problem type,
+application service, and protocol diagnostic adapter. Add check-specific
+immutable domain values and validation functions in the existing contract
+feature modules, subject to confirming exact names on the integrated tree.
+Authorization belongs to the reviewed plan model and is keyed by application
+revision, check ID, and exact declaration/entrypoint. It must not be a field
+that a consumer contract can silently self-authorize. The public result is a
+typed approved request. Neither it nor planning invokes a command port here.
+
+No new dependency is planned. Keep executor references declarative and bounded.
+Use the existing Cuprum catalogue and command effect tests for any host command
+boundary that is already available in this milestone.
+
+## Plan of work
+
+### EP-M1: Check declaration contract
+
+Add red tests for all required fields, closed nested tables, stable IDs,
+dependencies, finite deadlines, status, result shape, and expected artefacts.
+Add actual Episodic and Ghillie check declaration fixtures using their
+application-specific IDs and operations. Validate them through the installed
+contract service without importing consumer modules. Verify exact diagnostics
+for malformed declarations and dependency cycles. Only then add the typed
+schema and domain decoder. Acceptance requires every valid fixture to decode
+and every invalid fixture to fail at its expected pointer.
+
+### EP-M2: Explicit host trust
+
+Test an untrusted host entrypoint and prove planning refuses before any effect
+boundary. Test exact reviewed authorization and assert it produces the typed
+approved request. Run both cases with a command sentinel and prove it remains
+untouched. Change the revision, check ID, and entrypoint independently and
+prove each invalidates approval. Assert schema rejection of cluster creation,
+deletion, and other infrastructure lifecycle capabilities. Check execution and
+Cuprum calls remain out of scope. Acceptance requires authorization evidence to
+be visible in the reviewed plan and a stable refusal diagnostic.
+
+### EP-M3: Installed contract witness and documentation
+
+Build and install the candidate wheel into an isolated runtime-only
+environment. Feed the actual consumer declarations or generated typed
+representations through the public contract API. Confirm check data and trust
+diagnostics are bounded, deterministic, and free of generated secret canaries.
+Update developer and user guidance only where the new declared contract is
+visible to them. Record the exact consumer revisions, wheel digest, commands,
+results, and limitations in the ExecPlan and PR.
+
+## Concrete steps
+
+Working directory: repository root of the `roadmap-1.5.3` worktree. Confirm the
+exact predecessor and branch before each milestone. Run focused tests first,
+then the repository gates sequentially in this order:
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+Capture each command's exit status and log. Red tests must fail on the intended
+missing validation or authorization assertion, not collection errors. Do not
+mark a required check passed when it was skipped or deselected. Run the
+installed-wheel test after building the wheel from this candidate, not by
+importing from the checkout.
+
+## Validation and acceptance
+
+- Every roadmap-required declaration field is enforced with stable typed
+  errors and field pointers.
+- Unknown fields, malformed values, unresolved references, duplicate IDs, and
+  dependency cycles are rejected before side effects.
+- An unauthorized host entrypoint is refused before any effect boundary.
+- Exact approval produces a typed approved request bound to revision, ID, and
+  declaration. A change to any bound value invalidates it.
+- The command sentinel remains untouched for rejected and approved requests.
+  No Cuprum invocation occurs.
+- Infrastructure lifecycle capabilities are rejected by the schema.
+- Episodic and Ghillie check declarations are exercised as actual consumer
+  inputs while preserving distinct migration, fixture, and functional semantics.
+- All local gates and applicable hosted checks pass on the final candidate.
+- An isolated wheel demonstrates the public contract and diagnostic surface.
+
+## Idempotence and recovery
+
+Schema validation and planning tests are repeatable and side-effect free. Test
+command sentinels must be local and disposable. If a candidate check mutates a
+fixture, restore only that fixture from the same commit before retrying. Do not
+run application host entrypoints or provision clusters as part of this task. If
+the authorization invariant or fixed execution boundary is unclear, stop before
+implementation and record the conflict in `Decision log`.
+
+## Artefacts and notes
+
+Record exact consumer revision IDs, candidate revision, wheel SHA-256, test
+commands and case counts, negative-control outcomes, and diagnostic snapshots.
+Never record plaintext credentials or unbounded logs.
+
+## Milestones and plateaus
+
+- EP-M1: declaration schema and graph validation; review consumer fixtures and
+  contract decoder dependency direction.
+- EP-M2: plan authorization and pre-effect refusal; review command-port reach
+  and absence of infrastructure effects.
+- EP-M3: installed wheel and documentation; review packaged interface and
+  exact consumer evidence.
+
+## Revision note
+
+- 2026-12-27: Initial task plan drafted from roadmap 1.5.3 and design §6.3.
+  Exact reusable symbols remain subject to confirmation against integrated
+  1.5.1.
+
+- 2026-12-27: Review narrowed host trust to exact approval over the reviewed
+  application revision, check ID, and declaration/entrypoint. Added a typed
+  approved-request positive control and an untouched command sentinel in both
+  paths. Removed Cuprum execution from scope and made infrastructure lifecycle
+  capabilities invalid in the schema. Approved for implementation within the
+  stated tolerances.
