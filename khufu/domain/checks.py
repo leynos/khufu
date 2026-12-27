@@ -9,10 +9,6 @@ import enum
 import graphlib
 import heapq
 import re
-import typing as typ
-
-if typ.TYPE_CHECKING:
-    from khufu.domain.contract import Check
 
 IDENTIFIER = r"[a-z0-9][a-z0-9_-]{0,127}"
 CATEGORIES = ("migrations", "fixtures", "functional")
@@ -29,6 +25,23 @@ _PIN = (
     rf"{_COMPONENT}(?:/{_COMPONENT})*"
     r"(?::[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127})?@sha256:[0-9a-f]{64}"
 )
+
+
+@dc.dataclass(frozen=True, slots=True)
+class Check:
+    """A closed, inert declaration identified within one application."""
+
+    identifier: str
+    category: str
+    dependencies: tuple[str, ...]
+    executor: str
+    deadline_seconds: int
+    required: bool
+    result_schema: str
+    artefacts: tuple[str, ...]
+    entrypoint: str | None
+    image: str | None
+    secret_refs: tuple[str, ...]
 
 
 def identifier(value: object) -> bool:
@@ -116,3 +129,40 @@ def prioritize(items: dict[str, Check]) -> tuple[Check, ...]:
         ordered.append(items[key])
         graph.done(key)
     return tuple(ordered)
+
+
+def _dependencies_met(edges: tuple[str, ...], seen: dict[str, Check]) -> bool:
+    """Require immutable references to checks already visited.
+
+    Returns
+    -------
+    bool
+        True for an empty tuple or valid predecessors.
+    """
+    return isinstance(edges, tuple) and all(
+        identifier(key) and key in seen for key in edges
+    )
+
+
+def ordered_checks(items: tuple[Check, ...], expected: dict[str, str]) -> bool:
+    """Verify the one-to-one mapping in a single forward pass.
+
+    Returns
+    -------
+    bool
+        True only if every dependency has already been accepted.
+    """
+    seen: dict[str, Check] = {}
+    for item in items:
+        if not isinstance(item, Check) or not identifier(item.identifier):
+            return False
+        if not all((
+            item.identifier not in seen,
+            expected.get(item.identifier) == item.category,
+            _dependencies_met(item.dependencies, seen),
+        )):
+            return False
+        seen[item.identifier] = item
+    if seen.keys() != expected.keys():
+        return False
+    return items == prioritize({key: seen[key] for key in expected})

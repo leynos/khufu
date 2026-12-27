@@ -744,3 +744,11 @@ eligible files were checked without findings.
 ```sh
 cs delta --staged 0a35070 --error-on-warnings --output-format json --include-metadata
 ```
+
+### Integration with direct reconstruction
+
+Hosted run 52145601526 checked the merge with `ec82f7a`. The branch alone had
+393 lines in the contract module. The combined module had 405, exceeding the
+400-line limit. Move the declaration and its order check alongside
+prioritization in the domain checks module. Preserve the existing import from
+the contract module for callers and remove the type-only reverse import.

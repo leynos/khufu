@@ -1,7 +1,8 @@
 # 1.5.1. Discover versioned application contracts without executing code
 
-Status: PR #66. The integrated gates and hosted checks passed at `4158b7b`.
-Formal review is pending.
+Status: PR #66. Integrated and hosted checks passed at `0a35070`. The nested
+type and ordering repairs passed focused and installed checks. Renew integrated
+verification and formal review.
 
 ## Purpose / big picture
 
@@ -307,6 +308,9 @@ No consumer or cluster state needs reversal.
       All 521 tests and five snapshots passed. Hosted CI 52133933418 and Act
       Validation 52133933476 passed.
 - [x] Verify the decoder mapping controls at `4158b7b` with 540 tests.
+- [x] Verify `0a35070` with 568 tests, five snapshots and both hosted runs.
+- [x] Reproduce the constructor and ordering defects from 8126109003 and
+      verify the corrected domain in source and installed tests.
 - [ ] Complete formal review of the integrated candidate.
 
 ## Surprises & discoveries
@@ -605,4 +609,33 @@ The installed probe above used fresh copies of the pinned snapshots and
 `a44754ec1723b094e5d6dcd014a30eef920e9319`. Wheel SHA-256
 `2756c43f109e45509141e404c009970c78db73de6cfc039c6fbde2270e2fd6f8` passed both
 consumer discoveries and all three refusal cases (exit 0,
-`/tmp/khufu-151-domain-wheel.out`). Integrated gates remain pending.
+`/tmp/khufu-151-domain-wheel.out`).
+
+All nine integrated gates passed on `0a350707d200f889f38433d06dc52d370b21cd43`.
+Local logs use `/tmp/<target>-khufu-pr76-roadmap-1.5.1-domain-controls.out`.
+The suite passed 568 tests and five snapshots.
+[CI](https://github.com/leynos/khufu/actions/runs/52143820483) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52143820570)
+passed on this revision. The audit excluded the unpublished local package.
+
+### Nested requirements and canonical environment after 8126109003
+
+The original direct constructor failed all twelve new controls. Eleven
+replacements supplied the wrong model, including a Boolean in place of
+PostgreSQL and invalid services with no environment references. Reversing the
+two valid Corbusier variables also broke equality. Require the nested types
+before following references and canonicalize environment order in the domain.
+Keep the decoder's ordered traversal for deterministic invalid field
+diagnostics.
+
+The same focused command passed 245 tests and one snapshot. Ruff, ty, Pylint,
+DF12, Nose and CodeScene passed. The Python change totals 2019 of 2100 net
+lines against `4f0f1c6`. The installed command above ran against staged tree
+`195117b9dbd841d7316034701b795dea0a35baa5` and package subtree
+`26689f1a417cef660c88876ca368a783e8ecd2ab`. The CPython 3.14.7 wheel SHA-256 was
+`411058395e83ea87b8c48bf767499170a74e1f8c0a5e8dbdaaf7408a7a1b210c`. Both fresh
+consumer archives and all three refusal cases passed (exit 0). An isolated
+installed check also reversed the Corbusier bindings and confirmed equality
+after reconstruction. A Boolean database, absent chart, database in place of
+cache and null variable each raised the fixed ValueError. These checks cover
+discovery and direct construction only.

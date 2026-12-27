@@ -10,7 +10,8 @@ import typing as typ
 import urllib.parse as urls
 from pathlib import PurePosixPath
 
-from khufu.domain.checks import CATEGORIES, identifier, prioritize
+from khufu.domain.checks import CATEGORIES, identifier, ordered_checks
+from khufu.domain.checks import Check as Check
 
 QUANTITY = r"[1-9][0-9]*(?:Ki|Mi|Gi|Ti)"
 ENVIRONMENT_NAME = r"[A-Z_][A-Z0-9_]*"
@@ -192,6 +193,7 @@ class Chart:
 
     def __init__(self, path: str, values: tuple[str, ...], bindings: Bindings) -> None:
         """Retain the declared order of distinct overlay references."""
+        _require(valid=isinstance(bindings, Bindings))
         _distinct(values)
         object.__setattr__(self, "path", _input(path))
         object.__setattr__(self, "values", tuple(map(_input, values)))
@@ -256,23 +258,6 @@ class Health:
 
 
 @dc.dataclass(frozen=True, slots=True)
-class Check:
-    """A closed, inert declaration identified within one application."""
-
-    identifier: str
-    category: str
-    dependencies: tuple[str, ...]
-    executor: str
-    deadline_seconds: int
-    required: bool
-    result_schema: str
-    artefacts: tuple[str, ...]
-    entrypoint: str | None
-    image: str | None
-    secret_refs: tuple[str, ...]
-
-
-@dc.dataclass(frozen=True, slots=True)
 class Checks:
     """Inert check identifiers, never command lines."""
 
@@ -302,44 +287,7 @@ class Checks:
                 if not identifier(name) or name in expected:
                     return False
                 expected[name] = category
-        return _ordered(self.ordered, expected)
-
-
-def _dependencies_met(edges: tuple[str, ...], seen: dict[str, Check]) -> bool:
-    """Require immutable references to checks already visited.
-
-    Returns
-    -------
-    bool
-        True for an empty tuple or valid predecessors.
-    """
-    return isinstance(edges, tuple) and all(
-        identifier(key) and key in seen for key in edges
-    )
-
-
-def _ordered(items: tuple[Check, ...], expected: dict[str, str]) -> bool:
-    """Verify the one-to-one mapping in a single forward pass.
-
-    Returns
-    -------
-    bool
-        True only if every dependency has already been accepted.
-    """
-    seen: dict[str, Check] = {}
-    for item in items:
-        if not isinstance(item, Check) or not identifier(item.identifier):
-            return False
-        if not all((
-            item.identifier not in seen,
-            expected.get(item.identifier) == item.category,
-            _dependencies_met(item.dependencies, seen),
-        )):
-            return False
-        seen[item.identifier] = item
-    if seen.keys() != expected.keys():
-        return False
-    return items == prioritize({key: seen[key] for key in expected})
+        return ordered_checks(self.ordered, expected)
 
 
 @dc.dataclass(frozen=True, slots=True, init=False)
@@ -382,7 +330,15 @@ class Contract:
         _require(
             valid=version_valid(self.schema_version) and _identifier(self.application)
         )
+        _require(valid=isinstance(self.image, Image))
+        _require(valid=isinstance(self.chart, Chart))
+        _require(valid=isinstance(self.health, Health))
+        _require(valid=isinstance(self.checks, Checks))
+        _require(valid=isinstance(self.storage, Storage))
+        _require(valid=isinstance(self.postgres, Postgres | None))
+        _require(valid=isinstance(self.cache, Cache | None))
         _require(valid=isinstance(self.environment, tuple))
+        _require(valid=all(isinstance(item, Variable) for item in self.environment))
         _distinct(tuple(item.name for item in self.environment))
         services = {
             "postgres.application-uri": self.postgres,
@@ -391,3 +347,6 @@ class Contract:
         _require(
             valid=all(services[item.source] is not None for item in self.environment)
         )
+        # Environment is a mapping in the declaration, unlike ordered overlays.
+        ordered = tuple(sorted(self.environment, key=lambda item: item.name))
+        object.__setattr__(self, "environment", ordered)
