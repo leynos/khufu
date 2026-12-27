@@ -1,4 +1,8 @@
-"""Immutable identities for the ledger, without storage dependencies."""
+"""Define immutable ledger records independent of storage.
+
+Typed digest references connect plans, jobs and observations. The storage
+port and its SQLite adapter share these types and bounded failure messages.
+"""
 
 import dataclasses as dc
 import enum

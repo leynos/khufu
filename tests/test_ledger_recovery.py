@@ -1,11 +1,15 @@
-"""Recover immutable work after a writer exits."""
+"""Recover a writer's durable graph and verify referenced objects.
+
+The ledger worker supplies a committed graph. Independent queries discover
+its pending steps, ordered events and evidence without external indexes.
+"""
 
 import typing as typ
 from functools import partial
 
 import pytest
 
-from khufu.adapters.ledger import ledger
+from khufu.adapters.ledger import read_ledger
 from khufu.adapters.ledger_location import read_object
 from khufu.application.ledger import resolve
 from khufu.domain import ledger as m
@@ -20,7 +24,7 @@ def test_recover(tmp_path: Path) -> None:
     run_writer(tmp_path)
     objects = tmp_path / "objects"
     read = partial(read_object, objects)
-    with ledger(tmp_path) as store:
+    with read_ledger(tmp_path) as store:
         job = store.lookup(m.Job, m.Digest.of(b"job"))
         assert job is not None, "Submitted job missing"
         assert store.owned(m.Plan, job.environment) == (
@@ -75,7 +79,7 @@ def test_recover_missing_resource(tmp_path: Path) -> None:
     item = m.Inventory(resource, env)
     path = objects / resource.value.hex()
     path.unlink()
-    with ledger(tmp_path) as recovered:
+    with read_ledger(tmp_path) as recovered:
         rows = recovered.owned(m.Inventory, job.environment)
         assert rows == (item,), "Missing object silently erased ownership"
         with pytest.raises(m.LedgerError, match="object unavailable"):

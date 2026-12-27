@@ -1,4 +1,8 @@
-"""Validate Linux mount identity and private ledger storage before SQLite."""
+"""Protect private, local state before the ledger adapter opens SQLite.
+
+Check ancestry, actual mount identity, permissions and aliases for database
+files and objects. Only the writer may create the directory or database.
+"""
 
 import os
 import stat
@@ -86,23 +90,32 @@ def _private(path: Path, mode: int) -> None:
         raise LedgerError(message)
 
 
-def prepare(directory: Path) -> Path:
-    """Prepare a private local ledger, for example prepare(ledger_directory()).
+def prepare(directory: Path, *, create: bool = True) -> Path:
+    """Prepare a private local ledger, for example prepare(state).
 
     Returns
     -------
     Path
         The validated database filename.
+
+    Raises
+    ------
+    LedgerError
+        On missing read-only storage or unsafe objects.
     """
     _check_path(directory)
-    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if create:
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    elif not (directory / "ledger.db").exists(follow_symlinks=False):
+        message = "ledger missing"
+        raise LedgerError(message)
     _private(directory, stat.S_IFDIR | 0o700)
     path = directory / "ledger.db"
     for suffix in ("", "-wal", "-shm", "-journal"):
         child = directory / (path.name + suffix)
         if child.exists(follow_symlinks=False):
             _private(child, stat.S_IFREG | 0o600)
-    if not path.exists(follow_symlinks=False):
+    if create and not path.exists(follow_symlinks=False):
         path.touch(mode=0o600, exist_ok=False)
     return path
 

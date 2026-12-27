@@ -829,18 +829,21 @@ in protected files, not unbounded rows.
 
 The [local ledger adapter](developers-guide.md#local-ledger-storage) checks the
 schema before enabling WAL. Each write reserves the writer at transaction start
-with a 500 ms busy timeout. A reader can open an initialized ledger without
-reserving the writer. Schema version 1 accepts only typed digests for
-identities and relationships. A sequence number orders immutable intent and
-outcome events. A reader can enumerate per-environment plan and inventory
-references. A separate `ObjectReader` port supplies private object bytes. The
-application verifies the content digest before returning those bytes. The
-inventory key pairs the resource digest with its environment because identical
-content can occur in multiple environments. Ownership must still be verified
-against the live target. Recovery starts with a job ID and enumerates all
-steps, including those without events, and each event's evidence digests. This
-excludes general payload columns. The schema alone cannot certify the
-provenance of arbitrary digest bytes.
+with a 500 ms busy timeout. A `LedgerReader` opens existing storage read-only
+and verifies the schema without migration or writer reservation. SQLite may
+manage auxiliary files to coordinate live readers. The `LedgerWriter` port
+exposes transaction and insert operations. Services that must query and write
+atomically retain the combined `Ledger` port. Schema version 1 accepts only
+typed digests for identities and relationships. A sequence number orders
+immutable intent and outcome events. A reader can enumerate per-environment
+plan and inventory references. A separate `ObjectReader` port supplies private
+object bytes. The application verifies the content digest before returning
+those bytes. The inventory key pairs the resource digest with its environment
+because identical content can occur in multiple environments. Ownership must
+still be verified against the live target. Recovery starts with a job ID and
+enumerates all steps, including those without events, and each event's evidence
+digests. This excludes general payload columns. The schema alone cannot certify
+the provenance of arbitrary digest bytes.
 
 ### 11.2. Submission and idempotency
 
