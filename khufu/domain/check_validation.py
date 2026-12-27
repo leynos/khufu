@@ -29,7 +29,7 @@ def valid_checks(contract: Contract) -> bool:
     bool
         Whether references, declarations, and ordering are consistent.
     """
-    if not isinstance(contract, Contract) or not _valid_application_inputs(contract):
+    if not _valid_application_inputs(contract):
         return False
     checks = contract.checks
     if not isinstance(checks, Checks) or not checks.consistent():
@@ -49,7 +49,9 @@ def _valid_application_inputs(contract: Contract) -> bool:
     bool
         Whether application and environment names have the schema shape.
     """
-    if not isinstance(contract.environment, tuple):
+    if not isinstance(contract, Contract) or not isinstance(
+        contract.environment, tuple
+    ):
         return False
     return all((
         _matches(IDENTIFIER, contract.application),

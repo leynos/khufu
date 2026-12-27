@@ -728,3 +728,19 @@ CPython 3.14.7 and wheel SHA-256
 pinned Episodic and Ghillie archives passed planning with 360 and 354 byte
 diagnostics respectively. Both orphan responses measured 217 bytes. This
 verifies installed planning only.
+
+## CodeScene follow-up to 90ef014
+
+Check all four tuple shapes before traversing the groups. Keep dependency
+validation in a single predicate and guard the contract type alongside its
+application inputs. These changes preserve the constructor and planner
+refusals. The comparison with `0a35070` adds 1,497 net Python lines.
+
+Focused Ruff, ty, DF12 and Pylint checks passed, as did 313 tests including two
+snapshots. Both changed domain modules scored 10.00 with `cs check`. Run the
+following command against the staged tree to verify the whole increment. All 16
+eligible files were checked without findings.
+
+```sh
+cs delta --staged 0a35070 --error-on-warnings --output-format json --include-metadata
+```

@@ -294,17 +294,28 @@ class Checks:
             Every check occurs once in its category and follows its dependencies.
         """
         groups = (self.migrations, self.fixtures, self.functional)
-        if not isinstance(self.ordered, tuple):
+        if not all(isinstance(group, tuple) for group in (*groups, self.ordered)):
             return False
         expected: dict[str, str] = {}
         for category, group in zip(CATEGORIES, groups, strict=True):
-            if not isinstance(group, tuple):
-                return False
             for name in group:
                 if not identifier(name) or name in expected:
                     return False
                 expected[name] = category
         return _ordered(self.ordered, expected)
+
+
+def _dependencies_met(edges: tuple[str, ...], seen: dict[str, Check]) -> bool:
+    """Require immutable references to checks already visited.
+
+    Returns
+    -------
+    bool
+        True for an empty tuple or valid predecessors.
+    """
+    return isinstance(edges, tuple) and all(
+        identifier(key) and key in seen for key in edges
+    )
 
 
 def _ordered(items: tuple[Check, ...], expected: dict[str, str]) -> bool:
@@ -319,12 +330,10 @@ def _ordered(items: tuple[Check, ...], expected: dict[str, str]) -> bool:
     for item in items:
         if not isinstance(item, Check) or not identifier(item.identifier):
             return False
-        if not isinstance(item.dependencies, tuple):
-            return False
         if not all((
             item.identifier not in seen,
             expected.get(item.identifier) == item.category,
-            all(identifier(edge) and edge in seen for edge in item.dependencies),
+            _dependencies_met(item.dependencies, seen),
         )):
             return False
         seen[item.identifier] = item
