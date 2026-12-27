@@ -207,7 +207,8 @@ registry. Recheck dependent work before restacking.
       Actions 52114562413 and 52114562419 passed on that head.
 - [x] 27 December 2026. Verified signature ordering before parser allocation
       with a failing regression, focused rerun and installed wheel.
-- [ ] Renew full and hosted gates for the signature ordering repair.
+- [x] 27 December 2026. Full local gates and both hosted checks passed on
+      `053f0a8` after the signature ordering repair. See the run links below.
 
 ## Surprises & discoveries
 
