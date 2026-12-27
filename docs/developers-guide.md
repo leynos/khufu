@@ -453,10 +453,11 @@ diagnostics to the result streams.
 Profile failures use the same observer at stage `storage` with the canonical
 command. The fixed categories are `PROFILE_UNSAFE` for a policy or validation
 failure, `PROFILE_IO` for an operating system error and `PROFILE_UNCERTAIN` for
-a failed directory sync after publication. `StorageFailure` carries a closed
-classification outside the serialized envelope. Keep the public
-`PROFILE_STORAGE` and `CONTEXT_INVENTORY_UNAVAILABLE` diagnostics independent
-of these categories. No observer is installed by default.
+a failed directory sync after publication. The internal `StorageFault` enum
+classifies these failures. `StorageFailure` carries the classification outside
+the serialized envelope. Keep the public `PROFILE_STORAGE` and
+`CONTEXT_INVENTORY_UNAVAILABLE` diagnostics independent of these categories. No
+observer is installed by default.
 
 After protocol changes run the focused suite.
 
@@ -571,6 +572,12 @@ application settings as separate layers for future readers. Always reuse
 `domain.profiles.resolve`. It validates even shadowed values before returning
 each winning value with its source. Unset budgets stay absent. The platform
 lock remains outside this map. Avoid storing secrets in names or settings.
+
+Keep diagnostic pointers at the CLI boundary. In `khufu.cli.registry`,
+`argument_pointer` identifies an allowlisted field after a parser error and
+`setting_pointer` maps a recognized setting to its public location. For
+example, a failed `--cpu` conversion points to `/cpu`. Omit the pointer for an
+unknown setting so rejected text cannot enter a diagnostic.
 
 The installed inspector has no configured private diagnostic destination. Keep
 the optional observer unset until the roadmap 1.3.3 femtologging adapter can

@@ -1,8 +1,8 @@
 # 1.4.5. Persist host profiles and explain effective settings
 
-Status: PR #70 passed all nine local gates with 724 tests and hosted checks at
-`acf4e7b` on `6b0625a`. Review 8127054124 and verification against landed
-predecessors remain open.
+Status: PR #70 passed all nine local gates with 733 tests at `d748543`. Both
+hosted workflows passed on merge `fa826e1`. Reconcile both predecessors after
+PRs #65 and #67 land. Final verification and formal review remain open.
 
 ## Purpose and conformance basis
 
@@ -260,7 +260,23 @@ domain and storage work and record the precise integration dependency.
       [Act Validation](https://github.com/leynos/khufu/actions/runs/52149473164)
       and [CI](https://github.com/leynos/khufu/actions/runs/52149473335)
       passed on that head.
-- [ ] Repeat all gates after review 8127054124.
+- [x] Verify staging cleanup at `147cda6`. Nine local gates passed with 731
+      tests.
+      [Act Validation](https://github.com/leynos/khufu/actions/runs/52151523443)
+      passed. [CI](https://github.com/leynos/khufu/actions/runs/52151523477)
+      failed type checking. Both installs reported wheel SHA-256
+      `3e71d0c2997bdbe20a4bb7e93cfcdc04f7f47479721aa271c3f4f080e3a8ad6d`.
+- [x] Verify the local dispatch repair for `7e6da34`. Nine local gates passed
+      with 732 tests. The
+      [commit checks](https://github.com/leynos/khufu/commit/7e6da34/checks)
+      have no recorded hosted result. Both installs reported wheel SHA-256
+      `2cd49efb9510ec3f93de298e1325c6df19d5292440c52324224630553d363a2a`.
+- [x] Repeat all gates after review 8127054124 on `d748543`. Nine local gates
+      passed with 733 tests.
+      [Act Validation](https://github.com/leynos/khufu/actions/runs/52153692424)
+      and [CI](https://github.com/leynos/khufu/actions/runs/52153692462)
+      passed on the test merge. Both installs reported wheel SHA-256
+      `8c6b7a994c8a6789c85b53ba5bfee1a23aa62717b4e9e6240228dac33cec629a`.
 - [ ] Confirm the landed predecessors and renew the pre-merge assessment.
 
 ## Surprises & discoveries
@@ -589,8 +605,8 @@ change. The independent profile and context installations both reported wheel
 SHA-256 `ab473554bc0b66eced33c812079823c607a4c490786599eac5ea207fecde5b67`. The
 staged CodeScene comparison found no issues and all eight revised Python
 modules scored 10.00. The comparison includes 1,002 production and 1,225 test
-lines, totalling 2,227. Full local gates, hosted checks, review and
-reconciliation against landed predecessors remain pending.
+lines, totalling 2,227. The subsequent gate results appear under Progress.
+Reconciliation against landed predecessors remains pending.
 
 ## Review 8127054124
 
@@ -642,7 +658,8 @@ snapshots. Both isolated installs from package tree
 `3b37712f039700b874ab23106e6596b31d602147` produced wheel SHA-256
 `2cd49efb9510ec3f93de298e1325c6df19d5292440c52324224630553d363a2a`. The
 comparison against `545e660` adds 1,040 production and 1,367 test lines (2,407
-total). Full local and hosted gates remain pending.
+total). The local run passed 732 tests. Hosted verification followed on the
+integrated candidate below.
 
 ## Integrating the real skill lookup fault
 
@@ -662,3 +679,27 @@ original deadline. Both isolated installs from staged tree
 `8c6b7a994c8a6789c85b53ba5bfee1a23aa62717b4e9e6240228dac33cec629a`. The
 corresponding logs are `/tmp/r70-merge-focused.out`,
 `/tmp/r70-merge-history.out` and `/tmp/r70-merge-repeat.out`.
+
+## Verification after review 8127054124
+
+Each local sequence ran the Make targets `fmt`, `check-fmt`, `typecheck`,
+`lint`, `test`, `test-workflow-contracts`, `audit`, `markdownlint` and `nixie`.
+All nine exited zero on each candidate. The earlier logs are
+`/tmp/<target>-khufu-roadmap-1.4.5-87b753ad.out` for `147cda6` and
+`/tmp/<target>-khufu145-256f64cf.out` for the dispatch repair. Its local tree
+`256f64cfe5aabbcdc9acf7475e126e67f3d6be78` differs from `7e6da34` only in
+paragraph wrapping in this plan.
+
+Head `d7485437177525e6f8d270e5e1d68de2c46fe4a8` has local gate tree
+`d11ae23c8a6e36cdb04ec81f8a871ea2835bf54f`. Logs are
+`/tmp/<target>-khufu145-d11ae23c.out`. Pytest passed 733 tests and seven
+snapshots in 94.12 seconds with one worker. The audit excluded the unpublished
+local package `khufu-cli` 0.1.0.
+
+Both hosted workflows for this head checked out
+`fa826e13e808ea6f50fa55124e0b47da1d4fde8c`, a merge into
+`5ab3ce142409e43203a726c57c430572a458ba79`. That base differs from the
+integrated parent `9e7658d` only in the 1.4.4 ExecPlan. Both passed 733 tests
+and seven snapshots. CI reported one warning, 97.54% coverage and 84 passing
+workflow cases. Repeat the integration gates and pre-merge assessment against
+the landed predecessors.
