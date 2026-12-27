@@ -13,8 +13,14 @@ from pytest_bdd import given, scenario, then, when
 from khufu.adapters.workspace import WorkspaceFile
 from khufu.application.workspace import inspect_workspace
 from khufu.domain.contract import Contract
+from khufu.domain.workspace import (
+    ApplicationMismatchError,
+    MissingIdentityError,
+    PinMismatchError,
+    UnavailableWorkspaceError,
+)
 from khufu.schemas.contract_fields import ContractError
-from khufu.schemas.envelope import Exit, encode
+from khufu.schemas.envelope import encode
 from khufu.schemas.workspace import WorkspaceError, decode
 from tests.test_workspace import PIN, document
 
@@ -26,9 +32,9 @@ def test_wrong_selection(tmp_path: Path) -> None:
     """A non-matching wheel must fail before looking for a missing checkout."""
     file = tmp_path / "khufu.workspace.toml"
     file.write_bytes(document())
-    with pytest.raises(WorkspaceError) as caught:
+    with pytest.raises(PinMismatchError) as caught:
         inspect_workspace(WorkspaceFile(file), dc.replace(PIN, wheel_sha256="c" * 64))
-    assert caught.value.failure.code == "TOOLCHAIN_PIN_MISMATCH", "Wrong pin refusal"
+    assert caught.value.field == "wheel_sha256", "Wrong pin refusal"
 
 
 class Trap:
@@ -73,12 +79,9 @@ def test_one_field_changes(field: str, number: int) -> None:
     source = Trap(document())
     replacement = f"1.0.0rc{number}" if field == "version" else f"{number:064x}"
     selected = dc.replace(PIN, **{field: replacement})
-    with pytest.raises(WorkspaceError) as caught:
+    with pytest.raises(PinMismatchError) as caught:
         inspect_workspace(source, selected)
-    failure = caught.value.failure
-    assert failure.field == f"/toolchain/{field}", "Wrong mismatch field"
-    assert failure.code == "TOOLCHAIN_PIN_MISMATCH", "Wrong mismatch code"
-    assert failure.exit == Exit.CONFLICT, "Mismatch is a conflict"
+    assert caught.value.field == field, "Wrong mismatch field"
     assert not source.opened, "Consumer metadata read before pin validation"
 
 
@@ -92,20 +95,42 @@ def test_reachable_trap() -> None:
 
 
 @pytest.mark.parametrize(
-    ("data", "selected", "code"),
+    ("data", "selected", "error"),
     [
-        (document(), None, "MISSING_TOOLCHAIN_IDENTITY"),
-        (document().replace(b"0.1.0", b"*"), PIN, "INVALID_TOOLCHAIN_PIN"),
-        (document().replace(b"khufu-cli", b"khufu"), PIN, "INVALID_TOOLCHAIN_PIN"),
+        (document(), None, MissingIdentityError),
+        (document().replace(b"0.1.0", b"*"), PIN, WorkspaceError),
+        (document().replace(b"khufu-cli", b"khufu"), PIN, WorkspaceError),
     ],
 )
-def test_bad_identity(data: bytes, selected: Toolchain | None, code: str) -> None:
+def test_bad_identity(
+    data: bytes, selected: Toolchain | None, error: type[ValueError]
+) -> None:
     """Missing and malformed pins are refused before consumer metadata access."""
     source = Trap(data)
-    with pytest.raises(WorkspaceError) as caught:
+    with pytest.raises(error):
         inspect_workspace(source, selected)
-    assert caught.value.failure.code == code, "Wrong identity refusal"
     assert not source.opened, "Checkout reached"
+
+
+def test_unavailable_mapping(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An inaccessible checkout exposes only its validated application ID."""
+    source = Trap(document())
+
+    def unavailable(path: str) -> typ.Never:
+        """Simulate a port refusing to open a mapped checkout.
+
+        Raises
+        ------
+        OSError
+            Always.
+        """
+        raise OSError(path)
+
+    monkeypatch.setattr(source, "checkout", unavailable)
+    with pytest.raises(UnavailableWorkspaceError) as caught:
+        inspect_workspace(source, PIN)
+    assert caught.value.application == "episodic", "Wrong unavailable mapping"
+    assert "../episodic" not in str(caught.value), "Checkout path exposed"
 
 
 def _prepare(root: Path, name: str) -> None:
@@ -130,17 +155,16 @@ def test_absolute_and_mismatch(tmp_path: Path) -> None:
     _prepare(tmp_path, "episodic")
     file = tmp_path / "khufu.workspace.toml"
     file.write_bytes(document(mappings=f'other = "{tmp_path}/episodic"'))
-    with pytest.raises(WorkspaceError) as caught:
+    with pytest.raises(ApplicationMismatchError) as caught:
         inspect_workspace(WorkspaceFile(file), PIN)
-    assert caught.value.failure.code == "APPLICATION_ID_MISMATCH", "Wrong conflict"
-    assert caught.value.failure.field == "/applications/other", "Wrong mapping"
+    assert caught.value.application == "other", "Wrong mapping"
 
 
 def test_missing_workspace(tmp_path: Path) -> None:
     """An unreadable local workspace cannot trigger automatic selection."""
-    with pytest.raises(WorkspaceError) as caught:
+    with pytest.raises(UnavailableWorkspaceError) as caught:
         inspect_workspace(WorkspaceFile(tmp_path), PIN)
-    assert caught.value.failure.code == "INVALID_WORKSPACE", "Missing workspace ignored"
+    assert caught.value.application is None, "Missing workspace ignored"
 
 
 def test_missing_checkout(tmp_path: Path) -> None:

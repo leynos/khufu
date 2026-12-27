@@ -1,6 +1,7 @@
 """Test the closed v1 schema against real consumer distinctions and injected drift."""
 
 import dataclasses as dc
+import json
 import secrets
 import typing as typ
 from pathlib import Path
@@ -9,7 +10,9 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from khufu.domain.contract import Contract
 from khufu.schemas.contract import ContractError, decode
+from khufu.schemas.contract_fields import checkout_path, health_path, location
 from khufu.schemas.envelope import Exit, encode
 
 if typ.TYPE_CHECKING:
@@ -273,3 +276,78 @@ def test_infrastructure_key_priority(section: str) -> None:
     assert failure.field == expected, "Lost known infrastructure pointer"
     wire = encode(failure, command="app.get", request_id="probe")
     assert "aaa_private" not in wire, "Reflected an untrusted key"
+
+
+@given(st.binary())
+def test_decode_bytes(data: bytes) -> None:
+    """Arbitrary bytes must yield a contract or a structured rejection."""
+    try:
+        model = decode(data)
+    except ContractError as error:
+        code = error.failure.code
+    else:
+        assert isinstance(model, Contract), "Unexpected decode result"
+        return
+    assert code == "INVALID_CONTRACT", "Unexpected failure"
+
+
+@given(st.text())
+def test_pointer_and_redaction(key: str) -> None:
+    """Escape trusted locations losslessly and discard unknown keys entirely."""
+    pointer = location("/chart", key)
+    prefix, token = pointer.rsplit("/", 1)
+    assert prefix == "/chart", "Unexpected pointer segment"
+    assert token.replace("~1", "/").replace("~0", "~") == key, "Lossy escape"
+    marker = "private_unknown_"
+    quoted = (
+        json.dumps(marker + key, ensure_ascii=False).replace("\x7f", r"\u007f").encode()
+    )
+    with pytest.raises(ContractError) as caught:
+        decode(quoted + b" = true\n" + EXAMPLE)
+    failure = caught.value.failure
+    assert isinstance(failure.field, str), "Missing parent pointer"
+    assert not failure.field, "Unknown key escaped its parent"
+    assert failure.allowed == tuple(sorted(_ALLOWED[""].split())), "Invalid baseline"
+    assert marker not in encode(failure, command="app.get", request_id="probe"), (
+        "Leaked unknown key"
+    )
+
+
+@given(
+    st.lists(
+        st.sampled_from([
+            "a",
+            ".",
+            "..",
+            "%20",
+            "%2e.",
+            "%2f..",
+            "?",
+            "#",
+            " ",
+            "%",
+            "%ZZ",
+            "",
+        ]),
+        min_size=1,
+        max_size=10,
+    )
+)
+def test_path_grammars(parts: list[str]) -> None:
+    """HTTP escapes and query delimiters have no special checkout meaning."""
+    relative = "/".join(["app", *parts, "end"])
+    endpoint = "/" + relative
+    valid_checkout = ".." not in parts
+    valid_endpoint = set(parts) <= {"a", ".", "%20", ""}
+    assert checkout_path(relative) == valid_checkout, "Wrong checkout grammar"
+    assert not checkout_path(endpoint), "Accepted absolute checkout path"
+    assert health_path(endpoint) == valid_endpoint, "Wrong HTTP grammar"
+    assert not health_path(relative), "Accepted relative HTTP path"
+    if valid_checkout:
+        model = decode(
+            EXAMPLE.replace(b'context = "."', f'context = "{relative}"'.encode())
+        )
+        assert model.image.context == relative, "Rewrote checkout spelling"
+    if valid_endpoint:
+        model = decode(EXAMPLE + f'\n[health]\nlive = "{endpoint}"'.encode())
+        assert model.health.live == endpoint, "Rewrote endpoint spelling"

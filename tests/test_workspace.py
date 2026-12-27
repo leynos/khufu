@@ -8,7 +8,13 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from khufu.domain.workspace import Toolchain
+from khufu.domain.workspace import (
+    ApplicationMismatchError,
+    MissingIdentityError,
+    PinMismatchError,
+    Toolchain,
+    UnavailableWorkspaceError,
+)
 from khufu.schemas import workspace
 from khufu.schemas.envelope import Exit, encode
 
@@ -154,3 +160,50 @@ def test_sensitive_keys(section: str, pattern: str) -> None:
         pytest.fail("Unsafe workspace key diagnostic")
     expected = f"/{section}" if section else ""
     assert error.failure.field == expected, "Expected the containing table"
+
+
+@pytest.mark.parametrize(
+    ("error", "code", "pointer", "status"),
+    [
+        (
+            MissingIdentityError(),
+            "MISSING_TOOLCHAIN_IDENTITY",
+            "/toolchain",
+            Exit.INVALID_INPUT,
+        ),
+        (
+            PinMismatchError("version"),
+            "TOOLCHAIN_PIN_MISMATCH",
+            "/toolchain/version",
+            Exit.CONFLICT,
+        ),
+        (
+            ApplicationMismatchError("other"),
+            "APPLICATION_ID_MISMATCH",
+            "/applications/other",
+            Exit.CONFLICT,
+        ),
+        (UnavailableWorkspaceError(), "INVALID_WORKSPACE", "", Exit.INVALID_INPUT),
+        (
+            UnavailableWorkspaceError("demo"),
+            "INVALID_WORKSPACE",
+            "/applications/demo",
+            Exit.INVALID_INPUT,
+        ),
+    ],
+)
+def test_inspection_failure(
+    error: MissingIdentityError
+    | PinMismatchError
+    | ApplicationMismatchError
+    | UnavailableWorkspaceError,
+    code: str,
+    pointer: str,
+    status: Exit,
+) -> None:
+    """Preserve the public diagnostic while keeping policy transport-independent."""
+    failure = workspace.inspection_failure(error)
+    assert (failure.code, failure.field, failure.exit) == (code, pointer, status), (
+        "Changed workspace diagnostic"
+    )
+    assert failure.message == "Workspace validation failed", "Changed public message"

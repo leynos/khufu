@@ -5,8 +5,11 @@ import sys
 import typing as typ
 from importlib import machinery
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import pytest
+from hypothesis import given as generate
+from hypothesis import strategies as st
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -96,6 +99,63 @@ def test_refuse_external_files(
     with pytest.raises(ContractError) as caught:
         discover(Checkout(root))
     assert caught.value.failure.field == pointer, "Wrong checkout failure"
+
+
+@pytest.mark.parametrize(
+    ("relative", "pointer"),
+    [("app", "/image/context"), ("charts/episodic", "/chart/path")],
+)
+@pytest.mark.parametrize("target", ["sibling", "missing", "file"])
+def test_required_directory(
+    tmp_path: Path, relative: str, pointer: str, target: str
+) -> None:
+    """Check each directory independently, even when values live under it."""
+    root = _checkout(tmp_path / "consumer")
+    document = root / ".khufu.toml"
+    document.write_bytes(
+        document.read_bytes().replace(b'context = "."', b'context = "app"')
+    )
+    (root / "app").mkdir()
+    assert discover(Checkout(root)).image.context == "app", "Invalid baseline"
+    path = root / relative
+    sibling = path.rename(tmp_path / "consumer-other")
+    match target:
+        case "sibling":
+            path.symlink_to(sibling)
+        case "file":
+            path.touch()
+        case "missing":
+            assert not path.exists(), "Directory still present"
+    with pytest.raises(ContractError) as caught:
+        discover(Checkout(root))
+    assert caught.value.failure.field == pointer, "Wrong directory location"
+
+
+@generate(
+    st.integers(min_value=1, max_value=8),
+    st.sampled_from(["internal", "external"]),
+    st.lists(st.sampled_from([".", "..", ""]), max_size=6),
+)
+def test_link_chain(depth: int, destination: str, parts: list[str]) -> None:
+    """Require public checkout validation to agree with the canonical target."""
+    with TemporaryDirectory() as folder:
+        root = Path(folder) / "app"
+        root.mkdir()
+        target = (root.parent if destination == "external" else root) / "values"
+        target.touch()
+        for index in range(depth):
+            link = root / f"link{index}"
+            link.symlink_to(target)
+            target = link
+        path = "/".join([".", *parts, target.name])
+        checkout = Checkout(root)
+        resolved = (root / path).resolve()
+        valid = resolved.is_relative_to(root.resolve()) and resolved.is_file()
+        if ".." in parts or not valid:
+            with pytest.raises(OSError, match="checkout"):
+                checkout.require(path, directory=False)
+        else:
+            checkout.require(path, directory=False)
 
 
 def test_contained_symlink(tmp_path: Path) -> None:

@@ -1,6 +1,7 @@
 # 1.5.2. Validate local workspaces against the selected Khufu toolchain
 
-Status: IMPLEMENTED. The integrated workspace candidate passed local gates.
+Status: IMPLEMENTED. Local and hosted gates passed at `b1fb4e2`. The domain
+boundary repair passed focused and installed checks. Integrated gates remain.
 
 ## Purpose / big picture
 
@@ -218,8 +219,8 @@ from importlib.metadata import version
 from pathlib import Path
 from khufu.adapters.workspace import WorkspaceFile
 from khufu.application.workspace import inspect_workspace
-from khufu.domain.workspace import Toolchain
-from khufu.schemas.workspace import WorkspaceError
+from khufu.domain.workspace import PinMismatchError, Toolchain
+from khufu.schemas.workspace import inspection_failure
 
 assert Path(sys.prefix) in Path(inspect_workspace.__code__.co_filename).parents
 build, root = map(Path, sys.argv[1:])
@@ -254,9 +255,11 @@ for path, field in ((wheel, "wheel_sha256"), (lock, "release_lock_sha256")):
     trial = selection(altered, lock) if path == wheel else selection(wheel, altered)
     try:
         inspect_workspace(source, trial)
-    except WorkspaceError as error:
-        assert error.failure.code == "TOOLCHAIN_PIN_MISMATCH"
-        assert error.failure.field == "/toolchain/" + field
+    except PinMismatchError as error:
+        assert error.field == field
+        failure = inspection_failure(error)
+        assert failure.code == "TOOLCHAIN_PIN_MISMATCH"
+        assert failure.field == "/toolchain/" + field
     else:
         raise AssertionError(field)
 assert inspect_workspace(source, pin) == (first, second)
@@ -273,9 +276,9 @@ controls. Missing inputs block their checks.
 
 Measure additions minus deletions by purpose with
 `git diff --cached --numstat 93f57e6`, excluding ExecPlans and adjusting for
-parent integration. Allow 950 Python lines comprising model and schema (270),
-ports and discovery (200), tests and installed witness (380) and contingency
-(100). Allow 140 fixture and snapshot lines, 120 guide and design lines and no
+parent integration. Allow 950 Python lines comprising model and schema (261),
+ports and discovery (146), tests and installed witness (540) and contingency
+(3). Allow 140 fixture and snapshot lines, 120 guide and design lines and no
 configuration changes. Keep code files under 400 lines. Reassess before
 expanding any category or altering a design decision.
 
@@ -307,6 +310,13 @@ checkout, cluster or external release needs modification.
       and workspace example placement after assessment 8122506082.
 - [x] Repeated the integrated gates and installed witness on the review
       repair. See the candidate evidence for assessment 8123613955.
+- [x] Local gates passed with 557 tests at
+      `b1fb4e239a0c46ef87d0fe006b64e89afa7ac13b`.
+      [Act Validation](https://github.com/leynos/khufu/actions/runs/52129638247)
+      and [CI](https://github.com/leynos/khufu/actions/runs/52129638254)
+      passed on that head.
+- [x] Repeated the installed witness for the domain repair.
+- [ ] Repeat integrated gates on the repaired candidate.
 
 ## Surprises & discoveries
 
@@ -450,3 +460,113 @@ only the local lock raised the same code at `/toolchain/release_lock_sha256`.
 Restoring the original selection returned both identical contracts. This
 qualifies installed discovery only. No cluster, platform lock, application
 execution, publication or pinned adoption was involved.
+
+## Domain boundary repair after b1fb4e2
+
+The pre-merge warning on PR #69 still applied. The new import check failed on
+the service's direct dependency on `khufu.schemas.envelope`. The model now
+compares toolchains before checkout access. Discovery raises errors naming the
+failed concept and leaves the exit class, pointer and public code to
+`inspection_failure`. The installed probe checks both the differing component
+and its translated diagnostic. Malformed declarations retain their existing
+schema errors.
+
+Reallocate unused discovery capacity and contingency to test error translation
+independently. Against `d3ea0e3` the model and schema add 250 lines, ports and
+discovery add 147 and tests add 538, totalling 935 of 950 Python lines. Run the
+following focused check before repeating the installed probe.
+
+```sh
+uv run --locked pytest tests/test_workspace{,_discovery}.py tests/test_import_boundaries.py -q --tb=short
+```
+
+The first run passed 139 tests and exceeded the Hypothesis deadline in the
+existing generated package tree test. An unchanged repeat passed all 140 tests
+and one snapshot. Focused Ruff, ty, Pylint and the CodeScene comparison of the
+three workspace modules passed.
+
+### Installed domain repair witness
+
+The probe used staged Git tree `869a92001b5b744a5d91597f10e40930575d2e8d` from
+the worktree based on `b1fb4e2` exported with `git archive`. The package
+subtree is `39e18697913bd75758016e8157a97e64c8077c99`. The build and probe
+commands above ran against this export and fresh Git archives of both revisions
+under Installed consumer witnesses, with only the named contract fixtures
+overlaid. The CPython 3.14.7 isolated interpreter exited 0 with both consumers
+and both digest controls passing. The measured SHA-256 values were
+
+- `khufu_cli-0.1.0-py3-none-any.whl`
+  `d055887fca46e2af6c00eedb00809bd94cdef9217adc47e50d2d14cef0478821`.
+- Local requirements fixture `runtime.txt`
+  `888216af1c266c18358bfe08a79144cbc1cffa0a0accef1ad4718336cbd6e9b0`.
+- Source `uv.lock`
+  `b02b1f76eb9ba933200156b77814f4e80a8339ef92a281811a671da253581f88`.
+
+The altered wheel and lock each raised `PinMismatchError` on their own field.
+Translation retained `TOOLCHAIN_PIN_MISMATCH` and the matching pointer.
+Restoration recovered both original contracts, including the distinct Secret
+bindings, migration and functional checks. This verifies installed discovery
+only. No cluster or application was started.
+
+### Integrated repair with e1f246c
+
+The integrated run exposed DF12 R9101 in the diagnostic mapper and a missing
+workspace module in the seeded import test's temporary package. The mapper now
+matches domain errors structurally. The fixture copies the actual service so
+the workspace import assertion runs on both the seeded and repaired trees.
+Against `e1f246c` the model and schema add 254 lines, ports and discovery 147
+and tests 540, totalling 941 of 950 Python lines. Four contingency lines now
+cover the exhaustive match.
+
+Focused Ruff, ty and pinned DF12 checks passed on the mapper and package test.
+Adding `tests/test_package_boundaries.py::test_seeded_lint_boundary` to the
+focused command above passed 141 tests and one snapshot. The installed probe
+repeated on staged tree `5a1981af24deb7f5e45fed36222eb9ab925753c6`, package
+subtree `d77eabbffde12ea777c79aa3c92604ba22cd6796`, before this evidence
+update. Fresh archives of the same two consumers passed discovery, both digest
+controls and restoration on CPython 3.14.7 (exit 0). The source lock was
+unchanged. SHA-256 values were
+
+- `khufu_cli-0.1.0-py3-none-any.whl`
+  `a31664a45df917ce7930930438122d44a59c3e5739a01fa2c48818ea87f2659b`.
+- Local requirements fixture `runtime.txt`
+  `7184e24b554d2fe25d6e1a98ce688057fda068bac7ef3cfd4f8c083a2bf285b5`.
+
+### Explicit domain comparison
+
+Skylos reported SKY-U001 for the comparison reached through the nested
+toolchain attribute. Discovery now calls the pure domain function
+`require_match` directly with the declared and selected identities. This moves
+one line from discovery to the model and keeps the total at 941. Pinned Skylos
+4.33.2, Ruff, ty and the same 141 focused tests and snapshot passed.
+
+The CPython 3.14.7 installed probe passed again on staged tree
+`51ede0945d399cc292658d40b4b9f52186436cfd` with package subtree
+`0d7d148e6ed80a3b8a818bd40d0b5ca0791181db`. Both consumer archives, both digest
+mutations and restoration passed (exit 0). The source lock remained unchanged.
+Wheel SHA-256 was
+`7504b4392e7c35c0ca9ede917f6db6a98b6e6ccfd4216909a42137cf7e5694d0` and local
+requirements SHA-256 was
+`39bceb89f92fa29af207fea7c60dcfb51db94487977e1b13cf72509f82478344`.
+
+### Shared diagnostic initialization
+
+Nose reported two pairs of duplicated error constructors. Location-bearing
+workspace errors now share initialization that replaces exception arguments
+with a fixed message. A direct check confirmed each of the four errors omits
+the location from its string and representation. Model and schema now add 261
+lines, discovery and ports 146 and tests 540, totalling 947 of 950. Pinned Nose
+0.20.0, Skylos 4.33.2, Ruff, ty, Pylint and DF12 passed, as did the 141 focused
+tests and snapshot.
+
+The same installed probe passed on tree
+`bf8d90d7dec9b1a5b117ebbb3c09665b661ac64c`, package subtree
+`020bc91af575fd89221bb20c486ee9f5ab96241b`. Both consumers, both digest
+controls and restoration passed on CPython 3.14.7 (exit 0). The unchanged
+source lock produced wheel SHA-256
+`9021449553f08bc01722089de45986fc85035c891b6bbe0058a2c34713c33cc3` and local
+requirements SHA-256
+`e53a272eb9d3a23d03647429a29f5566091160ae6c09c792b6106897ee057d1d`.
+
+The staged repair on `b1fb4e2+e1f246c` passed all nine local gates, including
+578 tests. Hosted checks and review remain separate.

@@ -8,13 +8,50 @@ _VERSION = re.compile(rf"{_PART}\.{_PART}\.{_PART}(?:rc{_PART})?")
 _DIGEST = re.compile(r"[a-fA-F0-9]{64}")
 
 
-class InvalidPinError(ValueError):
+class _WorkspaceLocationError(ValueError):
+    """Keep location metadata separate from exception messages."""
+
+    _message: str
+
+    def __post_init__(self) -> None:
+        """Replace positional exception arguments with a fixed diagnostic."""
+        super().__init__(self._message)
+
+
+@dc.dataclass(eq=False, repr=False)
+class InvalidPinError(_WorkspaceLocationError):
     """Report the field that prevented construction of an exact identity."""
 
-    def __init__(self, field: str) -> None:
-        """Retain the field name without including its contents."""
-        super().__init__("Invalid toolchain pin")
-        self.field = field
+    field: str
+    _message = "Invalid toolchain pin"
+
+
+class MissingIdentityError(ValueError):
+    """No independent toolchain selection was supplied."""
+
+
+@dc.dataclass(eq=False, repr=False)
+class PinMismatchError(_WorkspaceLocationError):
+    """The selected toolchain differs from the declared identity."""
+
+    field: str
+    _message = "Toolchain differs from workspace pin"
+
+
+@dc.dataclass(eq=False, repr=False)
+class ApplicationMismatchError(_WorkspaceLocationError):
+    """A checkout declared a different application identifier."""
+
+    application: str
+    _message = "Application differs from workspace mapping"
+
+
+@dc.dataclass(eq=False, repr=False)
+class UnavailableWorkspaceError(_WorkspaceLocationError):
+    """The workspace or a mapped checkout could not be opened."""
+
+    application: str | None = None
+    _message = "Workspace input unavailable"
 
 
 @dc.dataclass(frozen=True, slots=True)
@@ -45,6 +82,23 @@ class Toolchain:
             if not isinstance(value, str) or not pattern.fullmatch(value):
                 raise InvalidPinError(field)
             object.__setattr__(self, field, value.lower())
+
+
+def require_match(required: Toolchain, selected: Toolchain | None) -> None:
+    """Require exact agreement before resolving any consumer.
+
+    Raises
+    ------
+    MissingIdentityError
+        No independent selection was supplied.
+    PinMismatchError
+        A field differs, for example the wheel digest.
+    """
+    if not isinstance(selected, Toolchain):
+        raise MissingIdentityError
+    for field in dc.fields(Toolchain):
+        if getattr(required, field.name) != getattr(selected, field.name):
+            raise PinMismatchError(field.name)
 
 
 @dc.dataclass(frozen=True, slots=True)

@@ -364,12 +364,15 @@ hexadecimal digits and compare independently after case normalization. The lock
 digest covers the complete release requirements file defined in ADR 0001. The
 workspace records no tag provenance or installation authority.
 
-The application service compares every field with a separately selected
-identity before opening or resolving any consumer. Only then does it read each
-checkout in ID order and check the declared application ID. This order keeps
-pin failures independent of checkout state. An accepted workspace alone cannot
-authenticate an installation. The caller must establish the expected identity
-using verified local artefacts or trusted release evidence.
+The application service asks the domain toolchain to compare every field with a
+separately selected identity before opening or resolving any consumer.
+Inspection errors identify the differing component or declared application.
+Only the response schema assigns exit classes and field pointers. After the
+identity check, the service reads each checkout in ID order and checks the
+declared application ID. This order keeps pin failures independent of checkout
+state. An accepted workspace alone cannot authenticate an installation. The
+caller must establish the expected identity using verified local artefacts or
+trusted release evidence.
 
 ### 6.2. Application contract schema
 

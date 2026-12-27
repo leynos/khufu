@@ -3,7 +3,15 @@
 import dataclasses as dc
 import re
 
-from khufu.domain.workspace import InvalidPinError, Toolchain, Workspace
+from khufu.domain.workspace import (
+    ApplicationMismatchError,
+    InvalidPinError,
+    MissingIdentityError,
+    PinMismatchError,
+    Toolchain,
+    UnavailableWorkspaceError,
+    Workspace,
+)
 from khufu.schemas.contract import IDENTIFIER, version_one_document
 from khufu.schemas.contract_fields import ContractError, Table
 from khufu.schemas.envelope import Exit, Failure
@@ -25,6 +33,41 @@ class WorkspaceError(ValueError):
         self.failure = Failure(
             exit_code, code, str(self), field=pointer, allowed=allowed
         )
+
+
+def inspection_failure(
+    error: MissingIdentityError
+    | PinMismatchError
+    | ApplicationMismatchError
+    | UnavailableWorkspaceError,
+) -> Failure:
+    """Translate discovery refusals at the machine response boundary.
+
+    Returns
+    -------
+    Failure
+        The workspace diagnostic, for example a conflict on the wheel digest.
+    """
+    match error:
+        case MissingIdentityError():
+            return WorkspaceError(
+                "/toolchain", code="MISSING_TOOLCHAIN_IDENTITY"
+            ).failure
+        case PinMismatchError(field=field):
+            return WorkspaceError(
+                f"/toolchain/{field}",
+                code="TOOLCHAIN_PIN_MISMATCH",
+                exit_code=Exit.CONFLICT,
+            ).failure
+        case ApplicationMismatchError(application=name):
+            return WorkspaceError(
+                f"/applications/{name}",
+                code="APPLICATION_ID_MISMATCH",
+                exit_code=Exit.CONFLICT,
+            ).failure
+        case UnavailableWorkspaceError(application=name):
+            pointer = f"/applications/{name}" if name else ""
+            return WorkspaceError(pointer).failure
 
 
 def _identity(table: Table) -> Toolchain:

@@ -1,35 +1,14 @@
 """Verify the independently selected toolchain before opening consumer paths."""
 
-import dataclasses as dc
 import typing as typ
 
 from khufu.application.contract import discover
-from khufu.domain.workspace import Toolchain
-from khufu.schemas.envelope import Exit
-from khufu.schemas.workspace import WorkspaceError, decode
+from khufu.domain import workspace as model
+from khufu.schemas.workspace import decode
 
 if typ.TYPE_CHECKING:
     from khufu.domain.contract import Contract
     from khufu.ports.workspace import WorkspaceSource
-
-
-def _compare(required: Toolchain, selected: Toolchain | None) -> None:
-    """Fail closed on missing evidence or a single differing component.
-
-    Raises
-    ------
-    WorkspaceError
-        For missing or mismatched selection.
-    """
-    if not isinstance(selected, Toolchain):
-        raise WorkspaceError("/toolchain", code="MISSING_TOOLCHAIN_IDENTITY")
-    for field in dc.fields(Toolchain):
-        if getattr(required, field.name) != getattr(selected, field.name):
-            raise WorkspaceError(
-                f"/toolchain/{field.name}",
-                code="TOOLCHAIN_PIN_MISMATCH",
-                exit_code=Exit.CONFLICT,
-            )
 
 
 def _consumer(source: WorkspaceSource, name: str, path: str) -> Contract:
@@ -42,26 +21,28 @@ def _consumer(source: WorkspaceSource, name: str, path: str) -> Contract:
 
     Raises
     ------
-    WorkspaceError
-        For an inaccessible root or mismatched identifier.
+    UnavailableWorkspaceError
+        The checkout could not be opened.
+    ApplicationMismatchError
+        The declaration names a different application.
     """
-    pointer = f"/applications/{name}"
     try:
         checkout = source.checkout(path)
     except OSError:
-        raise WorkspaceError(pointer) from None
+        raise model.UnavailableWorkspaceError(name) from None
     result = discover(checkout)
     if result.application != name:
-        raise WorkspaceError(
-            pointer, code="APPLICATION_ID_MISMATCH", exit_code=Exit.CONFLICT
-        )
+        raise model.ApplicationMismatchError(name)
     return result
 
 
 def inspect_workspace(
-    source: WorkspaceSource, selected: Toolchain | None
+    source: WorkspaceSource, selected: model.Toolchain | None
 ) -> tuple[Contract, ...]:
     """Discover mapped applications only after exact identity comparison.
+
+    MissingIdentityError and PinMismatchError propagate from the pin check.
+    ApplicationMismatchError propagates for a different declared identifier.
 
     Returns
     -------
@@ -70,7 +51,7 @@ def inspect_workspace(
 
     Raises
     ------
-    WorkspaceError
+    UnavailableWorkspaceError
         On unreadable workspace input.
 
     Examples
@@ -80,7 +61,7 @@ def inspect_workspace(
     try:
         data = source.read()
     except OSError:
-        raise WorkspaceError("") from None
+        raise model.UnavailableWorkspaceError from None
     workspace = decode(data)
-    _compare(workspace.toolchain, selected)
+    model.require_match(workspace.toolchain, selected)
     return tuple(_consumer(source, name, path) for name, path in workspace.applications)

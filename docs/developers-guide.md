@@ -382,8 +382,10 @@ allowed. The check does not analyse attribute access at runtime.
 The 33 commands in [design section 9](khufu-design.md#9-command-surface) are
 registered from `khufu.cli.descriptors.COMMANDS`. Use the same records for
 introspection and workflow examples. The parser constructs a request without
-dispatching application code. To inspect a smoke-plan request in a prepared
-development environment, run the following command.
+dispatching application code. If the parser selects help instead of a command,
+`parse_request` raises `khufu.cli.registry.NoOperationError`, a subclass of
+`ValueError`. To inspect a smoke-plan request in a prepared development
+environment, run the following command.
 
 ```sh
 uv run --locked python - <<'PY'
@@ -448,7 +450,24 @@ the observer or write diagnostics to the result streams.
 Run `uv run --locked pytest -q tests/test_protocol*.py` after protocol changes.
 Review the stable snapshots and the independent classifications in those tests.
 The isolated wheel probe in `tests/protocol_wheel.py` checks both consumer
-bindings without running a job.
+bindings without running a job. This is a manual gate outside `make test`. From
+the repository root, use a fresh directory, install the locked runtime
+dependencies and run the installed package with isolated imports and closed
+standard input.
+
+```sh
+mkdir -p build
+out=$(mktemp -d "$PWD/build/protocol-wheel.XXXXXX")
+uv build --wheel --out-dir "$out"
+uv venv --python 3.14 "$out/.venv"
+UV_PROJECT_ENVIRONMENT="$out/.venv" uv sync --locked --no-dev --no-build --no-install-project
+uv pip install --no-deps --python "$out/.venv/bin/python" "$out"/*.whl
+timeout 15 "$out/.venv/bin/python" -I tests/protocol_wheel.py </dev/null
+```
+
+The probe must exit zero after checking both smoke bindings, invalid input and
+generated help. Keep `Request`, `Exit` and suggested arguments in the CLI
+adapter. Translate domain outcomes into envelope records there.
 
 ### Application contract discovery
 
@@ -459,6 +478,15 @@ then checks each referenced input without loading charts or application code.
 The immutable values in `khufu.domain.contract` preserve overlay order and sort
 environment bindings by name. Do not treat successful discovery as a durable
 authorization to use a path.
+
+The v1 schema owns the version, service references, codec pairings, instance
+counts and paired ingress fields. Direct construction of the immutable data
+classes does not validate these rules. Chart bindings describe application
+requirements and carry no Helm execution behaviour. Discovery uses the same
+pure decoder as in-memory validation. It maps checkout refusals to the
+corresponding contract field so both paths expose the same diagnostics. Only
+the schema constructs the protocol failure. The filesystem adapter performs the
+reads and containment checks.
 
 Reuse `khufu.schemas.contract.decode` for in-memory application contracts. The
 local table reader in `khufu.schemas.contract_fields` tracks escaped pointers
@@ -474,10 +502,13 @@ application qualification.
 Use `inspect_workspace` in `khufu.application.workspace` with the
 `WorkspaceFile` adapter and a `Toolchain` from `khufu.domain.workspace`. Supply
 the expected distribution, version, wheel SHA-256 and release lock SHA-256
-independently of the workspace. An absent selection produces
-`MISSING_TOOLCHAIN_IDENTITY`. An exact version with a different digest produces
-a conflict at the affected toolchain field. The reader performs no installation
-or network discovery.
+independently of the workspace. Discovery raises `MissingIdentityError`,
+`PinMismatchError`, `ApplicationMismatchError` or `UnavailableWorkspaceError`
+for inspection failures. At the response boundary, pass these errors to
+`khufu.schemas.workspace.inspection_failure`. An absent selection maps to
+`MISSING_TOOLCHAIN_IDENTITY`. A different digest maps to a conflict at the
+affected toolchain field. The reader performs no installation or network
+discovery.
 
 The `WorkspaceSource` port separates the workspace read from checkout
 construction. Keep paths opaque until the comparison passes. Reuse
