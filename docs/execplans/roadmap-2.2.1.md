@@ -423,3 +423,45 @@ each exited 1 in the corresponding test. These relaxed the artefact digest
 width, made the scoped key depend on job identity and logged a generated canary
 in Base64. The mutation harness discarded captured output. Repeat integrated
 gates and hosted checks for this revision.
+
+### Assessment 8123505263 and object recovery
+
+For PR #71 at `3bddabbfea36f2f28d8f3192e1609b241ced63dd` the local commands
+below each exited 0 in order. The test target ran with `PYTEST_XDIST_WORKERS=1`
+in the environment.
+
+- `make fmt`
+- `make check-fmt`
+- `make typecheck`
+- `make lint`
+- `make test` (520 tests)
+- `make test-workflow-contracts`
+- `make audit` (the local project remains unpublished)
+- `make markdownlint`
+- `make nixie`
+
+The hosted
+[Act validation](https://github.com/leynos/khufu/actions/runs/52126762184) and
+[CI](https://github.com/leynos/khufu/actions/runs/52126762062) succeeded on
+this head. These results precede the following repair.
+
+Integrated `d3ea0e3d6641997b0da1a746b9a8d006ef013a88` before editing. The
+relative object directory and migration diagnostic regressions both failed on
+the integrated base (pytest exit 1). The shared path check now rejects relative
+paths and parent traversal before checking the entire ancestry. The storage
+adapter validates location and permissions. The application verifies bytes from
+the `ObjectReader` port against the expected identity. This keeps the same
+digest guarantee when a test substitutes a reader.
+
+An injected second schema statement failure reports
+`ledger migration v1 transaction failed` without exposing SQL or row contents.
+The rollback test reopens version 0 with no partial tables. Bypassing digest
+verification in a process-local mutation failed the substitute reader test
+(exit 1). The following focused command passed 121 tests (exit 0).
+
+```sh
+uv run --locked pytest tests/test_ledger*.py tests/test_import_boundaries*.py -q --tb=short
+```
+
+All six changed Python files scored 10.00 in CodeScene. Repeat integrated and
+hosted gates before accepting this repair.

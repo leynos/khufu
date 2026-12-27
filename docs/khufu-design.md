@@ -833,7 +833,8 @@ with a 500 ms busy timeout. A reader can open an initialized ledger without
 reserving the writer. Schema version 1 accepts only typed digests for
 identities and relationships. A sequence number orders immutable intent and
 outcome events. A reader can enumerate per-environment plan and inventory
-references and resolve their immutable objects by verified content digest. The
+references. A separate `ObjectReader` port supplies private object bytes. The
+application verifies the content digest before returning those bytes. The
 inventory key pairs the resource digest with its environment because identical
 content can occur in multiple environments. Ownership must still be verified
 against the live target. Recovery starts with a job ID and enumerates all

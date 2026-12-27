@@ -32,7 +32,7 @@ class _Store:
         self._db = db
 
     @contextlib.contextmanager
-    def transaction(self) -> cabc.Generator[None]:
+    def transaction(self, *, migration: bool = False) -> cabc.Generator[None]:
         """Reserve the writer before reading, for example with store.transaction().
 
         Yields
@@ -53,7 +53,11 @@ class _Store:
             if error.sqlite_errorcode in {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}:
                 message = "ledger busy"
                 raise model.LedgerError(message) from None
-            message = "ledger transaction failed"
+            message = (
+                f"ledger migration v{CURRENT_VERSION} transaction failed"
+                if migration
+                else "ledger transaction failed"
+            )
             raise model.LedgerError(message) from None
 
     def insert(self, record: model.Record) -> None:
@@ -215,7 +219,7 @@ def _configure(db: sqlite3.Connection, store: _Store) -> None:
     db.execute("PRAGMA synchronous=FULL")
     if version == CURRENT_VERSION:
         return
-    with store.transaction():
+    with store.transaction(migration=True):
         _migrate(db, extension)
 
 

@@ -67,7 +67,9 @@ def _reject(argv: list[str]) -> None:
 def test_bad_option(argv: list[str], capfd: pytest.CaptureFixture[str]) -> None:
     """Reject malformed input before dispatch with no parser side effects."""
     _reject(argv)
-    assert capfd.readouterr() == ("", ""), "Parser wrote directly to terminal"
+    captured = capfd.readouterr()
+    assert not captured.out, "Invalid command bypassed stdout routing"
+    assert not captured.err, "Invalid command bypassed stderr routing"
 
 
 @settings(max_examples=30, deadline=None)

@@ -5,9 +5,9 @@ import typing as typ
 
 from khufu.domain import jobs as j
 from khufu.domain.job_transitions import transition
-from khufu.domain.ledger import Digest, Event, EventKind
 
 if typ.TYPE_CHECKING:
+    from khufu.domain.ledger import Digest
     from khufu.ports.ledger import Ledger
 
 
@@ -34,12 +34,8 @@ def advance(store: Ledger, job: Digest, change: j.Change) -> j.Run:
         updated = transition(recover(store, job), change)
         event = None
         if isinstance(change, j.Intent | j.Observation):
-            kind = (
-                EventKind.INTENT if isinstance(change, j.Intent) else EventKind.OUTCOME
-            )
-            event = Digest.of(
-                job.value + change.step.value + change.attempt.value + bytes([kind])
-            )
-            store.insert(Event(event, change.step, kind))
+            row = j.effect_event(job, change)
+            store.insert(row)
+            event = row.event
         store.record(job, change, event)
     return updated
