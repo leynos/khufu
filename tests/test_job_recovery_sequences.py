@@ -13,7 +13,7 @@ from khufu.adapters.ledger import ledger
 from khufu.application.job_controls import Observers
 from khufu.application.jobs import advance, recover
 from khufu.application.lifecycle import resume
-from khufu.domain.jobs import Intent, Observation, Result, RetryRequest, State
+from khufu.domain.jobs import Intent, Observation, Phase, Result, RetryRequest, State
 from khufu.domain.ledger import Digest, Job
 from tests.job_fixture import FIRST, JOB, enqueue, observed
 
@@ -77,3 +77,23 @@ def test_recovery_sequence(result: Result, retries: int, actions: list[str]) -> 
                     "Lost or duplicated evidence"
                 )
         observer.assert_called_once_with(intent)
+
+
+def test_resume_absent_effect(tmp_path: Path) -> None:
+    """Retain absence for a safe retry without dispatching another attempt."""
+    job, intent, _ = _interrupt(tmp_path, 0)
+    absent = observed(Result.ABSENT)
+    observer = mock.Mock(return_value=absent)
+    for _ in range(2):
+        with ledger(tmp_path) as store:
+            state = resume(store, job, observers=Observers(observe=observer))
+            assert state is State.INDETERMINATE, "Absence settled the job"
+        with ledger(tmp_path) as store:
+            run = recover(store, JOB)
+            assert run.state is state, "Lost recovery decision"
+            (attempt,) = run.attempts
+            assert attempt.intent == intent, "Replayed the effect"
+            assert attempt.outcome == absent, "Lost absence evidence"
+            assert attempt.phase is Phase.PENDING, "Lost safe retry eligibility"
+            assert store.worker(JOB) is None, "Dispatched a worker"
+    observer.assert_called_once_with(intent)
