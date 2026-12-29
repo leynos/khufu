@@ -1,9 +1,7 @@
 # 1.4.5. Persist host profiles and explain effective settings
 
-PR #70 passed all nine local gates with 739 tests and seven snapshots for
-revision `33109b0` on `3715843`. Both hosted workflows passed. Reconcile the
-landed revisions of PRs #65 and #67 before final qualification. The
-documentation review and formal review remain open.
+PR #70 integrated #67 at `90e6b98`. Local and hosted verification passed at
+`e07ab41`. Formal review and qualification after landing remain open.
 
 ## Purpose and conformance basis
 
@@ -874,3 +872,16 @@ history property exceeded its 200 ms deadline at 845.86 ms. All five property
 cases passed with private temporary storage and the original deadline. Scoped
 Ruff and ty checks passed. Use fresh private temporary storage during the
 sequential full gates.
+
+### Integrated gate evidence
+
+All nine targets passed for the integration at `e07ab41`. The first test run
+inherited a pytest base directory that caused the nested lint control to reject
+its working directory. Discard that result. Repeating the test with one worker,
+a private temporary directory and private Hypothesis storage, without a base
+directory override, passed 970 cases. Logs for the first four targets use
+`/tmp/<gate>-khufu-roadmap-1.4.5-80f2af01.out`. The test and later targets use
+`/tmp/<gate>-khufu-roadmap-1.4.5-80f2af01-r2.out`.
+[CI](https://github.com/leynos/khufu/actions/runs/52520861294) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52520861316)
+passed. Requalify after the predecessors land.
