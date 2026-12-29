@@ -186,6 +186,9 @@ is the headless contract every later command inherits. See khufu-design.md
   - Default to a bounded index; expand with `--command`, `--application`,
     and `--detail`.
   - Validate packaged `SKILL.md` examples against the generated surface.
+  - Private reporting of `skill-path` filesystem faults depends on 1.3.3
+    and a configured private handler. Keep diagnostics off machine streams.
+    Verify redaction and shutdown before claiming operational visibility.
   - See khufu-design.md §10.5.
   - Success: a skill example that names an unknown flag fails CI.
 - [x] 1.4.5. Implement profiles with documented precedence and value

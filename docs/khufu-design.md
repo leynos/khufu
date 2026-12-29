@@ -269,12 +269,21 @@ khufu/
     services/      # CNPG, Hyperspike Valkey, secret bindings
     jobs/          # SQLite ledger and worker supervision
     artefacts/     # bounded collection, redaction, atomic delivery
-  cli/             # Cyclopts registration and command descriptors
+  cli/             # Cyclopts registration, descriptors, and protocol projections
+  console.py       # installed command entry point and shared CLI composition
   tui/             # espresso models, messages, update and views
   schemas/         # versioned contract, plan, result, and context schemas
   platform/        # platform.lock.toml, operator manifests, CRD schemas
   skills/          # generated and validated agent workflow guidance
 ```
+
+Within `cli/`, `agent_context.py` projects command descriptors and validated
+public application and profile IDs into the bounded machine-readable index.
+`context_page.py` assembles that projection into the shared page representation
+and accounts for record sizes. `paging.py` owns the shared cursor and page
+selection mechanics. `console.py` is the installed entry point and composes
+Cyclopts parsing, the shared dispatcher, and the machine protocol; it does not
+provide a second execution path.
 
 The `cluster` adapter contains one implementation. It is a module, not a
 registry. See [ADR 0002](adrs/adr-0002-fixed-kind-rootless-substrate.md).
@@ -301,9 +310,13 @@ reconciliation tests verify both (§11).
 **femtologging** handles diagnostic logging behind a narrow adapter.[^22] Khufu
 serializes its own redacted event objects before handing messages to handlers
 when the selected femtologging version lacks a suitable structured-field API,
-and assumes no Journald or OpenTelemetry integration. The SQLite ledger, not an
-asynchronous logging queue, records correctness-critical transitions. A logging
-failure never produces a successful validation result.
+and assumes no Journald or OpenTelemetry integration. The initial installed CLI
+slice leaves the private diagnostic observer unset until roadmap 1.3.3 supplies
+a configured private femtologging handler. A reporter callback or a public
+error response alone does not mean that a private diagnostic record was
+persisted or delivered. The SQLite ledger, not an asynchronous logging queue,
+records correctness-critical transitions. A logging failure never produces a
+successful validation result.
 
 **espressoTUI**, imported as `espresso`, implements the optional
 dashboard.[^23] Its model/update/view structure consumes the same versioned
@@ -355,6 +368,15 @@ separates detached snapshots from serialized edits. Application discovery and
 workspace readers supply sparse inputs to the same pure resolver. Each key
 retains its first supplied value and source, even if a lower layer offers the
 same value. The agent context receives only validated public names.
+
+The profile composition boundary receives host paths through an explicit
+environment mapping. Only the installed console supplies the standard account
+home when neither an absolute XDG root nor a home variable is present.
+Inspection and profile queries preserve existing snapshot bytes and
+modification time. The adapter generates temporary names from random bytes and
+checks the staging file identity. The optional invocation observer can
+distinguish unsafe storage, a filesystem failure and an uncertain publication
+without receiving paths or preference values.
 
 ### 6.2. Application contract schema
 
@@ -735,6 +757,12 @@ explicitly.[^27] JSON output alone does not satisfy them.
 
 _Table 3: Agent-native principles and Khufu contracts._
 
+For pageable results, the 65,536-byte wire ceiling is also the aggregate log
+byte budget. Measure the complete JSON document after UTF-8 encoding and JSON
+escaping, including metadata and the terminating LF. The same ceiling therefore
+applies to the full response and to a page of log records; these are not
+separate byte allowances.
+
 ### 10.2. Envelopes
 
 Every machine-mode success shares a stable outer shape. Values below are
@@ -784,6 +812,18 @@ Errors use the same versioned envelope:
 }
 ```
 
+A pageable success sets `truncated` when more records remain and supplies the
+continuation in `next_cursor`; a null cursor ends the sequence. A cursor binds
+the offset, source revision, canonical command, collection key, resource
+filters, and effective limit. Its versioned, fixed-width token includes a
+checksum that detects accidental changes but does not authorize access. The
+producer must authorize each read and change its revision whenever records,
+ordering, or metadata change. An invalid limit or cursor returns `INVALID_PAGE`
+(exit `2`); a changed source revision returns `STALE_PAGE` (exit `5`). An
+indivisible response that cannot fit returns `RESPONSE_TOO_LARGE` (exit `70`),
+and a producer that cannot provide the requested continuation returns
+`CONTINUATION_UNAVAILABLE` (exit `70`).
+
 ### 10.3. Exit codes
 
 | Code  | Meaning                                                     |
@@ -798,7 +838,7 @@ Errors use the same versioned envelope:
 | `8`   | Failed validation checks.                                   |
 | `9`   | Deadline or observer wait expiry.                           |
 | `10`  | Interrupted or indeterminate work.                          |
-| `70`  | Internal defect.                                            |
+| `70`  | Internal defect or bounded protocol failure.                |
 | `130` | Client interrupted by SIGINT; the durable worker continues. |
 
 _Table 4: Exit code taxonomy._
@@ -809,22 +849,42 @@ classification for shells.
 ### 10.4. Output channels
 
 In machine mode, successful stdout contains exactly one JSON document, and a
-failure emits one structured error document. Incidental stderr chatter is
-suppressed; diagnostics and progress remain available through job artefacts and
-bounded event queries. In human mode, stdout carries static summaries and
-stderr carries progress. The TUI owns its own terminal session and never shares
-the machine result channel.
+failure emits one structured error document. When a stream has a binary buffer,
+write UTF-8 followed by exactly one LF to that buffer, bypassing text encoding
+and newline translation. A text-only sink receives the same framed string.
+Incidental stderr chatter is suppressed; diagnostics and progress remain
+available through job artefacts and bounded event queries. In human mode,
+stdout carries static summaries and stderr carries progress. The TUI owns its
+own terminal session and never shares the machine result channel.
 
 ### 10.5. Agent context
 
-`agent-context` returns a bounded index by default: schema versions, command
-names, effect classes, available profiles, and application IDs. `--command`,
-`--application`, and `--detail` expand individual contracts. Metadata covers
-local-state writes, cluster writes, destructive effects, execution and network
-requirements, valid enums, idempotency semantics, and examples. Profile names
-use the shared pagination contract. Each continuation preserves the command
-metadata and remains bound to the selected index. The index never loads every
-chart value or Secret path into an agent's context.
+The installed `khufu` script calls `khufu.console.main`. The console routes
+`agent-context` and `skill-path` through the shared command descriptors and
+machine protocol. By default, `agent-context` returns a bounded, cursor-paged
+index of schema versions, command names, effect classes, application IDs and
+profile IDs. Callers must validate the public IDs before passing them to
+`agent_context()`. The projection trusts the supplied inventory and does not
+screen IDs for private checkout paths or credential values. `--application`
+filters the application ID list. Use `--command` or `--detail` to expand
+command contracts within the same response bounds and continuation rules.
+Profile names use the shared pagination contract. Each continuation preserves
+the command metadata and remains bound to the selected index.
+
+Command metadata declares capabilities and potential effects. It is descriptive
+input for a caller; it does not authorize an operation or prove that a command
+is safe in a particular environment. The application service, target checks,
+and—where required—durable job ledger enforce the applicable policy. In
+particular, an idempotency declaration describes a contract; it is not evidence
+that scoped idempotency is enforced when the required ledger or other enforcing
+dependency is absent.
+
+For `skill-path`, an absent or non-regular skill returns `SKILL_UNAVAILABLE`
+with exit 4. Other filesystem faults, including a permission error or a symlink
+loop, return `INTERNAL_ERROR` with exit 70 and a fixed public diagnostic.
+Private diagnostic delivery remains conditional on the configured handler
+described in §5.3. The commands never load every chart value or Secret path
+into an agent's context.
 
 ## 11. Durable jobs and concurrency
 

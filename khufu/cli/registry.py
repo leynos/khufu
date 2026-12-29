@@ -94,6 +94,25 @@ def _leaf(item: Command) -> cabc.Callable[..., Request]:
     return construct
 
 
+def valid_help_arguments(item: Command, arguments: tuple[str, ...]) -> bool:
+    """Check supplied tokens without requiring every operation input.
+
+    Returns
+    -------
+    bool
+        For plan create, --app ghillie suffices but a bare --app does not.
+    """
+    # Preserve the generated converters and choices even for partial examples.
+    leaf = _leaf(dc.replace(item, required=frozenset()))
+    parser = cyclopts.App(help_flags=(), version_flags=())
+    parser.default(leaf)
+    try:
+        parser.parse_args(arguments, print_error=False, exit_on_error=False)
+    except cyclopts.CycloptsError:
+        return False
+    return True
+
+
 def _preflight(items: tuple[Command, ...]) -> None:
     """Validate all definitions and path collisions before parser allocation.
 

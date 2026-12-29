@@ -207,24 +207,42 @@ async def _boundaries() -> bool:
     return True
 
 
+async def _app_help() -> bool:
+    """Verify installed help after an Episodic operand.
+
+    Returns
+    -------
+    bool
+        True only for clean output selecting app get.
+    """
+    status, out, diagnostic = await _child("app", "get", "episodic", "-h")
+    if any((status, diagnostic)):
+        return False
+    return json.loads(out)["result"]["commands"] == ["app get"]
+
+
 async def _pipes() -> bool:
     """Check that errors and generated help stay on separate channels.
 
     Returns
     -------
     bool
-        True only after both child processes meet their contracts.
+        True only after all child processes meet their contracts.
     """
     status, out, err = await _child("doctor", "--unknown=wheel-canary")
     if not _input_error(status, out, err):
         return False
-    status, out, diagnostic = await _child("plan", "create", "--help")
-    if (status, diagnostic) != (0, ""):
+    if not await _app_help():
         return False
-    if any(marker in err + out for marker in ("\\u001b", "\x1b")):
+    status, out, diagnostic = await _child(
+        "plan", "create", "--app", "ghillie", "--help"
+    )
+    if any((status, diagnostic)):
+        return False
+    if any(("\\u001b" in err + out, "\x1b" in err + out)):
         return False
     help_text = json.loads(out)["result"]["help"]
-    return "--suite" in help_text and "smoke" in help_text
+    return all(("--suite" in help_text, "smoke" in help_text))
 
 
 async def _paging() -> bool:
