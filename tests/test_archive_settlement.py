@@ -200,7 +200,7 @@ def test_unconfirmed_close(
     """A late close error cannot settle the publisher or replace cancellation."""
     directory = tmp_path / "db"
     worker = recovery._worker(directory)
-    close = os.close
+    close, archive_fd = os.close, -1
     original = failure() if failure else None
     attempted = []
 
@@ -222,27 +222,18 @@ def test_unconfirmed_close(
             msg = "Unconfirmed close"
             raise OSError(msg)
 
-    primary = failure or OSError
     unwind = mock.Mock(side_effect=original, return_value=False)
     parent = prepared.frozen.archive.parent.stat()
-    archive_fd = -1
     with (
         ledger(directory) as store,
         mock.patch.object(cleanup.ArchiveJournal, "complete") as complete,
-        pytest.raises(primary) as raised,
+        pytest.raises(failure or OSError) as raised,
         mock.patch.object(os, "close", fail_archive),
         recovery.supervised(store, worker, STEP, prepared),
         mock.MagicMock(__exit__=unwind),
     ):
         archive_fd = prepared._owned().fileno()
-    if original is not None:
-        assert raised.value is original, "Replaced primary error"
-        if target == "parent":
-            assert original.__notes__ == ["Archive directory close failed"], (
-                "Lost close"
-            )
-    else:
-        assert str(raised.value) == "Unconfirmed close", "Changed close error"
+    _check_close(raised.value, original, target)
     assert len(attempted) == 1, "Missing or retried close"
     complete.assert_not_called()
     _assert_unconfirmed(directory, prepared)
@@ -251,6 +242,16 @@ def test_unconfirmed_close(
         assert not cleanup.recover_cleanup(reopened, lost, STEP, prepared), (
             "False replay"
         )
+
+
+def _check_close(got: BaseException, first: BaseException | None, target: str) -> None:
+    """Preserve primary failure identity and report secondary directory errors."""
+    if first is None:
+        assert str(got) == "Unconfirmed close", "Changed close error"
+        return
+    assert got is first, "Replaced primary error"
+    if target == "parent":
+        assert got.__notes__ == ["Archive directory close failed"], "Lost close"
 
 
 def _reporting_worker(directory: Path) -> tuple[str, ImageWorker, list[str]]:
