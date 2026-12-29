@@ -5,10 +5,10 @@ A stopped process does not prove that its external effects were rolled back.
 Retention is always an explicit request for one selected terminal identity.
 """
 
-import time
+import enum
 import typing as typ
 
-from khufu.application.job_controls import Observers, reconcile
+from khufu.application.job_controls import SYSTEM_CLOCK, Observers, reconcile
 from khufu.application.jobs import recover
 from khufu.domain.jobs import Phase, Run, State
 from khufu.domain.ledger import Digest, Idempotency, Job, Plan
@@ -17,6 +17,7 @@ from khufu.domain.supervision import Attempt, Verdict, Worker
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
+    from khufu.application.job_controls import Clock
     from khufu.domain.supervision import Observation
     from khufu.ports.supervision import ControlStore
 
@@ -75,13 +76,16 @@ def _settle(store: ControlStore, owner: Worker, prior: State, *, gone: bool) -> 
         return target
 
 
-def _await_finalizer(store: ControlStore, owner: Worker) -> None:
+_FINALIZER_GRACE_SECONDS = 5.0
+
+
+def _await_finalizer(store: ControlStore, owner: Worker, clock: Clock) -> None:
     """Bound the grace period between leader exit and the ExecStopPost receipt."""
-    deadline = time.monotonic() + 5
+    deadline = clock.monotonic() + _FINALIZER_GRACE_SECONDS
     while store.worker(owner.attempt.job) == owner:
-        if time.monotonic() >= deadline:
+        if clock.monotonic() >= deadline:
             break
-        time.sleep(0.05)
+        clock.sleep(0.05)
 
 
 def _cancel_unclaimed(store: ControlStore, job: Digest, state: State) -> State:
@@ -98,12 +102,18 @@ def _cancel_unclaimed(store: ControlStore, job: Digest, state: State) -> State:
     return state
 
 
+class CancellationOptions(typ.TypedDict, total=False):
+    """Provide optional worker inspection and a finalizer clock."""
+
+    inspect: cabc.Callable[[Attempt], Observation | None] | None
+    clock: Clock
+
+
 def cancel(
     store: ControlStore,
     job: Digest,
     stop: cabc.Callable[[Worker], bool],
-    *,
-    inspect: cabc.Callable[[Attempt], Observation | None] | None = None,
+    **options: typ.Unpack[CancellationOptions],
 ) -> State:
     """Request cancellation, for example cancel(store, job, service.stop).
 
@@ -122,8 +132,10 @@ def cancel(
             return _cancel_unclaimed(store, job, run.state)
     can_stop = owner.invocation and _retained(owner)
     if can_stop and stop(owner):
-        _await_finalizer(store, owner)
-    return _settle(store, owner, run.state, gone=Observers(inspect).gone(owner))
+        _await_finalizer(store, owner, options.get("clock", SYSTEM_CLOCK))
+    return _settle(
+        store, owner, run.state, gone=Observers(options.get("inspect")).gone(owner)
+    )
 
 
 def _verify_resume(store: ControlStore, expected: Job) -> None:
@@ -154,6 +166,9 @@ def resume(
     observers: Observers = _NO_OBSERVERS,
 ) -> State:
     """Begin reconciliation, for example resume(store, frozen_job).
+
+    Inspect before reserving the writer. Use the observation only if the
+    persisted attempt still matches inside the transaction.
 
     Returns
     -------
@@ -189,23 +204,33 @@ def _retained(worker: Worker | None) -> bool:
     return bool(worker and not any((worker.stop, worker.denied)))
 
 
-def orphan_candidate(
+class Inspection(enum.Enum):
+    """Describe service ownership independently of a terminal worker result."""
+
+    NO_ORPHAN = enum.auto()
+    ORPHAN = enum.auto()
+    UNKNOWN = enum.auto()
+
+
+def inspect_ownership(
     store: ControlStore,
     job: Digest,
     inspect: cabc.Callable[[Attempt], Observation | None],
-) -> bool | None:
+) -> Inspection:
     """Inspect one deterministic unit without adopting or signalling it.
 
     Returns
     -------
-    bool | None
-        True for an orphan candidate, None if the manager cannot be queried.
+    Inspection
+        A missing unit shows no orphan even without a terminal receipt.
     """
     owner = store.worker(job) or Worker(Attempt(job))
     seen = inspect(owner.attempt)
     if seen is None:
-        return None
-    return owner.classify(seen) is Verdict.ORPHAN
+        return Inspection.UNKNOWN
+    if owner.classify(seen) is Verdict.ORPHAN:
+        return Inspection.ORPHAN
+    return Inspection.NO_ORPHAN
 
 
 def prune(store: ControlStore, job: Digest) -> bool:

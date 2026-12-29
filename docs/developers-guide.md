@@ -963,6 +963,13 @@ returns `None` and leaves the worker untouched. For listing, pass the last
 digest from the previous page as `after` to `job_ids`. Each page holds at most
 100 job identities.
 
+Use the same `application.job_controls.Clock` for observer polling and
+finalizer waits. Inject a monotonic counter and sleeper together in tests. The
+console supplies the system clock. Resume returns a state before the caller
+opens a separate reader for optional waiting. Use `lifecycle.inspect_ownership`
+for pruning. An unavailable inspection and an observed orphan both prevent
+deletion, with different retry advice.
+
 Use `application.lifecycle` for explicit control requests. Cancellation records
 the request before calling the stop adapter. Resume checks the saved job and
 enters reconciliation only once the old worker is known to have stopped.

@@ -694,3 +694,64 @@ times were 17.90, 17.81 and 16.43 seconds. SlipCover emitted one assertion
 rewriting warning. See `/tmp/r82-history.out`. Ruff and ty passed. CodeScene
 rated the test module 10.00. Full local gates and hosted verification remain
 pending.
+
+## M3 follow-up for assessment 8174787601
+
+Head `a74f3a7e3c6dddec14a59179570c047e2578386c` against
+`f6c0a8a5554103c1e698a6ed3b13a4a994f85140` passed the nine local gates with
+1,197 tests and eight snapshots.
+[CI](https://github.com/leynos/khufu/actions/runs/52451687726) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52451687580)
+passed on that head. Those results supersede the pending hosted check above and
+predate the following repairs.
+
+Keep the six complete histories and all 19 outcomes per history. Add six
+isolated histories that mix cancellation, repeated cancellation, resume,
+listing and retrieval on one queued job. Check every reopened prefix against
+the expected history, then prune the cancelled job. Verify the cluster marker
+across refusals and successful deletion. With two jobs referencing one digest,
+remove both selected references and verify the other job retains its copy.
+
+Interleave resume on a separate connection during a cancellation stop. Require
+the late caller to return the committed reconciliation decision. Inject
+interruptions on either side of the cancellation marker, stop call, settlement,
+reconciliation barrier, effect evidence and final decision. Reopen the ledger
+and verify the committed prefix before retrying.
+
+The domain permits a retry only after a retryable failure during execution. A
+success followed by a retry therefore requires a refusal test. Cover both legal
+replacement outcomes, retain both observations and verify the durable decision.
+Counting every historical failure in a separate process made the
+failure-then-success control report failure instead of uncertainty, while the
+repeated-failure control passed. See `/tmp/r82-mutation.out`.
+
+The earlier inspection warning described a superseded implementation. The
+assessed head already refused unknown inspection without deletion. Name all
+three ownership results explicitly and preserve that behaviour. Use one
+injected clock for observation and finalization, and separate the resume result
+from the caller's optional wait.
+
+The installed probe above ran against staged tree
+`5d18b4ff7f363fc19a0e6746d5e9710adeb4c28c` with wheel SHA-256
+`2791ac05846faba93c0b9cb680164328b201069035ea40532e2b1b7361d4bad6`. The version
+4 upgrade and five examples passed. The contender invocation
+`942a3fc7940544d28ea388de25905b36` reported lock conflict. Invocation
+`0100e5bb8c1c4302b30da7e4148f7eae` survived exits 9 and 130 and the fixture
+completed. Both units were collected. Pruning retained the cluster marker and
+the final lookup confirmed absence. See `/tmp/r82-wheel.out`.
+
+Successful application continuation and real application effect observation
+remain pending the application operations. Integrate the reviewed predecessors
+and repeat full local gates, installed qualification, hosted checks and review
+on the integrated candidate.
+
+The focused command below passed 86 tests in 44.11 seconds, with one SlipCover
+assertion rewriting warning. The longest case took 10.80 seconds. Ruff, ty,
+Interrogate, Pylint, DF12, Vulture, Skylos, Nose and the staged CodeScene
+comparison passed. Logs are `/tmp/r82-final-m3.out` and `/tmp/r82-qual.out`.
+
+```sh
+uv run --locked --with slipcover==1.1.0 python -m slipcover --branch --xml --out build/r82-m3.xml \
+  -m pytest -n 2 -q tests/test_{jobs_stateful,job_recovery,job_controls,control_boundaries}.py \
+  tests/test_{jobs_commands,job_listing,job_queries}.py --durations=6 --tb=short
+```

@@ -27,8 +27,23 @@ if typ.TYPE_CHECKING:
     from khufu.ports.supervision import ControlStore
 
 
+@dc.dataclass(frozen=True, slots=True)
+class Clock:
+    """Supply one monotonic time base for waiting and sleeping."""
+
+    monotonic: cabc.Callable[[], float] = time.monotonic
+    sleep: cabc.Callable[[float], None] = time.sleep
+
+
+SYSTEM_CLOCK = Clock()
+
+
 def observe(
-    store: LedgerReader, job: Digest, *, wait: float | None = None
+    store: LedgerReader,
+    job: Digest,
+    *,
+    wait: float | None = None,
+    clock: Clock = SYSTEM_CLOCK,
 ) -> State | None:
     """Observe without changing the job, for example observe(store, job, wait=2).
 
@@ -48,10 +63,12 @@ def observe(
     if not math.isfinite(wait) or wait < 0:
         message = "invalid observer timeout"
         raise ValueError(message)
-    return _wait(store, job, time.monotonic() + wait)
+    return _wait(store, job, clock.monotonic() + wait, clock)
 
 
-def _wait(store: LedgerReader, job: Digest, deadline: float) -> State | None:
+def _wait(
+    store: LedgerReader, job: Digest, deadline: float, clock: Clock
+) -> State | None:
     """Poll a valid monotonic deadline without taking a writer reservation.
 
     Returns
@@ -63,10 +80,10 @@ def _wait(store: LedgerReader, job: Digest, deadline: float) -> State | None:
         state = recover(store, job).state
         if state not in {State.QUEUED, State.RUNNING, State.RECONCILING}:
             return state
-        remaining = deadline - time.monotonic()
+        remaining = deadline - clock.monotonic()
         if remaining <= 0:
             return None
-        time.sleep(min(remaining, 0.1))
+        clock.sleep(min(remaining, 0.1))
 
 
 def _running_job(store: ControlStore, identity: Digest) -> Job:
