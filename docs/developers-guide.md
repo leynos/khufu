@@ -1102,12 +1102,33 @@ receipt arrives. It waits up to 16 seconds and checks the recorded invocation
 against both its environment and the live manager before claiming the job. A
 missing receipt cannot be reconstructed from a unit name.
 
+Use `khufu.adapters.commands.service_argv.unit_name(attempt)` when constructing
+a manager command or checking the cgroup suffix. The name only locates a unit.
+The command adapter maps manager properties to `Load`, `Activity` and `Outcome`
+before classification. Controlled supervisors use the same bounded values.
+Unknown properties leave ownership uncertain. A local command construction
+error gives `Start.INVALID`. Only explicit manager refusal gives
+`Start.DENIED`. An invalid or uncertain start leaves the intent in place
+without redispatch.
+
+Read the manager before opening the writer transaction. The claim then checks
+the stored attempt, invocation and queued state inside that transaction. A
+collected unit with a stop record still needs a valid stored invocation for
+completion. The adapter bounds finalizer fields before writing the existing
+string values. Unknown results and statuses cannot prove success.
+
 Schema version 4 adds `worker_events` alongside the version 3 service rows.
 Preserve the finalizer event ID when retrying the same write. An independently
 invoked finalizer generates a new ID and cannot replace a committed event.
 Existing version 3 stop records remain readable without invented event IDs.
 
 ### Job control service boundaries
+
+Reuse `tests.service_fixture` for controlled live and absent service samples.
+Only command adapter tests should supply raw manager properties. Cancellation
+may close an unclaimed queued intent after confirmed absence. An interrupted or
+running worker requires a verified invocation for loss or stop evidence. Keep
+an unverified stop record for investigation. It cannot authorize pruning.
 
 Use `application.job_controls.mutation` around the worker's effect window.
 Supply `EnvironmentLocks` rooted at the same private directory as the ledger.
@@ -1161,6 +1182,31 @@ handling. The process test waits for the observer to open the private ledger
 before sending SIGINT. It checks the original invocation again after each
 observer exit. See the [job control ExecPlan](execplans/roadmap-2.2.5.md) for
 the installed-wheel qualification commands.
+
+## Application diagnostics
+
+Construct `khufu.adapters.diagnostics.Diagnostics()` at the composition
+boundary. The caller owns that instance and passes it through the
+`khufu.ports.diagnostics.DiagnosticSink` port. Call
+`khufu.application.publication.publish_diagnostic` with the original command
+outcome, a `khufu.application.diagnostics.Event` and the sink. Publication calls
+`khufu.application.diagnostics.serialize` before invoking the sink. Unpack the
+result as `outcome, accepted`. The first item preserves the original object.
+The second reports sink acceptance and is false for invalid events, rejected
+writes and ordinary diagnostic exceptions. Pass known credentials separately
+for removal from text and keys. The serializer removes sensitive subtrees, URLs
+and known literal, percent-encoded and base64 forms before dispatch. It ignores
+empty registrations, deduplicates spellings and masks longer spellings first to
+avoid leaving a visible suffix. Percent escape hex digits can use either case.
+Credential fields include access keys, private keys, passphrases and password
+hashes. Never include raw process output or unregistered secrets in free text.
+Unsupported values invalidate the observation.
+
+Serialize access and call `close()` in a finally block. The adapter flushes,
+detaches and closes its own stderr handler. A successful enqueue cannot prove
+delivery. Ordinary diagnostic exceptions cannot replace command outcomes.
+Interrupts still reach the caller. Keep the adapter disabled when stderr forms
+part of a machine contract.
 
 ## Freezing image inputs
 

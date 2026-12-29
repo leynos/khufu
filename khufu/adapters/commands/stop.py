@@ -14,7 +14,9 @@ import signal
 import typing as typ
 
 from khufu.adapters.commands import _systemctl
+from khufu.adapters.commands.service_argv import unit_name
 from khufu.adapters.commands.supervision import INSPECT_SECONDS, _parse, _run
+from khufu.domain.supervision import valid_invocation
 
 if typ.TYPE_CHECKING:
     from khufu.domain.supervision import Worker
@@ -51,7 +53,7 @@ def _leader(owner: Worker) -> int | None:
     command = _systemctl(
         "--user",
         "show",
-        owner.attempt.unit,
+        unit_name(owner.attempt),
         "--property=LoadState,ActiveState,Result,InvocationID,MainPID",
     )
     reply = asyncio.run(_run(command, INSPECT_SECONDS))
@@ -65,7 +67,7 @@ def _leader(owner: Worker) -> int | None:
     seen = _parse(properties)
     if not seen or not seen.matches(owner.invocation):
         return None
-    return pid if seen.active == "active" else None
+    return pid if seen.running else None
 
 
 def _signal_leader(fd: int) -> bool:
@@ -94,7 +96,7 @@ def stop(owner: Worker) -> bool:
         True only for observed process exit. Application reconciliation
         still requires durable worker and effect evidence.
     """
-    if not owner.invocation or owner.denied:
+    if not valid_invocation(owner.invocation) or owner.denied:
         return False
     pid = _leader(owner)
     if pid is None or owner.stop:

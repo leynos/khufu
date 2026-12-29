@@ -1502,3 +1502,32 @@ rejected, the controlled tags and container were absent after cleanup and all
 four base digests remained unchanged. The lease retains
 `wheel77-4eb244df/qualification.txt`. Cold builds and installed report-domain
 acceptance remain unqualified.
+
+### Integrate typed supervision from PR 82
+
+The merge of `3d67127402446cae9fe1cde3ec6ae874e9437976` into `eb46b66` produced
+tree `4a317cfdd2ccb7e0157d80ca809a654d6c7bea92`. Nine type errors identified
+raw manager strings in three image test observations. The worker could no
+longer claim its job, causing 17 failures and 24 setup errors with 1,686 tests
+passing. Pylint also reported 401 lines in job controls and 404 in the worker
+tests.
+
+Reuse `tests.service_fixture.active_service` for the actual invocation under
+test, including the null identity rejection. Use `ABSENT_SERVICE` for a
+collected unit with absent load state, idle activity, successful result and
+empty invocation. Keep all migration, claim and recovery assertions. The
+production change here only shortens docstrings. An installed probe must
+likewise translate manager fields to the typed observation before claiming a
+worker. Never infer absence from an unrecognized state.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_image*.py tests/test_frozen_images.py \
+    tests/test_worker_supervision.py tests/test_job_controls.py tests/test_job_migration.py --tb=short
+cs delta --staged 3d67127 --error-on-warnings --output-format json --include-metadata
+```
+
+All 188 focused tests passed. After consolidating imports, all 17 worker tests
+passed again. Job controls now occupy 399 lines and the worker tests
+394. The net Python delta against `3d67127` is 2,926 lines. Focused Ruff, ty,
+Pylint and Nose passed. Repeat the full gates and installed qualification on
+the repaired merge.

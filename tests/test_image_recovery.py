@@ -15,9 +15,9 @@ from khufu.domain.image_receipts import ImageReceipt, Phase
 from khufu.domain.images import Inputs, StaleBuildError
 from khufu.domain.jobs import State, TransitionError
 from khufu.domain.ledger import Job
-from khufu.domain.supervision import Observation
 from tests import job_fixture as graph
 from tests.image_fixture import run_build, start_worker
+from tests.service_fixture import ABSENT_SERVICE
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
@@ -213,7 +213,7 @@ def test_image_resume(tmp_path: Path, stage: Frozen, result: str) -> None:
             else pending.advance(Phase.SUCCEEDED, identity="sha256:" + "a" * 64)
         )
         checks = Observers(
-            inspect=lambda _: Observation("not-found", "inactive", "success", ""),
+            inspect=lambda _: ABSENT_SERVICE,
             observe=lambda intent: terminal.observation(intent.step),
         )
         if result != "digest":
@@ -264,7 +264,7 @@ def test_concurrent_recovery(tmp_path: Path, stage: Frozen) -> None:
         key = graph.JOB, graph.STEP, stage.plan.attempt
         original = store.image_receipt
         checks = Observers(
-            inspect=lambda _: Observation("not-found", "inactive", "success", ""),
+            inspect=lambda _: ABSENT_SERVICE,
             image=lambda prior: prior.advance(Phase.FAILED, exit_code=125),
         )
 

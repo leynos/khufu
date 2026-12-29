@@ -9,16 +9,24 @@ from khufu.adapters.ledger import ledger
 from khufu.application.jobs import recover
 from khufu.application.submission import submit
 from khufu.application.supervision import claim, supervise
+from khufu.domain import supervision as svc
 from khufu.domain.jobs import State
 from khufu.domain.submission import Receipt
-from khufu.domain.supervision import Attempt, Observation, Verdict, Worker
+from khufu.domain.supervision import (
+    Attempt,
+    Observation,
+    Verdict,
+    Worker,
+)
 from tests.submission_fixture import MANAGER, REQUEST, seed, snapshot
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
 
-_ACTIVE = Observation("loaded", "active", "success", "b" * 32)
-_ABSENT = Observation("not-found", "inactive", "success", "")
+_ACTIVE = Observation(
+    svc.Load.PRESENT, svc.Activity.RUNNING, svc.Outcome.SUCCESS, "b" * 32
+)
+_ABSENT = Observation(svc.Load.ABSENT, svc.Activity.IDLE, svc.Outcome.SUCCESS, "")
 
 
 def _observer(inspect: mock.Mock) -> mock.Mock:
@@ -133,3 +141,22 @@ def test_receipt_during_inspection(
         assert store.history(committed.job) == (State.RUNNING,), "Claim changed"
     host.inspect.assert_called_once_with(committed)
     host.start.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "reply", [svc.Start.INVALID, svc.Start.UNCERTAIN, svc.Accepted("0" * 32)]
+)
+def test_unverified_launch(tmp_path: Path, reply: svc.Start | svc.Accepted) -> None:
+    """Local refusal and uncertain replies cannot mint a denial or a new attempt."""
+    host = _observer(mock.Mock(return_value=_ABSENT))
+    host.start.return_value = reply
+    with ledger(tmp_path) as store:
+        seed(store)
+        initial = supervise(store, host, REQUEST, MANAGER)
+        assert initial is Verdict.UNKNOWN, "Inferred denial or success"
+        attempt = host.start.call_args.args[0]
+        assert store.worker(attempt.job) == Worker(attempt), "Unverified receipt"
+        before = snapshot(tmp_path)
+        assert supervise(store, host, REQUEST, MANAGER) is Verdict.UNKNOWN, "Replay"
+        host.start.assert_called_once_with(attempt)
+        assert snapshot(tmp_path) == before, "Replay modified the intent"

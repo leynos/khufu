@@ -5,8 +5,9 @@ import typing as typ
 from khufu.adapters.mutation_lock import EnvironmentLocks
 from khufu.application.images import ImageWorker, execute
 from khufu.application.supervision import claim
-from khufu.domain.supervision import Attempt, Observation, Worker
+from khufu.domain.supervision import Attempt, Worker
 from tests import job_fixture as graph
+from tests.service_fixture import active_service
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
@@ -29,7 +30,7 @@ def start_worker(store: ControlStore, *, invocation: str = _UID) -> None:
     graph.enqueue(store)
     with store.transaction():
         store.save_worker(OWNER)
-    seen = Observation("loaded", "active", "success", invocation)
+    seen = active_service(invocation)
     if not claim(store, OWNER.attempt, _UID, seen):
         message = "Image worker claim failed"
         raise AssertionError(message)

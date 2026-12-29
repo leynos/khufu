@@ -20,15 +20,16 @@ from khufu.domain.submission import Manager
 from khufu.domain.supervision import Accepted, Attempt, Observation, Stop
 from tests import test_jobs_barrier as barrier
 from tests import test_jobs_wheel as witness
+from tests.service_fixture import ABSENT_SERVICE, active_service
 from tests.test_jobs_wheel import main as qualify_wheel
 from tests.test_supervision_wheel import _wait
 
 _INVOCATION = "e" * 32
-_ACTIVE = Observation("loaded", "active", "success", _INVOCATION)
+_ACTIVE = active_service(_INVOCATION)
 
 
 _SECOND = "0123456789abcdef" * 2
-_COMPETING = Observation("loaded", "active", "success", _SECOND)
+_COMPETING = active_service(_SECOND)
 
 
 def _contender(directory: Path, attempt: Attempt) -> None:
@@ -121,7 +122,7 @@ def test_observers_end_independently(
             The selected attempt's current service state.
         """
         if active[attempt].done():
-            return Observation("not-found", "inactive", "success", "")
+            return ABSENT_SERVICE
         return _ACTIVE if attempt == next(iter(active)) else _COMPETING
 
     async def console(
@@ -139,9 +140,9 @@ def test_observers_end_independently(
 from unittest.mock import patch
 from khufu.adapters.commands.supervision import UserServices
 from khufu.console import main
-from khufu.domain.supervision import Observation
+from khufu.domain.supervision import Activity, Load, Outcome, Observation
 
-gone = Observation("not-found", "inactive", "success", "")
+gone = Observation(Load.ABSENT, Activity.IDLE, Outcome.SUCCESS, "")
 with patch.object(UserServices, "inspect", return_value=gone):
     raise SystemExit(main())
 """

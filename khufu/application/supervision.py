@@ -10,7 +10,14 @@ from khufu.application.submission import submit
 from khufu.domain.job_transitions import transition
 from khufu.domain.jobs import State
 from khufu.domain.submission import Refusal
-from khufu.domain.supervision import Accepted, Attempt, Start, Verdict, Worker
+from khufu.domain.supervision import (
+    Accepted,
+    Attempt,
+    Start,
+    Verdict,
+    Worker,
+    valid_invocation,
+)
 
 if typ.TYPE_CHECKING:
     from khufu.domain.submission import Manager, Request
@@ -18,30 +25,23 @@ if typ.TYPE_CHECKING:
     from khufu.ports.supervision import Supervisor, WorkerStore
 
 
-def _active_invocation(seen: Observation | None, identity: str) -> bool:
-    """Authenticate an active service before entering a writer transaction.
-
-    Returns
-    -------
-    bool
-        True only for a matching, healthy manager invocation.
-    """
-    if not seen or (seen.active, seen.result) != ("active", "success"):
-        return False
-    return seen.matches(identity)
-
-
 def claim(
     store: WorkerStore, attempt: Attempt, identity: str, seen: Observation | None
 ) -> bool:
     """Bind the worker once before effects, for example claim(db, task, uid, seen).
+
+    The caller obtains the manager snapshot outside the writer transaction.
+    Recheck the stored attempt, invocation and queued state inside the
+    transaction so a stale snapshot cannot revive a replaced worker.
 
     Returns
     -------
     bool
         True only for the process winning this invocation.
     """
-    if not _active_invocation(seen, identity):
+    if not seen or not seen.running:
+        return False
+    if not seen.matches(identity):
         return False
     with store.transaction():
         if store.worker(attempt.job) != Worker(attempt, identity):
@@ -61,9 +61,9 @@ def _owns_stop(current: Worker, attempt: Attempt, identity: str) -> bool:
     Returns
     -------
     bool
-        Whether a nonempty invocation identifies this exact attempt.
+        Whether a verified invocation identifies this exact attempt.
     """
-    return bool(identity) and (current.attempt, current.invocation) == (
+    return valid_invocation(identity) and (current.attempt, current.invocation) == (
         attempt,
         identity,
     )
@@ -113,6 +113,21 @@ def _acknowledge(store: WorkerStore, intent: Worker, receipt: Worker) -> None:
             store.save_worker(receipt)
 
 
+def _launch_receipt(attempt: Attempt, reply: Start | Accepted) -> Worker | None:
+    """Keep local failure, uncertain transport and malformed receipts unconfirmed.
+
+    Returns
+    -------
+    Worker | None
+        Evidence only for explicit denial or a valid invocation.
+    """
+    if reply is Start.DENIED:
+        return Worker(attempt, denied=True)
+    if isinstance(reply, Accepted) and valid_invocation(reply.invocation):
+        return Worker(attempt, reply.invocation)
+    return None
+
+
 def _dispatch(store: WorkerStore, host: Supervisor, attempt: Attempt) -> bool:
     """Commit launch intent and the first authoritative response separately.
 
@@ -124,15 +139,9 @@ def _dispatch(store: WorkerStore, host: Supervisor, attempt: Attempt) -> bool:
     intent = Worker(attempt)
     if not _reserve_worker(store, attempt):
         return False
-    reply = host.start(attempt)
-    if reply is Start.UNCERTAIN:
-        return True
-    receipt = (
-        Worker(attempt, reply.invocation)
-        if isinstance(reply, Accepted)
-        else Worker(attempt, denied=True)
-    )
-    _acknowledge(store, intent, receipt)
+    receipt = _launch_receipt(attempt, host.start(attempt))
+    if receipt is not None:
+        _acknowledge(store, intent, receipt)
     return True
 
 
@@ -154,18 +163,29 @@ def supervise(
         return Verdict.UNKNOWN
     current = store.worker(job)
     if not current:
-        # Without a persisted intent, a name is a search key only. An
-        # invocation-free worker can classify presence but never prove ownership.
-        attempt = Attempt(job)
-        observed = host.inspect(attempt)
-        with store.transaction():
-            if store.worker(job) is not None:
-                return Verdict.UNKNOWN
-            return Worker(attempt).classify(observed)
+        return _inspect_unclaimed(store, host, Attempt(job))
     # A claim changes the job state but can leave the worker row identical.
     prior = recover(store, job).state
     seen = host.inspect(current.attempt)
     return _reconcile(store, current, prior, seen)
+
+
+def _inspect_unclaimed(
+    store: WorkerStore, host: Supervisor, attempt: Attempt
+) -> Verdict:
+    """Inspect an intent gap without starting or adopting a service.
+
+    Returns
+    -------
+    Verdict
+        Unknown when a receipt raced the manager read. Without an invocation,
+        a matching service name can establish presence only.
+    """
+    observed = host.inspect(attempt)
+    with store.transaction():
+        if store.worker(attempt.job) is not None:
+            return Verdict.UNKNOWN
+        return Worker(attempt).classify(observed)
 
 
 def _reconcile(

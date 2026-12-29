@@ -134,7 +134,7 @@ from the first live slice. See khufu-design.md §§5.3-5.4.
   - See khufu-design.md §§5.1-5.2.
   - Success: the boundary check runs in `make lint` and fails on a seeded
     violation.
-- [ ] 1.3.3. Implement the femtologging adapter with pre-handler redaction and
+- [x] 1.3.3. Implement the femtologging adapter with pre-handler redaction and
   explicit shutdown.
   - Requires 1.3.2.
   - Serialize application-owned event objects before handing them to
