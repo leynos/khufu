@@ -59,7 +59,7 @@ def application_container(
     Raises
     ------
     ValueError
-        The Pod also declares init, ephemeral or additional containers.
+        The Pod declares extra containers or an independent image source.
     """
     spec = _deployment_spec(documents, namespace)
     if (
@@ -67,5 +67,25 @@ def application_container(
         or spec.get("ephemeralContainers", []) != []
     ):
         raise ValueError
+    _check_volumes(spec.get("volumes", []))
     (container,) = spec["containers"]
     return container
+
+
+def _check_volumes(volumes: object) -> None:
+    """Permit scratch volumes while excluding independent image references.
+
+    Raises
+    ------
+    ValueError
+        A volume declares an image, even with a Never pull policy.
+    TypeError
+        A volume declaration is malformed.
+    """
+    if not isinstance(volumes, list):
+        raise TypeError
+    for volume in volumes:
+        if not isinstance(volume, dict):
+            raise TypeError
+        if "image" in volume:
+            raise ValueError

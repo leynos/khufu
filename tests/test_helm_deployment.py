@@ -306,3 +306,35 @@ def test_unverified_workload(preview: Preview, fault: str) -> None:
         mox.replay()
         with pytest.raises(BindingError, match="Rendered workload refused"):
             asyncio.run(render(preview))
+
+
+def _verify_volumes(preview: Preview, volumes: object) -> None:
+    """Check the supplied Pod volumes against an otherwise valid Deployment."""
+    document = json.loads(_manifest(preview))
+    document["spec"]["template"]["spec"]["volumes"] = volumes
+    verify_manifest(
+        json.dumps(document),
+        preview.imports.export.name,
+        SecretTarget(preview.release.namespace, preview.reference),
+        preview.projection,
+    )
+
+
+@pytest.mark.parametrize("policy", ["Always", "IfNotPresent", "Never"])
+def test_image_volume(preview: Preview, policy: str) -> None:
+    """An ordinary scratch mount must not hide a second image source."""
+    scratch = {"name": "scratch", "emptyDir": {}}
+    _verify_volumes(preview, [scratch])
+    assets = {
+        "name": "assets",
+        "image": {"reference": "other.invalid/assets:local", "pullPolicy": policy},
+    }
+    with pytest.raises(BindingError, match=r"^Rendered workload refused$"):
+        _verify_volumes(preview, [scratch, assets])
+
+
+@pytest.mark.parametrize("volumes", [None, {}, [None], [{"image": None}]])
+def test_bad_volumes(preview: Preview, volumes: object) -> None:
+    """Map malformed volume collections to the same fixed refusal."""
+    with pytest.raises(BindingError, match=r"^Rendered workload refused$"):
+        _verify_volumes(preview, volumes)

@@ -505,3 +505,33 @@ foreign namespace on the Deployment and independently on the ServiceAccount,
 and accepted matching explicit namespaces. See `/tmp/r85-scope-probe.out`.
 These checks cover client preview only. M2 ordering, compatibility, live
 ownership, actual deployment and M3–M5 acceptance remain outstanding.
+
+### Image volume refusal after assessment 8175802703
+
+Hosted Act validation 52457861208 and lint-test 52457861182 passed for
+`7794644f2070efdb3d40a2d752454cb0a0d062a3`. The admitted preview has image
+evidence for the application container alone. Before repair, appending an image
+volume after a valid scratch volume passed verification under all three
+policies. Running the following command failed all three refusal assertions.
+
+```sh
+.venv/bin/pytest -q --tb=line tests/test_helm_deployment.py -k image_volume
+```
+
+Reject any volume with an `image` field, including a null value, and malformed
+volume collections. The five-module pytest command above passed 159 tests,
+including the three policy cases and four malformed inputs. Ruff and ty passed.
+CodeScene scored both changed Python modules 10.00.
+
+Repeated the offline installation and direct Helm procedure above for tree
+`183e2da66250cd150d691fee637792f31bb3f191`. Wheel SHA-256 was
+`0f47e45e60b7437dcde66a667931613efc0e0d0a33263bc46ccfe56dcf68fa76`. The
+isolated interpreter verified the installed module origin and both raw render
+digests matched the namespace checks above. Episodic retained its `emptyDir`
+and Ghillie had no volumes. For each render, append an image volume referencing
+`other.invalid/assets:local` with `Always`, `IfNotPresent` and `Never` in turn.
+All six attempts returned only `Rendered workload refused` without an exception
+context. Removing the volume restored both documents and both passed
+verification. The namespace controls also passed. See `/tmp/r85-vol-<case>.out`
+for `red`, `green`, `lint` and `probe`. This remains preview evidence only. No
+cluster or image registry was contacted.

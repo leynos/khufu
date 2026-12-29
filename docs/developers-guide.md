@@ -1219,11 +1219,13 @@ and Secret name in `SecretTarget`. An omitted resource namespace inherits the
 Helm release namespace. An explicit namespace must match it.
 
 Use `chart_workload.application_container` only for this preview. It accepts one
-`apps/v1` Deployment without init or ephemeral containers. The two qualified
-chart shapes also allow core v1 Services, ServiceAccounts and ConfigMaps, and
-`networking.k8s.io/v1` Ingresses. Refuse other resource types until their
-workload semantics have been checked. A digest covers only the rendered input,
-before admission or controller changes.
+`apps/v1` Deployment without init or ephemeral containers. Reject image
+volumes regardless of their pull policy. The container import evidence does not
+cover an independent volume image. The two qualified chart shapes also allow
+core v1 Services, ServiceAccounts and ConfigMaps, and `networking.k8s.io/v1`
+Ingresses. Refuse other resource types until their workload semantics have been
+checked. A digest covers only the rendered input, before admission or
+controller changes.
 
 A successful preview cannot verify a target, authorize a mutation, or prove
 readiness. Keep child output private. Acquire the actual worker lock and repeat
