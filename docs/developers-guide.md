@@ -1919,3 +1919,41 @@ cannot authorize execution. Effects use the existing job effect vocabulary.
 Never serialize the transient input object. The explicit projection encodes
 compact, key-sorted ASCII JSON, preserving sequence order. Generated IDs and
 timestamps belong outside this projection.
+
+### Project checks and public chart references
+
+Use `khufu.application.plan_projection.project` when the resolver has an
+immutable contract, plan inputs and verified chart evidence for one snapshot.
+It decodes and hashes the same contract bytes. The caller must establish the
+source revision, chart and overlay content, rendered bindings and image
+identity before supplying `ChartEvidence`. Two copies of an unverified value
+cannot establish provenance. The projection checks agreement with the declared
+chart path, ordered overlays, environment variables, build fingerprint, receipt
+and manifest. It cannot detect later changes to the checkout.
+
+For example, Ghillie's overlay supplies `ghillie` by default. A selected
+`ghillie-local` override must be verified at `secrets.existingSecretName` and
+the workload must import that Secret through `envFrom`. Preserve
+`GHILLIE_DATABASE_URL` as the variable. Episodic instead references
+`database-url` for `DATABASE_URL` directly.
+
+Reuse `khufu.application.plan_checks.project_checks` for the ordered
+commitments alone. It invokes the existing check planner and preserves its
+refusals. Supply approvals independently. Only consumed approvals contribute to
+identity. Each digest covers a compact JSON array of a versioned domain label,
+application, revision and all eleven declaration fields in their specified
+order. The labels are `khufu.check.declaration.v1` and
+`khufu.check.authorization.v1`. The latter records an accepted review. It
+cannot grant permission to execute a command. The frozen plan contains neither
+entrypoint text nor Secret values.
+
+A Job declaration commits to the complete image reference. Changing its tag from
+`v1` to `v2` while keeping the same manifest digest changes the check
+declaration, the contract bytes and the canonical plan. Preserve the tag when
+computing the declaration digest.
+
+A generated local build tag identifies an attempt. When reallocating it, update
+the nonce and name on both the build and its receipt. With the same verified
+image and other inputs, the frozen bytes and digest stay identical. The caller
+must independently verify that the build belongs to this source revision.
+Matching tags alone cannot establish that provenance.
