@@ -8,18 +8,22 @@ Retention is always an explicit request for one selected terminal identity.
 import enum
 import typing as typ
 
-from khufu.application.job_controls import SYSTEM_CLOCK, Observers, reconcile
+from khufu.application.job_controls import (
+    SYSTEM_CLOCK,
+    Clock,
+    Observers,
+    reconcile,
+    settled,
+)
 from khufu.application.jobs import recover
+from khufu.domain import supervision as svc
 from khufu.domain.job_transitions import transition
 from khufu.domain.jobs import Phase, Run, State
 from khufu.domain.ledger import Digest, Idempotency, Job, Plan
-from khufu.domain.supervision import Attempt, Verdict, Worker
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
-    from khufu.application.job_controls import Clock
-    from khufu.domain.supervision import Observation
     from khufu.ports import supervision
 
 
@@ -42,7 +46,7 @@ def unresolved(run: Run) -> bool:
     return any(item.phase in open_phases for item in run.attempts)
 
 
-def _stopped(current: Worker | None, owner: Worker) -> bool:
+def _stopped(current: svc.Worker | None, owner: svc.Worker) -> bool:
     """Check that the finalizer belongs to the exact selected invocation.
 
     Returns
@@ -52,11 +56,14 @@ def _stopped(current: Worker | None, owner: Worker) -> bool:
     """
     if not current or not current.stop:
         return False
-    return (current.attempt, current.invocation) == (owner.attempt, owner.invocation)
+    return svc.valid_invocation(owner.invocation) and (
+        current.attempt,
+        current.invocation,
+    ) == (owner.attempt, owner.invocation)
 
 
 def _settle(
-    store: supervision.ControlStore, owner: Worker, prior: State, *, gone: bool
+    store: supervision.ControlStore, owner: svc.Worker, prior: State, *, gone: bool
 ) -> State:
     """Recheck the attempt and finalizer after releasing the writer to stop.
 
@@ -83,7 +90,7 @@ _FINALIZER_GRACE_SECONDS = 5.0
 
 
 def _await_finalizer(
-    store: supervision.ControlStore, owner: Worker, clock: Clock
+    store: supervision.ControlStore, owner: svc.Worker, clock: Clock
 ) -> None:
     """Bound the grace period between leader exit and the ExecStopPost receipt."""
     deadline = clock.monotonic() + _FINALIZER_GRACE_SECONDS
@@ -112,14 +119,14 @@ def _cancel_unclaimed(
 class CancellationOptions(typ.TypedDict, total=False):
     """Provide optional worker inspection and a finalizer clock."""
 
-    inspect: cabc.Callable[[Attempt], Observation | None] | None
+    inspect: cabc.Callable[[svc.Attempt], svc.Observation | None] | None
     clock: Clock
 
 
 def cancel(
     store: supervision.ControlStore,
     job: Digest,
-    stop: cabc.Callable[[Worker], bool],
+    stop: cabc.Callable[[svc.Worker], bool],
     **options: typ.Unpack[CancellationOptions],
 ) -> State:
     """Request cancellation, for example cancel(store, job, service.stop).
@@ -137,12 +144,12 @@ def cancel(
         store.request_cancel(job)
         if owner is None:
             return _cancel_unclaimed(store, job, run.state)
-    can_stop = owner.invocation and _retained(owner)
+    can_stop = svc.valid_invocation(owner.invocation) and _retained(owner)
     if can_stop and stop(owner):
         _await_finalizer(store, owner, options.get("clock", SYSTEM_CLOCK))
-    return _settle(
-        store, owner, run.state, gone=Observers(options.get("inspect")).gone(owner)
-    )
+    # A reserved start may still create its unit after an absent observation.
+    gone = Observers(options.get("inspect")).gone(owner)
+    return _settle(store, owner, run.state, gone=gone)
 
 
 def _verify_resume(store: supervision.ControlStore, expected: Job) -> None:
@@ -200,7 +207,7 @@ def resume(
     return reconcile(store, job, owner, observers)
 
 
-def _retained(worker: Worker | None) -> bool:
+def _retained(worker: svc.Worker | None) -> bool:
     """Keep worker history until a finalizer or a definitive denial arrives.
 
     Returns
@@ -208,7 +215,7 @@ def _retained(worker: Worker | None) -> bool:
     bool
         Whether a service may still own this job.
     """
-    return bool(worker and not any((worker.stop, worker.denied)))
+    return worker is not None and not settled(worker)
 
 
 class Inspection(enum.Enum):
@@ -222,7 +229,7 @@ class Inspection(enum.Enum):
 def inspect_ownership(
     store: supervision.ControlStore,
     job: Digest,
-    inspect: cabc.Callable[[Attempt], Observation | None],
+    inspect: cabc.Callable[[svc.Attempt], svc.Observation | None],
 ) -> Inspection:
     """Inspect one deterministic unit without adopting or signalling it.
 
@@ -231,11 +238,11 @@ def inspect_ownership(
     Inspection
         A missing unit shows no orphan even without a terminal receipt.
     """
-    owner = store.worker(job) or Worker(Attempt(job))
+    owner = store.worker(job) or svc.Worker(svc.Attempt(job))
     seen = inspect(owner.attempt)
     if seen is None:
         return Inspection.UNKNOWN
-    if owner.classify(seen) is Verdict.ORPHAN:
+    if owner.classify(seen) is svc.Verdict.ORPHAN:
         return Inspection.ORPHAN
     return Inspection.NO_ORPHAN
 
@@ -281,13 +288,20 @@ def _bind_resume(store: supervision.ControlStore, expected: Job, key: Digest) ->
         raise ValueError(message)
 
 
-def interrupt(store: supervision.WorkerStore, current: Worker, run: Run) -> None:
+def fail_start(store: supervision.WorkerStore, current: svc.Worker, run: Run) -> None:
+    """Commit a definite start failure through the legal queued transitions."""
+    if run.state is not State.QUEUED:
+        return
+    for target in (State.INTERRUPTED, State.RECONCILING, State.FAILED):
+        run = transition(run, target)
+        store.record(current.attempt.job, target, None)
+
+
+def interrupt(store: supervision.WorkerStore, current: svc.Worker, run: Run) -> None:
     """Preserve unresolved effects, for example interrupt(db, owner, run)."""
     job = current.attempt.job
     if current.denied and run.state is State.QUEUED:
-        for target in (State.INTERRUPTED, State.RECONCILING, State.FAILED):
-            run = transition(run, target)
-            store.record(job, target, None)
+        fail_start(store, current, run)
         return
     if run.state not in {State.QUEUED, State.RUNNING}:
         return

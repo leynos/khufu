@@ -10,6 +10,7 @@ import enum
 import os
 import stat
 import typing as typ
+from pathlib import Path
 
 from khufu.adapters import archive_file, oci_archive
 from khufu.adapters.commands import image_transfer
@@ -21,7 +22,6 @@ from khufu.domain.ledger import Digest, LedgerError
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
     import io
-    from pathlib import Path
 
     from khufu.adapters.frozen import Frozen
     from khufu.domain.image_nodes import Node
@@ -72,48 +72,42 @@ class Archive:
         None
             One transfer window with committed cleanup intent.
 
-        Raises (from _unused_path)
-        --------------------------
+        Raises (from reserve)
+        ---------------------
         ImageMismatchError
             The archive was previously reserved.
         """
-        path = self._unused_path()
-        with archive_file.directory(path) as root, archive_file.unnamed(root) as fd:
-            claim = archive_file.scope(
-                root, path, invocation, self.build.identity or ""
-            )
-            intent = journal.reserve(claim, archive_file.marker(fd))
-            self.owner = self._receipt(os.fstat(fd))
-            try:
-                os.link(f"/proc/self/fd/{fd}", path.name, dst_dir_fd=root)
-                os.fsync(root)
-                with os.fdopen(fd, "rb", closefd=False) as stream:
+        intent = None
+        try:
+            with self.reserve():
+                path = self._validated_path()
+                with archive_file.directory(path) as root:
+                    claim = archive_file.scope(
+                        root, path, invocation, self.build.identity or ""
+                    )
+                    marker = archive_file.marker(self._owned().fileno())
+                    intent = journal.reserve(claim, marker)
                     self._pending = journal, intent
-                    self._stream = stream
-                    yield
-            finally:
-                self._stream = None
+                yield
+        finally:
+            if intent is not None:
                 self._pending = None
-                self.resolve(journal, invocation, intent)
+                if self.cleanup is not Cleanup.PENDING:
+                    self.resolve(journal, invocation, intent)
 
     def resolve(self, journal: Journal, invocation: str, intent: jobs.Intent) -> bool:
-        """Attempt one removal without replacing a primary failure.
+        """Confirm descriptor release without replacing a primary failure.
 
         Returns
         -------
         bool
             False for example on a replaced archive.
         """
+        if self._stream is not None:
+            return False
         self.cleanup = Cleanup.RETAINED
         try:
-            path = self._validated_path()
-            with archive_file.directory(path) as root:
-                scope = archive_file.scope(
-                    root, path, invocation, self.build.identity or ""
-                )
-                if scope != intent.inputs:
-                    return False
-                archive_file.remove(root, path.name, intent.observer)
+            self._confirm_closed(invocation, intent)
             journal.complete(intent)
             self.cleanup = Cleanup.ABSENT
         except OSError, ImageMismatchError:
@@ -122,6 +116,24 @@ class Archive:
         except LedgerError, jobs.TransitionError:
             return False
         return self.cleanup is Cleanup.ABSENT
+
+    def _confirm_closed(self, invocation: str, intent: jobs.Intent) -> None:
+        """Verify anonymous scope and absence after closure or supervised loss.
+
+        Raises
+        ------
+        ImageMismatchError
+            For example, the parent directory has been replaced.
+        """
+        path = self._validated_path()
+        with archive_file.directory(path) as root:
+            scope = archive_file.scope(
+                root, path, invocation, self.build.identity or ""
+            )
+            if scope != intent.inputs:
+                msg = "Archive scope changed"
+                raise ImageMismatchError(msg)
+            archive_file.require_empty(root, path.name)
 
     def _unused_path(self) -> Path:
         """Reject a second transfer on a consumed reservation.
@@ -184,26 +196,24 @@ class Archive:
         None
             Use this instance only inside the reservation.
 
-        Raises (from _unused_path)
-        --------------------------
-        ImageMismatchError
-            The receipt is already consumed.
+        Raises
+        ------
+        FileExistsError
+            A prior entry occupies the reserved path.
         """
         path = self._unused_path()
-        with contextlib.ExitStack() as stack:
-            fd = os.open(
-                path, os.O_CREAT | os.O_EXCL | os.O_RDONLY | os.O_NOFOLLOW, 0o600
-            )
-            stack.callback(os.close, fd)
-            self.cleanup = Cleanup.RETAINED
-            self.owner = self._receipt(os.fstat(fd))
-            stack.callback(self._cleanup)
-            self._stream = stack.enter_context(os.fdopen(fd, "rb", closefd=False))
-            self.cleanup = Cleanup.PENDING
-            try:
-                yield
-            finally:
-                self._stream = None
+        with archive_file.directory(path) as root:
+            if os.path.lexists(path):
+                raise FileExistsError(path)
+            with archive_file.unnamed(root, self._closed) as fd:
+                self.owner = self._receipt(os.fstat(fd))
+                try:
+                    with os.fdopen(fd, "rb", closefd=False) as stream:
+                        self._stream = stream
+                        self._check_owner()
+                        yield
+                finally:
+                    self._stream = None
 
     def _receipt(self, info: os.stat_result) -> Ownership:
         """Bind the physical file to this job and build attempt.
@@ -249,28 +259,29 @@ class Archive:
         ImageMismatchError
             The directory entry no longer represents this reservation.
         """
-        info = self._validated_path().lstat()
+        path = self._validated_path()
+        if self._stream is None or os.path.lexists(path):
+            msg = "Archive slot unavailable"
+            raise ImageMismatchError(msg)
+        info = os.fstat(self._stream.fileno())
         current = self._receipt(info)
         if not all((
             current == self.owner,
             stat.S_ISREG(info.st_mode),
-            info.st_nlink == 1,
+            info.st_nlink == 0,
             info.st_mode & 0o077 == 0,
         )):
             msg = "Archive ownership changed"
             raise ImageMismatchError(msg)
 
-    def _cleanup(self) -> None:
-        """Make one local removal attempt without masking the primary failure."""
-        try:
-            self._check_owner()
-            self.frozen.archive.unlink()
-            self.frozen.archive.lstat()
-            self.cleanup = Cleanup.RETAINED
-        except FileNotFoundError:
+    def _closed(self) -> None:
+        """Confirm release only after close, even during cancellation."""
+        self.cleanup = Cleanup.RETAINED
+        with contextlib.suppress(OSError, ImageMismatchError):
+            path = self._validated_path()
+            with archive_file.directory(path) as root:
+                archive_file.require_empty(root, path.name)
             self.cleanup = Cleanup.ABSENT
-        except OSError, ImageMismatchError:
-            self.cleanup = Cleanup.RETAINED
 
     async def export(self) -> Export:
         """Save, hash and verify the tag and platform before any load.
@@ -285,7 +296,7 @@ class Archive:
         identity = self.build.identity or ""
         await image_transfer.inspect(plan, identity)
         self._owned()
-        await image_transfer.save(plan, self.frozen.archive)
+        await image_transfer.save(plan, self._owned())
         stream = self._owned()
         digest = oci_archive.measure(stream)
         manifest = oci_archive.decode(stream, plan.name)
@@ -312,6 +323,29 @@ class Archive:
             msg = "Mismatched import"
             raise ImageMismatchError(msg)
         export.check_archive(oci_archive.measure(self._owned()))
-        return await image_transfer.load(
-            self.frozen.plan, self.frozen.archive, cluster, node
-        )
+        path = self._descriptor_path()
+        loaded = await image_transfer.load(self.frozen.plan, path, cluster, node)
+        if self._descriptor_path() != path:
+            msg = "Descriptor changed during load"
+            raise ImageMismatchError(msg)
+        return loaded
+
+    def _descriptor_path(self) -> Path:
+        """Check the worker's descriptor before and after the child runs.
+
+        Returns
+        -------
+        Path
+            For example, a procfs entry for this process and open archive.
+
+        Raises
+        ------
+        ImageMismatchError
+            The entry no longer identifies the held descriptor.
+        """
+        fd = self._owned().fileno()
+        path = Path(f"/proc/{os.getpid()}/fd/{fd}")
+        if not os.path.samestat(path.stat(), os.fstat(fd)):
+            msg = "Unverified descriptor path"
+            raise ImageMismatchError(msg)
+        return path

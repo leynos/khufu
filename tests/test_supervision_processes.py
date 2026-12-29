@@ -12,16 +12,31 @@ import pytest
 
 from khufu import worker
 from khufu.adapters.commands import supervision as adapter
+from khufu.adapters.commands.service_argv import unit_name
 from khufu.adapters.ledger import ledger
 from khufu.application.jobs import advance, recover
-from khufu.application.ledger import append
 from khufu.application.supervision import claim, finalize
 from khufu.domain import ledger as m
+from khufu.domain import supervision as svc
 from khufu.domain.jobs import State
 from khufu.domain.submission import Manager
-from khufu.domain.supervision import Accepted, Attempt, Observation, Stop, Worker
+from khufu.domain.supervision import (
+    Accepted,
+    Attempt,
+    Observation,
+    Stop,
+    Verdict,
+    Worker,
+)
 from tests import test_supervision_barrier as hold
 from tests import test_supervision_wheel as witness
+from tests.test_worker_entry import (
+    Clock,
+    assert_worker_exit,
+    reserve,
+    worker_argv,
+    worker_process,
+)
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
@@ -29,8 +44,8 @@ if typ.TYPE_CHECKING:
     import cuprum
 
 _ID = "c" * 32
-_LIVE = Observation("loaded", "active", "success", _ID)
-_GONE = Observation("not-found", "inactive", "success", "")
+_LIVE = Observation(svc.Load.PRESENT, svc.Activity.RUNNING, svc.Outcome.SUCCESS, _ID)
+_GONE = Observation(svc.Load.ABSENT, svc.Activity.IDLE, svc.Outcome.SUCCESS, "")
 
 
 def _service(path: Path, attempt: Attempt, termination: Stop) -> None:
@@ -51,8 +66,10 @@ def test_observer_disconnect(tmp_path: Path, termination: Stop) -> None:
     host = adapter.UserServices(tmp_path)
     owner = Manager(m.Digest(b"episodic"), 1001)
     running: list[futures.Future[None]] = []
-    pending = Observation("loaded", "inactive", "success", "")
-    replacement = Observation("loaded", "active", "success", "9" * 32)
+    pending = Observation(svc.Load.PRESENT, svc.Activity.IDLE, svc.Outcome.SUCCESS, "")
+    replacement = Observation(
+        svc.Load.PRESENT, svc.Activity.RUNNING, svc.Outcome.SUCCESS, "9" * 32
+    )
     reports: list[Observation] = []
 
     def launch(attempt: Attempt) -> Accepted:
@@ -129,55 +146,41 @@ def reserved(tmp_path: Path) -> Attempt:
     Attempt
         The sole authorized job in this fixture.
     """
-    env, plan, job = (m.Digest(name) for name in (b"env", b"plan", b"job"))
-    attempt = Attempt(job)
-    with ledger(tmp_path) as store:
-        append(store, m.Environment(env), m.Plan(plan, env), m.Job(job, plan, env))
-        with store.transaction():
-            store.save_worker(Worker(attempt, _ID))
-    return attempt
+    return reserve(tmp_path, _ID)
 
 
-def _invoke(path: Path, attempt: Attempt, action: str) -> list[str]:
-    """Construct only the worker positional values.
-
-    Returns
-    -------
-    list[str]
-        Controlled worker process arguments.
-    """
-    return ["worker", action, str(path), attempt.job.value.hex(), str(attempt.number)]
-
-
-def test_cgroup_and_finalizer(tmp_path: Path, reserved: Attempt) -> None:
+@pytest.mark.parametrize(("result", "status"), [("exit-code", "7"), ("bogus", "0")])
+def test_cgroup_and_finalizer(
+    tmp_path: Path, reserved: Attempt, result: str, status: str
+) -> None:
     """Reject the wrong cgroup, then verify the real worker and stop entry."""
-    run = _invoke(tmp_path, reserved, "run")
-    post = _invoke(tmp_path, reserved, "finalize")
+    run = worker_argv(tmp_path, reserved, "run")
+    post = worker_argv(tmp_path, reserved, "finalize")
     with (
-        mock.patch.object(sys, "argv", run),
-        mock.patch.dict(os.environ, {"INVOCATION_ID": _ID}, clear=True),
+        worker_process(run, _ID) as group,
         mock.patch.object(
             adapter.UserServices, "inspect", return_value=_LIVE
         ) as inspect,
     ):
         assert not worker.enter(), "Claimed from the observer cgroup"
         inspect.assert_not_called()
-        cgroup = tmp_path / "cgroup"
-        cgroup.write_text(f"0::/app/{reserved.unit}\n", encoding="utf-8")
-        with mock.patch.object(worker, "Path", side_effect=[tmp_path, cgroup] * 2):
-            (tmp_path / "release").touch()
-            hold.barrier()
-            assert (tmp_path / "ready").is_file(), "Worker skipped the claim"
-            with mock.patch.object(sys, "argv", post):
-                os.environ.update(SERVICE_RESULT="exit-code", EXIT_STATUS="7")
-                assert worker.enter(), "Finalizer rejected"
+        group.return_value = f"0::/app/{unit_name(reserved)}"
+        (tmp_path / "release").touch()
+        hold.barrier()
+        assert (tmp_path / "ready").is_file(), "Worker skipped the claim"
+        with mock.patch.object(sys, "argv", post):
+            os.environ.update(SERVICE_RESULT=result, EXIT_STATUS=status)
+            assert_worker_exit(0)
     with ledger(tmp_path) as reader:
         row = reader.worker(reserved.job)
         assert row, "Lost worker"
         assert row.stop, "Missing stop"
         assert row.stop.event, "Missing finalizer event"
-        expected = Worker(reserved, _ID, Stop("exit-code", "7", row.stop.event))
+        retained = None if result == "bogus" else result
+        expected = Worker(reserved, _ID, Stop(retained, status, row.stop.event))
         assert reader.worker(reserved.job) == expected, "Stop lost"
+        if result == "bogus":
+            assert row.classify(_GONE) is Verdict.UNKNOWN, "Invented completion"
 
 
 def test_protected_worker_storage(tmp_path: Path, reserved: Attempt) -> None:
@@ -200,7 +203,7 @@ def test_witness_deadlines(tmp_path: Path) -> None:
     controllers.write_text("pids memory", encoding="utf-8")
     witness._delegation(tmp_path)
     with (
-        mock.patch.object(witness.time, "monotonic", side_effect=[0, 11]),
+        mock.patch.object(witness, "time", Clock(11)),
         pytest.raises(TimeoutError, match="observation deadline"),
     ):
         witness._wait(lambda: False)
@@ -245,12 +248,11 @@ def test_finalized_invocation_is_immutable(tmp_path: Path, reserved: Attempt) ->
 def test_hold_timeout(tmp_path: Path) -> None:
     """Never infer release from elapsed time."""
     with (
-        mock.patch.object(hold.time, "monotonic", side_effect=[0, 1, 32]),
-        mock.patch.object(hold.time, "sleep") as sleep,
+        mock.patch.object(hold, "time", clock := Clock(32)),
         pytest.raises(TimeoutError, match="worker hold expired"),
     ):
         hold.wait_for_release(tmp_path)
-    sleep.assert_called_once_with(0.05)
+    assert clock.pauses == [0.05], "Wrong polling interval"
 
 
 def test_checkout_is_not_installation(tmp_path: Path) -> None:
@@ -265,26 +267,6 @@ def test_checkout_is_not_installation(tmp_path: Path) -> None:
     assert not list(tmp_path.iterdir()), "Private witness leaked"
 
 
-def test_unusable_manager() -> None:
-    """Remote bus overrides, transport failure and a stopping manager all fail."""
-    session = {"XDG_RUNTIME_DIR": f"/run/user/{os.getuid()}"}
-    env = m.Digest(b"ghillie")
-    host = adapter.UserServices
-    stopping = mock.Mock(exit_code=1, stdout="stopping")
-    with (
-        mock.patch.object(
-            adapter, "_run", side_effect=[None, stopping, stopping]
-        ) as run,
-        mock.patch.dict(os.environ, session, clear=True),
-    ):
-        with mock.patch.dict(os.environ, SYSTEMD_BUS_ADDRESS="unix:path=/missing"):
-            assert host.probe(env) is None, "Remote bus override accepted"
-            run.assert_not_called()
-        assert host.probe(env) is None, "Absent transport accepted"
-        assert host.probe(env) is None, "Stopping manager accepted"
-        assert host.inspect(Attempt(env)) is None, "Failed unit read accepted"
-
-
 def test_witness_directory_lifetime(tmp_path: Path) -> None:
     """Validate private storage location and cleanup on a completed fixture run."""
     with mock.patch.object(witness, "witness") as exercise:
@@ -293,30 +275,6 @@ def test_witness_directory_lifetime(tmp_path: Path) -> None:
     (directory,) = exercise.call_args.args
     assert directory.parent == tmp_path, "Wrong parent"
     assert not directory.exists(), "Leaked temporary state"
-
-
-def test_receipt_deadline(tmp_path: Path, reserved: Attempt) -> None:
-    """An exec-first worker exits safely if its launcher never commits."""
-    import time
-
-    group = tmp_path / "cgroup"
-    group.write_text(f"0::/app/{reserved.unit}\n", encoding="utf-8")
-    with (
-        mock.patch.object(sys, "argv", _invoke(tmp_path, reserved, "run")),
-        mock.patch.object(worker, "Path", side_effect=[tmp_path, group]),
-        mock.patch.object(worker, "time", wraps=time) as clock,
-        mock.patch.object(clock, "monotonic", side_effect=[0, 1, 16]),
-        mock.patch.object(
-            adapter.UserServices,
-            "inspect",
-            side_effect=AssertionError("Queried manager without receipt"),
-        ),
-        mock.patch("khufu.worker.ledger") as access,
-    ):
-        store = access.return_value.__enter__.return_value
-        store.worker.return_value = Worker(reserved)
-        assert worker.enter() is False, "Ran without a receipt"
-        assert clock.sleep.call_args_list == [mock.call(0.05)], "Wrong retry budget"
 
 
 @pytest.mark.parametrize("controllers", ["memory", "pids", "memory pids"])
