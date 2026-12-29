@@ -2063,3 +2063,22 @@ identified repeated witness setup. The repaired 353-line host test on tree
 `2844996a9eac8b47657efb6aac670707036bb753c6b9d250d2b12c6ec9b13c97` and
 `07cf355a44b3379e1ce308cd73d466c729f862e7895711e869d4deb03bdbe009`. The
 same-wheel negative control again detected the missing refusal.
+
+CodeScene flagged the dispatch function at complexity ten after the added lock
+branch. Grouping the closed failure classifications in the existing diagnostic
+module preserved exception propagation. This used 27 additional net lines from
+the contention allowance. All 175 focused cases passed. Repeating the host
+command on `134052ba` with installed wheel SHA-256
+`2d6776a78c886f810c6ec944fb09c4e95b55bed52c0d7c33abb50e32bc1b6bc1` verified and
+removed the tags for both inspected identities
+`67bf91aaf9104296846ec699169fdd1e83e1174abd614f6c8e049e371d745631` and
+`3037cf52a7f526f222bbb71444300bef16cb092e4854b694eae065dfbf6c9bac`.
+
+The duplication gate identified the repeated enumeration pattern. Each reason
+now owns its operation and phase, with a unique discriminator for causes that
+share a phase. All 19 diagnostic tests and the duplication check passed. Tree
+`5d8a073b` passed the host command with installed wheel SHA-256
+`4133ffa872a366bd4970ac6e6ad7d8bbc42dcf5e4f00d70ac6420cded737c553`. Verified
+tag removal covered both inspected image IDs
+`43e06e00ad401c0222dae9630eeca036ffad3df09b5376f8ec042b53d6a0ec69` and
+`2c90e3b83a0f57fa276562196d699daf74cc1b64bebf33ceeb4fe283269b7277`.

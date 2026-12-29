@@ -281,3 +281,28 @@ def test_busy_signal(tmp_path: Path, sink_mode: str) -> None:
         stage.build.assert_not_called()
         assert not recover(store, JOB).attempts, "Reserved while busy"
     _check_event(events, sink, "LOCK_BUSY", "locking")
+
+
+@pytest.mark.parametrize("is_known", [True, False])
+def test_preflight_exception(tmp_path: Path, *, is_known: bool) -> None:
+    """Classify subclasses while preserving unrelated exceptions without a signal."""
+
+    class SourceChangedError(StaleBuildError):
+        """A specialized adapter rejection."""
+
+    error = SourceChangedError() if is_known else ValueError()
+    stage = mock.Mock()
+    stage.verify.configure_mock(side_effect=error)
+    directory = tmp_path / "ledger"
+    sink, events = _record(directory, secrets.token_hex(16), "reject")
+    worker = ImageWorker(OWNER, EnvironmentLocks(directory), 0, sink=sink)
+    with ledger(directory) as store:
+        start_worker(store)
+        with pytest.raises(type(error)) as caught:
+            execute(store, worker, STEP, stage)
+        assert caught.value is error, "Changed exception"
+        stage.build.assert_not_called()
+    if is_known:
+        _check_event(events, sink, "PREFLIGHT_DRIFT", "preflight")
+    else:
+        sink.emit.assert_not_called()
