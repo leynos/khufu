@@ -88,7 +88,7 @@ class Observation:
 
 @dc.dataclass(frozen=True, slots=True)
 class Identity:
-    """Public evidence for an atomic readiness record, excluding unrelated tags."""
+    """Stable fields from matching observations, excluding unrelated tags."""
 
     request: Creation
     backend: Backend
@@ -189,10 +189,13 @@ def _identity(request: Creation, origin: Origin, node: Observation) -> Identity:
     )
 
 
-def authenticate(
+def confirm_agreement(
     request: Creation, before: Origin, first: Observation, final: Observation
 ) -> Identity:
-    """Require stable authenticated evidence immediately before recording readiness.
+    """Compare supplied observations for stable, consistent creation evidence.
+
+    The caller must supply observations that the adapters authenticated.
+    The caller owns the subsequent readiness transaction.
 
     Returns
     -------

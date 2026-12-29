@@ -6,7 +6,8 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 current.
 
 Status: IN PROGRESS. Integrated the qualified parent `82eb4b9` locally. Local
-gates passed. Isolated host qualification remains open.
+gates passed for `cc8e05a`. Renew gates and coverage on the review repair.
+Isolated host qualification remains open.
 
 Branch: `roadmap-2.1.1`
 
@@ -112,7 +113,9 @@ logging frameworks.
 - [ ] Qualify versions and capacity against the actual platform lock.
 - [x] Preserve profile and context routing when adding doctor dispatch.
 - [x] Repeat installed warm and cold host observations on the integrated tree.
-- [ ] Renew integrated gates and project coverage after the host failure tests.
+- [x] Renew integrated gates and coverage on `060b956` after the host tests.
+- [x] Repeat ordinary integrated gates after assessment 8126257352.
+- [ ] Renew integrated gates and coverage after assessment 8127136289.
 - [ ] Establish strict host isolation separately from shared-host observations.
 
 ## Surprises & discoveries
@@ -634,3 +637,285 @@ before publication.
 ```sh
 uv run --locked pytest -q tests/test_doctor*.py tests/test_console_context.py tests/test_command_builders*.py
 ```
+
+### Assessment 8126257352
+
+The lead approved 2,100 net code and test lines and 21 non-plan files to cover
+effective storage, pause-process identity, selector presence and the documented
+kernel and logging hazards. Retain the earlier documentation budget. The
+previous head `060b956` passed the nine local gates and 882 tests according to
+the integration report. Hosted runs 52144575918 and 52144575948 both passed on
+that exact head. Requalify all changed behaviour.
+
+The earlier integrated coverage report recorded 7,034 of 7,232 tracked lines
+and eight snapshots in 882 tests. This supersedes the earlier 6,963 of 7,197
+result. It predates the following five repairs.
+
+1. [Podman 5.8.2 remote selection][remote-selection] uses variable presence.
+   Both empty selectors now block even an otherwise admissible warm store.
+2. Reject an unrecognized pause executable, argument list or UID mapping.
+   Withhold Podman for ambiguous storage configuration, overrides and
+   redirected data roots. The observed installed binary uses
+   `/usr/libexec/catatonit/catatonit` with `-P`. Other layouts require
+   independent qualification. A same-user Python process failed the new
+   recycled-PID control. Passive evidence cannot guarantee process liveness
+   between observation and launch.
+3. [kind rootless guidance][rootless-observations] identifies a log-tailing
+   hazard. Warn for journald and recommend per-invocation file logging.
+   Recognize `k8s-file` and its Podman alias `json-file`.
+4. An unreadable link state leaves the route unavailable unless another
+   usable default route proves reachability.
+5. Check the four documented packet-filter modules. Distinguish built-in,
+   loaded, present on disk but unloaded, explicitly disabled and unknown
+   support. Never load a module or infer absence from the loaded list.
+
+The first focused run failed 13 controls. The final instrumented run of
+`tests/test_doctor*.py` passed 87 cases and one snapshot. The updated code and
+tests use 2,092 net lines against `82eb4b9` across 19 non-plan files.
+
+The wheel built from package tree `20c157ff0632a6b4a336d167b65cc4dc09091e48`
+has SHA-256 `4b0cfc451caa095c01727c48f0e247e5945ee196f3fbcb11ba9774f3327e1266`.
+Run the installed `khufu doctor --json` with closed stdin, temporary empty home
+and only PATH and HOME, then with each empty selector separately. Each exit was
+3 with empty stdout and 42 checks. The cold response was 5,854 bytes and both
+selector cases were 5,874 bytes. All three homes stayed empty. Forwarding was
+disabled and all four modules were installed but unloaded. Warm metadata
+collection alone recognized the existing store. No live warm engine query or
+activation experiment was attempted on this revision. EP-M3 remains open for
+isolated-host qualification. The earlier shared-host trace and wheel
+measurements apply only to their recorded revisions.
+
+[remote-selection]: https://github.com/containers/podman/blob/v5.8.2/cmd/podman/registry/remote.go
+[rootless-observations]: https://kind.sigs.k8s.io/docs/user/rootless/
+
+### Hosted repair for e684f9a
+
+Run 52147653290 found the stale-PID fixture dependent on machine-local storage
+and the installed pause executable. An injected storage override reproduced its
+`None` result. The lead authorized 2,350 net implementation and test lines
+across 23 files for deterministic process metadata, domain qualification rules,
+warm permission tests and conservative probe withholding. Keep all earlier
+limits on activation, writes and release claims.
+
+The lead reassessed the ceiling to 2,700 lines and 26 files to qualify a
+positive observation path. Suppressing every engine reading permanently
+prevented positive diagnosis. An initial restricted wheel trace found zero
+write-capable opens, directory operations and network connections on the warm
+host. Investigate the client-only version flag plus existing rootless metadata.
+Only an already existing runtime directory can be used. Keep all engine
+initialization and service activation outside doctor.
+
+### Warm observation and recovery evidence
+
+The earlier `060b956` integrated coverage command wrote
+`/tmp/coverage-khufu-roadmap-2.1.1.out` and `build/coverage.xml`. It recorded
+7,034 of 7,232 tracked lines (97.26%). The failed hosted fixture on `e684f9a`
+now uses explicit process and executable paths in a private tree. Running the
+same test with `CONTAINERS_STORAGE_CONF=/nonexistent` failed before the fix and
+passed afterwards. The fixture distinguishes a live but unrelated executable
+from a missing process without assuming any particular host storage, executable
+path or PID. Production still requires the matched UID, namespace mapping,
+executable and pause command.
+
+The domain now owns admission and qualification. Pure tests isolate root UID,
+missing active-store evidence, session tool availability and forwarding as the
+only failed check. The warm command test drives the selected CmdMox vectors
+through diagnosis. The adapter reads the selected root's graph configuration
+without creating SQLite sidecars, observes the backing device, explicit log
+driver and actual pause scope, and withholds engine queries on ambiguity. The
+installed command never asks Podman for engine information. Only a verified
+warm root can admit `podman --version`. No RPM parser or additional dependency
+was introduced. A migration to an invented release number would misstate the
+project's publication status. The development transition remains documented in
+the user guide.
+
+The focused suite passed 210 tests and one snapshot. Ruff, ty, both Pylint
+passes, Vulture, Skylos and duplication passed. CodeScene scored the 13 edited
+Python files 10.00. The candidate uses 2,388 net code and fixture lines against
+`82eb4b9`.
+
+```sh
+uv run --locked pytest -q tests/test_doctor*.py tests/test_host_engine.py tests/test_command_builders*.py \
+  tests/test_console_context.py
+```
+
+Package tree `f2f195ef522e383a6ffd8f84784faeaa25088829` produced wheel SHA-256
+`9abdc52d2a1a08e403666e0c2c134f8fa3d13d49c0e94b5ce9dac590e5deaf8c`. Repeat the
+earlier wheel procedure in a fresh lease, then run the following warm control
+from its installation directory with closed stdin. The leased
+`211-warm-e684-positive/check.py` also covers a cold home and each empty remote
+selector. Keep raw trace events in memory. Report only counts and fixed
+classifications.
+
+```sh
+.venv/bin/python -I - <<'PY'
+import json
+import os
+import re
+import subprocess
+from khufu.adapters.doctor import collect, permitted
+
+source = collect(os.geteuid(), os.environ)
+assert source.active_store and "podman" in permitted(source)
+fd = os.memfd_create("doctor")
+calls = "open,openat,openat2,creat,mkdir,mkdirat,unlink,unlinkat,rename,renameat,renameat2,connect,chmod,chown,execve"
+try:
+    result = subprocess.run(
+        ["strace", "-f", "-qq", "-o", f"/proc/self/fd/{fd}", "-e", "trace=" + calls,
+         ".venv/bin/khufu", "doctor", "--json"],
+        stdin=subprocess.DEVNULL, capture_output=True, pass_fds=(fd,),
+        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+    )
+    os.lseek(fd, 0, 0)
+    trace = os.read(fd, 8_000_000)
+finally:
+    os.close(fd)
+assert len(trace) < 8_000_000 and b"execve(" in trace
+assert result.returncode == 3 and not result.stdout
+message = json.loads(result.stderr)["error"]["message"]
+assert "PODMAN_VERSION_OBSERVED" in message and "PODMAN_STORE_OK" in message
+assert not re.search(rb"(creat|unlink|rename|chmod|chown)\w*\(|AF_INET", trace)
+assert not re.search(rb'execve\("[^"]*/(sudo|systemd-run|loginctl)"', trace)
+for line in trace.splitlines():
+    if re.search(rb"O_(WRONLY|RDWR|CREAT|TRUNC|APPEND|TMPFILE)", line):
+        assert b'"/dev/tty"' in line and b"ENXIO" in line and b"O_CREAT" not in line
+    if b"mkdir" in line:
+        assert b'EEXIST' in line and b'/libpod"' in line
+    if re.search(rb'execve\("[^"]*/podman"', line):
+        assert b'"--version"' in line
+PY
+```
+
+Each installed case returned 43 findings and exit 3 with empty stdout. Cold
+stderr measured 6,023 bytes, both remote cases 5,912 bytes and warm 5,755
+bytes. Neither cold nor remote cases launched Podman. The warm result observed
+Podman 5.8.2 and failed only forwarding and the four unloaded modules. Every
+run attempted an unsuccessful `/dev/tty` read-write open (`ENXIO`). Only the
+warm case attempted directory creation, which returned `EEXIST` for the
+verified existing `libpod` directory. No write-capable open or directory
+creation succeeded. No create flags, observed removals, renames, network
+connections to IPv4 or IPv6, or blocked programs appeared. These shared-host
+traces do not establish atomicity against concurrent directory removal or
+isolated service non-activation. Keep EP-M3 and the roadmap item open pending
+that qualification.
+
+### Assessment 8127136289
+
+At `cc8e05a1fc335fff9e4bc82b2754a49a91c325a4` the local suite reported 905
+tests. [CI](https://github.com/leynos/khufu/actions/runs/52150047074) and
+[Act](https://github.com/leynos/khufu/actions/runs/52150047090) passed. The
+97.26% measurement belongs to the earlier 882-test source. Recheck coverage
+separately after the changes below.
+
+Rocky Linux packages Podman 5.8.2 and containers-common 5.8. Its installed
+`containers.conf(5)` describes `/etc/containers/containers.rootless.conf` after
+general system settings and before user settings, and the directory
+`containers.rootless.d`. The
+[Red Hat unified configuration guide](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/deploy-configuring_unified_configuration)
+also describes `containers.rootless.conf.d`, including per-user
+subdirectories. The packaged `containers-storage.conf(5)` describes replacement
+files, without documenting storage drop-ins. Do not infer support from naming.
+Withhold Podman if either connection layout or a storage drop-in could affect
+the admitted default. Verify a warm positive control before adding each
+override. Use explicit system rootless settings for passive findings and
+withhold ambiguous observations. Distinguish missing linger markers from
+inaccessible metadata. Repeat installed probes without changing host
+configuration.
+
+### Review repair and installed evidence
+
+The initial focused run failed six cases at `cc8e05a`. System and user
+connection and storage overrides retained admission, the conflicting system
+rootless log setting was lost and a permission error became disabled lingering.
+The new checks require a warm control before every override. The consolidated
+precedence test checks general settings, the rootless journal and cgroup
+overrides, then user logging with the inherited cgroup setting. Unexpected
+rootless locations and unreadable files cannot supply a positive observation.
+The final focused command above passed 219 tests and one snapshot. This count
+includes a combined precedence test. The changes against `82eb4b9` use 24
+non-plan files, 2,520 net code and fixture lines, 25 configuration lines and
+141 documentation lines.
+
+The package tree `9ebdd8313eb4eb35d0f0147854c4c3848bc5802e` produced wheel
+SHA-256 `4041fbb36576a512886f7a185c246cdf63dcf016f8eb7ac33424f88a8194edfc`.
+Repeat the earlier wheel procedure in the private lease directory
+`211-doctor-review-cc8e05a`. From there run `.venv/bin/python -I check.py`.
+This harness extends the recorded in-memory trace with two temporary
+`XDG_CONFIG_HOME` cases. Confirm warm Podman admission with an empty root. Add
+`containers/containers.rootless.conf.d/test.conf` with engine remote enabled or
+`containers/storage.conf.d/test.conf` with a different rootless storage path.
+Confirm admission is withdrawn and the directory entries and modification times
+remain unchanged through the probe.
+
+All six cases returned 43 findings, exit 3 and empty stdout. The cold home
+produced 6,023 stderr bytes, each empty remote selector 5,912, both drop-in
+cases 5,924 and the existing warm environment 5,755. Only the warm case
+attempted Podman, exclusively with `--version`. It observed 5.8.2 and reported
+the same five forwarding and module failures. Each trace showed one failed
+write-capable open of `/dev/tty` with `ENXIO`. The only directory creation
+attempt returned `EEXIST` for the existing warm `libpod` directory. No traced
+filesystem mutation succeeded, no IPv4 or IPv6 connection appeared and no
+blocked program ran. These are shared-host observations. Strict isolated-host
+qualification remains outstanding.
+
+A separate installed Python 3.14.7 check used `host_files.local` and
+`preflight.assess`. The actual host reported `LINGERING_OK`. Redirecting only
+the marker directory in that process to a temporary fixture yielded
+`LINGERING_DISABLED` for absence, `LINGERING_OK` for a regular marker and
+`LINGERING_UNAVAILABLE` after removing directory access. Restore mode 0700 in a
+finally block and remove the fixture. The check verified cleanup. No host login
+policy, engine configuration or service was changed.
+
+### Complexity review at 6741ac7
+
+The lead reported 914 local tests passing before this refactor. The CodeScene
+delta against `82eb4b9` flagged mean complexity 4.06 in `host_files.py`.
+Separate lingering evidence from general host collection and split each account
+record once. The existing permission and absence tests remain intact.
+`cs delta --staged --error-on-warnings --output-format json --include-metadata`
+reported the finding fixed at 3.95 and file health 10.00. The focused run above
+passed 219 tests and one snapshot. Renew full gates on the new tree.
+
+### Assessment 8127665605 on cb640ea
+
+The first controls exposed a lost log setting after SQLite failure, a false
+unloaded module and a hidden directory reported missing. The directory control
+now models denial of both following and non-following metadata reads. Python
+3.14 boolean file probes suppress inspection errors. Use a single directory
+lookup and typed marker reads for store files, loaded modules and the manager
+socket. The text reader and session allowlist already withhold evidence or
+commands on either absence or error. Separate graph, configuration and pause
+observations. The reverse control also preserves storage when settings fail.
+The focused suite above passed 222 tests and one snapshot. Ruff and ty passed.
+CodeScene scored all eight edited Python files 10.00. The change against
+`82eb4b9` uses 25 non-plan files and 2,638 net code and fixture lines.
+
+Package tree `365ea9a38d8ad8c173c1ecea2219bdabb0703cca` produced wheel SHA-256
+`f3ebf9ca9a8a2d19af850c5d4bb2302c9c21129eec4c87615b912d22b2cfd539` under the
+earlier offline procedure. In lease `pr78-cb640ea`, run
+`.venv/bin/python -I warm.py` for the preceding warm trace and
+`.venv/bin/python -I passive.py` for temporary fixtures. Both exited zero. The
+warm installed CLI refused the host with exit 3 and empty stdout while
+preserving the verified store and version observations. The XDG state finding
+moved from missing to OK after creation, unavailable under a mode 000 parent,
+then OK after restoring mode 0700. A corrupt private database yielded
+`STORAGE_UNAVAILABLE` alongside `LOG_DRIVER_TAIL_RISK` for explicit journald.
+Fixture removal was verified. No host configuration was changed.
+
+### Version qualification for downstream assessment 8127812397
+
+A shared doctor reading must distinguish a qualified release from a pre-release
+before creation compares the numeric pin. Withhold the reading for a hyphen
+suffix after the numeric version or malformed build metadata. Accept the public
+numeric version of a release with a valid build suffix, including Helm's Git
+identifier. Keep kind's trailing Go and platform fields out of the observation.
+No suffix text reaches the report.
+
+The lead reported nine local gates and 917 tests passing at `2282b71`. Six
+negative controls then failed and the dotted Helm metadata control passed.
+After the change, 229 focused cases and one snapshot passed. Ruff, ty and
+CodeScene passed. Staged package tree
+`461e1a1bfba3efccbbbb3a100796e9dd10978343` produced wheel SHA-256
+`f38518e54ffe0a41d8ec76d3ed380ba39431f267debafe6097c687c15b2e97cf`. The same
+isolated warm trace and passive permission and SQL controls passed again under
+`pr80-releases/doctor`. The installed doctor still returned exit 3.

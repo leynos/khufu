@@ -443,10 +443,17 @@ assigned API port belongs to the later observed identity. See the
 The private `khufu.adapters.commands.creation` adapter accepts the public
 request and absolute private destination. Cuprum overlays inherited variables.
 Launch the dedicated worker with the exact values derived by
-`khufu.adapters.commands.creation_host.worker_environment`. It selects the
-account home and user, local runtime directory and session bus, C.UTF-8
+`khufu.adapters.commands.worker_inputs.worker_environment(account)`. It selects
+the account home and user, local runtime directory and session bus, C.UTF-8
 character locale and a fixed search path of `/usr/bin` followed by the account's
 `.local/bin`. Extra variables or changed values cause refusal.
+
+The command entry point collects the account, live environment, fixed path and
+platform. Before starting its pipeline the worker calls
+`khufu.adapters.commands.creation_host.probe_and_revalidate` with these inputs
+and the host observation function. It rejects changed settings on both sides of
+that probe. Treat `WorkerPolicyError` as a refusal and `WorkerInspectionError`
+as an inability to read host evidence.
 
 The adapter checks ownership, permissions and symbolic links in executable
 paths and compares file identities across fresh doctor probes. This assumes the
@@ -504,11 +511,20 @@ reserving any work and again under both locks before mutation. Treat a
 `Failure` as a refusal. Compare the second frozen request against the durable
 one. Unknown Boolean prerequisites cannot authorize creation even when doctor
 reports their raw values as observations. Missing lingering remains advisory.
+The `khufu.domain.preflight.unconfirmed` check returns the first mandatory
+Boolean prerequisite lacking positive evidence. Use `Report.failure_codes` for
+the ordered blocking findings. Worker and foreground checks share the same
+probe selection. The passive store reading must be positive even when cached
+evidence suggests a ready engine. The worker may check the Podman client
+version only after doctor admits it. Compare each tool pin with a fresh release
+reading from the shared doctor decoder. Missing version evidence blocks
+admission and revalidation. Build metadata is permitted, while a pre-release
+sharing the numeric core cannot satisfy a pin.
 
-Use `khufu.domain.bootstrap.authenticate` only for fresh creation. Its typed
-inputs carry public observations. The adapter must independently prove prior
-absence, attribute a full container ID to the committed creation intent and
-authenticate both namespace reads. Verify the private kubeconfig and its
+Use `khufu.domain.bootstrap.confirm_agreement` only for fresh creation. Its
+typed inputs carry public observations. The adapter must independently prove
+prior absence, attribute a full container ID to the committed creation intent
+and authenticate both namespace reads. Verify the private kubeconfig and its
 credentials before connecting. Read the other marker through the full node ID
 and node administrator context. Never construct both views from one response.
 
@@ -783,6 +799,47 @@ runs the protocol probe with closed input. Other wheel witnesses can reuse the
 
 ## Extending the host check
 
+Use `khufu.adapters.doctor.inspect_async` to run the admitted probe set in an
+existing event loop. The synchronous `inspect_host` wrapper calls the same
+function through `asyncio.run`.
+
+`khufu/adapters/host_files.py` reads bounded Linux metadata.
+`khufu/adapters/host_session.py` inspects existing manager and bus evidence.
+`khufu/adapters/commands/host.py` owns the command allow-list check, timeout
+and output parsing. Keep these adapters outside the pure domain.
+`khufu.domain.preflight` selects permitted probes and qualifies storage, log
+drivers, controller names and systemd scopes. Its scalar `Readings` mapping and
+string statuses preserve the public codes and diagnostic serialization. `Unmet`
+names filesystem and mapping failure values. Discard unrecognized process
+fields before presentation.
+
+`khufu.adapters.host_engine` reads the existing schema-one SQLite `DBConfig`
+graph driver for the selected root through a read-only immutable connection. It
+checks for journals and changed metadata around the query. The observation is
+advisory evidence for the instant sampled, never a transactional snapshot of a
+running engine. Match the filesystem device to mount information, inspect the
+pause scope, and use explicit log settings. A missing setting cannot be
+replaced with a distribution guess. Isolate configuration, database and process
+reads so an unavailable graph driver leaves the logging diagnosis intact.
+
+Use `host_metadata.directory` for ownership checks and `host_metadata.marker`
+for typed Linux markers. Only a missing entry proves absence. A failed metadata
+read leaves the observation unavailable. Boolean path predicates remain
+suitable when either result withholds a command or a text reading.
+
+Use `khufu.adapters.host_storage` for passive Podman store admission. It
+recognizes the default rootless layout and the observed Rocky Linux
+`catatonit -P` process by owner, executable inode, root UID mapping and exact
+arguments. Unknown layouts must withhold engine queries. These checks are a
+point-in-time observation. A process could still exit before invocation. Never
+use them as proof of cluster ownership.
+
+For
+[kind rootless prerequisites](https://kind.sigs.k8s.io/docs/user/rootless/),
+`host_files.packet_filters` combines the running kernel's configuration, loaded
+modules and installed IPv4 and IPv6 module files. A file on disk does not prove
+loading will succeed. Do not invoke a loader to test it.
+
 The console supplies UID and environment to `khufu.adapters.doctor.collect`.
 The resulting evidence separates metadata and tool availability from the pure
 `permitted` decision. Compose `inspect_host` with
@@ -801,18 +858,28 @@ the ordered check inventory, severity and remediation. The CLI adapter
 diagnostic redactor before building the existing machine response. Never send a
 diagnostic stream alongside that machine document.
 
-Use `loginctl` only for user properties. Query the login manager using
-`busctl --system --auto-start=no` for its unsigned stop delay. Withhold both
-commands unless an existing session and logind are observable. The effective
+Keep `loginctl` outside live admission because its default bus call can
+activate a service. Query the login manager using
+`busctl --system --auto-start=no` for its unsigned stop delay. Withhold the
+command unless an existing session and logind are observable. The effective
 `systemd-oomd` watch list can differ from unit preferences and depends on
 ancestor slices. Querying the daemon risks activation, so report
 `OOMD_UNAVAILABLE` until a non-activating effective observation is qualified.
 Treat ambiguous configuration, including rootless drop-ins, as unavailable and
-withhold Podman entirely.
+withhold Podman entirely. Check both `containers.rootless.d` and
+`containers.rootless.conf.d`, plus `storage.conf.d` at each configuration root.
+For explicit log and manager observations, pass the vendor, system and user
+roots to `host_engine.settings` in that order. Apply the system
+`containers.rootless.conf` after the system `containers.conf` and before the
+user file. A rootless override in an unknown location, an unreadable file or
+invalid syntax prevents qualification.
 
 Run `uv run --locked pytest -q tests/test_doctor*.py` for controlled probes.
 CmdMox is development-only. Separately test an installed wheel with closed
 stdin on a previously active local engine and with an isolated cold home.
 Record service ownership, child activity, changes in monitored paths and both
-output channels. Engine discovery can open local runtime files. Read-only
-describes the requested operations and excludes intentional repairs.
+output channels. The only permitted Podman invocation is `podman --version`
+after existing runtime and storage checks. Trace failures separately from
+successful opens. On Podman 5.8.2 the client attempts to create an existing
+runtime directory. It must return `EEXIST`. A successful creation fails the
+qualification.

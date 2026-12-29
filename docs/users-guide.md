@@ -47,6 +47,25 @@ or switches to rootful containers. When a prerequisite fails, `doctor` reports
 the supported value and a specific remediation that the maintainer applies
 explicitly.
 
+### Rootless networking and logging
+
+Doctor checks IPv4 and IPv6 tables and network address translation (NAT)
+support. Built-in and loaded support pass. An installed module that is absent
+from the running kernel gives an `_UNLOADED` failure. A disabled kernel option
+gives `_MISSING`. A lack of evidence gives `_UNAVAILABLE`. Ask the
+administrator to check these prerequisites. Doctor never loads modules. An
+unreadable link state can also leave routing unavailable.
+
+The `LOG_DRIVER_TAIL_RISK` warning means kind may miss startup messages with
+journald. If affected, use `k8s-file` for the invocation. Doctor never changes
+the host configuration. Empty remote selectors still select remote mode. Unset
+them before checking a local engine. A customized store or unrecognized pause
+process can leave Podman observations unavailable. Doctor requires a verified
+existing store before querying the client version. It obtains engine details
+from local configuration and metadata. If the selected store changes during
+inspection or a setting cannot be established, the corresponding check can
+remain unavailable. Doctor never initializes a store to fill in missing data.
+
 ### Reading a doctor report
 
 If you used a development build where `doctor` returned `COMMAND_UNAVAILABLE`,
@@ -61,16 +80,23 @@ summarizes the observations. Doctor does not apply the suggested fixes.
   `PATH`. Versions and positive resource counters are observations until a
   platform lock qualifies them. An observed value alone does not establish
   compatibility.
+- Pre-release tools produce an unavailable version finding. Use a stable
+  release. Build metadata such as Helm's Git identifier is allowed.
 - For a remote or ambiguous Podman connection, select the local rootless
   engine explicitly outside Khufu. Doctor skips engine queries on a cold store.
-  Do not initialize a store merely to obtain a diagnostic.
+  Unexamined connection or storage drop-ins also prevent the version probe. Do
+  not initialize a store merely to obtain a diagnostic.
 - A missing or unsafe XDG directory requires an existing directory owned by
   the invoking account with safe permissions. Doctor inspects the metadata and
-  available bytes without a test write.
+  available bytes without a test write. An unavailable directory observation
+  can mean a parent denies access. Check traversal permissions before creating
+  any directory. If storage inspection fails, independent logging findings
+  still apply.
 - Manager presence and user bus reachability are separate checks. Missing
-  lingering warns that logout can interrupt jobs. A missing stop delay means
-  the host did not expose the effective value. Never infer logout survival from
-  an unavailable value. Reboot interrupts jobs regardless of lingering.
+  lingering warns that logout can interrupt jobs. An inaccessible linger marker
+  produces `LINGERING_UNAVAILABLE`. A missing stop delay means the host did not
+  expose the effective value. Never infer logout survival from an unavailable
+  value. Reboot interrupts jobs regardless of lingering.
 - PID, inotify, controller and network findings describe local kernel state.
   The default IPv4 route must be enabled on an interface reporting `up`. Doctor
   checks overlay backing storage and reports disabled logging. Ask the host

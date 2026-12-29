@@ -838,7 +838,7 @@ wheel SHA-256
 `88fd2ff92cd96bf4d0059072372163b83c31c79f3dacd00578167eab679d9bee`. Ruff, ty,
 Pylint, DF12, Nose and the CodeScene delta passed. The task now uses 639 net
 Python lines, 130 configuration lines and 39 guide lines in ten non-plan files.
-The added tests still require full gates and hosted checks.
+The gate receipts for these tests follow below.
 
 [Nile Valley PR 212](https://github.com/leynos/nile-valley/pull/212) is an open
 aggregate-render harness precursor at
@@ -846,3 +846,38 @@ aggregate-render harness precursor at
 `30cff27b5299b9b8bb9da0ce91684f9e46e7785b`. Its local platform render suite
 passed. Shared fixture parity, an immutable release source and live
 qualification remain open. No production lock ships in this milestone.
+
+### Review 8174248579 and integration with PR #80
+
+Local formatting, format checking, type checking, lint, test, workflow
+contracts, audit, Markdown and Mermaid gates passed for
+`b2865af490e544a3b6eb591db2e4243e8fdc939a`. The suite passed 1212 tests. Audit
+excluded the unpublished local project. Logs are at
+`/tmp/<target>-khufu-pr76-roadmap-3.1.1-afbf95c1.out`.
+[CI](https://github.com/leynos/khufu/actions/runs/52448212735) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52448212746)
+passed for that head against the recorded base
+`f7dc5f458757f61eaa11e6c832dd5115b962008d`.
+
+The worktree merge uses PR #80 at `227d77dda5cfeb76075a691d3590a42ee436ab63`.
+The merge driver flagged concurrent edits to separate methods of `Creation`.
+Verified that construction compares the stored configuration directly with the
+immutable canonical `_BASELINE` string. Encoding decodes that string once
+before passing the effective mapping to `platform_encoding`. The helper retains
+the version-one preimage and rejects non-finite numbers.
+
+The focused command below passed 450 tests on staged tree
+`6a61cdc14157bb6bf594d7d5ba97f55ed0c408ca` before this receipt update. The
+installed wheel SHA-256 was
+`df8bbd7bab0fb5b1336d7746780103628f1edf3d55398bd2d78603dcd9d7b01c`. Full gates
+and hosted checks for this merge remain pending.
+
+```sh
+uv run --locked pytest -s -q tests/test_platform_lock*.py tests/test_platform_fingerprint.py \
+  tests/test_environment_create*.py tests/test_import_boundaries.py tests/test_substrate_fitness.py --tb=line
+```
+
+[Nile Valley PR 213](https://github.com/leynos/nile-valley/pull/213) is an open
+precursor at `f680f88be3ac049dab8512108ce34df84a846fe2`, based on PR 212 at
+`0cc2ee22f038c6823ed50f7a406d2305b8293c20`. Its source has not landed. Neither
+EP-M2 nor EP-M3 has qualified a populated lock.

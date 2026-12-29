@@ -3,7 +3,6 @@
 import asyncio
 import contextlib
 import io
-import json
 import os
 import re
 import typing as typ
@@ -16,7 +15,10 @@ if typ.TYPE_CHECKING:
     from khufu.domain.preflight import Readings
 
 _MAX_OUTPUT = 131072
-_VERSION = r"v?([0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5})(?:[+ -]|$)"
+_VERSION = (
+    r"v?([0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5})"
+    r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?: |$)"
+)
 _PREFIX = {"kind": "kind ", "kubectl": "Client Version: ", "helm": "", "podman": ""}
 
 
@@ -37,7 +39,7 @@ class _Capture(io.StringIO):
 
 
 def _version(program: str, text: str) -> Readings:
-    """Parse only a numeric release, excluding vendor suffixes.
+    """Observe a stable release, allowing build metadata such as Helm's Git ID.
 
     Returns
     -------
@@ -45,54 +47,11 @@ def _version(program: str, text: str) -> Readings:
         A version observation or no evidence.
     """
     if program == "podman":
-        text = json.loads(text)["Client"]["Version"]
+        prefix, separator, text = text.partition("podman version ")
+        if prefix or not separator:
+            return {}
     match = re.match(_PREFIX[program] + _VERSION, text.strip().partition("\n")[0])
     return {program.upper() + "_VERSION": match[1]} if match else {}
-
-
-def _storage(store: dict) -> bool | None:
-    """Require Podman's overlay driver on a recognized local backing store.
-
-    Returns
-    -------
-    bool | None
-        None when local storage cannot be established.
-    """
-    driver = store.get("graphDriverName")
-    if not isinstance(driver, str):
-        return None
-    if driver != "overlay":
-        return False
-    backing = store.get("graphStatus", {}).get("Backing Filesystem")
-    if not isinstance(backing, str):
-        return None
-    return backing in {"xfs", "extfs", "ext4", "btrfs"}
-
-
-def _info(text: str) -> Readings:
-    """Discard paths and arbitrary strings from the engine document.
-
-    Returns
-    -------
-    Readings
-        Recognized fixed engine state only.
-    """
-    data = json.loads(text)
-    host = data.get("host", {})
-    observations: Readings = {}
-    if host.get("serviceIsRemote") is True:
-        return {"PODMAN_LOCAL": False}
-    rootless = host.get("security", {}).get("rootless")
-    if isinstance(rootless, bool):
-        observations["PODMAN_ROOTLESS"] = rootless
-    if isinstance(host.get("cgroupManager"), str):
-        observations["PODMAN_CGROUP"] = host["cgroupManager"] == "systemd"
-    observations["STORAGE"] = _storage(data.get("store", {}))
-    if host.get("logDriver") in {"journald", "k8s-file", "json-file"}:
-        observations["LOG_DRIVER"] = host["logDriver"]
-    elif isinstance(host.get("logDriver"), str):
-        observations["LOG_DRIVER"] = False
-    return observations
 
 
 def _session(text: str) -> Readings:
@@ -136,8 +95,6 @@ def _parse(command: cuprum.SafeCmd, text: str) -> Readings:
     match command.argv[0]:
         case "--system":
             return _delay(text)
-        case "info":
-            return _info(text)
         case "show-user":
             return _session(text)
         case "--user":

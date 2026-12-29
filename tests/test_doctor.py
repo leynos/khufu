@@ -9,12 +9,12 @@ from pathlib import Path
 from unittest import mock
 
 import pytest
-from cmd_mox import CmdMox, Invocation
+from cmd_mox import CmdMox
 from hypothesis import given
 from hypothesis import strategies as st
 
 from khufu import console
-from khufu.adapters import doctor, host_files
+from khufu.adapters import doctor, host_files, host_storage
 from khufu.adapters.commands import ClusterTarget, host, namespace_query, probes
 from khufu.adapters.host_files import directory, subordinate
 from khufu.application.doctor import diagnose
@@ -28,18 +28,8 @@ if typ.TYPE_CHECKING:
     from khufu.domain.preflight import Readings
 
 
-INFO = {
-    "host": {
-        "security": {"rootless": True},
-        "cgroupManager": "systemd",
-        "logDriver": "k8s-file",
-        "serviceIsRemote": False,
-    },
-    "store": {"graphDriverName": "overlay"},
-}
 VECTORS = (
-    ("podman", ("version", "--format", "json"), '{"Client":{"Version":"5.4.0"}}'),
-    ("podman", ("info", "--format", "json"), json.dumps(INFO)),
+    ("podman", ("--version",), "podman version 5.4.0"),
     ("kind", ("version",), "kind v0.29.0 go1.24 linux/amd64"),
     (
         "kubectl",
@@ -86,34 +76,13 @@ def test_probes() -> None:
 @pytest.mark.parametrize("exit_code", [0, 7])
 def test_invocations(exit_code: int) -> None:
     """Run the entire read-only probe set against CmdMox executable shims."""
-
-    def podman(call: Invocation) -> tuple[str, str, int]:
-        """Route the two permitted engine requests.
-
-        Returns
-        -------
-        tuple[str, str, int]
-            Fixture streams and status.
-        """
-        reply = next(text for _, args, text in VECTORS[:2] if tuple(call.args) == args)
-        return reply, "private-canary", exit_code
-
     with CmdMox() as mox:
-        engine = (
-            mox
-            .mock("podman")
-            .times(2)
-            .with_env({"KUBECONFIG": "/dev/null"})
-            .runs(podman)
-        )
-        for program, args, output in VECTORS[2:]:
+        for program, args, output in VECTORS:
             mox.mock(program).with_args(*args).with_env({
                 "KUBECONFIG": "/dev/null"
             }).returns(stdout=output, stderr="private-canary", exit_code=exit_code)
         mox.replay()
         readings = asyncio.run(doctor.query(probes(os.geteuid())))
-    actual = [tuple(i.args) for i in engine.invocations]
-    assert actual == [args for _, args, _ in VECTORS[:2]], "Engine call drift"
     if exit_code:
         assert not readings, "Failed command produced an observation"
     else:
@@ -124,7 +93,7 @@ def test_invocations(exit_code: int) -> None:
         assert readings["PODMAN_VERSION"] == "5.4.0", "Missing version"
         assert readings["USER_MANAGER"] is True, "Degraded manager is reachable"
         assert readings["LINGERING"] is False, "Wrong guarantee"
-        assert readings["PODMAN_ROOTLESS"] is True, "Incorrect security assessment"
+        assert "PODMAN_ROOTLESS" not in readings, "Version inferred engine state"
     assert "private-canary" not in repr(readings), "Retained child diagnostic"
 
 
@@ -141,7 +110,7 @@ def test_rejection(tmp_path: Path, endpoint: str) -> None:
         denied = [
             mox.mock(p).times(0) for p in ("podman", "systemctl", "loginctl", "busctl")
         ]
-        for program, args, output in VECTORS[2:5]:
+        for program, args, output in VECTORS[1:4]:
             mox.mock(program).with_args(*args).returns(stdout=output)
         mox.replay()
         status = invoke(["doctor"], console.dispatch, stdout=out, stderr=err)
@@ -209,8 +178,7 @@ def test_cancel() -> None:
 def test_malformed() -> None:
     """Never expose arbitrary child output as an observation."""
     with CmdMox() as mox:
-        mox.mock("podman").times(2).returns(stdout="private-canary")
-        for program, args, _ in VECTORS[2:]:
+        for program, args, _ in VECTORS:
             mox.mock(program).with_args(*args).returns(stdout="private-canary")
         mox.replay()
         result = asyncio.run(doctor.query(probes(os.geteuid())))
@@ -251,13 +219,6 @@ def test_success(snapshot: SnapshotAssertion) -> None:
 def test_overrides(key: str, tmp_path: Path) -> None:
     """Never attempt an ambiguous connection."""
     assert doctor.local_engine(tmp_path, {key: "other"}, ()) is False, "Override"
-
-
-def test_store(tmp_path: Path) -> None:
-    """A cold home stays empty and uninitialized."""
-    state_seen = doctor._active_store(tmp_path, tmp_path, os.geteuid(), os.environ)
-    assert state_seen is False, "Uninitialized engine probed"
-    assert not list(tmp_path.iterdir()), "Created runtime state"
 
 
 def test_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -348,37 +309,82 @@ def test_nested_capacity(used: str | None, expected: int | None) -> None:
         assert host_files._capacity() == expected, "Incorrect delegated headroom"
 
 
-def test_stale_pause(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A dead pause process invalidates an otherwise complete store."""
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
+def test_stale_pause(tmp_path: Path) -> None:
+    """Differentiate an unrelated live PID from a vanished process."""
     state = tmp_path / "libpod/tmp"
     state.mkdir(parents=True)
+    state.parent.chmod(0o700)
     (state / "alive").touch()
     store = tmp_path / "containers/storage"
     store.mkdir(parents=True)
     (store / "db.sql").touch()
     pid = state / "pause.pid"
-    pid.write_text(str(os.getpid()), encoding="ascii")
-    state_seen = doctor._active_store(tmp_path, tmp_path, os.geteuid(), os.environ)
-    assert state_seen is True, "Live fixture rejected"
-    pid.write_text("999999999", encoding="ascii")
-    state_seen = doctor._active_store(tmp_path, tmp_path, os.geteuid(), os.environ)
-    assert state_seen is None, "Dead pause process accepted"
-
-
-def test_remote_info() -> None:
-    """Remote tool output cannot certify any local property."""
-    response = {"host": {"serviceIsRemote": True, "logDriver": "journald"}}
-    assert host._info(json.dumps(response)) == {"PODMAN_LOCAL": False}, "Remote data"
+    pid.write_text("42", encoding="ascii")
+    proc = tmp_path / "42"
+    proc.mkdir()
+    binary = tmp_path / "catatonit"
+    binary.touch()
+    (proc / "exe").touch()
+    selection = host_storage.PausePaths(tmp_path, binary)
+    observed = host_storage.store_state(store, tmp_path, os.geteuid(), selection)
+    assert observed is False, "Recycled PID accepted"
+    pid.write_text("43", encoding="ascii")
+    missing = host_storage.store_state(store, tmp_path, os.geteuid(), selection)
+    assert missing is None, "Vanished process accepted"
 
 
 def test_warm_selection() -> None:
-    """Only proven local, active store evidence permits the engine."""
-    readings: Readings = {"XDG_RUNTIME": True, "PODMAN_LOCAL": True}
+    """Run the permitted command and prove its observation reaches policy."""
+    readings: Readings = {"XDG_RUNTIME": True, "PODMAN_LOCAL": True, "STORAGE": True}
     source = doctor.Evidence(
-        1000, readings, set(), active_store=True, available={"podman", "kind"}
+        os.geteuid(),
+        readings,
+        {"loginctl"},
+        active_store=True,
+        available={"podman", "loginctl", "kind"},
     )
-    assert doctor.permitted(source) == {"podman", "kind"}, "Active store ignored"
-    for state in (None, False):
-        readings["PODMAN_LOCAL"] = state
-        assert doctor.permitted(source) == {"kind"}, "Unsafe Podman probe"
+    with CmdMox() as mox:
+        denied = [mox.mock("loginctl").times(0)]
+        mox.mock("podman").with_args("--version").returns(stdout=VECTORS[0][2])
+        mox.mock("kind").with_args("version").returns(stdout=VECTORS[1][2])
+        mox.replay()
+        report = diagnose(doctor.inspect_host(source))
+    assert not any(tool.invocations for tool in denied), "Unsafe process launched"
+    codes = {item.code: item.observed for item in report.findings}
+    assert codes["KIND_VERSION_OBSERVED"] == "0.29.0", "Permitted observation lost"
+    assert codes["PODMAN_VERSION_OBSERVED"] == "5.4.0", "Client version lost"
+    assert codes["PODMAN_STORE_OK"] == "True", "Store observation lost"
+
+
+def test_hidden_parent(tmp_path: Path) -> None:
+    """Withhold XDG and store findings when the parent denies traversal."""
+    runtime = tmp_path / "runtime"
+    runtime.mkdir(mode=0o700)
+    uid = os.geteuid()
+    assert directory(runtime, uid, private=True) is True, "Invalid runtime fixture"
+    with (
+        mock.patch.object(os, "stat", side_effect=PermissionError),
+        mock.patch.object(os, "lstat", side_effect=PermissionError),
+    ):
+        observed = directory(runtime, uid, private=True)
+        store = host_storage.store_state(
+            tmp_path, runtime, uid, host_storage.PausePaths()
+        )
+    assert observed is None, "Inaccessible directory reported missing"
+    assert store is None, "Unreadable store reported inactive"
+
+
+@pytest.mark.parametrize(
+    "suffix",
+    ["-alpha.0", "-rc.1+gabc", "-dev", "+", "+gabc..xyz", "+gabc/xyz"],
+)
+def test_unqualified_version(suffix: str) -> None:
+    """Never project a pre-release or malformed build as a stable release."""
+    sample = f"kind v0.32.0{suffix} go1.26.3 linux/amd64"
+    assert not host._version("kind", sample), "Unqualified version became stable"
+
+
+def test_build_metadata() -> None:
+    """A stable release can carry valid build metadata without leaking it."""
+    observed = host._version("helm", "v4.1.1+g5123004.build-2")
+    assert observed == {"HELM_VERSION": "4.1.1"}, "Build metadata changed the pin"

@@ -560,12 +560,34 @@ observations rather than inferring readiness from a distribution version. Khufu
 uses a per-invocation container-configuration overlay where supported; any
 host-level fix remains an explicit user action.
 
+Implementation note, 27 December 2026. Until an effective, non-activating
+observation of memory-pressure policy is qualified, doctor reports
+`OOMD_UNAVAILABLE`. It reads the effective login manager stop delay only via
+`busctl --system --auto-start=no` on an existing session. File metadata
+supplies lingering. Only a missing marker for a uniquely identified local
+account establishes disabled lingering. Inaccessible metadata leaves the
+observation unavailable. Ambiguous rootless configuration, including drop-ins,
+withholds Podman. A verified active default store permits the client-only
+version flag. Doctor reads existing store and process metadata for the engine
+facts because even an informational engine query can initialize state. Unknown
+layout or changing evidence cannot authorize a probe. These observations never
+establish cluster ownership or authorize mutation.
+
 ### 8.2. kind on rootless Podman
 
 Khufu sets `KIND_EXPERIMENTAL_PROVIDER=podman` in the controlled command
 environment and uses a delegated user scope for cluster creation where
 required. The environment fingerprint includes the effective cluster
 configuration and the qualified node image digest.
+
+The kind v0.32.0 candidate uses a single control plane with the API on
+`127.0.0.1` and an automatically assigned port, Pod range `10.244.0.0/16`,
+Service range `10.96.0.0/16` and an empty `dnsSearch`. Resolve the effective
+configuration once in the domain so admission and worker checks hash the same
+representation. The worker searches `/usr/bin` before the account's
+`.local/bin`. See
+[frozen creation inputs](developers-guide.md#frozen-creation-inputs) for the
+exact selection and revalidation rules.
 
 ### 8.3. Kubeconfig and target identity
 
@@ -575,6 +597,14 @@ merges into or changes `~/.kube/config`. Before any mutation, Khufu verifies
 the provider node container identity, the API-server certificate authority (CA)
 fingerprint, and the recorded environment marker UID. Name prefixes are a
 convenience, not an authorization.
+
+At bootstrap only, record the UID of the fresh cluster's `kube-system`
+namespace as its marker. Require prior absence, creation-correlated node
+identity and agreement between independent node-admin and private-client reads.
+The adapters authenticate the observations. The domain compares them and the
+application records readiness transactionally. Task 2.1.3 owns subsequent
+target checks. Matching observations of an existing cluster cannot establish
+fresh creation.
 
 ### 8.4. Image build and transport
 

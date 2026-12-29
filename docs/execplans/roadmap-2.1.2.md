@@ -489,7 +489,149 @@ search path also refused before dispatch. No creation was attempted. This is
 installed refusal evidence only. The actual supervised worker, successful
 creation, authentication and teardown remain unqualified.
 
+### Hosted executable selection repair, 27 December 2026
+
+Run `52147633375` on `1b30b62f206bdbbc0df8643a8fbca3b204c92c31` failed
+`test_selection` after 978 passes. The old fixture selected the runner's
+`/usr/bin/printf` for all five tools. Its trust check refused that path. The
+log does not establish which path component failed.
+
+The replacement checks five distinct fixture inodes, including precedence over
+a shadow `printf`. Only ancestors above the fixture root are isolated.
+Production selection and trust checks are unchanged. Reversing the search order
+and omitting ancestor checks in separate scratch runs each failed the test.
+Restoring both passed. The two creation suites passed 62 cases. The worker
+suite passed 19 cases under SlipCover 1.1.0 with two xdist workers and one
+pytest assertion-rewrite warning. The test change adds 32 net Python lines
+within the approved allowance. Integrated gates and hosted confirmation remain
+pending for this repair.
+
 Revision 1, 2026-12-27 — Initial draft for independent review.
 
 Revision 2, 2026-12-27 — Bind identity to two authenticated observations,
 require atomic readiness and distinguish refusal from positive qualification.
+
+### Integrate passive doctor observations
+
+PR #80 at `633c013da2ff4101a05ea5d42b866263e9e4c299` failed hosted runs
+52149382553 and 52149382554 at the recycled-PID assertion in
+`test_stale_pause`. Both runs reported 993 passes and one failure. Integrate
+doctor parent `cc8e05a1fc335fff9e4bc82b2754a49a91c325a4`. Its deterministic
+fixture binds a test-owned process tree and executable, separating a recycled
+PID from a missing process independently of host storage configuration.
+
+Preserve the parent's domain selection policy and its passive store evidence.
+Route the synchronous doctor through the same asynchronous implementation as
+the worker. The old worker oracle required Podman info and the old version
+subcommand. It failed against the admitted client-only flag. Replace that
+expectation with the exact four version vectors. A second red control showed
+that an ambiguous store reading could pass admission. Require a positive
+Boolean at submission and under worker checks. Unknown and inactive stores now
+withhold Podman and prevent the creation pipeline. Retain the previous worker
+executable selection and trust checks. Share ordered blocking codes through the
+doctor report after the duplication gate identified two copies.
+
+The focused commands below passed on the resolved tree. Bypassing pause
+identity in memory reproduced the exact recycled-PID failure with exit 1.
+Restoring the check passed the storage override control. The combined suite
+passed 197 tests and one snapshot. The pinned duplication check passed. The
+Python delta against the integrated doctor is 1,566 net lines. Full gates,
+hosted confirmation and real-host qualification remain separate obligations.
+
+```sh
+export UV_PYTHON=3.14
+CONTAINERS_STORAGE_CONF=/nonexistent uv run --locked pytest -q \
+  tests/test_doctor.py::test_stale_pause tests/test_doctor_rootless.py::test_pause_identity \
+  tests/test_creation_host.py::test_selection tests/test_creation_host.py::test_unverified_store
+uv run --locked pytest -q tests/test_doctor*.py tests/test_host_engine.py \
+  tests/test_creation_host.py tests/test_bootstrap.py tests/test_environment_create*.py
+```
+
+### Pre-merge review at e35f9e9
+
+Review 8126149154 assessed 633c013. Integration at e35f9e9 adds a mandatory
+positive store predicate. Cover all 23 predicates against an independent
+inventory. Separate the account and environment values, executable trust and
+revalidation, and distinguish operating system failures from policy refusals.
+Name the bootstrap comparison for agreement only. Preserve the domain's
+canonical fingerprint preimage per the earlier decision. Moving the effective
+configuration to a command adapter would make admission depend on that adapter
+or introduce two normalization paths. Derive canonical bytes from the validated
+input without mutable defaults. The two isolated worker units and design notes
+bring the scoped delta against cc8e05a to 18 files excluding this plan,
+including 1,795 net Python lines. Keep the existing allowances and all host
+constraints.
+
+The renamed bootstrap comparison first failed the original implementation with
+a missing function. All 23 independent admission and direct predicate cases now
+pass. Removing SUBUID from the mandatory tuple in memory defeated both tests.
+Removing the worker's positive-evidence check independently defeated the
+ambiguous CGROUP_V2 case. Both negative controls exited 1. After restoration,
+the creation, bootstrap, import and substrate suites passed 274 cases. The new
+`probe_and_revalidate` function replaces `revalidate`. Use
+`creation.current_worker()` to collect production account, platform, live
+environment and path inputs. The previous installed probe described above used
+the older worker interface.
+
+### Worker reconstruction and installed refusals
+
+Local gates for `f7dc5f458757f61eaa11e6c832dd5115b962008d` passed 1,053 tests
+and eight snapshots. Hosted `act-validation` run `52152930701` and `lint-test`
+run `52152930650` both passed that head.
+
+The subsequent extraction of the evidence-to-request comparison from
+`probe_and_revalidate` raised the module's CodeScene score from 9.66 to 10.00.
+The same 274 focused cases passed, as did Ruff and ty.
+
+Repeating the offline procedure with the same lock on CPython 3.14.7 produced
+these wheel SHA-256 digests:
+
+- Published branch head `f7dc5f4`, built from `git archive`:
+  `96694d17c415844ab517cceb56cad2e53f356ccb12db900701bfd948c31f5551`.
+- Staged package tree `368493ccd0c756713ddf8d09a2e147f58ec98318`:
+  `f3fe34820b6f2282e2576ef92435485809386044932f007cc68705e234f10e0c`.
+
+Outside the checkout, `python -I` checked installed module provenance, derived
+the environment from
+`worker_inputs.worker_environment(current_worker().account)` and selected all
+five tools. The first assertion expecting only disabled forwarding failed. Both
+installations then confirmed the exact admission report for `episodic` and
+`ghillie` with exit 3, `IP_FORWARD_UNSUPPORTED`, `IP_TABLES_UNLOADED`,
+`IP6_TABLES_UNLOADED`, `IPTABLE_NAT_UNLOADED` and `IP6TABLE_NAT_UNLOADED`.
+Freezing the default topology reproduced the `721137b6` fingerprint above. Each
+call to `creation.check_worker(request)` refused the prerequisites and
+independently refused a replaced search path. These checks used the consumer
+names only. They created no cluster and provide no supervised execution,
+consumer adoption or teardown evidence.
+
+### Assessment 8127812397 on 86a7de0
+
+Eight cases first failed because the shared doctor decoder promoted
+pre-releases of kind, Helm, kubectl and Podman to the pinned releases. Both
+admission and the worker accepted each substitution. Test with one tool changed
+at a time after admitting the normal output. Clear every simulated version
+first so a withheld observation cannot leave a previous value behind. The
+worker must request fresh readings again. The parser belongs to task 2.1.1.
+Reuse its stable release observation for both checks.
+
+Integrated PR 78 at `c909ae9a75b79b2e86932d383ffb192380d77cbb`. The creation,
+bootstrap, import, substrate and doctor module controls passed 327 cases and
+one snapshot. The delta covers 18 non-plan files and 1,862 net Python lines.
+Package tree `55cab288ccf083d5d11fae7400e27c7bfb5fecbc` produced wheel SHA-256
+`de80e1804b69fb988f10bb069a2673729a4362e96aa4219eda3cf6d46e73b630` with the
+same offline procedure and lock.
+
+From the `pr80-releases` lease outside the checkout, run
+`venv/bin/python -I pins.py` and `venv/bin/python -I probe.py`. Both exited
+zero. The former supplied controlled readings with actual release formats,
+including Helm's Git suffix. Admission and worker revalidation accepted those
+readings and independently refused each tool with an inserted `-rc.1`. The
+latter exercised the installed `creation.check_worker` against fresh host
+probes. It reproduced the five prerequisite failures and the changed search
+path refusal above for both consumer names. These are isolated Python
+observations only. No cluster was created and neither consumer ran.
+
+EP-M1 still needs positive execution through normal installed supervised worker
+resolution on a suitable rootless host. Live delegation comparison, retention
+after partial failure, cancellation, authenticated readiness and teardown
+remain open. No host configuration was changed.

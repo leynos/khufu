@@ -26,8 +26,9 @@ def admit(name: str, readings: Readings, platform: str) -> Creation | Failure:
     """
     report = diagnose(readings)
     if report.failed:
-        failed = (f.code for f in report.findings if f.status == "failed")
-        return Failure(Exit.HOST_PREREQUISITE, "HOST_PREREQUISITE", ", ".join(failed))
+        return Failure(
+            Exit.HOST_PREREQUISITE, "HOST_PREREQUISITE", ", ".join(report.failure_codes)
+        )
     if prerequisite := unconfirmed(readings):
         return Failure(
             Exit.HOST_PREREQUISITE,
