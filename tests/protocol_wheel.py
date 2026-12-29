@@ -72,40 +72,20 @@ def _verify(name: str) -> None:
     print(name, "smoke")
 
 
-async def capture(
-    *argv: str | Path, env: dict[str, str] | None = None
-) -> tuple[int, str, str]:
-    """Exercise installed dispatch on real pipes with no available input.
-
-    Returns
-    -------
-    tuple[int, str, str]
-        Exit status, standard output and diagnostics for a fixed test vector.
-    """
-    child = await asyncio.create_subprocess_exec(
-        *argv,
-        env=env,
-        stdin=asyncio.subprocess.DEVNULL,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
-    try:
-        out, err = await child.communicate()
-    finally:
-        if child.returncode is None:
-            child.kill()
-            await child.wait()
-    return await child.wait(), out.decode(), err.decode()
-
-
 async def _child(*argv: str, installed: bool = False) -> tuple[int, str, str]:
-    """Run a fresh installed interpreter for one invocation.
+    """Exercise installed dispatch, for example await _child("doctor", "-h").
 
     Returns
     -------
     tuple[int, str, str]
-        The status, output and diagnostic from the real pipes.
+        Exit status and both captured streams.
     """
+    # Isolated Python omits the script directory. Expose only test helpers.
+    sys.path.insert(0, str(Path(__file__).parent))
+    try:
+        from protocol_child import capture
+    finally:
+        sys.path.pop(0)
     command = [sys.executable, "-I", __file__, "--child"]
     if installed:
         command = [str(Path(sys.executable).with_name("khufu"))]
@@ -207,24 +187,42 @@ async def _boundaries() -> bool:
     return True
 
 
+async def _app_help() -> bool:
+    """Verify installed help after an Episodic operand.
+
+    Returns
+    -------
+    bool
+        True only for clean output selecting app get.
+    """
+    status, out, diagnostic = await _child("app", "get", "episodic", "-h")
+    if any((status, diagnostic)):
+        return False
+    return json.loads(out)["result"]["commands"] == ["app get"]
+
+
 async def _pipes() -> bool:
     """Check that errors and generated help stay on separate channels.
 
     Returns
     -------
     bool
-        True only after both child processes meet their contracts.
+        True only after all child processes meet their contracts.
     """
     status, out, err = await _child("doctor", "--unknown=wheel-canary")
     if not _input_error(status, out, err):
         return False
-    status, out, diagnostic = await _child("plan", "create", "--help")
-    if (status, diagnostic) != (0, ""):
+    if not await _app_help():
         return False
-    if any(marker in err + out for marker in ("\\u001b", "\x1b")):
+    status, out, diagnostic = await _child(
+        "plan", "create", "--app", "ghillie", "--help"
+    )
+    if any((status, diagnostic)):
+        return False
+    if any(("\\u001b" in err + out, "\x1b" in err + out)):
         return False
     help_text = json.loads(out)["result"]["help"]
-    return "--suite" in help_text and "smoke" in help_text
+    return all(("--suite" in help_text, "smoke" in help_text))
 
 
 async def _paging() -> bool:

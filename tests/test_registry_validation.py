@@ -1,4 +1,9 @@
-"""Protect registry preflight and example ownership against valid-looking edits."""
+"""Protect registry preflight and example ownership against valid-looking edits.
+
+Exercise the invariants in khufu.cli.descriptors and the khufu.cli.registry
+preflight that rejects malformed leaves before allocating a parser. Also
+check that well-formed examples retain their expected argument bindings.
+"""
 
 import dataclasses as dc
 import string
@@ -12,9 +17,11 @@ from hypothesis import strategies as st
 
 from khufu.cli import registry
 from khufu.cli.descriptors import COMMANDS, VOCABULARY, validate
-from khufu.cli.examples import matches
+from khufu.cli.examples import aligned, matches
 
 if typ.TYPE_CHECKING:
+    import collections.abc as cabc
+
     from khufu.cli.descriptors import Command, Parameter
 
 PLAN = next(item for item in COMMANDS if item.path == ("plan", "create"))
@@ -23,6 +30,8 @@ PLAN = next(item for item in COMMANDS if item.path == ("plan", "create"))
 @pytest.mark.parametrize(
     ("change", "diagnostic"),
     [
+        ({"examples": PLAN.examples[:1]}, r"Invalid command example.*plan.*create"),
+        ({"expected": PLAN.expected[:1]}, r"Invalid command example.*plan.*create"),
         (
             {"parameters": (*PLAN.parameters, VOCABULARY["identifier"])},
             "Invalid parameter order",
@@ -138,3 +147,22 @@ def test_boolean_binding(key: str, *, flag: bool) -> None:
     for actual, other in ((flag, number), (number, flag)):
         assert matches({key: actual}, ((key, actual),)), "Identical binding rejected"
         assert not matches({key: actual}, ((key, other),)), "Type drift accepted"
+
+
+def test_alignment() -> None:
+    """Require one expectation for each example and at least one pair."""
+    assert not aligned((), ()), "Empty catalogue leaf"
+    assert not aligned(PLAN.examples[:1], PLAN.expected), "Extra expectation"
+    assert not aligned(PLAN.examples, PLAN.expected[:1]), "Missing expectation"
+    assert aligned(PLAN.examples, PLAN.expected), "Valid examples refused"
+
+
+def test_vocabulary_is_read_only() -> None:
+    """A failed replacement leaves the catalogue and its validator in agreement."""
+    original = VOCABULARY["json"]
+    # Simulate a caller that disregards the static read-only contract.
+    unsafe = typ.cast("cabc.MutableMapping[str, object]", VOCABULARY)
+    with pytest.raises(TypeError):
+        unsafe["json"] = dc.replace(original, flag="--replaced")
+    assert VOCABULARY["json"] is original, "Replaced parameter"
+    assert original in PLAN.parameters, "Catalogue lost its original definition"

@@ -7,6 +7,7 @@ still exposes both consumer smoke examples after the command exits.
 
 import asyncio
 import contextlib
+import sys
 import tempfile
 import typing as typ
 from pathlib import Path
@@ -56,7 +57,9 @@ def test_installed_context(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
         _require_success(probe, tmp_path)
 
         monkeypatch.chdir(tmp_path)
-        runtime = SimpleNamespace(prefix=str(python.parents[1]), executable=str(python))
+        runtime = SimpleNamespace(
+            path=sys.path, prefix=str(python.parents[1]), executable=str(python)
+        )
         monkeypatch.setattr(protocol_wheel, "sys", runtime)
         _check_installed_controls(tmp_path, python.parents[1])
 

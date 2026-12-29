@@ -1,7 +1,7 @@
 # 1.4.4. Expose command metadata and the installed workflow skill
 
-Status: Local and hosted gates passed at `6b0625a`. PR #65 must land before
-final integration verification and merge. Formal review remains open.
+PR #67 integrated #65 at `516a057`. The nine local gates and both hosted checks
+passed at `90e6b98`. Review and reconciliation after #65 lands remain open.
 
 ## Purpose
 
@@ -46,10 +46,11 @@ can be empty. Never hard-code example applications as available.
 ## Tolerances
 
 Measure with `git diff --cached --numstat` against the integrated predecessor.
-Allow 465 implementation lines for descriptor facts, projection, resource
-lookup and dispatch, 915 lines for tests and snapshots, and 150 lines for skill
-and guides. Exclude this plan. Keep individual files under 400 lines. Reuse
-locked dependencies and existing CI. Reassess a breach, missing public dispatch
+The review of the discovery and observability boundaries below supersedes the
+original limits. Against `6ad1a2f`, allow 630 production lines and 1,120 test
+lines. The skill and guide allowance started at 150 lines and gained eight
+guide lines. Exclude this plan. Keep files under 400 lines. Reuse locked
+dependencies and existing CI. Reassess a breach, missing public dispatch
 interface or conflicting contract before proceeding. Record any revision here
 and obtain expert review for changed design assumptions.
 
@@ -765,9 +766,188 @@ removed search permission on its own scratch directory, verified a real
 The lead approved 950 test and fixture lines for these filesystem controls.
 Against `6ad1a2f`, the revision adds 949 net test and fixture lines and 446
 production Python lines. Ruff, ty, Pylint, DF12 and duplication checks passed.
-The focused run below passed 135 tests including the installed checks. Full
-gates and hosted results for this repair remain pending.
+The focused run below passed 135 tests including the installed checks.
 
 ```sh
 uv run --locked pytest -q tests/test_{console_context,protocol_channels,installed_context}.py --tb=short
 ```
+
+### Skill access repair verification
+
+PR #67 head `9e7658deb464d2410e1293958cb42f59b11b749c` has local gate tree
+`1ae849bc55fea29b2b47ba7b9192ff0921cab505` with predecessor
+`6ad1a2f7cd13da51b5b234561f46c5f3cda2f39f`. All nine Make targets exited zero
+in sequence. Logs are `/tmp/<target>-khufu144-skills.out` for `fmt`,
+`check-fmt`, `typecheck`, `lint`, `test`, `test-workflow-contracts`, `audit`,
+`markdownlint` and `nixie`. Pytest passed 631 tests and six snapshots in 83.60
+seconds with one worker. The audit excluded the unpublished local package
+`khufu-cli` 0.1.0.
+
+GitHub merged that head into `67ba1171e385c014e21b6f6d1606c47e2b88c99a` for
+both hosted runs. This newer predecessor includes additional Episodic tests. On
+that merge, `5a74e4bd145fac95d4f0d693a3a7409ccf1fd63f`,
+[CI](https://github.com/leynos/khufu/actions/runs/52152303487) reported 786
+passes, six snapshots, one warning and 97.80% coverage. Its separate workflow
+suite passed 84 cases.
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52152303548) also
+passed 786 tests and six snapshots. Refresh the observability warning and
+repeat integration checks against the landed PR #65 revision.
+
+### Review of the discovery and observability boundaries
+
+Against parent `6ad1a2f`, the lead approved 630 production and 1,120 test
+lines, including one private context paging module. Keep the public page shape
+and the existing cursor revision. Use explicit collection names for record
+costs and rendering. Inject the locator, retain the real symlink failure, and
+prove that the two inspections do not write, contact a network or read a clock.
+Repeat the installed, paging and console suites.
+
+Production fault reporting depends on roadmap 1.3.3 and a configured private
+handler. Until then the installed process has no approved diagnostic sink. Keep
+that part of the observability review open. A test observer can prove the
+bounded classification and channel isolation but cannot establish production
+delivery.
+
+The revision reuses the labelled entry and context page from PR #79 `f66980a`
+without its later application details. The console still exposes the existing
+context callable. Explicit locators let tests exercise a real symbolic link
+loop and an injected permission failure. Both calls reach the locator. The test
+observer receives exactly `INTERNAL_ERROR`, `skill-path` and `operation`.
+Byte-identical stderr and empty stdout demonstrate channel isolation. Neither
+fault class nor private paths go to a new destination. Recording separate
+private categories remains dependent on 1.3.3.
+
+Six new or revised controls failed before injection and passed afterwards. In a
+separate process, injecting each of `os.write`, `socket.getaddrinfo` and
+`time.monotonic` at dispatch triggered the guard for both commands. The guards
+cover Python filesystem, socket and clock calls during the two queries. They do
+not restrict the protocol's own stream writes.
+
+```sh
+.venv/bin/python -m pytest -q -s tests/test_{agent_context,context_pages,console_context,protocol_channels}.py \
+    tests/test_{installed_context,import_boundaries}.py --tb=short
+cs delta --staged 6ad1a2f
+```
+
+The focused suite passed 270 tests and one snapshot. A repeat isolated
+installation from staged tree `e53f2c91abbca811c0d49a8360779a6a69f6bfa3` passed
+the standalone protocol probe with wheel SHA-256
+`bf28277e11b3aa2b78b511ef0804ca11c5d18e28fd965502332731870d2bf425`. The
+corresponding logs are `/tmp/r67-focused.out`, `/tmp/r67-installed.out` and
+`/tmp/r67-mutations.out`. Ruff, ty, Interrogate, Pylint, DF12, Nose, Ambrleaks,
+Skylos and Vulture passed. CodeScene found no issues and scored the four
+changed Python files 10.00. The delta totals 506 production Python lines, 27
+packaged Markdown lines and 999 test and fixture lines.
+
+### Shared-page review and current candidate evidence
+
+CodeRabbit assessment `khufu-67-fe3212a-m1` reviewed PR #67 at head
+`fe3212a8ad983fe705a30fd0c7796dd34e392054` against base
+`6ad1a2f7cd13da51b5b234561f46c5f3cda2f39f` (plan blob
+`36bd14710b27c63b0f0e0fd75bb4449d66df9abb`). It found no implementation defect
+in the inspected EP-M1 scope and requested this evidence update. The assessment
+confirmed that record charging delegates to shared page selection and cursors,
+and the tests cover overlap, continuation, and the three wire boundaries in
+both views. Hostile selector combinations are covered in console tests. The
+installed executable probe checks an unknown selector; the malformed-option
+probe is a protocol fixture, not an installed executable test.
+
+The nine local gates passed against commit
+`fe3212a8ad983fe705a30fd0c7796dd34e392054`, whose complete tree is
+`b32f6bf118a4e7a4c4f499bac7263363b202c991`. PR head
+`502f750f1c26c1db5ef2f3422e460f42b2845038` is a later documentation-only commit
+that changes this ExecPlan; the review reports a distinct complete tree with
+prefix `54ebfb4`. Its runtime, tests, and package trees match `fe3212a`, but
+the complete trees do not. The pytest gate command was
+
+```sh
+PYO3_USE_ABI3_FORWARD_COMPATIBILITY=1 python3 scripts/uv_gate.py run -- pytest -v -n 1
+```
+
+It passed 634 tests and six snapshots in 63.93 seconds. The nine logs are
+`/tmp/<gate>-khufu-pr76-roadmap-1.4.4-b32f6bf.out` for `fmt`, `check-fmt`,
+`typecheck`, `lint`, `test`, `test-workflow-contracts`, `audit`,
+`markdownlint`, and `nixie`. All nine completed successfully; the audit found
+no known vulnerabilities. Hosted checks on the later PR head
+`502f750f1c26c1db5ef2f3422e460f42b2845038` were also successful:
+[CI](https://github.com/leynos/khufu/actions/runs/52449624280) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52449624199).
+Both tested synthetic merge `a49e0ea` of that head into `c29894f`; CI reported
+789 tests, six snapshots, and 97.73% coverage. The checks do not qualify the
+standalone head against the requested base, and the previous local Markdown
+checks do not cover the new design-document edits in this revision.
+
+The assessment did not run repository code, rebuild a wheel, reproduce local
+gates, or verify its digest. The installed exact-byte probe used the installed
+handler with in-memory streams, not the executable for those cases. A test
+observer confirms bounded classification and channel isolation but not
+production diagnostic delivery; that still depends on 1.3.3 and a configured
+private handler. A separate real permission-denial probe is recorded above but
+was not reproduced during this assessment.
+
+At the latest live check, PR #65 remained open at head
+`c29894f0fcdbf875060a5a463dcc57ac45ec67eb`, with its Act Validation and CI
+checks successful. After #65 lands, restack and rerun integrated qualification
+on the exact landed predecessor. Recheck pre-merge findings: developer
+documentation, domain architecture, and observability warnings remain stale in
+this record, and their details were not available to the assessment.
+
+Revision note: this addendum records assessment `khufu-67-fe3212a-m1`,
+exact-tree local gates, hosted synthetic-merge checks, and assessment limits.
+The remaining work is integrated qualification after #65 lands and a refreshed
+review of the outstanding warnings.
+
+### Developer-documentation warning on PR head 502f750
+
+The Developer Documentation pre-merge warning on head
+`502f750f1c26c1db5ef2f3422e460f42b2845038` identified missing module roles in
+§5.2, missing public-ID and cursor contracts in §10.5, the skill filesystem
+error distinction, and the private diagnostic observer deferral. It also
+reported that the record had incorrectly equated the prior gated tree with the
+complete PR head. This update adds those design details and distinguishes the
+exact gated commit `fe3212a` and tree
+`b32f6bf118a4e7a4c4f499bac7263363b202c991` from the ExecPlan-only follow-up
+`502f750`, whose complete tree is reported with prefix `54ebfb4`. The runtime,
+test, and package trees are unchanged between those commits; the complete trees
+differ. No ADR was changed. The documentation gates recorded above cover those
+design changes.
+
+This revision reconciles the opening status and tolerances with the review
+record. The capability inventory describes command effects. Enforcement belongs
+to the executing services. Delivery to a private diagnostic handler still
+depends on the integration of task 1.3.3.
+
+### Integrate the shared process helper
+
+Integrate PR #65 at `516a057` into `f4478fe`. Retain both registry
+documentation changes. Reuse the predecessor's bounded process capture for both
+the isolated protocol child and the installed console. Exercise both paths with
+the installed and source tests before repeating the nine gates. Recount the
+unchanged tolerances against this parent.
+
+The merge retained both console and isolated script invocation through the
+shared capture helper. Against `516a057`, the net change comprises 497
+production Python lines, 1,003 test and fixture lines and 131 guide and skill
+lines. The 31 design and three roadmap lines are unchanged from `f4478fe`. The
+merged descriptor module has 399 lines.
+
+```sh
+uv run --locked pytest -q tests/test_{console_context,protocol_channels,installed_context,protocol_wheel}.py
+uv run --locked pytest -q tests/test_{command_registry,registry_validation}.py
+uv run --locked pytest -q tests/test_installed_context.py tests/test_protocol_wheel.py::test_installed_protocol
+```
+
+Running the first two selections together passed 219 cases. The installed
+context double lacked the module search path required for the helper import.
+The separate wheel probe exceeded its 20-second timeout. After supplying the
+interpreter path list to the double, both installed tests passed in 43.26
+seconds. The latter took 14.80 seconds with its original timeout. Scoped Ruff
+and ty checks passed. Repeat all nine gates on this integration.
+
+The nine sequential gates passed with 865 tests, six snapshots and 145 boundary
+cases. Logs use `/tmp/<gate>-khufu-roadmap-1.4.4-staged-543b60ac.out`.
+Formatting the plan changed the staged tree `543b60ac` to the published tree
+`9f8ccfa219b26f86e32c941ea39463c518ecc088`.
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52518823359) and
+[CI](https://github.com/leynos/khufu/actions/runs/52518823301) passed on
+`90e6b98`. The earlier installed evidence remains scoped to its wheel.

@@ -1,21 +1,23 @@
 """Immutable CLI vocabulary shared by the parser and command introspection.
 
-Examples are argv tokens without the executable name. Schema references
-identify logical contracts for later schema generation. The Example and
-Bindings types and the aligned and example helpers come from khufu.cli.examples.
+Examples omit the executable. Schema references identify logical contracts.
+khufu.cli.examples supplies Example, Bindings, aligned and example. The parser
+and khufu.cli.agent_context consume Command, Effect and ordered Parameter
+records. _Inputs.parameters() resolves required arguments, leaf options,
+submission controls and common flags in signature order. The execution,
+network, local_write and cluster_write flags describe potential effects
+independently of the primary effect and dry-run mode.
 
-The parser and khufu.cli.agent_context consume Command records with an Effect
-and ordered Parameter entries. During construction, _Inputs.parameters()
-resolves required arguments, leaf options, submission controls and common
-flags in signature order. The execution, network, local_write and cluster_write
-flags describe potential process execution, network access, local changes
-and cluster changes independently of the primary effect and dry-run mode.
+Construction and preflight share frozen parameters and submission controls
+to prevent drift. Unbalanced quotes in paths or examples raise ValueError
+during tokenization, before descriptor validation or parser allocation.
 """
 
 import dataclasses as dc
 import enum
 import re
 import shlex
+from types import MappingProxyType
 
 from khufu.cli.examples import SMOKE_PLANS, Bindings, Example, aligned, example
 
@@ -93,7 +95,7 @@ _PARAMETERS = (
     _option("limit", int),
     Parameter("suite", "--suite", choices=("contract", "smoke", "integration")),
 )
-VOCABULARY = {item.name: item for item in _PARAMETERS}
+VOCABULARY = MappingProxyType({item.name: item for item in _PARAMETERS})
 COMMON = ("json", "no_input")
 _OBSERVE = ("wait", "wait_timeout")
 SUBMISSION = (*_OBSERVE, "timeout", "idempotency_key", "dry_run")

@@ -1,7 +1,7 @@
 # 1.4.3. Bound complete responses and resume ordered results
 
-Status: Local and hosted gates passed for the 097867c increment. Formal review
-and integration after PR #64 lands remain open.
+Status: Local and hosted gates passed for `67ba117`. Formal review and
+integration after PR #64 lands remain open.
 
 ## Purpose and conformance basis
 
@@ -594,6 +594,24 @@ follow in execution order.
 The later documentation checks used
 `/tmp/<target>-khufu-roadmap-1.4.3-evidence.out`.
 
+### Developer documentation review on PR #65
+
+At head `6ad1a2f7cd13da51b5b234561f46c5f3cda2f39f` against `roadmap-1.4.2`,
+hosted CI run 52145302884 (`lint-test`) and Act Validation run 52145302913
+passed. CodeRabbit's first issue comment, ID 8121913559, was updated at
+`2026-12-27T17:39:33Z`. Its Developer Documentation row remains the sole
+warning. The design text still called exit 70 only an internal defect, omitted
+the pagination and cursor contract, and did not state the machine stream
+framing rule or the shared log and response byte budget.
+
+This documentation repair records the existing protocol in §10.2–10.4 and
+clarifies that the complete UTF-8 JSON document, including its LF, is measured
+against the same 65,536-byte budget used for aggregate log records. The
+developer and user guides must retain matching classifications. Reconcile this
+warning against the updated design before changing readiness; the hosted checks
+above cover the pre-repair head and must be refreshed after the documentation
+changes.
+
 ### Hosted verification at `097867c`
 
 The assessed head was `097867c832981bb1881d7b39e820d3faff96e773` against
@@ -607,3 +625,69 @@ review before merging this increment.
 
 Keep the roadmap item unchecked until that verification passes. Refresh the
 saved Unit Architecture pre-merge result before deciding readiness.
+
+### Integrate PR #64 at f4fe5fa
+
+Merge `origin/roadmap-1.4.2` at `f4fe5fa0460a599618f0d446cf7076a70ce7b8e1` into
+`5ccd971695d7bc5494a7057cfd7cf7aefd9fd07f` with
+`git merge --no-ff --no-commit origin/roadmap-1.4.2`. Preserve the registry
+help argument validator alongside pagination and bounded rendering. Keep the
+parent wheel checks for help after an Episodic operand and a Ghillie option,
+plus the existing list, report, byte-limit and replay probes. Keep the channel
+tests within 400 lines by avoiding redundant local variables.
+
+The following selection passed 259 tests and five snapshots.
+
+```sh
+uv run --locked pytest -q tests/test_bounds*.py tests/test_page_identity.py \
+  tests/test_protocol*.py tests/test_command_registry.py tests/test_registry_validation.py --tb=short
+cs delta --staged --error-on-warnings f4fe5fa
+```
+
+The staged delta reported no new CodeScene findings. The code and fixture delta
+against the new parent is 1,258 net lines within the 1,260 allowance. The
+isolated build and locked installation above from exported index tree
+`2b0cc779fbbe9fbe2f7b9f1819d6054dc9098026` yielded wheel SHA-256
+`7ec5c0f800d82eec2d6835dd450a65f8b724584ed7bee8773224a04902e0ab4f`. Running the
+installed interpreter with `-I` and closed stdin from outside the checkout
+exited zero. Both consumer smoke bindings, paging, wire boundaries, invalid
+input and generated help passed. No live application was exercised.
+
+### Integrated gate results at `67ba117`
+
+PR #65 head `67ba1171e385c014e21b6f6d1606c47e2b88c99a` has local gate tree
+`325b348e27b078a31e46c027805997bd1d6bf6d7`. All nine Make targets exited zero
+in sequence. Logs are `/tmp/<target>-khufu-pr76-roadmap-1.4.3-f4fe5fa.out` for
+`fmt`, `check-fmt`, `typecheck`, `lint`, `test`, `test-workflow-contracts`,
+`audit`, `markdownlint` and `nixie`. With one worker, pytest passed 652 tests
+and five snapshots in 56.69 seconds. The audit excluded the unpublished local
+package `khufu-cli` 0.1.0.
+
+[CI](https://github.com/leynos/khufu/actions/runs/52151308366) passed 84
+workflow cases and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52151308408)
+passed 652 tests. Both checked out `1f806ecb9cecbc1a663cbfb975cda2c563856514`,
+a merge into `f4fe5fa0460a599618f0d446cf7076a70ce7b8e1`. Refresh the user and
+developer documentation warnings. Keep 1.4.3 unchecked until PR #64 lands and
+the integrated candidate passes fresh gates and PR verification.
+
+### Registry integration at `2da68da`
+
+The merge with #64 at `01ab148` retains one child-process capture helper for
+both uv and installed-wheel probes. All 16 focused cases passed. The nine local
+gates passed with 728 tests and five snapshots.
+[CI](https://github.com/leynos/khufu/actions/runs/52512352803) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52512352768)
+passed. The predecessor still needs to land before final qualification.
+
+### Scope reconciliation against `01ab148`
+
+The lead missed a five-line overrun when integrating the shared child capture
+helper. Running `git diff --shortstat 01ab148 386bbf4 -- khufu tests` gives
+1,313 insertions and 48 deletions, including 26 fixture lines. Compared with
+the 1,258-line increment against `f4fe5fa`, the shared child module adds 16 net
+lines, the wheel probe saves ten and its test adds one. Production counts are
+unchanged. Retain the shared capture path for both probes and revise the code
+and fixture ceiling to exactly 1,265 net lines against `01ab148`. The two
+guides account for 97 net lines. Recount against the landed parent before
+closing the task.
