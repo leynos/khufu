@@ -1113,3 +1113,20 @@ At `29bd4692` the DF12 lint gate rejected a large inline assertion (R9108).
 Select the four public summary fields from the independent Episodic fixture and
 compare the complete single-row page. All three terminal checks, scoped DF12
 rules, Ruff and ty passed after this change.
+
+### Terminal qualification at 328bd6a
+
+Against `5187598`, staged tree `f016aec5` passed the following gates in order
+and was published as `328bd6a78a9e43ee3c9791580adb5731661170ef`.
+
+```sh
+make fmt && make check-fmt && make typecheck && make lint
+PYTEST_XDIST_WORKERS=1 make test && make test-workflow-contracts
+make audit && make markdownlint && make nixie
+```
+
+All nine exited zero, with 1,143 tests and ten snapshots. Hosted runs
+`52550406125` and `52550406068` passed. CodeScene found no issues. The
+temporary comparison has 23 non-plan paths and 168 net documentation lines.
+Recount and repeat integrated coverage, installed consumer qualification and
+gates after landing the combined predecessor. Formal review remains open.
