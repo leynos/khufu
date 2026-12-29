@@ -1732,3 +1732,29 @@ controller changes.
 A successful preview cannot verify a target, authorize a mutation, or prove
 readiness. Keep child output private. Acquire the actual worker lock and repeat
 authenticated observations before any future install or upgrade.
+
+## Removing the Episodic extraction fixture in 3.3.2
+
+Keep the temporary PostgreSQL code under `tests/`. Use the source witness only
+with the pinned Git archive in the
+[extraction plan](execplans/roadmap-2.3.4.md). The private adapter checks the
+consumer's actual renderers. Its in-memory sink and controlled ownership
+receipts cannot authorize a live mutation.
+
+Use a private per-run SQLite file under the caller's environment lock. The
+startup journal commits intent before each create and writes only identity
+receipts. Reopen it with the same authenticated scope after interruption. Never
+repeat an uncertain create or infer its UID from a later lookup. Observe each
+confirmed identity again and remove only with a matching UID precondition.
+Missing evidence leaves recovery pending.
+
+- Prove shared CNPG parity on the same Episodic image and chart, including
+  repeat migration to the expected head, database readiness, writable object
+  storage, smoke tests and the profile/template round trip.
+- Remove `tests/episodic_bootstrap.py`, `tests/episodic_postgres.py`,
+  `tests/episodic_postgres_source.py`, `tests/episodic_startup.py`,
+  `tests/fixtures/episodic/bootstrap.toml`, their lifecycle tests and feature.
+  Remove extraction-only test dependencies after checking other consumers.
+- Retain public contract refusal coverage. Check the registry, built wheel,
+  installed parser and remaining tests for fixture imports and entry points.
+  The public Postgres contract continues to describe shared service needs.

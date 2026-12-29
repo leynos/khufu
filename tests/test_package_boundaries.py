@@ -88,6 +88,13 @@ def test_installed_boundaries() -> None:
         with zipfile.ZipFile(wheel) as archive:
             expected = {f"khufu/{layer}/__init__.py" for layer in LAYERS}
             assert expected <= set(archive.namelist()), "Missing layer in wheel"
+            for member in archive.namelist():
+                assert not member.startswith("tests/"), "Packaged test tree"
+                assert "episodic_postgres" not in member, "Packaged extraction fixture"
+                if member.endswith("/entry_points.txt"):
+                    assert b"episodic_postgres" not in archive.read(member), (
+                        "Public extraction entry point"
+                    )
         python = root / ".venv/bin/python"
         _require_success(
             _builder(sys.executable)("-m", "venv", "--without-pip", ".venv"), root
@@ -99,6 +106,7 @@ def test_installed_boundaries() -> None:
 import importlib.util
 import sys
 assert importlib.util.find_spec("espresso") is None
+assert importlib.util.find_spec("tests") is None
 for layer in sys.argv[1:]:
     importlib.import_module("khufu." + layer)
 assert "espresso" not in sys.modules

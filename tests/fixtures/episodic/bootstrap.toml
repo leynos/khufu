@@ -1,0 +1,3 @@
+# Test-only facts from Episodic 93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c.
+manifest_sha256 = "1beaf9e0a208060f0aa955c684159cd4f5fcb40d591451a38ff2ee1d237323de"
+data_mount = "/var/lib/postgresql/data"
