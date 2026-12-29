@@ -1,11 +1,12 @@
 """Exercise the discovery console with the shared generated command registry.
 
-The scenario in tests/features/app_discovery.feature covers read-only inventory
-and paging. Additional checks exercise pin refusal before access, selected
-checkout isolation and the public contract shared with agent context.
+Exercise read-only paging, checkout isolation and the public contract shared
+with agent context. Pin ordering is covered by test_discovery_boundary.
 """
 
+import functools
 import json
+import os
 import socket
 import typing as typ
 from pathlib import Path
@@ -15,20 +16,34 @@ import pytest
 from pytest_bdd import given, scenario, then, when
 
 from khufu import console
+from khufu.adapters.candidate import selection
 from khufu.adapters.workspace import WorkspaceFile
+from khufu.application.workspace import Discovery
 from khufu.cli.descriptors import COMMANDS
 from khufu.domain.workspace import Toolchain
 from khufu.schemas.bounds import Page, select_page
 from khufu.schemas.envelope import Success
-from khufu.schemas.workspace import decode
+from khufu.schemas.workspace import WorkspaceError, decode
 from tests.discovery_state import checkout_state, expected_contract, use_local_workspace
-from tests.test_console_context import _invoke
+from tests.test_console_context import _invoke as invoke_console
 from tests.test_contract_discovery import _checkout
 
 if typ.TYPE_CHECKING:
     from syrupy.assertion import SnapshotAssertion
 
 PIN = Toolchain("khufu-cli", "0.1.0", "a" * 64, "b" * 64)
+_invoke = functools.partial(
+    invoke_console,
+    main=functools.partial(
+        console.main,
+        discovery=Discovery(
+            lambda: WorkspaceFile.locate(
+                Path(os.environ.get("KHUFU_WORKSPACE", "khufu.workspace.toml"))
+            ),
+            lambda: PIN,
+        ),
+    ),
+)
 
 
 def test_absent(
@@ -36,11 +51,11 @@ def test_absent(
 ) -> None:
     """Only absence implies an empty inventory."""
     local = use_local_workspace(monkeypatch, tmp_path)
-    assert json.loads(_invoke(capsys, 0, "app", "list"))["result"]["items"] == [], (
-        "Unexpected applications"
-    )
+    assert (
+        json.loads(invoke_console(capsys, 0, "app", "list"))["result"]["items"] == []
+    ), "Unexpected applications"
     local.write_bytes(b"")
-    _invoke(capsys, 2, "app", "list")
+    invoke_console(capsys, 2, "app", "list")
 
 
 @pytest.fixture
@@ -70,7 +85,6 @@ release_lock_sha256 = "{PIN.release_lock_sha256}"
         encoding="utf-8",
     )
     monkeypatch.setenv("KHUFU_WORKSPACE", str(target))
-    monkeypatch.setattr(console, "selection", lambda _: PIN)
     return tmp_path
 
 
@@ -177,20 +191,6 @@ def _alter_workspace(root: Path, before: bytes, after: bytes) -> None:
     path.write_bytes(original.replace(before, after))
 
 
-def test_pin_first(
-    workspace: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """Mismatch must precede even a single checkout access."""
-    monkeypatch.setattr(WorkspaceFile, "checkout", pytest.fail)
-    _alter_workspace(workspace, b"0.1.0", b"0.1.1")
-    err = json.loads(_invoke(capsys, 5, "app", "get", "episodic"))["error"]
-    assert err["code"] == "TOOLCHAIN_PIN_MISMATCH", "Wrong classification"
-    assert err["field"] == "/toolchain/version", "Lost mismatched field"
-    monkeypatch.setattr(console, "selection", lambda _: None)
-    missing = json.loads(_invoke(capsys, 2, "agent-context"))["error"]
-    assert missing["code"] == "MISSING_TOOLCHAIN_IDENTITY", "Wrong selection error"
-
-
 def test_wrong_application(workspace: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """A valid checkout under the wrong mapping must produce a safe conflict."""
     _alter_workspace(workspace, b"episodic =", b"other =")
@@ -241,9 +241,9 @@ release_lock_sha256 = "{PIN.release_lock_sha256}"
 def test_unselected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A missing selection cannot attest its own workspace pin."""
     monkeypatch.setenv("KHUFU_CANDIDATE_WHEEL", str(tmp_path))
-    assert console.selection({}) is None, "Read an ambient candidate"
-    with pytest.raises(console.WorkspaceError):
-        console.selection({"KHUFU_CANDIDATE_WHEEL": str(tmp_path)})
+    assert selection({}) is None, "Read an ambient candidate"
+    with pytest.raises(WorkspaceError):
+        selection({"KHUFU_CANDIDATE_WHEEL": str(tmp_path)})
 
 
 def test_sibling_mapping(workspace: Path) -> None:

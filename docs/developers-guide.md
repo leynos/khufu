@@ -722,13 +722,24 @@ containment or provenance checks in individual consumers.
 
 ## Selecting local discovery inputs
 
-Only the console entry point reads the environment. It passes the path and
-mapping in `_Settings` to the dispatcher. `KHUFU_WORKSPACE` defaults to
-`khufu.workspace.toml` in the current directory. For local verification, set
-both `KHUFU_CANDIDATE_WHEEL` and `KHUFU_CANDIDATE_RELEASE_LOCK` as described in
-the [user procedure](users-guide.md#inspect-a-local-application-candidate).
-Setting either variable selects a candidate and requires both. Verify the wheel
-against the installed `khufu-cli` distribution before reading any checkout. The
+The console entry point binds the workspace path, process environment and
+distribution lookup to two zero-argument callables. Pass these to
+`khufu.application.workspace.Discovery`. Its `contracts` method locates the
+source first and selects a candidate only for a present workspace. Reuse this
+service for both application queries and agent context. The latter must verify
+a configured workspace even for the index, since application names are part of
+the published inventory. An absent workspace yields an empty inventory and
+preserves the command index. Calling `dispatch` without discovery dependencies
+returns `COMMAND_UNAVAILABLE` for these operations. The
+`khufu.cli.discovery.discover` function maps discovery errors to bounded public
+failures. Never substitute unverified records after an error.
+
+`KHUFU_WORKSPACE` defaults to `khufu.workspace.toml` in the current directory.
+For local verification, set both `KHUFU_CANDIDATE_WHEEL` and
+`KHUFU_CANDIDATE_RELEASE_LOCK` as described in the
+[user procedure](users-guide.md#inspect-a-local-application-candidate). Setting
+either variable selects a candidate and requires both. Verify the wheel against
+the installed `khufu-cli` distribution before reading any checkout. The
 candidate adapter uses the standard metadata API for this lookup. Only adapter
 tests substitute a controlled distribution. A failed filesystem lookup becomes
 a classified error without the exception text, which might disclose checkout

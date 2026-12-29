@@ -20,10 +20,11 @@ from unittest import mock
 import pytest
 
 from khufu import console
+from khufu.application.workspace import Discovery
 from khufu.cli.protocol import Invocation, invoke
 from khufu.cli.registry import build_app, parse_request
 from khufu.schemas.bounds import Page
-from khufu.schemas.envelope import Success
+from khufu.schemas.envelope import Failure, Success
 from khufu.skills import workflow
 
 if typ.TYPE_CHECKING:
@@ -35,7 +36,7 @@ def _invoke(
     capsys: pytest.CaptureFixture[str],
     expected: int,
     *args: str,
-    locator: cabc.Callable[[], Path] = workflow.skill_path,
+    main: cabc.Callable[[], int] = console.main,
 ) -> str:
     """Require the expected exit and a single output channel.
 
@@ -46,7 +47,7 @@ def _invoke(
     """
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(sys, "argv", ["khufu", *args])
-        assert console.main(locator=locator) == expected, "Unexpected console exit"
+        assert main() == expected, "Unexpected console exit"
     out, err = capsys.readouterr()
     if expected:
         assert not out, "Failure produced stdout"
@@ -129,7 +130,9 @@ def test_missing_resource(
     if directory:
         (tmp_path / "SKILL.md").mkdir()
     locator = functools.partial(workflow.require_skill, tmp_path / "SKILL.md")
-    err = _invoke(capsys, 4, "skill-path", locator=locator)
+    err = _invoke(
+        capsys, 4, "skill-path", main=functools.partial(console.main, locator=locator)
+    )
     assert str(tmp_path) not in err, "Private directory exposed"
     assert json.loads(err)["error"]["code"] == "SKILL_UNAVAILABLE", "Wrong failure"
 
@@ -191,7 +194,13 @@ def test_private_skill_fault(
         lookup = mock.Mock(wraps=functools.partial(workflow.require_skill, skill))
     else:
         lookup = mock.Mock(side_effect=PermissionError(errno.EACCES, str(skill)))
-    public = _invoke(capsys, 70, "skill-path", "--json", locator=lookup)
+    public = _invoke(
+        capsys,
+        70,
+        "skill-path",
+        "--json",
+        main=functools.partial(console.main, locator=lookup),
+    )
     lookup.assert_called_once_with()
     assert public.count("\n") == 1, "Additional diagnostics"
     assert str(tmp_path) not in public, "Leaked filesystem error"
@@ -229,7 +238,9 @@ def test_read_only_inspection(command: str) -> None:
         ):
             for name in names:
                 guard.setattr(module, name, forbidden)
-        outcome = console.dispatch(request, locator=lookup)
+        outcome = console.dispatch(
+            request, locator=lookup, discovery=Discovery(lambda: None, forbidden)
+        )
     forbidden.assert_not_called()
     if command == "agent-context":
         lookup.assert_not_called()
@@ -259,3 +270,15 @@ def test_unconfigured_context(
     result = json.loads(_invoke(capsys, 0, *args))
     assert not result["truncated"], "Default index lost records"
     assert result["result"] == expected, "Ambient settings changed the index"
+
+
+@pytest.mark.parametrize(
+    "argv", [["agent-context"], ["app", "list"], ["app", "get", "episodic"]]
+)
+def test_unwired_discovery(argv: list[str]) -> None:
+    """Missing dependencies cannot certify an empty workspace."""
+    result = console.dispatch(parse_request(build_app(), argv))
+    assert isinstance(result, Failure), "Unconfigured discovery was accepted"
+    assert result.code == "COMMAND_UNAVAILABLE", (
+        "Unconfigured discovery looked configured"
+    )

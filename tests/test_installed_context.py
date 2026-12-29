@@ -239,14 +239,14 @@ def _forbidden_read(python: Path, root: Path) -> None:
     inject = """
 import runpy, sys
 from pathlib import Path
-from khufu import console
+from khufu.application import workspace
 
-inspect = console.inspect_workspace
+inspect = workspace.inspect_workspace
 def read_both(*args, **kwargs):
     Path("ghillie/.khufu.toml").resolve().read_bytes()
     return inspect(*args, **kwargs)
 
-console.inspect_workspace = read_both
+workspace.inspect_workspace = read_both
 sys.argv = sys.argv[1:]
 runpy.run_path(sys.argv[0], run_name="__main__")
 """

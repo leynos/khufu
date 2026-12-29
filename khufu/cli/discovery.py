@@ -9,10 +9,15 @@ import hashlib
 import json
 import typing as typ
 
+from khufu.domain import workspace
 from khufu.schemas.bounds import Page
+from khufu.schemas.contract_fields import ContractError
 from khufu.schemas.envelope import Exit, Failure, Success
+from khufu.schemas.workspace import WorkspaceError, inspection_failure
 
 if typ.TYPE_CHECKING:
+    from khufu.application.workspace import Discovery
+    from khufu.cli.registry import Request
     from khufu.domain.contract import Contract
 
 
@@ -108,3 +113,27 @@ def public_contract(
         fixtures=contract.checks.fixtures,
     )
     return result
+
+
+def discover(request: Request, discovery: Discovery) -> tuple[Contract, ...] | Failure:
+    """Classify discovery without disclosing operating system error details.
+
+    Returns
+    -------
+    tuple[Contract, ...] | Failure
+        Verified inputs for projection or a bounded public error.
+    """
+    identifier = request.values.get("identifier")
+    try:
+        return discovery.contracts(identifier if isinstance(identifier, str) else None)
+    except OSError:
+        return WorkspaceError("").failure
+    except (
+        workspace.MissingIdentityError,
+        workspace.PinMismatchError,
+        workspace.ApplicationMismatchError,
+        workspace.UnavailableWorkspaceError,
+    ) as error:
+        return inspection_failure(error)
+    except (WorkspaceError, ContractError) as error:
+        return error.failure

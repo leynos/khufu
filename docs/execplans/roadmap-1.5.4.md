@@ -1020,3 +1020,53 @@ The earlier comparison left 36 test lines and eight guide lines. Allow up to
 1,120 net test lines, 180 guide lines and 24 non-plan files for explicit
 configuration and call-order tests. Retain the 500 production-line limit.
 Recount against `5187598` and repeat after landing.
+
+### Discovery boundary evidence
+
+On `543d654`, the three new `test_unwired_discovery` cases failed. The index
+and listing returned data and detail reported a missing application. Explicit
+discovery now distinguishes missing dependencies from a configured lookup
+finding no workspace. The application service locates the source, then selects
+the independent candidate before reading the declaration. Context and
+application queries check the same pin before any checkout. The command layer
+maps errors without emitting the operating system message.
+
+The first integrated selection passed 369 cases. The installed sibling-read
+mutation still addressed the old console import and exited 1 before the trap.
+Move that injection to the application workspace module. The repaired test
+requires exit 70 and the expected private-access classification. An unrelated
+import failure cannot satisfy it.
+
+```sh
+uv run --locked pytest -s -q tests/test_installed_context.py tests/test_app_discovery.py tests/test_console_context.py \
+  tests/test_agent_context.py tests/test_context_pages.py tests/test_workspace*.py tests/test_import_boundaries*.py \
+  tests/test_candidate_verification.py tests/test_contract_pages.py tests/test_discovery_boundary.py \
+  tests/test_protocol_wheel.py::test_installed_protocol --tb=short
+```
+
+Staged tree `b4106cad9c66f55b09c611db6c638a4b23926e1e` passed 370 cases and
+four snapshots, including both installed probes. Scoped Ruff, ty and CodeScene
+delta checks passed. A separate wheel build from the exported tree produced
+SHA-256 `c2639fc62c43488f0045549caa7acb98f2630f0814d6405f9064065dcfdfb89d`. The
+net comparison against `5187598` covers 22 non-plan files with 412 production
+Python lines, 1,057 test Python lines, 37 fixture lines and 163 documentation
+lines. Repeat all nine gates and hosted qualification.
+
+The full suite on `53c0dbcc` passed 1,140 tests and ten snapshots. Lint failed
+because the mismatched and absent pin checks duplicated the invocation setup.
+Bind the console and capture fixture once and keep separate assertions for exit
+5 and exit 2. This reduces the net Python test count to 1,046. Scoped Ruff, ty
+and the following checks passed. The Nose report no longer identifies the
+discovery boundary test. Repeat the full gates.
+
+```sh
+.tools/nose/nose query tests --format json
+uv run --locked pytest -q tests/test_{discovery_boundary,console_context,app_discovery}.py --tb=short
+```
+
+The focused tests passed 105 cases and two snapshots.
+
+After sharing the invocation setup, all nine local gates passed at `4baf8c6e`
+with 1,140 tests and ten snapshots. The formatter updated this plan. The
+discovery service and CLI classification change still require hosted review and
+qualification against the landed parents.
