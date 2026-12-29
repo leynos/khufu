@@ -25,7 +25,8 @@ def refuse_directory_sync(patch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         OSError
             Failed directory sync.
         """
-        if os.path.samestat((tmp_path / "khufu").stat(), os.fstat(fd)):
+        private = tmp_path / "khufu"
+        if private.exists() and os.path.samestat(private.stat(), os.fstat(fd)):
             raise OSError
         sync(fd)
 

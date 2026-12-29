@@ -82,8 +82,12 @@ def _directory(root: Path, *, create: bool) -> cabc.Generator[int]:
             fd = os.open("/", _DIRECTORY)
             stack.callback(os.close, fd)
             for name in (*root.parts[1:], "khufu"):
+                parent = fd
                 fd = _child(fd, name, create=create)
                 stack.callback(os.close, fd)
+                # An existing entry may belong to a racing or failed initializer.
+                if create:
+                    os.fsync(parent)
         except NotADirectoryError:
             raise UnsafeStorageError from None
         _check(os.fstat(fd), _PRIVATE_DIR)
@@ -134,7 +138,8 @@ def _read(directory: int) -> model.Records:
     try:
         info = os.fstat(fd)
         _check(info, _PRIVATE_FILE)
-        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        kind_and_links = (stat.S_IFMT(info.st_mode), info.st_nlink)
+        if kind_and_links != (stat.S_IFREG, 1):
             raise UnsafeStorageError
         with os.fdopen(fd, "rb", closefd=False) as stream:
             raw = stream.read(_LIMIT + 1)

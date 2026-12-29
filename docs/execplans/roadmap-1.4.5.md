@@ -924,3 +924,27 @@ prove persistence by reopening. Remove parent sync in an export to prove the
 controls fail. Exercise reads and replacement independently. Repeat the nine
 gates above and hosted checks. On failure retain existing data, report storage
 failure and withhold the repair. No power-loss simulation is claimed.
+
+At `f8a0573`, three nested parent failure cases did not raise. Creation now
+registers each child for cleanup before syncing its pinned parent, even on a
+retry. The existing final sync fixture assumed the private directory already
+existed, causing a premature exit 6 in the command test. It now waits for the
+matching directory identity. The command still requires exit 10 and a visible
+record after replacement.
+
+The snapshot check compares the pair of file type and link count with a singly
+linked regular file, following the owner and mode check. This keeps both
+conditions and restores the adapter CodeScene score from 9.38 to 10.
+
+Scoped Ruff formatting, lint and ty passed. Running the following command
+passed 85 tests and one snapshot.
+
+```sh
+uv run --locked pytest -q tests/test_profile_durability.py tests/test_profiles.py tests/test_profiles_bdd.py --tb=short
+```
+
+In separate runs against an isolated index export, removing the parent sync
+failed all three injected parent faults. Removing the final sync failed the
+three retry sequences and the indeterminate outcome assertion. The change
+brings the net Python count against `90e6b98` to 2,571 lines. Full gates and
+hosted qualification remain pending.

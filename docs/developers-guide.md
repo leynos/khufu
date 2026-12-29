@@ -594,6 +594,12 @@ get detached values. Keep the versioned storage codec private to the adapter.
 The list revision covers sorted names because no other content appears in a
 page.
 
+Profile creation syncs each pinned parent after opening its child, including
+existing entries that a competing or interrupted creator may have left
+unsynced. A failure here prevents publication. Reads never sync directories.
+After replacement, failure to sync the private directory instead raises
+`IndeterminateWriteError`. Reopen the profile before deciding whether to retry.
+
 The `FileProfiles` constructor accepts a byte source for staging identities.
 Production uses `secrets.token_bytes` for 16 random bytes. The adapter owns the
 prefix and hexadecimal encoding. Use deterministic bytes in collision tests
