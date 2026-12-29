@@ -618,3 +618,14 @@ from parser construction, operations and rendering need the same bounded
 internal response. The private observer receives the stage and canonical
 command only alongside the fixed code. It may fail independently. Never expose
 exception text or write an additional response.
+
+### Registry integration qualification
+
+The merge at `01ab14878acce1f3a634dc9d0f5b6f2e1721baf2` integrated `f311f84`
+and preserved the single response boundary. On tree
+`d056c02d70fb6df7463195389a4af3645fc335d0` all nine gates passed, including 648
+tests, four snapshots and 145 boundary checks. The audit excludes the
+unpublished local project. CodeScene found no issues against this parent. Both
+[hosted tests](https://github.com/leynos/khufu/actions/runs/52511470410) and
+[workflow validation](https://github.com/leynos/khufu/actions/runs/52511470438)
+passed. Repeat qualification against the landed registry.
