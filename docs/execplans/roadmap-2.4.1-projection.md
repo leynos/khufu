@@ -231,7 +231,7 @@ module names must be verified at implementation time because the integrated
 base may rename the application projection files.
 
 ```sh
-uv run --locked pytest -q tests/test_plan_projection.py tests/test_plan_digest.py tests/test_plan_domain.py
+uv run --locked pytest -q tests/test_plan_projection.py tests/test_plan_bindings.py
 uv run --locked pytest -q tests/test_chart_bindings.py
 make fmt
 make check-fmt
@@ -280,7 +280,7 @@ uv build --offline --wheel --python 3.14 --no-sources --out-dir "$r/wheel"
 UV_PROJECT_ENVIRONMENT="$r/env" uv sync --offline --locked --no-install-project --python 3.14
 uv pip install --offline --python "$r/env/bin/python" --no-deps "$r"/wheel/*.whl
 (cd "$r/run" && "$r/env/bin/python" -I -m pytest --import-mode=importlib -q \
-  tests/test_plan_projection.py tests/test_plan_digest.py tests/test_plan_domain.py \
+  tests/test_plan_projection.py tests/test_plan_bindings.py \
   tests/test_chart_bindings.py)
 KHUFU_ENV="$r/env" "$r/env/bin/python" -I - <<'PYTHON'
 import os
@@ -309,9 +309,9 @@ overwrite or relabel consumer evidence.
 ## Progress
 
 - [x] Review the existing semantic digest and application resolution contract.
-- [ ] Confirm the eleven `Check` fields, four `Selection` values and typed
+- [x] Confirm the eleven `Check` fields, four `Selection` values and typed
   refusal mapping against the exact integrated base.
-- [ ] Add same-snapshot public binding projection and property tests.
+- [x] Add same-snapshot public binding projection and property tests.
 - [ ] Verify both pinned chart witnesses against their exact receipts.
 - [ ] Qualify the installed wheel and record gate evidence.
 
@@ -355,3 +355,26 @@ Pending implementation and integrated consumer evidence.
 - `docs/execplans/roadmap-2.4.1.md`, especially EP-M1 and consumer witnesses.
 - `docs/khufu-design.md`, sections 4–15 cited above.
 - `docs/terms-of-reference.md`, version 0.1.
+
+### Projection evidence on the integrated candidate
+
+The initially missing projection failed import. The first chart comparison
+failed thirteen mismatch controls. Mutable contract input also failed before
+the immutable byte check. The implementation now decodes and hashes the same
+bytes. One projection only consumes authorizations that the check planner
+matched. The other compares verified public metadata before freezing.
+
+The ordered projection passed 19 cases including valid examples for all eleven
+fields. Removing each field separately, changing each selection component,
+dropping refusal, changing order, consuming unused approvals and including raw
+inputs produced 21 failing controls. Changing executor also requires changing
+the entrypoint for a valid declaration. The independent encoding oracle detects
+omission of executor alone. The binding suite passed 21 cases and detected 15
+isolated guard removals. A boundary property hit a deadline during focused
+verification and passed unchanged on replay.
+
+The installed parent `9610140` matched both independent Helm renders and
+refused four wrong paths. Ghillie's overlay default is `ghillie`. The
+`ghillie-local` name in the selected receipt is an override. The parent receipt
+in `evidence/khufu-88-9610140-charts` covers the chart boundary with controlled
+image inputs. It does not qualify the new projection.
