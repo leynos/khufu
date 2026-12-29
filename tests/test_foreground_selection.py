@@ -16,6 +16,7 @@ from khufu.domain import supervision as svc
 from khufu.domain.ledger import Digest, LedgerError
 from khufu.domain.submission import Mode, Receipt, Refusal, Session, Status
 from tests import submission_fixture
+from tests.ledger_refusal import remove_mode_extensions
 from tests.submission_fixture import ENV, MANAGER, REQUEST, seed, snapshot
 
 if typ.TYPE_CHECKING:
@@ -270,9 +271,9 @@ def test_replay_through_absent_probe(tmp_path: Path, *, inactive: bool) -> None:
 
 
 def _restore_v6_fixture(tmp_path: Path) -> None:
-    """Remove only the mode table from a closed, disposable test database."""
+    """Remove the mode and plan tables from a closed, disposable test database."""
     with contextlib.closing(sqlite3.connect(tmp_path / "ledger.db")) as db:
-        db.execute("DROP TABLE execution_modes")
+        remove_mode_extensions(db)
         db.execute("PRAGMA user_version=6")
 
 

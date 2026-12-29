@@ -44,6 +44,19 @@ class Check:
     secret_refs: tuple[str, ...]
 
 
+def valid_source_revision(value: object) -> bool:
+    """Recognize a full lowercase Git object ID for a reviewed source tree.
+
+    Returns
+    -------
+    bool
+        True for 40 or 64 hexadecimal digits, false for abbreviated IDs.
+    """
+    if not isinstance(value, str):
+        return False
+    return re.fullmatch(r"[a-f0-9]{40}|[a-f0-9]{64}", value) is not None
+
+
 def identifier(value: object) -> bool:
     """Recognize opaque IDs such as alembic-upgrade.
 

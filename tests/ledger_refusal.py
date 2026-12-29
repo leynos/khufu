@@ -28,3 +28,11 @@ def remove_worker_extensions(db: sqlite3.Connection) -> None:
     db.executescript(
         "DROP TABLE image_receipts; DROP TABLE controls; DROP TABLE worker_events;"
     )
+
+
+def remove_mode_extensions(db: sqlite3.Connection, *, keep_modes: bool = False) -> None:
+    """Return disposable fixtures to the indexed image-receipt layout."""
+    statements = "DROP TABLE plan_bodies;"
+    if not keep_modes:
+        statements += "DROP TABLE execution_modes;"
+    db.executescript(statements)

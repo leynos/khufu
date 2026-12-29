@@ -827,7 +827,7 @@ At the composition boundary, call
 `khufu.adapters.ledger.read_ledger(directory)` for observers. It supplies
 `LedgerReader` queries over a SQLite `mode=ro` connection, rejects missing
 storage and never runs a migration. Both access modes enable and verify foreign
-keys on every connection. A reader requires the complete version 5 schema,
+keys on every connection. A reader requires the complete version 8 schema,
 including the job history and control indexes. Use the
 [writer upgrade procedure](users-guide.md#upgrade-a-version-4-job-ledger)
 before observing jobs from an earlier ledger. A reader refuses an initialized
@@ -842,11 +842,46 @@ For writes, open `khufu.adapters.ledger.ledger(directory)` as a context
 manager. It supplies both capabilities through `Ledger`. Pass only
 `LedgerWriter` to `append(store, *records)` for a parent-first batch. Busy
 writers report `ledger busy`, including contention while switching to WAL. A
-busy migration transaction reports `ledger migration v2 busy`. A failed schema
-statement reports `ledger migration v2 transaction failed`. Setup and query
+busy migration transaction reports `ledger migration v8 busy`. A failed schema
+statement reports `ledger migration v8 transaction failed`. Setup and query
 errors expose no SQL, paths, record contents or credentials. Only adapter
 operations translate SQLite failures. A caller exception inside a transaction
 rolls back its writes and propagates unchanged.
+
+### Immutable plan bodies
+
+Back up the ledger before upgrading. The writer verifies the exact schema again
+under the migration lock. Version 8 adds `plan_bodies` after version 7
+execution modes. The indexed version 6 declarations and version 7 modes table
+must match the recorded version. A development version 7 containing plan bodies
+instead of modes is incompatible. It leaves earlier plan references intact
+without inventing their contents. A different schema with the same version is
+incompatible. Restore a pre-upgrade backup to roll back. Never drop populated
+plan tables.
+
+The internal `khufu.adapters.plan_records` helper binds only immutable plan
+references and canonical bodies on the writer's existing connection. It never
+opens a database or owns a transaction.
+
+Use `body = freeze(inputs)` from `khufu.domain.plans`. Given an existing
+environment digest, construct `key = Plan(body.digest, environment)` and call
+`store.save_plan(key, body)` inside `with store.transaction()`. Let failures
+escape that block so the ledger rolls back both inserts. Replaying the same
+body is safe. Use `reader.plan_body(key)` for verified immutable bytes without
+a write transaction. Missing bodies, bad digests and wrong environments raise
+`LedgerError`. Use this interface only for canonical redacted plans.
+
+The implementation bounds the complete canonical encoding at 1 MiB. Names and
+collection counts have no common fixed width. For sizing, a host check with a
+40-byte ASCII identifier and two 64-digit commitments occupies 231 bytes in
+compact JSON. Allowing one separator per entry, 4,096 such checks use 950,272
+bytes, leaving 98,304 bytes for all other fields and framing. This example sets
+no separate check count limit. The limit covers the full encoded projection,
+including bindings, ranges, image, overlays and effects. The writer refuses
+larger plans and the reader filters by byte length before fetching. The 64 KiB
+response summary limit never truncates stored data.
+
+### Ledger transaction example
 
 For example, the following transaction creates an environment and plan.
 
@@ -923,7 +958,7 @@ reviewed = resolve(reader, job.plan)
 
 Refuse missing or mismatched objects. Resolving a record does not authorize
 cluster mutation. If schema creation fails with
-`ledger migration v2 transaction failed`, preserve the database and sidecars.
+`ledger migration v8 transaction failed`, preserve the database and sidecars.
 The diagnostic identifies the failed migration without exposing row contents.
 
 Both `Digest(identity)` and `Digest.of(identity)` hash their inputs, including
@@ -1831,3 +1866,56 @@ controller changes.
 A successful preview cannot verify a target, authorize a mutation, or prove
 readiness. Keep child output private. Acquire the actual worker lock and repeat
 authenticated observations before any future install or upgrade.
+
+## Freezing semantic validation plans
+
+Use `khufu.domain.plans.freeze(inputs)` to compute a plan from one resolved,
+validated snapshot. The pure function neither obtains these inputs nor
+authorizes a run. It produces `FrozenPlan.encoding` and a ledger `Digest` over
+those exact bytes. This internal projection has version 1. It is independent of
+response pagination, display and storage metadata. No `plan create` or
+`plan get` handler is registered by this increment.
+
+Use `khufu.domain.checks.valid_source_revision` for the application source
+object ID across check planning, freezing and stored plan validation. Supply
+exactly 40 or 64 lowercase hexadecimal characters. Preserve every character in
+host approvals, the canonical body and its digest input. A common prefix does
+not transfer approval. This syntax check cannot prove the object exists or that
+the checkout matches it.
+
+This widens the accepted source field in internal plan version 1 without
+changing the ledger schema (version 8 here). Existing 40-character plans retain
+their bytes. Earlier unpublished readers reject 64-character bodies. Keep a
+compatible reader available on rollback. Never truncate a revision or rewrite
+the stored body to accommodate an older reader.
+
+Pass opaque digests of the validated contract and effective workspace and
+profile settings. Preserve the source revision, ordered chart overlays and
+public Secret bindings. For example, an Episodic binding uses
+`existingSecretName` and key `database-url`. Ghillie uses
+`secrets.existingSecretName` with no individual key because the chart imports
+the Secret through `envFrom`. In either case record the expected variable name.
+Keep Secret contents out of the input types.
+
+Supply the original `ImagePlan`, its successful `ImageReceipt` and the source
+manifest. The reservation must match, including its attempt nonce, before
+projection. Only stable identity fields enter the result. The recipe and
+argument identities are digests. The build tag and nonce never enter the
+encoding. The source manifest does not authorize loading or deploying an image.
+Imported image identity still requires separate verification.
+
+The compatibility input is a resolved lock digest, platform, exact node version
+and a mapping of normalized inclusive version intervals. Include the application
+`chart` and each required operator. The locked version must fall inside every
+interval. This check operates on validated integer triples. It does not parse
+Helm constraints or establish the provenance of a lock. A resolver must refuse
+missing evidence and ranges it cannot represent exactly.
+
+Preserve ordered check declaration digests and the corresponding reviewed
+authorization digest for each host check. A Job has no host authorization. The
+resolver must validate each declaration and bind the review to the exact
+revision before calling the domain function. The presence of a digest alone
+cannot authorize execution. Effects use the existing job effect vocabulary.
+Never serialize the transient input object. The explicit projection encodes
+compact, key-sorted ASCII JSON, preserving sequence order. Generated IDs and
+timestamps belong outside this projection.

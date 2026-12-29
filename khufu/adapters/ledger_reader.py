@@ -17,6 +17,8 @@ from khufu.adapters.ledger_schema import (
     restore_digest,
 )
 from khufu.domain import ledger as model
+from khufu.domain.plan_shape import canonical_plan
+from khufu.domain.plans import MAX_PLAN_BYTES
 from khufu.domain.submission import Mode
 from khufu.domain.supervision import valid_invocation
 
@@ -54,6 +56,35 @@ class SQLiteReader(ImageQueries):
         except sqlite3.Error:
             message = "ledger query failed"
             raise model.LedgerError(message) from None
+
+    def plan_body(self, identity: model.Plan) -> bytes:
+        """Return the exact committed bytes for a scoped digest.
+
+        Returns
+        -------
+        bytes
+            The immutable redacted projection.
+
+        Raises
+        ------
+        LedgerError
+            If the reference is absent, corrupt or outside the storage bound.
+        """
+        rows = self._query(
+            "SELECT body FROM plan_bodies JOIN plans USING(plan,environment)"
+            " JOIN environments USING(environment) WHERE plan=? AND environment=?"
+            " AND typeof(body)='blob' AND length(body) BETWEEN 1 AND ?",
+            (
+                bind_digest(identity.plan),
+                bind_digest(identity.environment),
+                MAX_PLAN_BYTES,
+            ),
+        )
+        data = rows[0][0] if rows else b""
+        if model.Digest.of(data) != identity.plan or not canonical_plan(data):
+            message = "unavailable plan body"
+            raise model.LedgerError(message)
+        return data
 
     def lookup[T: model.Record](self, kind: type[T], *identity: Digest) -> T | None:
         """Find a row, for example store.lookup(Environment, digest).

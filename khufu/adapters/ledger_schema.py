@@ -87,7 +87,14 @@ TABLES: dict[type[model.Record], _Table] = {
 }
 
 
-CURRENT_VERSION = 7
+CURRENT_VERSION = 8
+MODE_VERSION = 7
+PLAN_BODIES = (
+    "CREATE TABLE plan_bodies (plan BLOB NOT NULL, environment BLOB NOT NULL,"
+    " body BLOB NOT NULL CHECK(length(body) BETWEEN 1 AND 1048576),"
+    " PRIMARY KEY(plan,environment),"
+    " FOREIGN KEY(plan,environment) REFERENCES plans) STRICT"
+)
 IMAGE_VERSION = 6
 MODES = (
     "CREATE TABLE execution_modes (job BLOB NOT NULL PRIMARY KEY REFERENCES jobs,"
@@ -144,7 +151,8 @@ def _expected_schema(version: int, extension: tuple[str, ...]) -> set[str]:
         EVENT_VERSION: (WORKER_EVENTS,),
         CONTROL_VERSION: CONTROLS,
         IMAGE_VERSION: (IMAGES,),
-        CURRENT_VERSION: (MODES,),
+        MODE_VERSION: (MODES,),
+        CURRENT_VERSION: (PLAN_BODIES,),
     }
     for since, declarations in additions.items():
         if version >= since:
@@ -165,11 +173,17 @@ def verify(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
     LedgerError
         If existing declarations do not match the recorded version.
     """
-    version = db.execute("PRAGMA user_version").fetchone()[0]
-    actual = {
-        row[0]
-        for row in db.execute("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL")
-    }
+    # Pin one read snapshot even before the initial writer reservation.
+    # A nested savepoint also preserves the migration's existing writer lock.
+    db.execute("SAVEPOINT schema_inspection")
+    try:
+        version = db.execute("PRAGMA user_version").fetchone()[0]
+        actual = {
+            row[0]
+            for row in db.execute("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL")
+        }
+    finally:
+        db.execute("RELEASE schema_inspection")
     supported = {
         0,
         1,
@@ -178,6 +192,7 @@ def verify(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
         EVENT_VERSION,
         CONTROL_VERSION,
         IMAGE_VERSION,
+        MODE_VERSION,
         CURRENT_VERSION,
     }
     if version not in supported or actual != _expected_schema(version, extension):
@@ -284,7 +299,8 @@ def migrate(db: sqlite3.Connection, extension: tuple[str, ...]) -> None:
         (WORKER_EVENTS,) if current < EVENT_VERSION else (),
         INSTALL_CONTROLS if current < CONTROL_VERSION else (),
         (IMAGES,) if current < IMAGE_VERSION else (),
-        (MODES,),
+        (MODES,) if current < MODE_VERSION else (),
+        (PLAN_BODIES,),
     ):
         db.execute(statement)
     db.execute(f"PRAGMA user_version={CURRENT_VERSION}")

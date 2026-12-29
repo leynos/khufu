@@ -1,8 +1,6 @@
-"""Coordinate SQLite access to the private ledger.
+"""Coordinate private SQLite ledger access and writer-only migrations.
 
-Use ledger_location to verify storage and ledger_schema for the exact table
-contract. Writers initialize or migrate the database. Independent observers
-verify a read-only connection and never enter a write transaction.
+Readers verify location and schema without starting a write transaction.
 """
 
 import contextlib
@@ -10,7 +8,7 @@ import secrets
 import sqlite3
 import typing as typ
 
-from khufu.adapters import control_records, job_history
+from khufu.adapters import control_records, job_history, plan_records
 from khufu.adapters.image_records import ImageRecords
 from khufu.adapters.ledger_location import prepare
 from khufu.adapters.ledger_reader import SQLiteReader
@@ -22,6 +20,7 @@ from khufu.adapters.ledger_schema import (
     verify,
 )
 from khufu.domain import ledger as model
+from khufu.domain.plans import FrozenPlan
 from khufu.domain.supervision import Attempt, Stop, Worker
 from khufu.ports.ledger import Ledger
 
@@ -81,6 +80,23 @@ def _writing(*, migration: bool = False) -> cabc.Generator[None]:
 
 class _Store(SQLiteReader, ImageRecords, Ledger):
     """Provide write capability only on a writer connection."""
+
+    @_writing()
+    def save_plan(self, identity: model.Plan, body: FrozenPlan) -> None:
+        """Bind a verified projection inside the caller's writer transaction.
+
+        Raises
+        ------
+        LedgerError
+            For malformed plans or conflicts.
+        """
+        if type(body) is not FrozenPlan or not body.matches(identity.plan):
+            message = "invalid plan body"
+            raise model.LedgerError(message)
+        plan_records.insert_plan(self._db, identity, body.encoding)
+        if self.plan_body(identity) != body.encoding:
+            message = "conflicting plan body"
+            raise model.LedgerError(message)
 
     @_writing()
     def record(

@@ -22,6 +22,7 @@ if typ.TYPE_CHECKING:
         Record,
         Step,
     )
+    from khufu.domain.plans import FrozenPlan
     from khufu.domain.submission import Mode, Request
 
 
@@ -67,6 +68,16 @@ class LedgerReader(typ.Protocol):
         -------
         Mode | None
             Persisted mode or unresolved legacy ownership.
+        """
+        ...
+
+    def plan_body(self, identity: Plan) -> bytes:
+        """Read a scoped immutable plan by digest.
+
+        Returns
+        -------
+        bytes
+            The complete verified projection.
         """
         ...
 
@@ -182,6 +193,10 @@ class ImageLedger(typ.Protocol):
 
 class Ledger(LedgerReader, LedgerWriter, ImageLedger, typ.Protocol):
     """Combine capabilities for transactions that read before writing."""
+
+    def save_plan(self, identity: Plan, body: FrozenPlan) -> None:
+        """Persist a scoped plan inside the caller's transaction."""
+        ...
 
     def find_submission(self, request: Request) -> tuple[Job, Plan] | None:
         """Resolve the scoped key, rejecting broken or cross-environment links.

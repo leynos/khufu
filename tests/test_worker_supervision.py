@@ -16,7 +16,7 @@ from khufu.domain.jobs import State
 from khufu.domain.ledger import Digest, Environment, Plan
 from khufu.domain.submission import Manager, Refusal, Request
 from khufu.domain.supervision import Accepted, Attempt, Start, Stop, Verdict, Worker
-from tests.ledger_refusal import remove_worker_extensions
+from tests.ledger_refusal import remove_mode_extensions, remove_worker_extensions
 from tests.service_fixture import ABSENT_SERVICE, active_service
 
 if typ.TYPE_CHECKING:
@@ -193,7 +193,7 @@ def test_lost_finalizer(host: ManagerFixture, claimed: Attempt) -> None:
 def test_migration(host: ManagerFixture) -> None:
     """Preserve v2 rows across the additive migration and a second open."""
     with contextlib.closing(sqlite3.connect(host.path / "ledger.db")) as db:
-        db.execute("DROP TABLE execution_modes")
+        remove_mode_extensions(db)
         remove_worker_extensions(db)
         db.execute("DROP TABLE workers")
         db.execute("PRAGMA user_version=2")
@@ -262,7 +262,7 @@ def test_previous_worker_schema(host: ManagerFixture, claimed: Attempt) -> None:
     """Reopen a v3 service record without inventing a finalizer event."""
     attempt = claimed
     with contextlib.closing(sqlite3.connect(host.path / "ledger.db")) as db:
-        db.execute("DROP TABLE execution_modes")
+        remove_mode_extensions(db)
         remove_worker_extensions(db)
         db.execute("PRAGMA user_version=3")
     event = Stop("signal", "TERM", "b" * 32)

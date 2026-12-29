@@ -13,7 +13,11 @@ from khufu.domain.ledger import LedgerError
 from khufu.domain.submission import Mode
 from tests import job_fixture as graph
 from tests.image_fixture import OWNER, run_build
-from tests.ledger_refusal import remove_worker_extensions, require_refusal
+from tests.ledger_refusal import (
+    remove_mode_extensions,
+    remove_worker_extensions,
+    require_refusal,
+)
 from tests.submission_fixture import pending_job, snapshot
 from tests.test_image_receipts import staged as staged
 
@@ -21,13 +25,13 @@ if typ.TYPE_CHECKING:
     from pathlib import Path
 
 
-@pytest.mark.parametrize("version", [3, 6])
+@pytest.mark.parametrize("version", [3, 6, 7])
 def test_mode_upgrade(tmp_path: Path, staged: frozen.Frozen, version: int) -> None:
     """Fail the last DDL after earlier upgrades and preserve typed evidence."""
     root = tmp_path / "db"
     expected = None
     with ledger(root) as store:
-        if version == ledger_schema.IMAGE_VERSION:
+        if version >= ledger_schema.IMAGE_VERSION:
             identity = "sha256:" + "f" * 64
             with mock.patch.object(frozen.Frozen, "build", return_value=identity):
                 assert run_build(store, root, staged) == identity, (
@@ -40,14 +44,15 @@ def test_mode_upgrade(tmp_path: Path, staged: frozen.Frozen, version: int) -> No
         history = store.history(graph.JOB)
         assert history, "Missing worker history"
     with closing(sqlite3.connect(root / "ledger.db")) as db, db:
-        db.execute("DROP TABLE execution_modes")
+        remove_mode_extensions(db, keep_modes=version == ledger_schema.MODE_VERSION)
         if version == ledger_schema.WORKER_VERSION:
             remove_worker_extensions(db)
         db.execute(f"PRAGMA user_version={version}")
     before = snapshot(root)
     require_refusal(root, "unsupported ledger settings", read_only=True)
-    with mock.patch.object(ledger_schema, "MODES", "invalid DDL"):
-        require_refusal(root, "^ledger migration v7 transaction failed$")
+    fault = "MODES" if version == ledger_schema.WORKER_VERSION else "PLAN_BODIES"
+    with mock.patch.object(ledger_schema, fault, "invalid DDL"):
+        require_refusal(root, "^ledger migration v8 transaction failed$")
     assert snapshot(root) == before, "Failed upgrade leaked changes"
     with ledger(root) as recovered:
         assert recovered.worker(graph.JOB) == OWNER, "Worker lost"
@@ -58,7 +63,8 @@ def test_mode_upgrade(tmp_path: Path, staged: frozen.Frozen, version: int) -> No
         receipt = recovered.image_receipt(graph.JOB, graph.STEP, staged.plan.attempt)
         assert receipt == expected, "Image evidence changed"
     with read_ledger(root) as observer:
-        assert observer.execution_mode(graph.JOB) is None, "Guessed legacy ownership"
+        mode = Mode.SUPERVISED if version == ledger_schema.MODE_VERSION else None
+        assert observer.execution_mode(graph.JOB) is mode, "Changed ownership"
         observed = observer.image_receipt(graph.JOB, graph.STEP, staged.plan.attempt)
         assert observed == expected, "Observer lost migrated image evidence"
         assert not hasattr(observer, "save_image"), "Observer has write access"
@@ -85,6 +91,7 @@ def test_refuse_development_shape(tmp_path: Path) -> None:
     """Refuse the obsolete mode-only version four without rewriting it."""
     pending_job(tmp_path)
     with closing(sqlite3.connect(tmp_path / "ledger.db")) as db, db:
+        db.execute("DROP TABLE plan_bodies")
         remove_worker_extensions(db)
         db.execute("PRAGMA user_version=4")
     before = snapshot(tmp_path)
