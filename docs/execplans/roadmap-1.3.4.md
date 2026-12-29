@@ -1,7 +1,7 @@
 # 1.3.4. Build approved command vectors with cuprum
 
-Status: Local and hosted gates passed for the 7f8671f increment. Formal review
-and integration after PR #60 lands remain open.
+Local integration with PR #60 passed at `8d5a566`. Review corrections and
+verification after the predecessor lands remain open.
 
 ## Purpose
 
@@ -45,8 +45,8 @@ deployment, logging, cancellation or release claims.
 
 ## Tolerances (exception triggers)
 
-Measure staged additions minus deletions against `d2ac7a2` with
-`git diff --cached --numstat d2ac7a2`. Exclude ExecPlans. Allow 480 code lines.
+Measure staged additions minus deletions against `0675b29` with
+`git diff --cached --numstat 0675b29`. Exclude ExecPlans. Allow 504 code lines.
 The original 420 left one line after integration. The review identified two
 missing verification obligations. Retain the 419 lines and allow 20 for the
 Episodic release vector, 30 for generated invalid names and 11 contingency.
@@ -261,3 +261,39 @@ Hosted
 head. PR #60 has since advanced. Require its merge first, then verify the
 landed base, integrated head, local gates, required hosted checks and formal
 review before merging this increment.
+
+### Lexical path review on 29 December 2026
+
+Integration with PR #60 at `0675b29` passed all nine gates and 495 tests.
+Review 6543428053 requested pathlib validation with the same rejection rules.
+Use `PurePosixPath` without resolving filesystem paths. Compare its text to the
+input before accepting it. Require a single root, a filename and no parent
+component. Keep the original argument byte for byte.
+
+All 13 rejection examples passed on the original implementation. The seven new
+cases exercise repeated separators, the POSIX double root, explicit dots and a
+trailing parent. The following focused command passed 42 cases.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_command_builders*.py --tb=short
+```
+
+In separate exports, removing the single-root requirement failed one case.
+Omitting the spelling comparison failed six. Ignoring parent components failed
+two. No live filesystem access or new command was introduced.
+
+### Reconciliation after review 6543428053
+
+The lead missed the earlier 480-line threshold when expanding the path checks.
+Against the integrated parent `0675b29`, the total at `875b294` is 504 net code
+and test lines, 27 guide lines and zero configuration lines. The lead accepts
+the 24-line overrun for the independent path checks and the formatted
+regression cases. Keep this as the new ceiling. Removing those cases would lose
+the observed failures above.
+
+All nine gates passed, including 502 tests. Both
+[hosted lint and tests](https://github.com/leynos/khufu/actions/runs/52504207003)
+and
+[workflow validation](https://github.com/leynos/khufu/actions/runs/52504207089)
+passed. CodeScene found no issues against the parent. The reviewer confirmed
+the fix in discussion 5084843692. Repeat qualification after #60 lands.

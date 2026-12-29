@@ -48,9 +48,11 @@ _RESULTS = frozenset(item.value for item in Outcome)
 class Start(enum.Enum):
     """Transport outcome, distinct from worker ownership."""
 
-    INVALID = enum.auto()
-    DENIED = enum.auto()
-    UNCERTAIN = enum.auto()
+    INVALID = "LOCAL_ARGUMENT"
+    DENIED = "ACCESS_DENIED"
+    UNCERTAIN = "NO_REPLY"
+    MANAGER_EXIT = "MANAGER_EXIT"
+    INVALID_RECEIPT = "INVALID_RECEIPT"
 
 
 @dc.dataclass(frozen=True, slots=True)

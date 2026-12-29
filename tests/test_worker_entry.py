@@ -1,7 +1,9 @@
 """Exercise the worker process edge and independent observation contracts."""
 
 import contextlib
+import json
 import os
+import secrets
 import sqlite3
 import sys
 import typing as typ
@@ -18,6 +20,7 @@ from khufu.application.ledger import append
 from khufu.domain import ledger as m
 from khufu.domain.jobs import State
 from khufu.domain.supervision import Attempt, Verdict, Worker
+from tests.supervision_diagnostics import check_event
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -213,3 +216,103 @@ def test_invalid_environment_identity(
         group.return_value = f"0::/app/{service_argv.unit_name(attempt)}"
         assert_worker_exit(7)
         access.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("action", "reason"),
+    [
+        ("run", "CGROUP_MISMATCH"),
+        ("run", "INVALID_IDENTITY"),
+        ("run", "RECEIPT_DEADLINE"),
+        ("run", "CLAIM_REFUSED"),
+        ("finalize", "IDENTITY_MISMATCH"),
+        ("finalize", "FINALIZER_STALE"),
+        ("finalize", "FINALIZER_REJECTED"),
+    ],
+)
+def test_private_worker_refusal(tmp_path: Path, action: str, reason: str) -> None:
+    """Distinguish exit-7 causes without exposing process data to the handler."""
+    canary = secrets.token_hex(16)
+    attempt = reserve(tmp_path, None if reason == "RECEIPT_DEADLINE" else _ID)
+    if reason == "FINALIZER_STALE":
+        attempt = Attempt(attempt.job, 2)
+    argv = worker_argv(tmp_path, attempt, action)
+    identity = {"INVALID_IDENTITY": "/" + canary, "IDENTITY_MISMATCH": canary}
+    sink = mock.Mock()
+    with (
+        worker_process(argv, identity.get(reason, _ID)) as group,
+        mock.patch.object(worker, "time", Clock(adapter.START_SECONDS + 1)),
+        mock.patch.object(adapter.UserServices, "inspect", return_value=None),
+    ):
+        os.environ["SERVICE_RESULT"] = canary
+        if reason != "CGROUP_MISMATCH":
+            group.return_value = f"0::/{canary}/{service_argv.unit_name(attempt)}"
+        if reason == "FINALIZER_REJECTED":
+            assert_worker_exit(0)
+        assert worker.main(sink=sink) == 7, "Refusal exit changed"
+    assert canary not in sink.emit.call_args.args[0], "Private data reached sink"
+    if action == "run":
+        check_event(sink, reason, "worker", "refused")
+    else:
+        check_event(sink, reason, "finalize", "rejected")
+
+
+def test_private_finalizer_failure(tmp_path: Path) -> None:
+    """A broken private handler cannot change process status or retain a sink."""
+    attempt = reserve(tmp_path, _ID)
+    stale = Attempt(attempt.job, 2)
+    sink = mock.Mock(emit=mock.Mock(side_effect=OSError("private failure")))
+    with (
+        worker_process(worker_argv(tmp_path, stale, "finalize"), _ID) as group,
+        mock.patch.object(worker, "Diagnostics", return_value=sink),
+    ):
+        group.return_value = f"0::/app/{service_argv.unit_name(stale)}"
+        status = worker._process_exit()
+    assert status == 7, "Handler changed finalizer status"
+    check_event(sink, "FINALIZER_STALE", "finalize", "rejected")
+    sink.close.assert_called_once_with()
+
+
+def test_private_run_failure(tmp_path: Path) -> None:
+    """An unavailable private handler cannot change worker refusal or exit."""
+    attempt = reserve(tmp_path, _ID)
+    with (
+        worker_process(worker_argv(tmp_path, attempt, "run"), _ID),
+        mock.patch.object(worker, "Diagnostics") as diagnostics,
+    ):
+        sink = diagnostics.return_value
+        sink.emit.return_value = False
+        assert worker._process_exit() == 7, "Refusal exit changed"
+    check_event(sink, "CGROUP_MISMATCH", "worker", "refused")
+    sink.close.assert_called_once_with()
+
+
+def test_controlled_receipt_witness(tmp_path: Path) -> None:
+    """Verify direct capture and reject any implicit finalizer in the probe."""
+    from tests import test_worker_refusals as probe
+
+    reason = "CLAIM_REFUSED"
+    fields = {"reason": reason, "operation": "worker", "state": "refused", "attempt": 1}
+    (tmp_path / "err").write_text(
+        json.dumps({"message": "supervision", "fields": fields}), encoding="utf-8"
+    )
+    (tmp_path / "out").touch()
+    absent = adapter._parse(
+        "LoadState=not-found\nActiveState=inactive\nResult=success\nInvocationID=\n"
+    )
+    reads = [absent, adapter._parse(_PROPERTIES), absent]
+    with (
+        mock.patch.object(
+            adapter.UserServices, "inspect", side_effect=reads
+        ) as inspect,
+        mock.patch.object(adapter, "_run", return_value=mock.Mock(exit_code=7)) as run,
+    ):
+        probe.exercise(tmp_path, reason)
+    run.assert_awaited_once()
+    command, seconds = run.await_args_list[0].args
+    assert seconds == adapter.START_SECONDS, "Unbounded probe"
+    assert f"--property=StandardError=file:{tmp_path}/err" in command.argv, (
+        "Wrong stream"
+    )
+    assert not any("ExecStopPost" in arg for arg in command.argv), "Finalizer attached"
+    assert inspect.call_count == len(reads), "Missing active or collection check"
