@@ -274,3 +274,81 @@ explicitly made the missing-import control effective. All eleven cases passed.
 Removing the interpreter request, either sync, either positive validation or
 the diagnostic check in temporary copies failed the corresponding test. The
 unrelated-error case detects removal of the diagnostic check.
+
+### Integration with the landed Episodic baseline
+
+The candidate combining `0f5de0c` with `bf4d5c3` passed all nine local gates,
+including 307 tests. The audit excluded the unpublished local package. The logs
+use the prefix `/tmp/<target>-bb12e9bc-6458-4028-89d8-ebd9ea48ed1b` and suffix
+`-roadmap-1.3.1.out`. Both procedures remain in the developer guide.
+
+### Mutation working copy after assessment 8125410041
+
+CI[^2] and Act Validation[^3] passed at
+`ea08372602223ddb2881618c22eb692548ff05ff`. The pinned shared workflow at
+`859416a90eb3987b46a57682c5d6b8964ad3f0a6` injects mutmut 3.6.0 with uv. Its
+test working copy also needs the lock read by the wheel policy. Add `uv.lock` to
+`tool.mutmut.also_copy` without changing the suite selection.
+
+Run the following command on CPython 3.14.7 from separate fresh Git archives of
+the original head and the corrected staged tree. Limit mutation execution to
+one child on the shared host.
+
+```sh
+uv run --with mutmut==3.6.0 mutmut run --max-children 1
+```
+
+The original exited 1 during statistics collection after 237 passes. The
+Cyclopts policy test raised `FileNotFoundError` on `mutants/uv.lock`. Staged
+tree `5cfbb21b2847f21bd88899ebb307f02e71c0b97f` passed statistics collection,
+clean tests and the forced failure control, then exited 0.
+`uv run --with mutmut==3.6.0 mutmut results --all true` confirmed that all
+three generated mutants in `khufu.pure.hello` were killed. Both copies of
+`uv.lock` had SHA-256
+`b8b8701a0ba1e2e6f5f9203ccbdbbabcb7cc1e5c0f1a21a84aa41df748eb9d06`. The lock
+check and 27 focused runtime tests also passed.
+
+This local run covers the pinned mutation baseline. It does not exercise hosted
+change detection, publication or scheduled failure reporting.
+
+### Registry and digest drift controls
+
+Hosted mutation run 52141133760 passed on `27f286a` with three killed mutants.
+The pre-merge review identified separate policy diagnostics needing explicit
+controls. Decode an isolated lock and alter only the Cuprum entry, preserving
+the other packages. Cover a directory source, absent or empty wheels, an
+archive URL, a changed hash algorithm and a truncated digest. Check stderr as
+well as the exit status when the site-disabled probe unexpectedly passes.
+
+The absent list exposed a raw `KeyError` before the intended diagnostic (one
+failed, 31 passed). Checking for wheels with `get` gives the same diagnostic
+for a missing list and an empty one. All 32 cases passed with
+`uv run --locked pytest -q tests/test_runtime_{wheels,workflow}.py`.
+
+### Digest grammar and scoped runtime substitutions
+
+On `c228690`, all nine gates passed with 312 tests. Hosted mutation run
+52147235728 killed all three mutants. Review 6522829856 identified missing
+generated coverage of malformed hash text. The initial property exposed a
+`ValueError` on extra separators and non-hexadecimal input, and accepted
+whitespace between bytes. Check the prefix, length and ASCII hexadecimal
+alphabet separately. Keep the example table alongside generated checks. Use
+scoped standard-library patches around the generated workflow runner so every
+substitution is released when the probe exits.
+
+### Revised EP-M3 tolerance and verification
+
+The planning review reassessed the earlier 250-line limit retrospectively under
+the delegated planning authority. The new ceiling is 319 net executable lines
+against `bf4d5c3`, excluding the separately landed baseline in PR #72. The two
+test files account for 143 and 145 lines and the workflow for 31. The extra
+space keeps the malformed digest property, missing wheels diagnostic and scoped
+substitutions independently testable. The guide adds 38 lines and configuration
+shrinks by 62 net lines. All other limits stand.
+
+At `7545813` all nine local gates passed with 313 tests. Hosted runs
+52148198239 and 52148198218 passed and mutation run 52148234149 killed all
+three mutants. The planning revision changes documentation only.
+
+[^2]: <https://github.com/leynos/khufu/actions/runs/52139432024>
+[^3]: <https://github.com/leynos/khufu/actions/runs/52139431986>

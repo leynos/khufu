@@ -43,7 +43,7 @@ def _verify(name: str) -> None:
     args = ["plan", "create", "--app", name, "--suite", "smoke", "--json"]
     status = protocol.invoke(args, _binding, stdout=out, stderr=err)
     expected = {"app": name, "suite": "smoke", "json": True}
-    if status or err.getvalue():
+    if any((status, err.getvalue())):
         msg = "Consumer invocation failed"
         raise RuntimeError(msg)
     result = json.loads(out.getvalue())["result"]
@@ -54,31 +54,20 @@ def _verify(name: str) -> None:
 
 
 async def _child(*argv: str) -> tuple[int, str, str]:
-    """Exercise installed dispatch on real pipes with no available input.
+    """Exercise installed dispatch, for example await _child("doctor", "-h").
 
     Returns
     -------
     tuple[int, str, str]
-        Exit status, standard output and diagnostics for a fixed test vector.
+        Exit status and both captured streams.
     """
-    child = await asyncio.create_subprocess_exec(
-        sys.executable,
-        "-I",
-        __file__,
-        "--child",
-        *argv,
-        stdin=asyncio.subprocess.DEVNULL,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
+    # Isolated Python omits the script directory. Expose only test helpers.
+    sys.path.insert(0, str(Path(__file__).parent))
     try:
-        async with asyncio.timeout(10):
-            out, err = await child.communicate()
+        from protocol_child import run_child
     finally:
-        if child.returncode is None:
-            child.kill()
-            await child.wait()
-    return await child.wait(), out.decode(), err.decode()
+        sys.path.pop(0)
+    return await run_child(__file__, "--child", *argv)
 
 
 def _input_error(status: int, out: str, err: str) -> bool:
@@ -90,14 +79,26 @@ def _input_error(status: int, out: str, err: str) -> bool:
         Whether one safe input diagnostic was the only output.
     """
     invalid_input = 2
-    if status != invalid_input or out:
-        return False
-    if err.count("\n") != 1 or "wheel-canary" in err:
+    if any((status != invalid_input, out, err.count("\n") != 1, "wheel-canary" in err)):
         return False
     error = json.loads(err)
     if error["status"] != "error" or error["schema_version"] != "1.0":
         return False
     return error["error"]["code"] == "INVALID_ARGUMENTS"
+
+
+async def _app_help() -> bool:
+    """Verify installed help after an Episodic operand.
+
+    Returns
+    -------
+    bool
+        True only for clean output selecting app get.
+    """
+    status, out, diagnostic = await _child("app", "get", "episodic", "-h")
+    if any((status, diagnostic)):
+        return False
+    return json.loads(out)["result"]["commands"] == ["app get"]
 
 
 async def _pipes() -> bool:
@@ -106,18 +107,22 @@ async def _pipes() -> bool:
     Returns
     -------
     bool
-        True only after both child processes meet their contracts.
+        True only after all child processes meet their contracts.
     """
     status, out, err = await _child("doctor", "--unknown=wheel-canary")
     if not _input_error(status, out, err):
         return False
-    status, out, diagnostic = await _child("plan", "create", "--help")
-    if status or diagnostic:
+    if not await _app_help():
         return False
-    if "\\u001b" in err + out or "\x1b" in err + out:
+    status, out, diagnostic = await _child(
+        "plan", "create", "--app", "ghillie", "--help"
+    )
+    if any((status, diagnostic)):
+        return False
+    if any(("\\u001b" in err + out, "\x1b" in err + out)):
         return False
     help_text = json.loads(out)["result"]["help"]
-    return "--suite" in help_text and "smoke" in help_text
+    return all(("--suite" in help_text, "smoke" in help_text))
 
 
 def main() -> int:

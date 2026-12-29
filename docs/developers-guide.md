@@ -51,9 +51,10 @@ Python dependencies, and Rust-enabled projects also run `cargo audit` from the
 
 ## Khufu architecture and toolchain
 
-Khufu is designed but not yet implemented. Its developer-facing architecture
-lives in the [Khufu design](khufu-design.md); this section records the
-conventions a contributor must know before implementation begins.
+Khufu implements the command registry and the protocol for rendering operation
+outcomes. The [Khufu design](khufu-design.md) describes the complete system.
+Check the [roadmap](roadmap.md) and the operation's application service before
+relying on a command listed in generated help.
 
 ### Runtime and dependencies
 
@@ -67,11 +68,13 @@ distribution hashes; minimum-version metadata does not establish compatibility
 or logging facade; drift between those seams is the problem Khufu exists to
 remove.
 
-The distribution is named `khufu-cli`; the planned package installs the `khufu`
-import package and the `khufu` command, as
-[ADR 0001](adrs/adr-0001-implementation-home.md) records. The current package
-contains the template stub, and the command arrives with the roadmap 2.x
-implementation.
+The `khufu-cli` distribution provides the `khufu` import package.
+[ADR 0001](adrs/adr-0001-implementation-home.md) specifies the public command
+name. To test the protocol independently of the installed entry point, bind an
+operation to `khufu.cli.protocol.invoke` as described in
+[Rendering operation outcomes](#rendering-operation-outcomes). Keep command
+parsing and wire formatting at this boundary. Application services own the
+operation and return its result without writing to either public stream.
 
 ### Package boundaries
 
@@ -303,6 +306,37 @@ bump, never as a local copy of the rules. The command exits 0 when every clause
 holds, 1 with one `clause: message` line per violation, and 2 when the tree or
 the configuration cannot be read.
 
+## Manually recheck the Episodic preview
+
+The [preview record](../tests/fixtures/baseline/episodic/preview.toml) pins one
+run on Rocky Linux 10.2 x86_64, kernel 6.12.0-211.62.1.el10_2.x86_64, systemd
+257, rootless Podman 5.8.2, kind 0.32.0, kubectl 1.36.2, Helm 4.1.1, CPython
+3.14.7 and uv 0.13.2. Live replay requires cgroup v2, user scope delegation,
+loopback forwards and registry access.
+
+Start at the Khufu repository root. Set `MIGRATION` to the clean Episodic
+checkout at `deployment.migration_revision` with its locked Python environment.
+Use fresh exports of `application` as `SOURCE` and `comparison` as `LEGACY`.
+Follow the
+[manual checks](execplans/roadmap-1.2.1.md#formal-review-6522002321-and-6522002727)
+to verify five inputs and run the real pricing catalogue. Missing inputs block
+verification. Ordinary CI checks the record and runs creation guards against
+isolated stubs. It never needs an Episodic checkout or cluster.
+
+For live replay follow the plan and the record's ordered instructions. Create a
+fresh private target, verify its authenticated identity before each mutation
+and use the
+[read-only observation](execplans/roadmap-1.2.1.md#live-observation) after
+profile creation and again after migration. Keep only the observed status codes
+and equality results. Never save tokens or response bodies. Record teardown
+separately. The temporary file check proved a successful write only. The
+profile list demonstrated readback and persistence across migration.
+
+For a replay, require the temporary file to close successfully. A buffered
+write can report success before a flush fails. The record tests use the
+development dependency tomli-w to write altered witnesses and pass them to
+`verify_preview(path)`. Keep this helper confined to evidence tests.
+
 ## Qualifying runtime wheels
 
 Use a fresh environment and empty uv cache to check the locked runtime on Linux
@@ -353,9 +387,10 @@ uv run --locked pytest -q tests/test_import_boundaries.py tests/test_import_boun
 All nine packages in [the design](khufu-design.md#52-package-layout) need an
 initializer. Keep the domain independent of the surrounding Khufu layers,
 command execution, logging, Kubernetes clients and terminal rendering. Use
-application services to coordinate effects through ports. Keep espresso imports
-inside `khufu/tui`. A machine-mode entry point importing `khufu.tui` would load
-terminal code even when no inspector was requested.
+application services to coordinate effects through ports. Keep imports of
+`espresso`, `curses`, `prompt_toolkit`, `pty`, `rich`, `termios`, `textual` and
+`tty` inside `khufu/tui`. A machine-mode entry point importing `khufu.tui`
+would load terminal code even when no inspector was requested.
 
 The test helper `tests/import_boundaries.py` parses Python syntax without
 loading the modules. It resolves relative imports from the containing package
@@ -373,9 +408,16 @@ separate review. The helper is for repository checks only.
 Application services depend on ports, never on adapters or clients. Ports
 cannot depend on their callers or implementations. Adapters cannot depend on
 application services or clients. Keep the two clients separate and wire
-concrete adapters outside them. The domain check includes explicit imports of
-asynchronous subprocess APIs. Importing an unrelated asyncio primitive is
-allowed. The check does not analyse attribute access at runtime.
+concrete adapters outside them. The domain excludes `multiprocessing`,
+`subprocess` and `pty`. It also rejects explicit imports of
+`asyncio.subprocess`, `asyncio.create_subprocess_exec`,
+`asyncio.create_subprocess_shell`, `concurrent.futures.process` and
+`concurrent.futures.ProcessPoolExecutor`. For `os` and `posix`, the blocked
+names are `fork`, `forkpty`, `popen`, `system`, `posix_spawn`, `posix_spawnp`
+and the `exec` and `spawn` families with suffixes `l`, `le`, `lp`, `lpe`, `v`,
+`ve`, `vp` and `vpe`. Wildcard imports from those two modules, `asyncio`,
+`concurrent.futures` and `pty` are also forbidden. Other asyncio primitives
+remain available. The check does not analyse attribute access at runtime.
 
 ## Command descriptors
 
@@ -497,12 +539,16 @@ The filesystem adapter checks containment and translates access failures to
 `UnavailableInputError` with field components, for example
 `("chart", "values", "0")` for the first overlay. An empty tuple identifies the
 application declaration. Keep host paths and underlying diagnostics out of
-these components. The public `discover(source)` boundary passes that error to
-`khufu.schemas.contract_fields.reject_input`. Only the schema builds the JSON
-Pointer and `ContractError.failure`. Existing workspace consumers can handle
-checkout and decoding failures identically. Reuse this translation for
-application discovery only. Workspace identity errors retain their own
-diagnostics.
+these components. The private `khufu.application._discovery` module takes a
+decoder callable. The public `discover(source)` facade binds only
+`khufu.schemas.contract.decode_requirements`. This schema adapter translates
+malformed declarations into `InvalidDeclarationError` with field components and
+sorted alternatives before returning control to discovery. The facade passes
+either refusal to `khufu.schemas.contract_fields.reject_input`. Only the schema
+builds the JSON Pointer and `ContractError.failure`. Existing workspace
+consumers can handle checkout and decoding failures identically. Reuse this
+translation for application discovery only. Workspace identity errors retain
+their own diagnostics.
 
 Reuse `khufu.schemas.contract.decode` for in-memory application contracts. The
 local table reader in `khufu.schemas.contract_fields` tracks escaped pointers

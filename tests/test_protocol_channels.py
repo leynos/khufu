@@ -119,12 +119,15 @@ def test_interrupted(operation: mock.Mock, expected: int) -> None:
 
 
 @pytest.mark.parametrize("machine", [True, False])
-def test_command_help(*, machine: bool, capfd: pytest.CaptureFixture[str]) -> None:
+@pytest.mark.parametrize("args", [[], ["--app", "ghillie"], ["--suite=smoke"]])
+def test_command_help(
+    args: list[str], *, machine: bool, capfd: pytest.CaptureFixture[str]
+) -> None:
     """Render the generated leaf options on the selected channel only."""
     operation = mock.Mock()
     out = Terminal()
     err = io.StringIO()
-    tokens = ["plan", "create", "--help"]
+    tokens = ["plan", "create", *args, "--help"]
     if machine:
         tokens.append("--json")
     with mock.patch("builtins.input", side_effect=AssertionError("Prompt")):

@@ -256,3 +256,21 @@ def decode(data: bytes) -> model.Contract:
         checks(root.child("checks", optional=True), variables),
         _storage(root.child("storage", optional=True)),
     )
+
+
+def decode_requirements(data: bytes) -> model.Contract:
+    """Adapt the fixed decoder for discovery without exposing wire diagnostics.
+
+    Invalid declarations surface as domain errors with an empty field tuple
+    for the document root.
+
+    Returns
+    -------
+    model.Contract
+        The same checked declaration as decode(data).
+    """
+    try:
+        return decode(data)
+    except ContractError as error:
+        refusal = error.reason
+    raise refusal

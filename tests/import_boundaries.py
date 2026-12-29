@@ -1,7 +1,7 @@
 """Check static Python imports without loading any application modules.
 
 The domain may use its own subpackages but cannot depend on the surrounding
-layers. All non-TUI code stays independent of espresso and the inspector.
+layers. Only the inspector can import terminal libraries or other inspector modules.
 """
 
 import ast
@@ -45,22 +45,25 @@ PROCESS_IMPORTS = {
     "asyncio.create_subprocess_exec",
 }
 
+TERMINAL_MODULES = frozenset({
+    "curses",
+    "espresso",
+    "prompt_toolkit",
+    "pty",
+    "rich",
+    "termios",
+    "textual",
+    "tty",
+})
 DOMAIN_EXCLUSIONS = frozenset({
     "cuprum",
-    "curses",
     "cyclopts",
-    "espresso",
     "femtologging",
     "kubernetes",
     "kubernetes_asyncio",
     "logging",
     "multiprocessing",
-    "prompt_toolkit",
-    "rich",
     "subprocess",
-    "termios",
-    "textual",
-    "tty",
 })
 
 
@@ -90,15 +93,16 @@ def _forbidden(layer: str, target: str) -> bool:
     """
     root, _, suffix = target.partition(".")
     internal = suffix.partition(".")[0] if root == "khufu" else ""
+    is_terminal = root in TERMINAL_MODULES or internal == "tui"
+    if is_terminal and layer != "tui":
+        return True
     if layer == "domain":
         return (
             root in DOMAIN_EXCLUSIONS
             or target in PROCESS_IMPORTS
             or (root == "khufu" and internal != "domain")
         )
-    if internal in OUTWARD.get(layer, set()):
-        return True
-    return layer != "tui" and (root == "espresso" or internal == "tui")
+    return internal in OUTWARD.get(layer, set())
 
 
 def violations(path: Path, source: str) -> tuple[str, ...]:

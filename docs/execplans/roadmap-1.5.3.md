@@ -985,3 +985,13 @@ with six snapshots, one warning and 97.77% coverage.
 [Act Validation](https://github.com/leynos/khufu/actions/runs/52152593798)
 passed 710 tests and six snapshots. The local 710-test receipt belongs to
 `8da3c6f`. Formal review and landing checks remain open.
+
+### Integrate discovery and refusal changes
+
+Merge #66 at `31ca66e` into `1dd1aa5`. The combined implementation retains the
+original 1,597 net Python lines against the integrated base and 52 lines of
+fixtures, scenarios and snapshots. Recheck the schema and direct model
+constructors together, including both consumer declarations. Run all nine local
+gates. Keep the roadmap open until 1.5.1 lands and the exact combined candidate
+passes final qualification. If a disagreement appears, preserve the existing
+check trust requirements and the stricter application contract.
