@@ -47,8 +47,8 @@ production mutation.
   transactional persistence, locking, target verification, and recovery.
 - Accepted ADRs 0001–0004 remain fixed. In particular, the substrate and
   supervised worker design do not change.
-- Parent `51d5886` contains PR #90's pure comparison and refusal work. Reconcile
-  this plan against the exact parent before implementation.
+- Original parent `51d5886` contains PR #90's pure comparison and refusal work.
+  Reconcile this plan against the exact parent before implementation.
 - The parent M3 contract requires missing or stale identity to refuse before a
   mutating child, with two independently sampled marker UIDs. The handover
   tests must preserve that requirement.
@@ -104,8 +104,8 @@ change is planned.
 - Configuration: zero lines.
 - Documentation: zero lines outside this ExecPlan.
 
-Use `git diff --numstat 51d5886...HEAD -- khufu tests` for code accounting. Use
-`git diff --numstat 51d5886...HEAD --` on configuration and documentation paths
+Use `git diff --numstat 3255233...HEAD -- khufu tests` for code accounting. Use
+`git diff --numstat 3255233...HEAD --` on configuration and documentation paths
 to verify their zero budgets. Exclude this plan from counts. Stop and record a
 decision if a limit or architecture boundary would be exceeded.
 
@@ -335,7 +335,7 @@ snapshots. Logs use `/tmp/<gate>-khufu-roadmap-2.1.3-handover-7e633156.out`.
 
 ### Evidence reconciliation for assessment 8185708474
 
-The comparison base `51d5886585227693817349a4561e6f18a4dea3cf` has tree
+The original comparison base `51d5886585227693817349a4561e6f18a4dea3cf` has tree
 `a047883f37257c653c5b99437ead6b65d24a6c46`. The assessed commit
 `679f22d1eae35d5d60cb9def2c50f51d0d936f04` has published tree
 `a6a21d1dd7aa80ffb125fb137e512e37ac292900`. Verify with:
@@ -428,3 +428,9 @@ receipt then changed only the refusal plan. Formatting, format checking,
 Markdown lint and Nixie each exited zero on tree `9bc7cb34`, published as
 `85a8a9b`. Both hosted workflows passed there. Compared with the installed
 export `f87fe9d3`, only the two plans differ.
+
+Verify the updated qualification with
+`git rev-parse 3255233^{tree} 85a8a9b^{tree}`. The base tree is
+`9277b369a2a8a73c10c6b213c4af8be43746c868` and the candidate tree is
+`9bc7cb346a85cbd9b4ea33cc08187279c9de9efd`. Both hosted workflows also passed
+on the subsequent plan-only update `5956084`.
