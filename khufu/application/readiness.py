@@ -154,5 +154,9 @@ def before_prune(store: ControlStore, identity: m.Digest, run: jobs.Run) -> None
     job = store.lookup(m.Job, identity)
     if job is None:
         raise m.LedgerReferenceError
-    if store.requires_readiness(job, succeeded=run.state is jobs.State.SUCCEEDED):
+    facts = store.creation_facts(job)
+    created = run.state is jobs.State.SUCCEEDED and (
+        facts.has_request or facts.has_create_scope
+    )
+    if facts.has_readiness or created:
         verified(store, identity)

@@ -754,3 +754,27 @@ Use the focused creation tests before and after each change. Remove the
 relevant guard in a disposable copy and require an assertion failure. Revert
 each increment independently on failure. No stored data conversion or change to
 the accepted identity contract is authorized here.
+
+### Review step 1 on 29 December 2026
+
+At `f738cbc`, the creation suite passed 263 cases. Two new controls then failed
+on the missing projection and a suspended rival stream. The store now reports
+independent job and environment facts in one bounded query. The application
+refuses a second creation on either readiness or inventory and checks retained
+links on any readiness row or a successful job with either creation witness.
+Keep the stream of rival identities inside the same writer and close it on
+early refusal. Every creation query uses a scoped cursor. There is no change to
+schema v9 or the public interface.
+
+Run `.venv/bin/python -m pytest -q tests/test_creation*.py --tb=line`. All 265
+cases passed, including aliases, late competing work and recovery. In
+disposable copies, removing either target witness, ignoring the original scope
+or leaving the stream open failed the corresponding assertion. After
+restoration all ten scope cases passed. Logs under `coverage89.4KiTzO4a` include
+`arch-after3.log`, `arch-mut3.log` and `arch-restored3.log`.
+
+Nose identified duplicate job lookup in the first test draft. Use the existing
+claim check instead. CodeScene flagged the larger intent method. Extract the
+admission decision into the creation service's private availability check. Both
+checks passed on revision. This step uses 61 net Python lines, leaving 319 for
+the remaining two steps. The full gates remain separate.

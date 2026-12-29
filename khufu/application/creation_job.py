@@ -4,6 +4,7 @@ Only the supervised creation boundary may supply a child. Process status is
 evidence of a reply, never proof that the resulting cluster belongs to us.
 """
 
+import contextlib
 import dataclasses as dc
 import typing as typ
 
@@ -158,6 +159,27 @@ def _verify(store: supervision.CreationStore, work: Work, job: m.Job) -> None:
         raise jobs.TransitionError
 
 
+def _require_available(store: supervision.CreationStore, job: m.Job) -> None:
+    """Refuse adoption or duplicate creation before recording intent.
+
+    Raises
+    ------
+    LedgerReferenceError
+        For an environment with readiness or inventory evidence.
+    jobs.TransitionError
+        If another creation still has an unresolved effect.
+    """
+    facts = store.creation_facts(job)
+    if facts.has_environment_readiness or facts.has_inventory:
+        msg = "existing environment identity"
+        raise m.LedgerReferenceError(msg)
+    with contextlib.closing(store.creation_rivals(job)) as rivals:
+        if any(
+            lifecycle.unresolved(job_history.recover(store, rival)) for rival in rivals
+        ):
+            raise jobs.TransitionError
+
+
 def _begin(store: supervision.CreationStore, work: Work, job: m.Job) -> None:
     """Reserve a single deployment effect for this job.
 
@@ -170,11 +192,7 @@ def _begin(store: supervision.CreationStore, work: Work, job: m.Job) -> None:
     with store.transaction():
         _verify(store, work, job)
         run = job_history.recover(store, job.job)
-        if any(
-            lifecycle.unresolved(job_history.recover(store, rival))
-            for rival in store.creation_rivals(job)
-        ):
-            raise jobs.TransitionError
+        _require_available(store, job)
         if run.attempts:
             raise jobs.TransitionError
         store.insert(m.Step(intent.step, job.job))

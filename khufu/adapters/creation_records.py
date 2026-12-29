@@ -7,6 +7,7 @@ from khufu.adapters.ledger_schema import bind_digest, restore_digest
 from khufu.domain import environment
 from khufu.domain import ledger as m
 from khufu.domain.submission import Request
+from khufu.ports.supervision import CreationFacts
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -32,13 +33,13 @@ class CreationRecords:
     _db: sqlite3.Connection
 
     @contextlib.contextmanager
-    def _creation_writer(self) -> cabc.Generator[sqlite3.Connection]:
+    def _creation_writer(self) -> cabc.Generator[sqlite3.Cursor]:
         """Require one snapshot for authorization and any resulting writes.
 
         Yields
         ------
-        sqlite3.Connection
-            The existing writer, for example during intent recording.
+        sqlite3.Cursor
+            A scoped cursor, for example during intent recording.
 
         Raises
         ------
@@ -51,7 +52,8 @@ class CreationRecords:
             msg = "creation transaction required"
             raise m.LedgerError(msg)
         try:
-            yield self._db
+            with contextlib.closing(self._db.cursor()) as cursor:
+                yield cursor
         except sqlite3.Error:
             msg = "creation transaction failed"
             raise m.LedgerError(msg) from None
@@ -118,28 +120,16 @@ class CreationRecords:
         msg = "invalid creation reference"
         raise m.LedgerReferenceError(msg)
 
-    def creation_rivals(self, job: m.Job) -> cabc.Iterator[m.Digest]:
-        """Check the target inside the same writer as the new intent.
+    def creation_rivals(self, job: m.Job) -> cabc.Generator[m.Digest]:
+        """Stream unpruned creation jobs under the current writer.
 
         Yields
         ------
         m.Digest
             Other creation jobs, including workers with missing steps.
-
-        Raises
-        ------
-        LedgerReferenceError
-            If the environment has already been claimed.
         """
         with self._creation_writer() as db:
             env = bind_digest(job.environment)
-            if db.execute(
-                "SELECT 1 FROM readiness WHERE environment=?1"
-                " UNION ALL SELECT 1 FROM inventories WHERE environment=?1",
-                (env,),
-            ).fetchone():
-                msg = "existing environment identity"
-                raise m.LedgerReferenceError(msg)
             rows = db.execute(
                 "SELECT job FROM jobs WHERE environment=? AND job<>?"
                 " AND NOT EXISTS (SELECT 1 FROM controls"
@@ -152,29 +142,28 @@ class CreationRecords:
             for row in rows:
                 yield restore_digest(row[0])
 
-    def requires_readiness(self, job: m.Job, *, succeeded: bool) -> bool:
-        """Check either retained link before pruning.
+    def creation_facts(self, job: m.Job) -> CreationFacts:
+        """Project independent links even if a related row has gone missing.
 
         Returns
         -------
-        bool
-            True for a successful creation or any retained readiness row.
+        CreationFacts
+            For example, an orphan inventory still reports its own presence.
         """
         with self._creation_writer() as db:
-            return (
-                db.execute(
-                    "SELECT 1 FROM creation_requests WHERE job=?1 AND ?2"
-                    " UNION ALL SELECT 1 FROM readiness WHERE job=?1"
-                    " UNION ALL SELECT 1 FROM idempotency"
-                    " WHERE job=?1 AND ?2 AND scope=?3",
-                    (
-                        bind_digest(job.job),
-                        succeeded,
-                        _scope(job, ("environment", "create")),
-                    ),
-                ).fetchone()
-                is not None
-            )
+            row = db.execute(
+                "SELECT EXISTS(SELECT 1 FROM readiness WHERE environment=?1),"
+                " EXISTS(SELECT 1 FROM inventories WHERE environment=?1),"
+                " EXISTS(SELECT 1 FROM readiness WHERE job=?2),"
+                " EXISTS(SELECT 1 FROM creation_requests WHERE job=?2),"
+                " EXISTS(SELECT 1 FROM idempotency WHERE job=?2 AND scope=?3)",
+                (
+                    bind_digest(job.environment),
+                    bind_digest(job.job),
+                    _scope(job, ("environment", "create")),
+                ),
+            ).fetchone()
+        return CreationFacts(*map(bool, row))
 
     def save_readiness(self, job: m.Job, body: bytes) -> None:
         """Insert once, for example after registering the inventory digest."""

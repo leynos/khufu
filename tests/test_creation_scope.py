@@ -2,6 +2,7 @@
 
 import asyncio
 import dataclasses as dc
+import inspect
 import sqlite3
 import tempfile
 from contextlib import closing
@@ -16,6 +17,7 @@ from khufu.adapters.ledger import ledger
 from khufu.adapters.mutation_lock import EnvironmentLocks
 from khufu.application import creation_job as creation
 from khufu.application import lifecycle, supervision
+from khufu.application.job_controls import require_claim
 from khufu.domain import bootstrap as b
 from khufu.domain import jobs
 from khufu.domain import ledger as m
@@ -176,3 +178,41 @@ def test_before_observation(tmp_path: Path, fault: str) -> None:
             )
         source.observe.assert_not_called()
         assert snapshot(tmp_path) == before, "Retrospective completion"
+
+
+def test_unpaired_readiness(tmp_path: Path) -> None:
+    """Readiness alone must prevent replacement even after inventory loss."""
+    previous = _success(tmp_path)
+    with closing(sqlite3.connect(tmp_path / "ledger.db")) as db, db:
+        db.execute("PRAGMA foreign_keys=OFF")
+        assert db.execute("DELETE FROM inventories").rowcount == 1, "Lost fixture"
+    with ledger(tmp_path) as store:
+        claimed = _claim(store, "running", m.Digest.of(b"later"))
+        work = creation.reconstruct(store, claimed)
+        job = store.lookup(m.Job, previous)
+        assert job is not None, "Missing first job"
+        before = snapshot(tmp_path)
+        with store.transaction():
+            facts = store.creation_facts(job)
+            assert facts.has_readiness, "Missing job evidence"
+            assert facts.has_environment_readiness, "Missing target evidence"
+            assert not facts.has_inventory, "Invented resource"
+        _deny(store, tmp_path, work, m.LedgerReferenceError)
+        assert snapshot(tmp_path) == before, "Authorized duplicate creation"
+
+
+def test_early_refusal(tmp_path: Path) -> None:
+    """A competing intent closes its stream before releasing the writer."""
+    with ledger(tmp_path) as store:
+        _start(store)
+        owner = _claim(store, "running", m.Digest.of(b"rival"))
+        work = creation.reconstruct(store, owner)
+        with store.transaction():
+            job = require_claim(store, owner)
+        rivals = store.creation_rivals(job)
+        before = snapshot(tmp_path)
+        with mock.patch.object(store, "creation_rivals", return_value=rivals):
+            _deny(store, tmp_path, work, jobs.TransitionError)
+        assert inspect.isgenerator(rivals), "No stream"
+        assert inspect.getgeneratorstate(rivals) == inspect.GEN_CLOSED, "Leaked cursor"
+        assert snapshot(tmp_path) == before, "Lost competing evidence"
