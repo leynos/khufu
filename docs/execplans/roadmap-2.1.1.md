@@ -919,3 +919,23 @@ CodeScene passed. Staged package tree
 `f38518e54ffe0a41d8ec76d3ed380ba39431f267debafe6097c687c15b2e97cf`. The same
 isolated warm trace and passive permission and SQL controls passed again under
 `pr80-releases/doctor`. The installed doctor still returned exit 3.
+
+### Collector assessment 8174205431
+
+At `c909ae9` all three collector controls lost the explicit journal warning
+when storage was inactive or uncertain or the runtime unavailable. Retain
+unambiguous local configuration in each case. Pass a runtime to the passive
+adapter only after store verification. Each control requires an available
+Podman executable, verifies that dispatch excludes it and checks that no graph
+query occurs. The focused run passed 232 tests and one snapshot. After
+extracting the pause PID read, all 36 engine and rootless tests passed. Ruff,
+ty and CodeScene passed. The delta uses 2,700 net code and fixture lines.
+
+The offline procedure produced wheel SHA-256
+`d38a8b5ce34034adc96dde197310ded6ed3d647c1bb56e401827e95b1e2eee29` from package
+tree `2f36100c98ae39fb61303c963856ecdc29409222`. In lease `doctor-passive-8174`,
+`venv/bin/python -I check.py` verified the installed collector against a
+temporary home with explicit journald and no store. It reported
+`LOG_DRIVER_TAIL_RISK`, withheld the available Podman executable and left only
+the configuration directory. Fixture removal succeeded. Full isolated-host and
+traced cold-start qualification remain outstanding.

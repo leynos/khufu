@@ -684,7 +684,9 @@ advisory evidence for the instant sampled, never a transactional snapshot of a
 running engine. Match the filesystem device to mount information, inspect the
 pause scope, and use explicit log settings. A missing setting cannot be
 replaced with a distribution guess. Isolate configuration, database and process
-reads so an unavailable graph driver leaves the logging diagnosis intact.
+reads so an unavailable graph driver leaves the logging diagnosis intact. Pass
+no runtime to `host_engine.observe` until the store is verified. This retains
+unambiguous local settings without reading store or process state.
 
 Use `host_metadata.directory` for ownership checks and `host_metadata.marker`
 for typed Linux markers. Only a missing entry proves absence. A failed metadata
