@@ -1469,3 +1469,34 @@ controls. Share the 20-second bound across both controls and replay. Running
 `nose query tests/test_archive_holders.py all` reproduced one family before the
 extraction and zero afterwards. The additional four lines bring the total to
 678 of 710.
+
+### M4 export after handoff
+
+The nine local gates passed at `0829223` with 1,944 tests and ten snapshots.
+Both hosted checks passed.
+[Review](https://github.com/leynos/khufu/pull/83#issuecomment-8186045639) found
+a second route to the same bytes. Repeating export during or after load can
+inspect the tag and write the archive again. Require the same reader guard
+before inspection and before saving. Keep the existing first failure and the
+open cleanup intent. Exercise an active load and both normal returns with
+inspect and save intercepted. Run the new tests before and after the repair,
+then the focused archive suites and all nine gates. The lead approved a ceiling
+of 740 net Python lines for a separate test module because the existing reader
+module already occupies 390 lines.
+
+Running `uv run --locked pytest -q tests/test_archive_reexport.py --tb=short`
+on the original implementation produced three missing-refusal failures.
+Repeating the final tests in an isolated export of `0829223` confirmed all
+three failures. The shared reader check now runs before inspection, again after
+inspection yields control and before save, and before any further load. On tree
+`029765ef2a4d766b49e6dd9e435f11d260a7f355` all 103 focused archive cases
+passed. Each new case checks the refusal and zero inspect and save calls. Ruff,
+ty, Python 3.14 Pylint, scoped Nose and CodeScene passed. The increment uses 61
+net Python lines for a cumulative 739 of 740. The command boundary remains
+controlled. Live reader containment is still open.
+
+The nine local gates on `e2b76da5` required a test retry. The explicit profile
+history example took 438 ms against its 200 ms deadline. Both retry logs show
+the complete suite ran, each with 1,947 passes and ten snapshots. The retries
+used private temporary and Hypothesis directories, one worker and unchanged
+deadlines. No profile implementation changed.

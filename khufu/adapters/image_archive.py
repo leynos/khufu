@@ -254,6 +254,18 @@ class Archive:
                 self._record_transfer_failure(failure)
             raise
 
+    def _require_idle_reader(self) -> None:
+        """Refuse reuse after handoff, even if the command has returned.
+
+        Raises
+        ------
+        ImageMismatchError
+            An external reader may still hold the archive.
+        """
+        if self._load_pending:
+            msg = "Unresolved archive reader"
+            raise ImageMismatchError(msg)
+
     async def export(self) -> Export:
         """Save, hash and verify the tag and platform before any load.
 
@@ -263,10 +275,12 @@ class Archive:
             A measured export suitable for subsequent inventory checks.
         """
         with self._track(image_export.TransferFailure.EXPORT):
+            self._require_idle_reader()
             self._owned()
             plan = self.frozen.plan
             identity = self.build.identity or ""
             await image_transfer.inspect(plan, identity)
+            self._require_idle_reader()
             self._owned()
             await image_transfer.save(plan, self._owned())
             stream = self._owned()
@@ -291,9 +305,7 @@ class Archive:
         ImageMismatchError
             An unresolved reader, foreign export or changed bytes block use.
         """
-        if self._load_pending:
-            msg = "Unresolved archive reader"
-            raise ImageMismatchError(msg)
+        self._require_idle_reader()
         if export != self._export or node.platform != self.build.platform:
             msg = "Mismatched import"
             raise ImageMismatchError(msg)
