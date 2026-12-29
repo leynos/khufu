@@ -22,6 +22,7 @@ from khufu.domain.jobs import (
     pending_archive,
 )
 from khufu.domain.ledger import Job
+from khufu.domain.supervision import valid_invocation
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -129,7 +130,7 @@ def require_claim(store: ControlStore, owner: Worker) -> Job:
     identity = owner.attempt.job
     if any((owner.stop, owner.denied)):
         raise TransitionError
-    if not owner.invocation or store.worker(identity) != owner:
+    if not valid_invocation(owner.invocation) or store.worker(identity) != owner:
         raise TransitionError
     if store.control(identity) is not None:
         raise TransitionError
@@ -195,11 +196,9 @@ class Observers:
             Whether this service can no longer run effects.
         """
         if owner.stop or owner.denied:
-            return True
+            return settled(owner)
         seen = self.inspect(owner.attempt) if self.inspect else None
-        if seen is None:
-            return False
-        return _absent(owner, seen)
+        return owner.confirmed_loss(seen)
 
     def effect(self, intent: jobs.Intent) -> jobs.Observation | None:
         """Check the observation against the exact pending attempt.
@@ -222,17 +221,17 @@ class Observers:
         return change
 
 
-def _absent(owner: Worker, seen: supervision.Observation) -> bool:
-    """Distinguish a missing or inactive service from a replacement.
+def settled(owner: Worker) -> bool:
+    """Check durable terminal evidence, for example settled(claimed).
 
     Returns
     -------
     bool
-        True for manager collection or an inactive verified invocation.
+        True for explicit denial or a stop with a verified invocation.
     """
-    if seen.load == "not-found":
-        return True
-    return seen.matches(owner.invocation) and seen.active in {"inactive", "failed"}
+    return owner.denied or (
+        owner.stop is not None and valid_invocation(owner.invocation)
+    )
 
 
 def reconcile(

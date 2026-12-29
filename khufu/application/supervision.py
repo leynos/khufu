@@ -5,30 +5,28 @@ import re
 import typing as typ
 
 from khufu.application.jobs import recover
-from khufu.application.lifecycle import interrupt
+from khufu.application.lifecycle import fail_start, interrupt
 from khufu.application.submission import submit
+from khufu.application.worker_diagnostics import Reason, report
 from khufu.domain.job_transitions import transition
 from khufu.domain.jobs import State
 from khufu.domain.submission import Manager, Mode, Receipt, Refusal, Session, Status
-from khufu.domain.supervision import Accepted, Attempt, Start, Verdict, Worker
+from khufu.domain.supervision import (
+    Accepted,
+    Attempt,
+    Load,
+    Start,
+    Verdict,
+    Worker,
+    valid_invocation,
+)
 
 if typ.TYPE_CHECKING:
+    from khufu.domain.jobs import Run
     from khufu.domain.submission import Request
     from khufu.domain.supervision import Observation, Stop
+    from khufu.ports.diagnostics import DiagnosticSink
     from khufu.ports.supervision import Supervisor, WorkerStore
-
-
-def _active_invocation(seen: Observation | None, identity: str) -> bool:
-    """Authenticate an active service before entering a writer transaction.
-
-    Returns
-    -------
-    bool
-        True only for a matching, healthy manager invocation.
-    """
-    if not seen or (seen.active, seen.result) != ("active", "success"):
-        return False
-    return seen.matches(identity)
 
 
 def claim(
@@ -36,12 +34,18 @@ def claim(
 ) -> bool:
     """Bind the worker once before effects, for example claim(db, task, uid, seen).
 
+    The caller obtains the manager snapshot outside the writer transaction.
+    Recheck the stored attempt, invocation and queued state inside the
+    transaction so a stale snapshot cannot revive a replaced worker.
+
     Returns
     -------
     bool
         True only for the process winning this invocation.
     """
-    if not _active_invocation(seen, identity):
+    if not seen or not seen.running:
+        return False
+    if not seen.matches(identity):
         return False
     with store.transaction():
         if store.worker(attempt.job) != Worker(attempt, identity):
@@ -55,40 +59,151 @@ def claim(
     return state is State.RUNNING
 
 
-def _owns_stop(current: Worker, attempt: Attempt, identity: str) -> bool:
-    """Match the stopping process to the attempt before recording its result.
+@dc.dataclass(frozen=True, slots=True)
+class Supervision:
+    """Bind private observation to one caller without configuring global output."""
+
+    sink: DiagnosticSink | None = None
+
+    def finalize(
+        self,
+        store: WorkerStore,
+        attempt: Attempt,
+        identity: str,
+        stop: Stop,
+    ) -> bool:
+        """Record the first verified event, for example finalize(db, task, uid, stop).
+
+        Returns
+        -------
+        bool
+            True for the original event and exact replays only.
+        """
+        issue = _record(store, attempt, identity, stop)
+        if issue is not None:
+            report(self.sink, attempt, issue)
+        return issue is None
+
+    def supervise(
+        self,
+        store: WorkerStore,
+        host: Supervisor,
+        request: Request,
+        expected: Manager,
+    ) -> Verdict | Refusal:
+        """Dispatch only fresh receipts, for example supervise(db, host, req, owner).
+
+        Returns
+        -------
+        Verdict | Refusal
+            Classified observation or pre-dispatch failure.
+        """
+        response = self.supervise_with_receipt(store, host, request, expected)
+        return response if isinstance(response, Refusal) else response[1]
+
+    def supervise_with_receipt(
+        self,
+        store: WorkerStore,
+        host: Supervisor,
+        request: Request,
+        expected: Manager,
+    ) -> tuple[Receipt, Verdict] | Refusal:
+        """Preserve admission during replay, even when the manager is absent.
+
+        Returns
+        -------
+        tuple[Receipt, Verdict] | Refusal
+            For example, an admitted foreground replay has an unknown verdict.
+        """
+        observed = host.probe(request.plan.environment)
+        receipt = submit(store, request, expected, observed)
+        if isinstance(receipt, Refusal):
+            return receipt
+        job = receipt.job.job
+        if not _can_observe(observed, store.execution_mode(job)):
+            return receipt, Verdict.UNKNOWN
+        if receipt.created and not _dispatch(store, host, Attempt(job), self.sink):
+            return receipt, _observed(self.sink, Attempt(job), Verdict.UNKNOWN)
+        current = store.worker(job)
+        attempt = current.attempt if current else Attempt(job)
+        verdict = _inspect(store, host, attempt, current)
+        return receipt, _observed(self.sink, attempt, verdict)
+
+
+def _can_observe(observed: Manager | Session | None, mode: Mode | None) -> bool:
+    """Require a reachable manager and persisted supervision before inspection.
 
     Returns
     -------
     bool
-        Whether a nonempty invocation identifies this exact attempt.
+        False for a confirmed-absence replay or an unresolved owner.
     """
-    return bool(identity) and (current.attempt, current.invocation) == (
-        attempt,
-        identity,
+    reachable = isinstance(observed, Manager) or (
+        isinstance(observed, Session) and observed.status is Status.REACHABLE
     )
+    return reachable and mode is Mode.SUPERVISED
 
 
-def finalize(store: WorkerStore, attempt: Attempt, identity: str, stop: Stop) -> bool:
-    """Record the first verified event, for example finalize(db, task, uid, stop).
+def _observed(
+    sink: DiagnosticSink | None, attempt: Attempt, verdict: Verdict | None
+) -> Verdict:
+    """Expose a stable verdict after the writer releases its lock.
 
     Returns
     -------
-    bool
-        True for the original event and exact replays only.
+    Verdict
+        Unknown when a later commit invalidated the inspection.
+    """
+    if verdict is None:
+        report(sink, attempt, Reason.STALE_INSPECTION)
+        return Verdict.UNKNOWN
+    if verdict in {Verdict.UNKNOWN, Verdict.ORPHAN}:
+        report(sink, attempt, Reason[verdict.name])
+    return verdict
+
+
+finalize = Supervision().finalize
+supervise = Supervision().supervise
+supervise_with_receipt = Supervision().supervise_with_receipt
+
+
+def _record(
+    store: WorkerStore, attempt: Attempt, identity: str, stop: Stop
+) -> Reason | None:
+    """Verify ownership and serialize stop events.
+
+    Returns
+    -------
+    Reason | None
+        A rejection to publish after the transaction, or no issue.
     """
     if not re.fullmatch(r"[a-f0-9]{32}", stop.event or ""):
-        return False
+        return Reason.FINALIZER_REJECTED
     with store.transaction():
         current = store.worker(attempt.job)
-        if current is None or not _owns_stop(current, attempt, identity):
-            return False
-        if current.stop is not None:
-            return current.stop == stop
-        finished = dc.replace(current, stop=stop)
-        store.save_worker(finished)
-        interrupt(store, finished, recover(store, attempt.job))
-    return True
+        if not current or current.attempt != attempt:
+            return Reason.FINALIZER_STALE
+        return _bind_stop(store, current, identity, stop)
+
+
+def _bind_stop(
+    store: WorkerStore, current: Worker, identity: str, stop: Stop
+) -> Reason | None:
+    """Bind the first stop to a matching invocation inside the writer.
+
+    Returns
+    -------
+    Reason | None
+        A mismatch reason or None for a new event or exact replay.
+    """
+    if not valid_invocation(identity) or current.invocation != identity:
+        return Reason.IDENTITY_MISMATCH
+    if current.stop is not None:
+        return None if current.stop == stop else Reason.FINALIZER_REJECTED
+    finished = dc.replace(current, stop=stop)
+    store.save_worker(finished)
+    interrupt(store, finished, recover(store, current.attempt.job))
+    return None
 
 
 def _reserve_worker(store: WorkerStore, attempt: Attempt) -> bool:
@@ -113,7 +228,9 @@ def _acknowledge(store: WorkerStore, intent: Worker, receipt: Worker) -> None:
             store.save_worker(receipt)
 
 
-def _dispatch(store: WorkerStore, host: Supervisor, attempt: Attempt) -> bool:
+def _dispatch(
+    store: WorkerStore, host: Supervisor, attempt: Attempt, sink: DiagnosticSink | None
+) -> bool:
     """Commit launch intent and the first authoritative response separately.
 
     Returns
@@ -125,116 +242,120 @@ def _dispatch(store: WorkerStore, host: Supervisor, attempt: Attempt) -> bool:
     if not _reserve_worker(store, attempt):
         return False
     reply = host.start(attempt)
-    if reply is Start.UNCERTAIN:
+    if reply is Start.INVALID:
+        _reject_local(store, intent)
+        report(sink, attempt, Reason.LOCAL_ARGUMENT)
         return True
-    receipt = (
-        Worker(attempt, reply.invocation)
-        if isinstance(reply, Accepted)
-        else Worker(attempt, denied=True)
-    )
-    _acknowledge(store, intent, receipt)
+    receipt = _launch_receipt(attempt, reply, sink)
+    if receipt is not None:
+        _acknowledge(store, intent, receipt)
     return True
 
 
-def _can_observe(observed: Manager | Session | None, mode: Mode | None) -> bool:
-    """Require a reachable manager and persisted supervision before inspection.
+def _launch_receipt(
+    attempt: Attempt, reply: Start | Accepted, sink: DiagnosticSink | None
+) -> Worker | None:
+    """Translate a transport result into durable evidence.
 
     Returns
     -------
-    bool
-        False for a confirmed-absence replay or an unresolved owner.
+    Worker | None
+        Only definite denial or a validated receipt can replace the intent.
     """
-    reachable = isinstance(observed, Manager) or (
-        isinstance(observed, Session) and observed.status is Status.REACHABLE
-    )
-    return reachable and mode is Mode.SUPERVISED
+    if isinstance(reply, Accepted) and not valid_invocation(reply.invocation):
+        reply = Start.INVALID_RECEIPT
+    if isinstance(reply, Start):
+        report(sink, attempt, Reason[reply.value])
+        if reply is not Start.DENIED:
+            return None
+        return Worker(attempt, denied=True)
+    return Worker(attempt, reply.invocation)
 
 
-def supervise(
-    store: WorkerStore, host: Supervisor, request: Request, expected: Manager
-) -> Verdict | Refusal:
-    """Dispatch only fresh receipts, for example supervise(db, host, req, owner).
+def _inspect(
+    store: WorkerStore, host: Supervisor, attempt: Attempt, current: Worker | None
+) -> Verdict | None:
+    """Inspect without holding a writer reservation.
 
     Returns
     -------
-    Verdict | Refusal
-        Classified observation or pre-dispatch failure.
+    Verdict | None
+        None if another writer invalidated this observation.
     """
-    response = supervise_with_receipt(store, host, request, expected)
-    return response if isinstance(response, Refusal) else response[1]
-
-
-def supervise_with_receipt(
-    store: WorkerStore, host: Supervisor, request: Request, expected: Manager
-) -> tuple[Receipt, Verdict] | Refusal:
-    """Keep admission separate from observation, including during manager loss.
-
-    Returns
-    -------
-    tuple[Receipt, Verdict] | Refusal
-        For example, an exact replay can acknowledge the original job even
-        when the service verdict is unknown.
-    """
-    observed = host.probe(request.plan.environment)
-    receipt = submit(store, request, expected, observed)
-    if isinstance(receipt, Refusal):
-        return receipt
-    return receipt, _observe_submission(store, host, receipt, observed)
-
-
-def _observe_submission(
-    store: WorkerStore,
-    host: Supervisor,
-    receipt: Receipt,
-    observed: Manager | Session | None,
-) -> Verdict:
-    """Limit effects to the committed owner and the verified session.
-
-    Returns
-    -------
-    Verdict
-        For example, UNKNOWN without inspection on a manager-absent replay.
-    """
-    job = receipt.job.job
-    if not _can_observe(observed, store.execution_mode(job)):
-        return Verdict.UNKNOWN
-    if receipt.created and not _dispatch(store, host, Attempt(job)):
-        return Verdict.UNKNOWN
-    current = store.worker(job)
     if not current:
-        # Without a persisted intent, a name is a search key only. An
-        # invocation-free worker can classify presence but never prove ownership.
-        attempt = Attempt(job)
-        unclaimed = host.inspect(attempt)
-        with store.transaction():
-            if store.worker(job) is not None:
-                return Verdict.UNKNOWN
-            return Worker(attempt).classify(unclaimed)
+        return _unreserved(store, host, attempt)
+    job = attempt.job
     # A claim changes the job state but can leave the worker row identical.
     prior = recover(store, job).state
     seen = host.inspect(current.attempt)
     return _reconcile(store, current, prior, seen)
 
 
+def _unreserved(
+    store: WorkerStore, host: Supervisor, attempt: Attempt
+) -> Verdict | None:
+    """Observe a job lacking a persisted worker intent.
+
+    Returns
+    -------
+    Verdict | None
+        The unowned observation, or None after a concurrent dispatch.
+    """
+    job = attempt.job
+    # Without a persisted intent, a name is a search key only. An
+    # invocation-free worker can classify presence but never prove ownership.
+    observed = host.inspect(attempt)
+    with store.transaction():
+        if store.worker(job) is not None:
+            return None
+        return Worker(attempt).classify(observed)
+
+
+def _reject_local(store: WorkerStore, intent: Worker) -> None:
+    """Fail only an untouched reservation when no manager call was possible."""
+    job = intent.attempt.job
+    with store.transaction():
+        if store.worker(job) == intent:
+            fail_start(store, intent, recover(store, job))
+
+
 def _reconcile(
     store: WorkerStore, current: Worker, prior: State, seen: Observation | None
-) -> Verdict:
+) -> Verdict | None:
     """Apply manager evidence only to the same worker and job state.
 
     Returns
     -------
-    Verdict
-        The service verdict or uncertainty when the observation became stale.
+    Verdict | None
+        The service verdict or None when the observation became stale.
     """
     job = current.attempt.job
     with store.transaction():
         run = recover(store, job)
         if store.worker(job) != current or run.state is not prior:
-            return Verdict.UNKNOWN
+            return None
         # A receipt may have arrived while the manager read was in flight.
+        if _failed_without_launch(run, current, seen):
+            return Verdict.STOPPED
         verdict = current.classify(seen)
         if verdict is Verdict.LIVE and run.state is not State.RUNNING:
             return Verdict.UNKNOWN
         if current.confirmed_loss(seen):
             interrupt(store, current, run)
     return verdict
+
+
+def _failed_without_launch(run: Run, current: Worker, seen: Observation | None) -> bool:
+    """Recognize terminal failure without inferring the cause or unit ownership.
+
+    Returns
+    -------
+    bool
+        True only with confirmed absence and the unchanged intent.
+    """
+    return (
+        run.state is State.FAILED
+        and current == Worker(current.attempt)
+        and seen is not None
+        and seen.load is Load.ABSENT
+    )

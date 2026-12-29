@@ -11,6 +11,7 @@ import cuprum
 from khufu.adapters import creation_origin as origin
 from khufu.adapters import journal_projection as journal
 from khufu.adapters.commands import _journalctl
+from khufu.adapters.commands.service_argv import unit_name
 from khufu.domain import bootstrap
 
 if typ.TYPE_CHECKING:
@@ -345,7 +346,7 @@ class Evidence:
         """
         expected = origin.Expected(
             self.before.backend.uid,
-            owner.attempt.unit,
+            unit_name(owner.attempt),
             owner.invocation or "",
             self.executable,
             self.before.created_container,

@@ -14,9 +14,17 @@ import pytest
 from cmd_mox import CmdMox
 
 from khufu.adapters.commands import supervision as adapter
+from khufu.domain import supervision as svc
 from khufu.domain.ledger import Digest
 from khufu.domain.submission import Manager
-from khufu.domain.supervision import Accepted, Attempt, Observation, Start, Stop, Worker
+from khufu.domain.supervision import (
+    Accepted,
+    Attempt,
+    Observation,
+    Start,
+    Stop,
+    Worker,
+)
 from khufu.ports.supervision import Supervisor
 
 if typ.TYPE_CHECKING:
@@ -114,7 +122,11 @@ def test_start(
 
 @pytest.mark.parametrize(
     ("error", "expected"),
-    [("Access denied", Start.DENIED), ("Disconnected", Start.UNCERTAIN)],
+    [
+        ("Access denied", Start.DENIED),
+        ("Disconnected", Start.MANAGER_EXIT),
+        ("untrusted Access denied detail", Start.MANAGER_EXIT),
+    ],
 )
 def test_start_failure(error: str, expected: Start) -> None:
     """Do not conflate lost replies with explicit rejection."""
@@ -136,7 +148,9 @@ def test_inspection() -> None:
             stdout="ActiveState=inactive\nLoadState=not-found\nResult=success\nInvocationID=\n"
         )
         mox.replay()
-        absent = Observation("not-found", "inactive", "success", "")
+        absent = Observation(
+            svc.Load.ABSENT, svc.Activity.IDLE, svc.Outcome.SUCCESS, ""
+        )
         assert _HOST.inspect(_TASK) == absent, "Incorrect manager read"
 
 
@@ -152,7 +166,7 @@ def test_bad_properties(output: str) -> None:
 def test_invalid_path() -> None:
     """Reject systemd property expansion before any subprocess."""
     host = adapter.UserServices(Path("/private/%n"))
-    assert host.start(_TASK) is Start.DENIED, "Accepted a unit specifier"
+    assert host.start(_TASK) is Start.INVALID, "Accepted a unit specifier"
 
 
 def test_deadline_and_cancellation(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -189,7 +203,7 @@ def test_untrusted_receipt(output: str) -> None:
     with CmdMox() as mox:
         mox.mock("systemd-run").returns(stdout=output, exit_code=0)
         mox.replay()
-        assert _HOST.start(_TASK) is Start.UNCERTAIN, "Invented a receipt"
+        assert _HOST.start(_TASK) is Start.INVALID_RECEIPT, "Invented a receipt"
 
 
 def test_supervisor_capabilities() -> None:
@@ -209,7 +223,15 @@ def test_supervisor_capabilities() -> None:
     [
         (Accepted, {"invocation": str}),
         (Attempt, {"job": Digest, "number": int}),
-        (Observation, {"load": str, "active": str, "result": str, "invocation": str}),
+        (
+            Observation,
+            {
+                "load": svc.Load,
+                "active": svc.Activity,
+                "result": svc.Outcome,
+                "invocation": str,
+            },
+        ),
         (Stop, {"result": str | None, "status": str | None, "event": str | None}),
         (
             Worker,
@@ -228,3 +250,90 @@ def test_service_record_types(record: type, expected: dict[str, object]) -> None
         record, localns={"Digest": Digest}, format=annotationlib.Format.FORWARDREF
     )
     assert observed == expected, "Service identity contract changed"
+
+
+def test_unusable_manager() -> None:
+    """Remote bus overrides, transport failure and a stopping manager all fail."""
+    session = {"XDG_RUNTIME_DIR": _RUNTIME}
+    env = _TASK.job
+    host = adapter.UserServices
+    stopping = mock.Mock(exit_code=1, stdout="stopping")
+    with (
+        mock.patch.object(
+            adapter, "_run", side_effect=[None, stopping, stopping]
+        ) as run,
+        mock.patch.dict(os.environ, session, clear=True),
+    ):
+        with mock.patch.dict(os.environ, SYSTEMD_BUS_ADDRESS="unix:path=/missing"):
+            assert host.probe(env) is None, "Remote bus override accepted"
+            run.assert_not_called()
+        assert host.probe(env) is None, "Absent transport accepted"
+        assert host.probe(env) is None, "Stopping manager accepted"
+        assert host.inspect(Attempt(env)) is None, "Failed unit read accepted"
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("LoadState", "error"),
+        ("LoadState", "not-found"),
+        ("ActiveState", "activating"),
+        ("ActiveState", ""),
+        ("Result", "unknown"),
+        ("Result", ""),
+        ("InvocationID", "0" * 32),
+        ("InvocationID", "a" * 31),
+        ("InvocationID", "A" * 32),
+    ],
+)
+def test_invalid_observation(field: str, value: str) -> None:
+    """One malformed field prevents ownership even alongside valid evidence."""
+    values = {
+        "LoadState": "loaded",
+        "ActiveState": "active",
+        "Result": "success",
+        "InvocationID": "b" * 32,
+    }
+    values[field] = value
+    reply = "\n".join(f"{key}={item}" for key, item in values.items())
+    assert adapter._parse(reply) is None, "Unrecognized property accepted"
+
+
+@pytest.mark.parametrize("identity", ["0" * 32, "A" * 32, "b" * 31, ""])
+def test_invalid_launch_identity(identity: str) -> None:
+    """Even a correct unit name cannot rescue an invalid command receipt."""
+    output = f'{{"unit":"{_UNIT}","invocation_id":"{identity}"}}'
+    assert adapter._receipt(_TASK, output) is Start.UNCERTAIN, "Trusted bad receipt"
+
+
+@pytest.mark.parametrize(
+    ("result", "status", "retained"),
+    [
+        ("success", "0", ("success", "0")),
+        ("exit-code", "255", ("exit-code", "255")),
+        ("signal", "TERM", ("signal", "TERM")),
+        ("success", "256", ("success", None)),
+        ("success", "00", ("success", None)),
+        ("signal", "BOGUS", ("signal", None)),
+        ("invalid", "0", (None, "0")),
+        (None, None, (None, None)),
+    ],
+)
+def test_stop_boundary(
+    result: str | None, status: str | None, retained: tuple[str | None, str | None]
+) -> None:
+    """Translate only known service status values while preserving event identity."""
+    event = "b" * 32
+    stop = adapter.service_stop(result, status, event)
+    assert (stop.result, stop.status, stop.event) == (*retained, event), (
+        "Wrong evidence"
+    )
+
+
+@pytest.mark.parametrize("identity", ["0" * 32, None, "A" * 32])
+def test_unowned_stop(identity: str | None) -> None:
+    """A collected unit cannot validate a stored receipt retroactively."""
+    worker = Worker(_TASK, identity, Stop("success", "0", "b" * 32))
+    missing = Observation(svc.Load.ABSENT, svc.Activity.IDLE, svc.Outcome.SUCCESS, "")
+    assert worker.classify(missing) is svc.Verdict.UNKNOWN, "Unowned completion"
+    assert not worker.confirmed_loss(missing), "Unowned absence"

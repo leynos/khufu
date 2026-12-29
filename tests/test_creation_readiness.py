@@ -13,6 +13,7 @@ from unittest import mock
 import pytest
 
 from khufu.adapters.commands import creation_window as window
+from khufu.adapters.commands.service_argv import unit_name
 from khufu.adapters.ledger import ledger
 from khufu.adapters.mutation_lock import EnvironmentLocks
 from khufu.application import creation_job as creation
@@ -66,7 +67,7 @@ def _complete(
     """
     owner = work.owner
     pair = window.Fences.fresh(
-        _ORIGIN.backend.uid, owner.attempt.unit, owner.invocation or ""
+        _ORIGIN.backend.uid, unit_name(owner.attempt), owner.invocation or ""
     )
     rows = _records(pair)
     for row in rows:
@@ -240,7 +241,9 @@ def test_foreign_window(tmp_path: Path, field: str) -> None:
     with ledger(tmp_path) as store:
         work = _start(store)
         pair = window.Fences.fresh(
-            _ORIGIN.backend.uid, work.owner.attempt.unit, work.owner.invocation or ""
+            _ORIGIN.backend.uid,
+            unit_name(work.owner.attempt),
+            work.owner.invocation or "",
         )
         foreign = dc.replace(
             pair, **{field: "foreign.service" if field == "unit" else "9" * 32}

@@ -24,14 +24,14 @@ from khufu.application.jobs import record_change, recover
 from khufu.domain import jobs
 from khufu.domain import ledger as m
 from khufu.domain.submission import Manager, Receipt
-from khufu.domain.supervision import Attempt, Observation, Stop, Worker
+from khufu.domain.supervision import Attempt, Stop, Worker
+from tests.service_fixture import active_service
 from tests.test_environment_create import _request
 
 if typ.TYPE_CHECKING:
     from khufu.ports.supervision import CreationStore
 
 _INVOCATION = "b" * 32
-_ACTIVE = Observation("loaded", "active", "success", _INVOCATION)
 _LOST = 71
 _KEY = m.Digest.of(b"create")
 
@@ -99,7 +99,7 @@ def _claim(
     with store.transaction():
         store.save_worker(owner)
     assert supervision.claim(
-        store, owner.attempt, invocation, dc.replace(_ACTIVE, invocation=invocation)
+        store, owner.attempt, invocation, active_service(invocation)
     ), "Claim"
     return owner
 

@@ -313,6 +313,14 @@ KiB. Invalid input exits with 2, a missing name with 4, a conflict with 5 and
 unsafe storage with 6. After exit 10, inspect the named profile or list before
 retrying. Replacement succeeded but its durability is uncertain.
 
+`PROFILE_STORAGE` (exit 6) can mean that the storage policy refused access or
+that an operating system operation failed. At the selected configuration root,
+check free space, free inodes, ownership and write permissions. Keep the
+private modes above. Try `khufu profile list --json` to check reading. A
+successful read does not prove that Khufu can write a replacement. Only a
+configured private observer receives the `PROFILE_IO` classification. If the
+observer reports `PROFILE_UNCERTAIN`, follow the exit 10 advice above.
+
 Updating or deleting a missing name leaves storage unchanged, even before the
 first profile exists. If the inventory cannot be read safely, `agent-context`
 exits with 6 and reports `CONTEXT_INVENTORY_UNAVAILABLE`. It leaves the
@@ -517,14 +525,17 @@ assuming an operation failed because a client lost its response. An operation
 that cannot be safely replayed may end `indeterminate`. The design (§11)
 defines the state machine.
 
-Cancellation is explicit and is not rollback. For a queued job whose worker has
-not started, `jobs cancel` moves it directly to `cancelled`; if the worker
-start is unconfirmed, recovery reconciles the recorded unit name first and
-stops any worker it finds. For a running job, Khufu records the request
-durably, stops supervised subprocess groups with a bounded grace period, and
-reconciles work Kubernetes has already accepted, stopping owned test Jobs where
-necessary. Whether the environment is retained or deleted afterwards follows
-the job's cleanup policy (§14), not the cancellation itself.
+Cancellation is explicit and does not roll back completed work. A queued job
+with no reserved worker moves directly to `cancelled`. If a start request is in
+flight, a missing unit can still appear later. Khufu keeps the job queued with
+cancellation recorded. A late worker cannot claim it. Khufu only requests a
+stop for a verified invocation.
+
+For a running job, Khufu records the request durably, stops supervised
+subprocess groups with a bounded grace period, and reconciles work Kubernetes
+has already accepted, stopping owned test Jobs where necessary. Whether the
+environment is retained or deleted afterwards follows the job's cleanup policy
+(§14), not the cancellation itself.
 
 Cancelling a job is distinct from an observer timeout. `--wait-timeout` and an
 expired deadline end only the local wait; the durable worker continues unless a

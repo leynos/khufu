@@ -790,3 +790,133 @@ timeout in 0.19 and 0.17 seconds of call time. SlipCover emitted one assertion
 rewriting warning. An isolated copy returning no observation instead of the
 matching evidence failed both cases. Ruff, ty, both pinned Pylint passes and
 the duplication check passed. Repeat full gates before publication.
+
+### Integrate the typed supervisor and diagnostics on 29 December 2026
+
+Merged prerequisite `2152b8e0186eb043764fc6247afc04816bd89030` into
+`4733714e9e4325e07356f7b4670832eb764e1381` in the worktree without committing.
+Retain the worker entry checks from 2.2.4 M6c, then acquire the mutation lock.
+Use `unit_name` in the stop adapter. Keep raw manager strings at the adapter
+and use typed samples in controlled supervisors. Only an explicit denial or a
+verified receipt changes launch intent. A local invalid start or uncertain
+reply preserves the intent and repeated submission cannot dispatch again.
+
+The first stop and job control run reported 12 failures and 12 setup errors
+because unit construction and controlled observations still used the old API.
+Three further controls exposed premature retention release after unverified
+stop records. Missing, zero and uppercase identities now preserve history. Only
+a queued launch without a claim can settle on absence alone. The tests also
+check lost workers, pending cancellation, stale inspections, replay and
+conflicting locks.
+
+The focused run passed 366 cases on tree `6d35948f`. Repeat with the following
+command from the repository root.
+
+```bash
+uv run --locked pytest -q --tb=short \
+  tests/test_{supervision_processes,supervision_replay,supervision_state_machine,supervision_wheel}.py \
+  tests/test_{systemd_commands,worker_entry,worker_supervision,import_boundaries,ledger_schema}.py \
+  tests/test_{control_boundaries,environment_mutation_lock,job_controls,job_listing,job_recovery}.py \
+  tests/test_{job_recovery_sequences,jobs_commands,jobs_processes,jobs_stateful,jobs_wheel}.py \
+  tests/test_{service_stop,submission_idempotency}.py
+```
+
+DF12 flagged a test constant alias. Importing it directly passed all 29
+recovery cases again. Focused Ruff, ty, Pylint, DF12 lint, Nose and CodeScene
+checks passed. Repeat full gates and installed qualification before crediting
+the new candidate. Application recovery still needs operation-specific
+evidence. Diagnostic publication remains independent of durable state.
+
+### Integrate durable local refusal and finalizer diagnostics
+
+On 29 December 2026 the merge of PR #76 at
+`fd90e8d8f1f8ed66b75e1a3ead00bfcb2f7dc554` into PR #82 at
+`3d67127402446cae9fe1cde3ec6ae874e9437976` used common base `4bc9fff`. Four
+overlapping files required resolution. Keep cancellation checks at reservation
+and claim. Pass the finalized worker to `lifecycle.interrupt` so verified stops
+can settle cancellation. Use `lifecycle.fail_start` in the writer for both
+definite local refusal and verified denial. Only the latter stores a denial.
+The worker keeps the bounded mutation lock and contention exit 5. The private
+finalizer owns its diagnostic stream independently.
+
+A local invalid command now leaves a failed job with the untouched intent. A
+lost reply or malformed receipt remains uncertain. In a separate two-process
+source probe against the real user manager, an unsupported directory with a
+space returned `STOPPED` on submission and replay of the same job. Both reads
+showed only interruption, reconciliation and failure. Cancellation left the
+terminal result unchanged without signalling a unit. Prune retained the
+unverified intent. A failed job alone cannot establish service ownership.
+
+Tree `413f79ae7dc971ddb3c100591654cbc76457671c` passed 383 cases using the
+preceding focused file list with
+`.venv/bin/python -m pytest -q --tb=short --maxfail=4`. Focused Ruff, ty, both
+pinned Pylint configurations, Nose and staged CodeScene checks passed. Repeat
+full gates and installed qualification for this integration. The standalone PR
+76 wheel does not cover the merged lock and cancellation paths.
+
+### Confirm cancellation across the start call
+
+Assessment 8178146383 exposed an interleaving reproduced on tree `0adbb317`.
+While the host was accepting a start, a second writer recorded cancellation and
+observed an absent unit. The ledger returned cancelled before the start receipt
+arrived. The isolated repair kept the job queued with cancellation requested,
+refused the late worker claim and recorded one terminal transition. The
+integration passed 1,588 tests before this repair.
+
+Use the existing owner-aware observation predicate in settlement. Require a
+persistent cancellation request, no premature stop or terminal transition and a
+refused late claim. Retain immediate cancellation without an owner. Replace the
+old premature-terminal expectation. Run the following tests and the nine
+standard gates. Revert the change as a unit if replay or ownership regresses.
+Keep this milestone open until installed and landed integration passes.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_supervision_replay.py tests/test_job_controls.py
+```
+
+At `a53f6c4`, `test_cancel_during_start` failed with premature cancellation.
+After sharing the owner-aware loss predicate the same test retained the queued
+state and pending request across the late receipt. The worker claim was refused
+and exactly one cancelled transition appeared. The three unconfirmed
+observations retained the request without sending a stop. The focused run
+passed 84 tests, and scoped Ruff formatting, lint and ty checks passed.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_{supervision_replay,job_controls,job_recovery,worker_supervision,jobs_stateful}.py
+```
+
+### Worker integration on 29 December 2026
+
+The prior candidate `2c287af` passed 1596 tests. Before integrating `4184eb4`
+we installed each revision separately under CPython 3.14.7. All 48 worker and
+69 recovery package files matched their respective revisions. The worker wheel
+had SHA-256 `25ecdd8bfe33b35d43981f906b9d36b7fe05370741efa01dbc96fa4601b6c427`.
+The recovery wheel had SHA-256
+`3121b1acf578fad43e7742a7f5b634595ba5b5f5b71ce0dd4560c60f113ba84c`.
+
+The read-only observer refused schema v4 with exit 6 before writer migration.
+After migration to v5, get returned the same failed job with exit 0. Waiting
+returned one non-retryable `JOB_FAILED` response of 256 bytes with exit 7.
+Neither observation dispatched work. The probe removed its private state. These
+results cover the two input wheels. The integrated worker now opens its
+diagnostic sink for both run and finalize. Live continuation remains open.
+
+### Integrated wheel on 29 December 2026
+
+At `f335693b01a7701083afd48c373f20ffeccca622`, all nine gates passed with 1597
+tests and ten snapshots. Hosted
+[lint-test](https://github.com/leynos/khufu/actions/runs/52482660971) and
+[Act](https://github.com/leynos/khufu/actions/runs/52482660991) passed. All 70
+installed files matched package tree `c6ab17b` on CPython 3.14.7. The wheel had
+SHA-256 `31300b5ea2b4454623234309dd03d983112f107bed30d757d28df5fb08422315`. The
+lock had SHA-256
+`8ba0c4abcdd325940dcbaf4c96265c10af4b1e45bf572407e38d342d4ee4954f`.
+
+The isolated handover in `82-f335693-evidence/RECEIPT` recorded two
+`JOB_STORAGE` refusals with exit 6 before migration. Migration preserved the
+job, worker and history. Get succeeded and waiting returned terminal
+`JOB_FAILED` with exit 7. A second queued job survived observer timeout (exit
+9) unchanged. Explicit cancellation succeeded. A subsequent wait returned
+terminal `JOB_CANCELLED` with exit 7. Both terminal errors were non-retryable.
+No worker was dispatched. The probe removed the private state and installation.
+This leaves live effect recovery and predecessor integration open.

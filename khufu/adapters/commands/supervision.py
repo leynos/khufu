@@ -3,12 +3,22 @@
 import asyncio
 import dataclasses as dc
 import os
+import signal
 import typing as typ
 
 from khufu.adapters.commands import _systemctl, _systemd_run
-from khufu.adapters.commands.service_argv import session_address, worker_argv
+from khufu.adapters.commands.service_argv import session_address, unit_name, worker_argv
 from khufu.domain.submission import Manager, Session, Status
-from khufu.domain.supervision import Accepted, Observation, Start, valid_invocation
+from khufu.domain.supervision import (
+    Accepted,
+    Activity,
+    Load,
+    Observation,
+    Outcome,
+    Start,
+    Stop,
+    valid_invocation,
+)
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
@@ -141,14 +151,9 @@ class UserServices:
         try:
             command = _systemd_run(*worker_argv(self.directory, attempt))
         except ValueError:
-            return Start.DENIED
+            return Start.INVALID
         result = asyncio.run(_run(command, START_SECONDS))
-        if not result:
-            return Start.UNCERTAIN
-        if result.exit_code == 0:
-            return _receipt(attempt, result.stdout or "")
-        error = (result.stderr or "")[:_OUTPUT_LIMIT]
-        return Start.DENIED if "Access denied" in error else Start.UNCERTAIN
+        return _launch_result(attempt, result)
 
     @staticmethod
     def inspect(attempt: Attempt) -> Observation | None:
@@ -159,11 +164,32 @@ class UserServices:
         Observation | None
             One complete property set or uncertainty.
         """
-        command = _systemctl("--user", "show", attempt.unit, f"--property={_FIELDS}")
+        command = _systemctl(
+            "--user", "show", unit_name(attempt), f"--property={_FIELDS}"
+        )
         result = asyncio.run(_run(command, INSPECT_SECONDS))
         if result is None or result.exit_code:
             return None
         return _parse(result.stdout or "")
+
+
+def _launch_result(
+    attempt: Attempt, reply: cuprum.CommandResult | None
+) -> Start | Accepted:
+    """Distinguish a positive receipt from explicit denial or transport loss.
+
+    Returns
+    -------
+    Start | Accepted
+        No inferred failure from a missing response.
+    """
+    if reply is None:
+        return Start.UNCERTAIN
+    if reply.exit_code == 0:
+        receipt = _receipt(attempt, reply.stdout or "")
+        return receipt if isinstance(receipt, Accepted) else Start.INVALID_RECEIPT
+    message = (reply.stderr or "").strip()
+    return Start.DENIED if message == "Access denied" else Start.MANAGER_EXIT
 
 
 def _parse(output: str) -> Observation | None:
@@ -181,7 +207,42 @@ def _parse(output: str) -> Observation | None:
     values = {key: value for key, sep, value in pairs if sep}
     if len(pairs) != len(fields) or set(values) != set(fields):
         return None
-    return Observation(*(values[name] for name in fields))
+    return _observation(values)
+
+
+def _observation(values: dict[str, str]) -> Observation | None:
+    """Translate a complete property set before evaluating ownership.
+
+    Returns
+    -------
+    Observation | None
+        A bounded observation, or uncertainty for an unknown state.
+    """
+    identity = values["InvocationID"]
+    try:
+        load = Load(values["LoadState"])
+        activity = Activity(values["ActiveState"])
+        result = Outcome(values["Result"])
+    except ValueError:
+        return None
+    if load is Load.ABSENT:
+        return _absence(activity, result, identity)
+    if identity and not valid_invocation(identity):
+        return None
+    return Observation(load, activity, result, identity)
+
+
+def _absence(activity: Activity, result: Outcome, identity: str) -> Observation | None:
+    """Reject contradictory absence such as a named active invocation.
+
+    Returns
+    -------
+    Observation | None
+        Confirmed absence only for a unit without an invocation.
+    """
+    if identity or activity is not Activity.IDLE:
+        return None
+    return Observation(Load.ABSENT, activity, result, identity)
 
 
 def _receipt(attempt: Attempt, output: str) -> Start | Accepted:
@@ -205,8 +266,23 @@ def _receipt(attempt: Attempt, output: str) -> Start | Accepted:
         return Start.UNCERTAIN
     fields = dict(pairs)
     uid = fields.get("invocation_id")
-    if fields.get("unit") != attempt.unit or not isinstance(uid, str):
-        return Start.UNCERTAIN
-    if not valid_invocation(uid):
+    if fields.get("unit") != unit_name(attempt) or not valid_invocation(uid):
         return Start.UNCERTAIN
     return Accepted(uid)
+
+
+_EXIT_STATUSES = frozenset(str(code) for code in range(256)) | {
+    member.name.removeprefix("SIG") for member in signal.Signals
+}
+
+
+def service_stop(result: str | None, status: str | None, event: str) -> Stop:
+    """Bound ExecStopPost fields without discarding the finalizer event.
+
+    Returns
+    -------
+    Stop
+        Missing or unknown fields remain uncertain, including exit code 256.
+    """
+    outcome = Outcome(result).value if result in Outcome else None
+    return Stop(outcome, status if status in _EXIT_STATUSES else None, event)

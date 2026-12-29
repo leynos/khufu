@@ -15,10 +15,13 @@ from khufu.application.submission import submit
 from khufu.domain.ledger import Digest, LedgerError
 from khufu.domain.submission import Mode, Receipt, Refusal, Session, Status
 from tests.ledger_refusal import remove_mode_extensions
+from tests.service_fixture import ABSENT_SERVICE
 from tests.submission_fixture import ENV, MANAGER, REQUEST, seed, snapshot
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
+
+    from khufu.ports.supervision import WorkerStore
 
 
 @pytest.mark.parametrize(
@@ -116,20 +119,35 @@ def test_mode_rollback(tmp_path: Path) -> None:
         assert snapshot(tmp_path) == before, "Partial reservation"
 
 
+def _submit_before_migration(store: WorkerStore, invocation: str | None) -> Receipt:
+    """Prepare a fresh supervised job with optional worker evidence.
+
+    Returns
+    -------
+    Receipt
+        The original job identity to verify after migration.
+    """
+    from khufu.domain.supervision import Attempt, Worker
+
+    seed(store)
+    receipt = submit(store, REQUEST, MANAGER, MANAGER)
+    assert isinstance(receipt, Receipt), "Missing initial job"
+    assert receipt.created, "Replayed initial job"
+    if invocation is not None:
+        with store.transaction():
+            store.save_worker(Worker(Attempt(receipt.job.job), invocation))
+    return receipt
+
+
 @pytest.mark.parametrize("with_worker", [False, True])
 def test_legacy(tmp_path: Path, *, with_worker: bool) -> None:
     """Preserve pre-existing queued jobs without guessing ownership."""
     from khufu.application.supervision import supervise
-    from khufu.domain.supervision import Attempt, Verdict, Worker
+    from khufu.domain.supervision import Verdict
 
     with ledger(tmp_path) as store:
-        seed(store)
-        receipt = submit(store, REQUEST, MANAGER, MANAGER)
-        assert isinstance(receipt, Receipt), "Missing initial job"
+        receipt = _submit_before_migration(store, "a" * 32 if with_worker else None)
         job = receipt.job.job
-        if with_worker:
-            with store.transaction():
-                store.save_worker(Worker(Attempt(job), "a" * 32))
         assert store.execution_mode(job) is Mode.SUPERVISED, "Missing supervised mode"
     _restore_v6_fixture(tmp_path)
     with ledger(tmp_path) as reopened:
@@ -185,20 +203,15 @@ def test_migrated_controls(tmp_path: Path, *, interrupted: bool) -> None:
     from khufu.application.jobs import advance
     from khufu.application.lifecycle import cancel, resume
     from khufu.domain.jobs import State
-    from khufu.domain.supervision import Attempt, Observation, Worker
 
     with ledger(tmp_path) as store:
-        seed(store)
-        reply = submit(store, REQUEST, MANAGER, MANAGER)
-        assert isinstance(reply, Receipt), "Missing submitted job"
+        reply = _submit_before_migration(store, "b" * 32)
         job = reply.job.job
-        with store.transaction():
-            store.save_worker(Worker(Attempt(job), "b" * 32))
         advance(store, job, State.RUNNING)
         if interrupted:
             advance(store, job, State.INTERRUPTED)
     _restore_v6_fixture(tmp_path)
-    inspect = mock.Mock(return_value=Observation("not-found", "inactive", "", ""))
+    inspect = mock.Mock(return_value=ABSENT_SERVICE)
     stop = mock.Mock(return_value=False)
     with ledger(tmp_path) as migrated:
         before = snapshot(tmp_path)
@@ -260,11 +273,10 @@ def _restore_v6_fixture(tmp_path: Path) -> None:
 
 def _assert_prune_refused(tmp_path: Path, job: Digest) -> None:
     """Check policy refusal before the command can query the service."""
-    from khufu.domain.supervision import Observation
     from tests.test_jobs_commands import _call
 
     (tmp_path / "cluster").write_bytes(b"untouched")
-    absent = Observation("not-found", "inactive", "", "")
+    absent = ABSENT_SERVICE
     env = {"XDG_STATE_HOME": str(tmp_path), "XDG_CONFIG_HOME": str(tmp_path)}
     with (
         mock.patch.dict(os.environ, env, clear=True),
