@@ -266,3 +266,46 @@ Formatting affected only documentation. The published tree was
 [Act Validation](https://github.com/leynos/khufu/actions/runs/52570964813)
 passed on that commit. The audit excludes the unpublished project itself.
 Repeat qualification on the landed stack.
+
+### Review follow-up on repository pins and inspection policy
+
+The saved pre-merge report for `609e174` identifies a missing regression.
+Splitting on the last colon preserves the port in `registry:5000/node:v1` but
+loses it in the documented untagged `registry:5000/node` case. Test both
+against an isolated packaged candidate and split the tag only in the last path
+component. Do not relax the packaged identity check. Document platform lookup
+failure. Correct the misleading 9,000 byte transport case and retain the exact
+16,384 byte boundary test.
+
+- [ ] Add failing examples, then repair the tag derivation. Generate valid
+  registry, port and path components with Hypothesis. Independently check pin
+  inclusion at varying positions, omission, duplicates and malformed
+  neighbours. Prove a wrong derivation and a weakened comparison fail.
+- [ ] Commit that repair before the separate refactor. Separate bounded
+  Podman transport, projection decoding and pure identity agreement. Share
+  domain policy with bootstrap where the evidence is equivalent. Keep reported
+  digest distinct from manifest provenance. Preserve exact worker revalidation
+  per effect. Inject dependencies only at a private boundary assembled by the
+  production adapter. Avoid a provider switch or public test hook. Replace
+  empty failure sentinels with explicit refusal while retaining bounded
+  diagnostics, cancellation and the public mismatch type.
+- [ ] Repeat focused and installed checks, stopped-container verification and
+  all nine gates for each commit. Keep both consumer names and the original
+  argv contract. Revert any increment that admits a stale observation or
+  weakens revalidation. Requalify the route and CA children against the new
+  boundary before requesting their reviews.
+
+```sh
+uv run --locked pytest -q tests/test_node_inspection.py tests/test_bootstrap.py
+uv run --locked pytest -q -k 'node or bootstrap or handover'
+```
+
+Keep `inspect_node(request, origin)` and `NodeFacts` stable. Assemble a private
+reader using a fresh worker lookup before each invocation. Test that changing
+the worker on the second lookup prevents image inspection. Use closed failure
+reasons without exposing command results or ambient values. Retain the five
+second bound at composition. Keep Podman syntax in the adapter and share the
+exact identity decision in the domain. Use a separate property test module to
+respect the 400 line limit. Check generated valid and near-miss names against
+an independent component oracle. Include a valid image with padding over the
+limit, so an overflow cannot pass solely because parsing failed.
