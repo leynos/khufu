@@ -547,3 +547,28 @@ passed on merge `c9c845034f1b4a4c8bb46f8c8483d098b4291242` with 572 tests and
 `9ffba4872c81f6a962b3e1796c8e3b015415e2c8` differs only in the 1.4.1 plan.
 Refresh the developer documentation and domain architecture warnings and verify
 the actual landing candidate after formal review.
+
+## Collected child-process checks on 29 December 2026
+
+The review of `91abde7` found a gap. The installed-wheel probe checked real
+pipes manually, but ordinary pytest did not run that probe. The approved
+amendment allows 75 net test lines and 30 plan lines. It also refreshes the
+developer guide's account of implemented and planned boundaries.
+
+Share the existing isolated Python runner, closed standard input, ten-second
+deadline and bounded test vectors between the wheel probe and the collected
+tests. The wheel probe retains its installation check. The new tests select the
+checkout explicitly and invoke the real protocol with the same test binding.
+They exercise generated help, rejected input and both consumer requests. They
+introduce no application entry point.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_protocol*.py --tb=short
+```
+
+All 119 cases and three snapshots passed, including four child-process cases.
+In a disposable copy, redirecting diagnostics to stdout failed only the
+invalid-input channel assertion. Returning an empty result from the binding
+failed both consumer assertions. Restoring the harness passed all four cases.
+Scoped Ruff and ty passed. The two test files use 75 net additional lines. The
+installed-wheel check remains separate from this source evidence.

@@ -54,7 +54,18 @@ def _verify(name: str) -> None:
 
 
 async def _child(*argv: str) -> tuple[int, str, str]:
-    """Exercise installed dispatch on real pipes with no available input.
+    """Exercise installed dispatch, for example await _child("doctor", "-h").
+
+    Returns
+    -------
+    tuple[int, str, str]
+        Exit status and both captured streams.
+    """
+    return await run_child(__file__, "--child", *argv)
+
+
+async def run_child(*argv: str) -> tuple[int, str, str]:
+    """Run an isolated interpreter on real pipes, for example run_child("-V").
 
     Returns
     -------
@@ -64,8 +75,6 @@ async def _child(*argv: str) -> tuple[int, str, str]:
     child = await asyncio.create_subprocess_exec(
         sys.executable,
         "-I",
-        __file__,
-        "--child",
         *argv,
         stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
