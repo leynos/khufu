@@ -11,7 +11,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
-from hypothesis import given
+from hypothesis import event, given, settings
 from hypothesis import strategies as st
 
 from khufu.adapters.image_declaration import argument_digest, local_tag
@@ -113,7 +113,10 @@ def test_attempt_and_order(nonce: bytes, application: str) -> None:
     assert plans.freeze(inputs) == plans.freeze(changed), "Metadata entered hash"
 
 
-def variants(inputs: plans.Inputs) -> dict[str, plans.Inputs]:
+type Mutation = tuple[bytes, int, str, Effect]
+
+
+def variants(inputs: plans.Inputs, mutation: Mutation) -> dict[str, plans.Inputs]:
     """Apply one semantic change per case including coherent image updates.
 
     Returns
@@ -121,14 +124,15 @@ def variants(inputs: plans.Inputs) -> dict[str, plans.Inputs]:
     dict[str, plans.Inputs]
         Variants independently changing each class of reviewed input.
     """
+    seed, patch, suite, effect = mutation
     check = inputs.checks[0]
-    changed = Digest.of(b"changed")
+    changed = Digest.of(seed)
     pin = changed.value.hex()
     image = "sha256:" + pin
     platform = inputs.compatibility
-    ranges = {**platform.ranges, "chart": ((1, 31, 0), (1, 32, 0))}
+    ranges = {**platform.ranges, "chart": ((1, 30, patch), (1, 32, 0))}
     return {
-        "application": dc.replace(inputs, application="other"),
+        "application": dc.replace(inputs, application="app-" + pin[:16]),
         "contract": dc.replace(inputs, contract=changed),
         "settings": dc.replace(inputs, settings=changed),
         "revision": dc.replace(inputs, revision=pin[:40]),
@@ -137,13 +141,15 @@ def variants(inputs: plans.Inputs) -> dict[str, plans.Inputs]:
             build=dc.replace(inputs.build, fingerprint=pin),
             receipt=dc.replace(inputs.receipt, fingerprint=pin),
         ),
-        "suite": dc.replace(inputs, suite="integration"),
+        "suite": dc.replace(inputs, suite=suite),
         "chart": dc.replace(inputs, chart=pin),
         "overlay": dc.replace(inputs, overlays=(pin,)),
         "binding": dc.replace(
             inputs,
             bindings=(
-                dc.replace(inputs.bindings[0], secret=inputs.application + "-changed"),
+                dc.replace(
+                    inputs.bindings[0], secret=inputs.application + "." + pin[:16]
+                ),
             ),
         ),
         "image": dc.replace(
@@ -155,7 +161,9 @@ def variants(inputs: plans.Inputs) -> dict[str, plans.Inputs]:
             inputs, manifest=dc.replace(inputs.manifest, digest=image)
         ),
         "lock": dc.replace(inputs, compatibility=dc.replace(platform, lock=changed)),
-        "node": dc.replace(inputs, compatibility=dc.replace(platform, node=(1, 32, 0))),
+        "node": dc.replace(
+            inputs, compatibility=dc.replace(platform, node=(1, 31, patch))
+        ),
         "range": dc.replace(inputs, compatibility=dc.replace(platform, ranges=ranges)),
         "declaration": dc.replace(
             inputs, checks=(dc.replace(check, declaration=changed),)
@@ -163,19 +171,57 @@ def variants(inputs: plans.Inputs) -> dict[str, plans.Inputs]:
         "authorization": dc.replace(
             inputs, checks=(dc.replace(check, authorization=changed),)
         ),
-        "effect": dc.replace(inputs, effects=(*inputs.effects, Effect.CLEANUP)),
+        "effect": dc.replace(inputs, effects=(*inputs.effects, effect)),
     }
 
 
 @pytest.mark.parametrize("app", ["episodic", "ghillie"])
-def test_semantic_changes(app: str) -> None:
+@settings(max_examples=40, deadline=None)
+@given(
+    st.tuples(
+        st.binary(min_size=1, max_size=32),
+        st.integers(min_value=1, max_value=128),
+        st.sampled_from(["integration", "contract"]),
+        st.sampled_from([Effect.BUILD, Effect.CLEANUP, Effect.MIGRATE]),
+    )
+)
+def test_semantic_changes(app: str, mutation: Mutation) -> None:
     """Changing each semantic input independently changes bytes and hash."""
     original = witness(app)
     before = plans.freeze(original)
-    mutations = variants(original)
-    assert len(mutations) == 17, "Missing semantic mutation"
+    mutations = variants(original, mutation)
+    expected = {
+        "application",
+        "contract",
+        "settings",
+        "revision",
+        "source",
+        "suite",
+        "chart",
+        "overlay",
+        "binding",
+        "image",
+        "manifest",
+        "lock",
+        "node",
+        "range",
+        "declaration",
+        "authorization",
+        "effect",
+    }
+    assert mutations.keys() == expected, "Missing semantic mutation"
     for label, inputs in mutations.items():
         assert inputs != original, f"Ineffective mutation: {label}"
         after = plans.freeze(inputs)
         assert before.encoding != after.encoding, f"Omitted input: {label}"
         assert before.digest != after.digest, f"Unchanged identity: {label}"
+        event(f"accepted {label}")
+
+
+@pytest.mark.parametrize("name", ["bad..name", "a" * 64, "bad-", "a." * 126 + "ab"])
+def test_invalid_secret_reference(name: str) -> None:
+    """Reject malformed public names even when the remaining binding is valid."""
+    case = witness()
+    reference = dc.replace(case.bindings[0], secret=name)
+    with pytest.raises(ValueError, match=r"^Invalid plan inputs$"):
+        plans.freeze(dc.replace(case, bindings=(reference,)))

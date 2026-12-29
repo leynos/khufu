@@ -138,7 +138,7 @@ def _insert(values: Values, path: str, value: str) -> None:
     values[key] = value
 
 
-def _secret_name(name: str) -> bool:
+def valid_secret_name(name: str) -> bool:
     """Check Kubernetes DNS subdomain syntax, for example episodic-local.
 
     Returns
@@ -173,7 +173,7 @@ def overrides(
     BindingError
         If evidence is incomplete, a reference invalid or paths overlap.
     """
-    if not imports.deployable(current) or not _secret_name(secret_name):
+    if not imports.deployable(current) or not valid_secret_name(secret_name):
         msg = "Unverified chart input"
         raise BindingError(msg)
     repository, tag = imports.export.name.rsplit(":", 1)

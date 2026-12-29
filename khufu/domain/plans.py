@@ -13,6 +13,7 @@ import typing as typ
 from khufu.domain.image_receipts import ImageReceipt
 from khufu.domain.jobs import Effect
 from khufu.domain.ledger import Digest
+from khufu.domain.releases import valid_secret_name
 
 if typ.TYPE_CHECKING:
     from khufu.domain.image_export import Manifest
@@ -167,7 +168,7 @@ def _binding(item: Binding) -> bool:
     """
     return all((
         re.fullmatch(r"[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*", item.path),
-        re.fullmatch(r"[a-z0-9][a-z0-9.-]*", item.secret),
+        valid_secret_name(item.secret),
         re.fullmatch(r"[A-Z_][A-Z_0-9]*", item.variable),
         item.key is None or re.fullmatch(r"[a-zA-Z0-9_.-]+", item.key),
     ))

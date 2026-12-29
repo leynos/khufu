@@ -234,7 +234,7 @@ Python lines; stop if other categories or interfaces grow.
   consumer witness, digest and non-vacuity milestones.
 - [x] Independent design review and revision in `f369144`.
 - [x] (2026-12-27) Pure domain implementation and focused verification.
-- [ ] EP-M1.1 corrective checks for shared Secret-name validation and
+- [x] EP-M1.1 corrective checks for shared Secret-name validation and
   generated semantic mutations (assessment `8175182135`).
 - [ ] Independent Ledger/SQLiteReader storage milestone: immutable redacted
   plan bytes, schema-v7 migration and atomic retrieval.
@@ -783,3 +783,31 @@ PR. Full gates for this integration are pending.
 uv run --locked pytest -q tests/test_plan_digest.py tests/test_plan_domain.py \
   tests/test_image_receipts.py tests/test_image_identity.py tests/test_helm_deployment.py --tb=line
 ```
+
+### EP-M1.1 correction on 15a0d21
+
+The original plan validator accepted all four invalid Secret references,
+including `bad..name`. Expose the release validator as `valid_secret_name` and
+reuse it in both projections. The cases also cover a trailing hyphen, a label
+over 63 characters and a full name over 253 characters. Each now raises the
+fixed invalid-input diagnostic. The correction uses three Python files and 47
+net lines, leaving the storage allowance unchanged.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_plan_digest.py tests/test_plan_domain.py \
+  tests/test_helm_deployment.py --hypothesis-show-statistics --tb=line
+```
+
+Staged tree `1471eb70e060358b247e15e1f8d35ca3c84e835f` before this receipt
+passed 50 cases. Hypothesis recorded 40 valid examples for each consumer, with
+every one of the 17 named mutations reaching both assertions on every example.
+The 1360 accepted changes independently altered both canonical bytes and
+digest. Mapping order and attempt-only controls also passed. In a separate
+process, replace the plan serializer in memory to remove `revision` before
+encoding. With `--hypothesis-seed=8175182135`, both consumer properties failed
+at the omitted revision assertion. The control process exited 1.
+
+Ruff, ty, Pylint, Nose and CodeScene passed. See `/tmp/pr88-name-red.out`,
+`/tmp/pr88-name-final.out`, `/tmp/pr88-revision-mutant-final.out` and
+`/tmp/pr88-name-lint2.out`. No schema, persistence or CLI change is included.
+The full gates for this correction remain pending.
