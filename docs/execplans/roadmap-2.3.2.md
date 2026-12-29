@@ -1,11 +1,10 @@
 # 2.3.2. Export and import the qualified image into kind
 
-Status — Reviewed for independent identity work. Live qualification remains
-blocked. This task transports the exact image built by 2.3.1 into every kind
-node that can schedule the application. Success is observable when the imported
-OCI image identity is verified on every node, the deployed Pod reports the
-corresponding image ID, and the private archive is independently removed after
-success, failure, and cancellation.
+Status — PR #83 head `b98fd1263fb8d3d7037049408491a8f0dcc986c6` passed the nine
+local gates and hosted CI. Review confirms the archive identity checks and
+reservation controls, but the whole task remains incomplete. No authenticated
+live target, node runtime mapping, Pod image-ID check, durable cleanup
+recovery, asyncpg-backed Ghillie smoke, or live cluster teardown is qualified.
 
 ## Conformance basis and dependency state
 
@@ -458,10 +457,11 @@ device 2306 and inode 12230488 between closed lifetimes. Never reuse such
 metadata alone as permission to delete a later file. The temporary stage and
 replay tag were removed and the retained image was unchanged.
 
-The corrected Ghillie config was unavailable in the local image store.
-Controlled kind dispatch, real local export and historical observations do not
-establish a live mapping. No cluster, Pod or registry was touched. No published
-release, platform lock, consumer adoption or real import is claimed.
+At this earlier probe, the corrected Ghillie config was unavailable in the
+local image store. The later warm export witness below supersedes that local
+availability statement. Neither probe establishes a live kind mapping. No
+cluster, Pod or registry was touched, and no published release, platform lock,
+consumer adoption or real import is claimed.
 
 The earlier focused command plus `tests/test_image_archive.py` and
 `tests/test_oci_archive.py` passed 154 cases. Running just those two files
@@ -562,3 +562,89 @@ the parent manifest `87e3c9c6` for controlled observations only. Both charts
 rendered the exact successful tags with `Never`. Runtime inventory and Pod
 status command adapters, authenticated dispatch through scheduling drift,
 durable cleanup recovery and live acceptance remain outstanding.
+
+### Whole-plan review and current gate evidence
+
+CodeRabbit whole-plan assessment `khufu-83-b98fd12-whole` reviewed base
+`a587dc6383efc86403be3039caa5758750542a59` and head
+`b98fd1263fb8d3d7037049408491a8f0dcc986c6`, with plan blob
+`9ea89196c194fa84a863da1e7580a1c5d8acf2ba`. The review confirms that the OCI
+decoder checks ordered uncompressed layer identities against `rootfs.diff_ids`
+and descriptor count, and that concurrent reservations receive separate paths
+and receipts. It says the whole task remains incomplete: live runtime mapping,
+authenticated dispatch through export and scheduling drift, durable bounded
+cleanup recovery, and live kind qualification are still outstanding.
+
+The full local gate set passed on `b98fd12`. The test command was
+
+```sh
+PYO3_USE_ABI3_FORWARD_COMPATIBILITY=1 python3 scripts/uv_gate.py run -- pytest -v -n 1
+```
+
+Pytest passed 1,348 tests and eight snapshots in 294.04 seconds. The nine logs
+are `/tmp/<gate>-khufu-pr76-roadmap-2.3.2-42de3011.out` for `fmt`, `check-fmt`,
+`typecheck`, `lint`, `test`, `test-workflow-contracts`, `audit`,
+`markdownlint`, and `nixie`; all completed successfully. The audit completed
+with the known limitation that unpublished `khufu-cli` 0.1.0 is unavailable on
+PyPI. Current hosted
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52449120680) and
+[CI](https://github.com/leynos/khufu/actions/runs/52449120682) receipts both
+report success on this exact head. They establish hosted checks for this PR
+revision, not the live transport acceptance below.
+
+### Corrected Ghillie warm export and teardown
+
+The real corrected Ghillie source from PR #271 at revision
+`fcd348bb52c7dd934aeca7973ce43e4a443657ae` was staged in the leased witness
+`$HOME/.lody/repos/github---leynos---khufu/bare.git.scratch/active/marathon-bb12e9bc/witness83-b98fd12-fcd348b`.
+Its recorded image name was
+`localhost/khufu/build:14d638228e914de69af08119a57f0b18`; the immutable image
+config ID was
+`sha256:44e89aa0b11ae6c51b1b1c6f93bcd4e459c7dd83faf0bfdd0258535dbe9ae6be`, with
+frozen fingerprint
+`9be555176cf7f2fc62869c6389b3c4b2d98514d0074d7afdb8b0820f9c791750`. The
+installed archive probe selected platform `linux/amd64`, manifest
+`sha256:bacb83450433c5c376c4ed9a7f2b39edf4477bb82d72154443b0792bda12b1b4`, and
+seven layers. Its 66,342,912-byte warm export had archive SHA-256
+`e3965011b9425ddc3ce952c23134bce4063ddea3e8747e7e83f6a5a75f1784d0`. Cleanup
+reported `ABSENT`, an independent path check confirmed removal, and the frozen
+stage was removed. A second export was cancelled after save; its archive
+SHA-256 was `a1298444892a0c3a6e5ed2c3223fd8c14e17ab0f6d332ab468ce9b1616560f7c`,
+and the archive was absent after cancellation as well. The systemd user unit
+ran with `--pipe --wait --collect` and finished successfully.
+
+The witness commands were the installed warm-build runner:
+
+```sh
+systemd-run --user --pipe --wait --collect --unit="$unit" \
+  --working-directory="$w" --setenv=RUSTC_WRAPPER --setenv=RUSTDOC \
+  --setenv="PROBE_UNIT=$unit" --setenv="PATH=$PATH" \
+  -p RuntimeMaxSec=180s -p 'RestrictAddressFamilies=AF_UNIX AF_NETLINK' -- \
+  "$w/.venv/bin/python" -I "$w/repaired/restored.py" \
+  "$w/ghillie-fcd348bb52c7dd934aeca7973ce43e4a443657ae"
+```
+
+The archive replay used the installed interpreter and witness probe:
+
+```sh
+cd "$w/repaired"
+"$w/.venv/bin/python" -I probe.py \
+  "$w/ghillie-fcd348bb52c7dd934aeca7973ce43e4a443657ae"
+```
+
+The package qualification already recorded above produced wheel SHA-256
+`ad0954393525bd2bea5fed1eed34542049e8fe8b9dd0676ad8323279e5d56664`. After
+teardown, the isolated interpreter resolved the retained wheel alongside its
+virtual environment. Recomputing SHA-256 matched that digest. The installed
+package inventory, excluding bytecode caches, matched all 79 package files in
+the wheel byte for byte. This Ghillie witness has no `asyncpg`-backed database
+smoke and did not connect to a live kind target. It proves local warm image
+export and bounded archive cleanup only; it does not prove node import, Pod
+identity, chart deployment, or live cluster teardown.
+
+Revision note: this addendum records assessment `khufu-83-b98fd12-whole`, the
+exact nine-gate and hosted receipts, and the corrected Ghillie installed warm
+export/cancellation cleanup. It supersedes the earlier local-image availability
+statement while preserving the live-target and driver limitations. M1 and M5
+remain blocked, and M2–M4 still require authenticated dispatch and durable
+recovery integration.
