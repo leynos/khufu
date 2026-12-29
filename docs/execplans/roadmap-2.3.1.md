@@ -1631,3 +1631,31 @@ identity comparison caused the replacement test to fail because recovery
 accepted the decoy. Scoped Ruff, ty, Pylint and CodeScene checks passed. The
 prior installed evidence covers the unchanged package. Repeat the nine standard
 gates for the amended candidate.
+
+### EP-M1 repair for instrumented process startup
+
+Hosted run `52482364975` failed all four loss cases on `8659692`. A separate
+locked CPython 3.14 environment with SlipCover 1.1.0 reproduced the four
+failures. The multiprocessing spawn path imported frozen `runpy` under the
+coverage loader, which raised an attribute error for `get_resource_reader`
+before launching the staging child.
+
+Use the same interpreter to run the test module as a fresh process through
+`asyncio.create_subprocess_exec`. Its stdout pipe carries the PID only after
+the copier closes its output. Retain the live refusal, exact PID comparison,
+bounded wait for the expected termination signal, byte and inode checks and all
+four recovery controls. No coverage exclusions or skips were added.
+
+With `python` from the isolated environment and the checkout as the working
+directory, run the following command.
+
+```sh
+python -m slipcover --branch --xml --out build/stage.xml -m pytest -v -n 1 tests/test_stage_recovery.py
+```
+
+All four cases passed under instrumentation. Removing the root identity
+comparison in an isolated copy failed the replacement case under the same
+instrumentation. The ordinary focused command passed 104 tests. Scoped Ruff, ty
+and CodeScene checks passed. The test module occupies 144 lines and the net
+Python delta against `2c287af` is 3,070. Repeat the nine gates and hosted
+coverage before treating this repair as qualified.

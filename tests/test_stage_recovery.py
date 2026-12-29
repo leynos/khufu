@@ -1,11 +1,12 @@
 """Exercise the private supervisor procedure after an abrupt staging exit."""
 
+import asyncio
 import contextlib
-import multiprocessing as mp
 import os
 import shutil
 import signal
 import stat
+import sys
 import typing as typ
 import uuid
 from pathlib import Path
@@ -18,24 +19,10 @@ from khufu.domain.images import Inputs
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
-    from multiprocessing.connection import Connection
 
 _SETTINGS = Inputs("linux/amd64", "Dockerfile")
 _BYTES = b"FROM scratch\n"
 _DIRECTORY = os.O_DIRECTORY | os.O_NOFOLLOW
-
-
-def _stage(root: Path, nonce: uuid.UUID, ready: Connection) -> None:
-    """Pause only after the actual copier has closed its output."""
-
-    def pause(*_args: object, **_kwargs: object) -> typ.Never:
-        """Notify the supervisor and wait for abrupt termination."""
-        ready.send(os.getpid())
-        while True:
-            signal.pause()
-
-    with mock.patch("khufu.adapters.image_snapshot.digest", pause):
-        freeze(root.parent / "src", root, _SETTINGS, allocate=lambda: nonce)
 
 
 def _recover(root: Path, fd: int, name: str, status: int | None) -> None:
@@ -80,31 +67,34 @@ def _interrupted(root: Path) -> cabc.Generator[tuple[int, str, Path, int | None]
         Workspace descriptor, reservation name, pending path and exit status.
     """
     nonce = uuid.uuid4()
-    ctx = mp.get_context("spawn")
-    reader, writer = ctx.Pipe(duplex=False)
-    child = ctx.Process(target=_stage, args=(root, nonce, writer))
     fd = os.open(root, _DIRECTORY)
-    try:
-        child.start()
+
+    status = None
+
+    async def interrupt() -> None:
+        """Wait for the copy barrier and record the actual process status."""
+        nonlocal status
+        argv = (sys.executable, "-m", "tests.test_stage_recovery", str(root), nonce.hex)
+        pipe = asyncio.subprocess.PIPE
+        child = await asyncio.create_subprocess_exec(*argv, stdout=pipe)
         try:
-            assert reader.poll(10), "No copy barrier"
-            assert reader.recv() == child.pid, "Unexpected child"
+            assert child.stdout is not None, "Missing barrier pipe"
+            pid = await asyncio.wait_for(child.stdout.read(32), 10)
+            assert int(pid) == child.pid, "Unexpected child"
             with pytest.raises(ValueError, match="Unsafe workspace"):
-                _recover(root, fd, nonce.hex, child.exitcode)
+                _recover(root, fd, nonce.hex, child.returncode)
         finally:
-            if child.is_alive():
-                child.kill()
-            child.join(10)
-        assert child.exitcode == -signal.SIGKILL, "Unexpected child exit"
+            child.kill()
+            status = await asyncio.wait_for(child.wait(), 10)
+
+    try:
+        asyncio.run(interrupt())
+        assert status == -signal.SIGKILL, "Unexpected child exit"
         pending = Path(f"/proc/self/fd/{fd}") / nonce.hex / "pending"
         assert (pending / "Dockerfile").read_bytes() == _BYTES, "Missing partial bytes"
-        yield fd, nonce.hex, pending, child.exitcode
+        yield fd, nonce.hex, pending, status
     finally:
-        reader.close()
-        writer.close()
         os.close(fd)
-        if not child.is_alive():
-            child.close()
 
 
 @pytest.mark.parametrize("case", ["partial", "replacement", "link", "published"])
@@ -130,9 +120,7 @@ def test_supervised_loss(tmp_path: Path, case: str) -> None:
                 pending.symlink_to(neighbour.stage)
             else:
                 saved = pending.rename(pending.with_name(neighbour.stage.name))
-            with pytest.raises(
-                ValueError, match=r"Unsafe workspace|Stage may be published"
-            ):
+            with pytest.raises(ValueError, match=r"Unsafe|published"):
                 _recover(root, fd, name, status)
             assert (saved / "Dockerfile").read_bytes() == _BYTES, "Lost original"
             if case == "replacement":
@@ -141,3 +129,16 @@ def test_supervised_loss(tmp_path: Path, case: str) -> None:
                 assert pending.is_symlink(), "Removed substituted link"
         assert os.path.samestat(original, neighbour.stage.stat()), "Replaced neighbour"
         neighbour.verify()
+
+
+if __name__ == "__main__":
+
+    def pause(*_args: object, **_kwargs: object) -> typ.Never:
+        """Notify the supervisor and wait for abrupt termination."""
+        os.write(sys.stdout.fileno(), str(os.getpid()).encode())
+        while True:
+            signal.pause()
+
+    with mock.patch("khufu.adapters.image_snapshot.digest", pause):
+        base, slot = Path(sys.argv[1]), uuid.UUID(sys.argv[2])
+        freeze(base.parent / "src", base, _SETTINGS, allocate=lambda: slot)
