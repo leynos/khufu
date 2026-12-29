@@ -64,7 +64,7 @@ def patterns(content: bytes) -> list[tuple[bool, str, re.Pattern[str]]]:
         For unsupported escaping or unnormalized paths.
     """
     compiled = []
-    for raw in content.decode("utf-8-sig").splitlines():
+    for raw in content.decode("utf-8-sig").split("\n"):
         line = raw.strip()
         if not line or line.startswith("#"):
             continue

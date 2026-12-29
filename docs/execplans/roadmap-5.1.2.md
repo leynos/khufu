@@ -833,3 +833,24 @@ host. EP-M2 and EP-M3 remain outstanding.
     tests/test_worker_supervision.py tests/test_submission*.py tests/test_ledger_schema.py \
     tests/test_ledger_artefacts.py --tb=short
 ```
+
+### Integrate the generated recovery sequences
+
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52466881413)
+failed both generated recovery cases. Merging `d90ec59` into `899a8ba`
+reproduced both failures on tree `1173852cafbc215943d1bc6dfaa9b706d3ea2843`.
+The fixture inserted a legacy job without a recorded owner, so resume correctly
+preserved the interrupted state. Use `enqueue_supervised` for these sequences.
+Keep the legacy refusal tests and all recovery assertions, including the single
+observer call and the exact evidence sequence across repeated opens.
+
+Ruff and ty passed. The first command passed 54 tests. The second passed both
+cases with one SlipCover assertion rewrite warning. The task remains at 635 net
+Python lines against `d90ec59`. Repeat full gates and hosted checks.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_job_recovery_sequences.py tests/test_job_recovery.py \
+    tests/test_foreground*.py --tb=short
+uv run --locked --offline --with slipcover==1.1.0 python -m slipcover --branch --xml \
+    --out "$d/86d90/recovery.xml" -m pytest -q tests/test_job_recovery_sequences.py --durations=2 --tb=short
+```

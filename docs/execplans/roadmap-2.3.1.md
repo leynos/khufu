@@ -1351,3 +1351,60 @@ worker identity and cancellation.
 All 142 cases passed. The pinned Nose 0.20.0 check passed, as did both Pylint
 4.0.9 configurations on changed Python files. Full gates, hosted checks and
 installed qualification remain outstanding for this integration.
+
+## Split ignore rules at line feeds
+
+The integration published as `8812501` passed 1,556 tests and ten snapshots.
+The installed receipt `wheel77-4a24c91a` records 74 package files checked with
+CPython 3.14.7. The wheel SHA-256 was
+`83ff025d4fc8ba1ac859e7422a8d7df70ac2b85431853e73a180c5a798e40e02`. Ghillie
+still lacked the asynchronous database driver. Those results predate the parser
+repair requested in assessment 8176415599.
+
+Repeat the preceding rootless Podman probe with empty files `foo`, `bar` and
+`keep`. Use `printf 'foo\\vbar\\n' > .containerignore` in the source directory.
+Build directly and from the frozen stage, then compare the three names in each
+container export. Before repair the direct image
+`166fd1fecd3746f307df1f6cc58bfb17ac31741361e7ce62789b4f7f817e8b33` included all
+three, while the staged image
+`af3fa4061b0d9b57fc2e3a1dc23dfd897b58c447fe07f24232b272b229cd27bb` included only
+`keep`. Splitting at LF leaves the embedded vertical tab inside one
+unsupported rule and now stops staging before invocation.
+
+Repeat with `printf 'foo\\r\\nbar\\n' > .containerignore`. The direct image
+`8f98f3f6a3ac225a3a9c186c339a710e3e1805d5c223d0158a6294afae0b3b9d` and staged
+image `ae60318f4fdf800712bc863c78ae4d802f539ee88a4752c75bcc37324c7be85e` each
+contained only `keep` among those names. Each tag matched its ID file. The four
+containers and tags were removed and tag absence checked.
+
+All nine alternative separator cases failed before repair. The preceding
+focused suite passed 152 cases after repair. Ruff, ty, Pylint, Nose and staged
+CodeScene checks passed. Net Python growth is 2,899 against `ed3f6fa`. Repeat
+full gates and installed qualification for this change.
+
+## Keep each complete history within its own test timeout
+
+Hosted run `52464258925` interrupted the generated `get` case during command
+parsing at the 30-second pytest timeout. Hypothesis could not reproduce the
+failure on replay. The earlier foreground integration in PR #86 used the same
+three paired cases. After integrating `4733714` into `fe77cad`, those four
+instrumented tests passed locally in 29.86 seconds including 7.47 seconds for
+the paired `get` case. This does not reproduce hosted scheduling pressure.
+
+Exercise all six permutations of the three reads explicitly, each with one
+complete generated history. The total stays at six histories. Rotate the
+generated state permutation by the case index so even the simplest examples
+start at different states. Each history still requires all nine states, the
+exact 19 outcomes, snapshot comparisons and the conflicting key refusal.
+Preserve the separate evolving job scenario, pytest timeout and Hypothesis
+deadline policy. The integrated Python delta is 2,900 lines against `4733714`.
+
+```sh
+uv run --locked --offline --with slipcover==1.1.0 python -m slipcover --branch --xml \
+    --out "$d/race77d/final.xml" -m pytest -n 2 -q tests/test_jobs_stateful.py \
+    --durations=8 --tb=short
+```
+
+All seven instrumented cases passed in 31.96 seconds, with a maximum case
+duration of 10.96 seconds. SlipCover emitted one assertion rewrite warning.
+Full gates and hosted qualification of this integration remain outstanding.
