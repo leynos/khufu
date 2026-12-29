@@ -1225,4 +1225,13 @@ wheel SHA-256 was
 and the supervised job survived migration. The separate reader reopened the
 original short body byte for byte and distinguished the two long revisions
 sharing 63 digits. All 76 installed cases passed without skips and the private
-database was removed. Repeat the nine gates before publication.
+database was removed.
+
+At `c973d6fbfbdfa2155ddf4622ab5173f3b40cd0bc` against `6424043`, the nine gates
+passed with 2,353 tests and eleven snapshots. CodeScene found no issues. Hosted
+workflow validation `52551734598` passed. Run `52551734583` failed downloading
+mdtablefix 0.6.1 before testing and passed on retry without a commit change.
+The ordered projection now has a separate
+[follow-up PR](https://github.com/leynos/khufu/pull/94) over this revision.
+Neither its fixture-based checks nor this migration establish the remaining
+platform prerequisites, command dispatch or consumer adoption.

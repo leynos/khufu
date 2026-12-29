@@ -334,7 +334,9 @@ only when matched to a selected entry.
 
 ## Outcomes and retrospective
 
-Pending implementation and integrated consumer evidence.
+The pure projection passed 2,393 tests and eleven snapshots at `9335677`. All
+124 installed cases passed. Live adoption, independent revision evidence and
+qualification on the landed stack remain open.
 
 ## Conformance basis
 
@@ -422,3 +424,30 @@ trial merge was discarded after preserving its patch and receipt. On tree
 and four projection results matched the trial merge, including the longer
 revision controls. The receipt is `evidence/khufu-projection-df04759d/RECEIPT`.
 Temporary resources were removed.
+
+### Review 8190800382. Distinguish declaration and attempt identity
+
+Both hosted workflows passed at `9335677`. The updated parent `340ad18` changes
+only the parent plan. The complete declared check image reference is a contract
+input. Changing its tag with the digest fixed changes both the declared check
+and the exact contract bytes. A generated build-attempt tag is different.
+Reallocating only that tag and its coherent receipt metadata must leave the
+entire frozen body unchanged. Keep both controls.
+
+The pure projection checks consistency among supplied inputs. It cannot
+establish Git provenance from a content fingerprint. Two commits can have
+identical build inputs. Require independent source and build records at the
+caller before constructing the projection. Exercise this boundary in the
+installed witness. Pair the four historical build records with independently
+selected revisions. Reject the swapped pairs in both directions even when both
+supplied revision fields agree. Remove the caller check to demonstrate the gap.
+A fixture that copies the revision from the expected inputs is insufficient.
+Leave the production caller and its qualification open until EP-M2. Do not
+invent a revision field on the image receipt.
+
+Allow 180 additional test lines and 20 guide lines against `9335677`. Run
+`uv run --locked pytest -q tests/test_plan_projection.py` and the binding
+tests. Change only a generated tag, then only a declared tag. Restore each
+defect in an export. Repeat installed verification, all nine gates and hosted
+checks. On failure retain the original receipt pairs and do not claim
+provenance or command readiness.
