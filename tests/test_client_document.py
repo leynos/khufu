@@ -39,6 +39,22 @@ users:
 """.encode()
 
 
+_CONTEXT = "kind-test"
+
+
+def _assert_refused(tmp_path: Path, original: bytes, changed: bytes) -> None:
+    """Prove selection succeeds until the private file is replaced."""
+    target = ClusterTarget(str(tmp_path / "preview" / "kubeconfig"), _CONTEXT)
+    assert publish(target, original) is None, "Missing control"
+    assert select(target, {}) == target, "Invalid control"
+    assert changed != original, "Ineffective substitution"
+    Path(target.kubeconfig).write_bytes(changed)
+    result = select(target, {})
+    assert isinstance(result, Failure), "Unsafe configuration accepted"
+    assert result.exit == 6, "Wrong failure category"
+    assert "foreign" not in repr(result), "Raw input disclosed"
+
+
 @pytest.mark.parametrize(
     ("old", "new"),
     [
@@ -65,26 +81,13 @@ users:
 )
 def test_refuse(tmp_path: Path, old: str, new: str) -> None:
     """Even a private matching path cannot authorize dangerous client settings."""
-    target = ClusterTarget(str(tmp_path / "preview" / "kubeconfig"), "kind-test")
-    original = document(target.context)
-    assert publish(target, original) is None, "Missing control"
-    assert select(target, {}) == target, "Invalid control"
+    original = document(_CONTEXT)
     changed = original.replace(old.encode(), new.encode())
-    assert changed != original, "Ineffective substitution"
-    Path(target.kubeconfig).write_bytes(changed)
-    result = select(target, {})
-    assert isinstance(result, Failure), "Unsafe configuration accepted"
-    assert result.exit == 6, "Wrong failure category"
-    assert "foreign" not in repr(result), "Raw input disclosed"
+    _assert_refused(tmp_path, original, changed)
 
 
 def test_size_boundary(tmp_path: Path) -> None:
     """Read one byte beyond the limit to distinguish truncation from a valid file."""
-    target = ClusterTarget(str(tmp_path / "preview" / "kubeconfig"), "kind-test")
-    payload = document(target.context).ljust(65536)
-    assert publish(target, payload) is None, "Missing control"
-    assert select(target, {}) == target, "Refused exact limit"
-    Path(target.kubeconfig).write_bytes(payload + b" ")
-    refusal = select(target, {})
-    assert isinstance(refusal, Failure), "Truncated oversized input"
-    assert refusal.exit == 6, "Wrong failure category"
+    payload = document(_CONTEXT).ljust(65536)
+    assert len(payload) == 65536, "Control exceeds the exact limit"
+    _assert_refused(tmp_path, payload, payload + b" ")
