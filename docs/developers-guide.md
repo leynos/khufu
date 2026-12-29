@@ -684,10 +684,10 @@ At the composition boundary, call
 `khufu.adapters.ledger.read_ledger(directory)` for observers. It supplies
 `LedgerReader` queries over a SQLite `mode=ro` connection, rejects missing
 storage and never runs a migration. Both access modes enable and verify foreign
-keys on every connection. A reader requires the complete version 2 schema,
-including the job history table and index. Use a writer to upgrade version 1
-before observing jobs. A reader refuses an initialized database using a
-rollback journal. SQLite may initialize auxiliary WAL and shared-memory files
+keys on every connection. A reader requires the complete version 7 schema,
+including the job history table and index. Use a writer to upgrade earlier
+versions before observing jobs. A reader refuses an initialized database using
+a rollback journal. SQLite may initialize auxiliary WAL and shared-memory files
 on a cold open. Never use immutable mode here because concurrent writers can
 publish new frames. Reads leave the database and existing WAL contents
 unchanged. The internal `ledger_reader.SQLiteReader` shares typed queries
@@ -698,11 +698,39 @@ For writes, open `khufu.adapters.ledger.ledger(directory)` as a context
 manager. It supplies both capabilities through `Ledger`. Pass only
 `LedgerWriter` to `append(store, *records)` for a parent-first batch. Busy
 writers report `ledger busy`, including contention while switching to WAL. A
-busy migration transaction reports `ledger migration v2 busy`. A failed schema
-statement reports `ledger migration v2 transaction failed`. Setup and query
+busy migration transaction reports `ledger migration v7 busy`. A failed schema
+statement reports `ledger migration v7 transaction failed`. Setup and query
 errors expose no SQL, paths, record contents or credentials. Only adapter
 operations translate SQLite failures. A caller exception inside a transaction
 rolls back its writes and propagates unchanged.
+
+### Immutable plan bodies
+
+Back up the ledger before upgrading. The writer verifies the exact schema again
+under the migration lock. Version 7 adds `plan_bodies` after version 6 image
+receipts. It leaves earlier plan references intact without inventing their
+contents. A different schema with the same version is incompatible. Restore a
+pre-upgrade backup to roll back. Never drop populated plan tables.
+
+Use `body = freeze(inputs)` from `khufu.domain.plans`. Given an existing
+environment digest, construct `key = Plan(body.digest, environment)` and call
+`store.save_plan(key, body)` inside `with store.transaction()`. Let failures
+escape that block so the ledger rolls back both inserts. Replaying the same
+body is safe. Use `reader.plan_body(key)` for verified immutable bytes without
+a write transaction. Missing bodies, bad digests and wrong environments raise
+`LedgerError`. Use this interface only for canonical redacted plans.
+
+The implementation bounds the complete canonical encoding at 1 MiB. Names and
+collection counts have no common fixed width. For sizing, a host check with a
+40-byte ASCII identifier and two 64-digit commitments occupies 231 bytes in
+compact JSON. Allowing one separator per entry, 4,096 such checks use 950,272
+bytes, leaving 98,304 bytes for all other fields and framing. This example sets
+no separate check count limit. The limit covers the full encoded projection,
+including bindings, ranges, image, overlays and effects. The writer refuses
+larger plans and the reader filters by byte length before fetching. The 64 KiB
+response summary limit never truncates stored data.
+
+### Ledger transaction example
 
 For example, the following transaction creates an environment and plan.
 
@@ -770,7 +798,7 @@ reviewed = resolve(reader, job.plan)
 
 Refuse missing or mismatched objects. Resolving a record does not authorize
 cluster mutation. If schema creation fails with
-`ledger migration v2 transaction failed`, preserve the database and sidecars.
+`ledger migration v7 transaction failed`, preserve the database and sidecars.
 The diagnostic identifies the failed migration without exposing row contents.
 
 Both `Digest(identity)` and `Digest.of(identity)` hash their inputs, including

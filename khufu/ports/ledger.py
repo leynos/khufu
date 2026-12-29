@@ -22,6 +22,7 @@ if typ.TYPE_CHECKING:
         Record,
         Step,
     )
+    from khufu.domain.plans import FrozenPlan
     from khufu.domain.submission import Request
 
 
@@ -59,6 +60,16 @@ class LedgerWriter(typ.Protocol):
 
 class LedgerReader(typ.Protocol):
     """Observe committed identities independently of the writer."""
+
+    def plan_body(self, identity: Plan) -> bytes:
+        """Read a scoped immutable plan by digest.
+
+        Returns
+        -------
+        bytes
+            The complete verified projection.
+        """
+        ...
 
     def lookup[T: Record](self, kind: type[T], *identity: Digest) -> T | None:
         """Read a record by its primary identity.
@@ -172,6 +183,10 @@ class ImageLedger(typ.Protocol):
 
 class Ledger(LedgerReader, LedgerWriter, ImageLedger, typ.Protocol):
     """Combine capabilities for transactions that read before writing."""
+
+    def save_plan(self, identity: Plan, body: FrozenPlan) -> None:
+        """Persist a scoped plan inside the caller's transaction."""
+        ...
 
     def find_submission(self, request: Request) -> tuple[Job, Plan] | None:
         """Resolve the scoped key, rejecting broken or cross-environment links.

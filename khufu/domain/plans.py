@@ -20,6 +20,7 @@ if typ.TYPE_CHECKING:
     from khufu.domain.images import ImagePlan
 
 _VERSION_PARTS = 3
+MAX_PLAN_BYTES = 1 << 20
 
 type Version = tuple[int, int, int]
 type Interval = tuple[Version, Version]
@@ -120,7 +121,7 @@ def _identifier(value: object) -> bool:
     )
 
 
-def _version(value: Version) -> bool:
+def valid_version(value: object, *, encoded: bool = False) -> bool:
     """Exclude numeric aliases from ordered version triples.
 
     Returns
@@ -129,7 +130,7 @@ def _version(value: Version) -> bool:
         Whether a version can participate in interval comparisons.
     """
     return (
-        isinstance(value, tuple)
+        isinstance(value, list if encoded else tuple)
         and len(value) == _VERSION_PARTS
         and all(type(part) is int and part >= 0 for part in value)
     )
@@ -146,19 +147,19 @@ def _compatible(facts: Compatibility, platform: str) -> bool:
     required = (
         isinstance(facts.lock, Digest),
         facts.platform == platform,
-        _version(facts.node),
+        valid_version(facts.node),
         "chart" in facts.ranges,
         all(map(_identifier, facts.ranges)),
     )
     if not all(required):
         return False
     return all(
-        _version(low) and _version(high) and low <= facts.node <= high
+        valid_version(low) and valid_version(high) and low <= facts.node <= high
         for low, high in facts.ranges.values()
     )
 
 
-def _binding(item: Binding) -> bool:
+def valid_binding(item: Binding) -> bool:
     """Check references without accepting any field for a Secret value.
 
     Returns
@@ -219,6 +220,34 @@ class FrozenPlan:
 
     encoding: bytes
 
+    def __init__(self, inputs: Inputs) -> None:
+        """Accept only the closed typed projection, never caller-provided bytes.
+
+        Raises
+        ------
+        ValueError
+            When the complete projection exceeds the storage budget.
+        """
+        encoded = _encode(inputs)
+        if len(encoded) > MAX_PLAN_BYTES:
+            message = "Plan exceeds storage bound"
+            raise ValueError(message)
+        object.__setattr__(self, "encoding", encoded)
+
+    def matches(self, expected: Digest) -> bool:
+        """Check storage bounds before hashing a plan at the writer boundary.
+
+        Returns
+        -------
+        bool
+            Whether this immutable body belongs to the supplied digest.
+        """
+        return (
+            type(self.encoding) is bytes
+            and 0 < len(self.encoding) <= MAX_PLAN_BYTES
+            and self.digest == expected
+        )
+
     @property
     def digest(self) -> Digest:
         """Hash exactly the immutable bytes intended for later review.
@@ -249,7 +278,7 @@ def _valid_inputs(inputs: Inputs) -> bool:
             re.fullmatch(r"[0-9a-f]{64}", pin)
             for pin in (inputs.chart, *inputs.overlays)
         ),
-        all(map(_binding, inputs.bindings)),
+        all(map(valid_binding, inputs.bindings)),
         all(isinstance(effect, Effect) for effect in inputs.effects),
     )
     return all(valid)
@@ -266,10 +295,22 @@ def freeze(inputs: Inputs) -> FrozenPlan:
     FrozenPlan
         The version-one domain representation, independent of CLI metadata.
 
+    """
+    return FrozenPlan(inputs)
+
+
+def _encode(inputs: Inputs) -> bytes:
+    """Encode the complete validated projection for the ledger.
+
+    Returns
+    -------
+    bytes
+        Canonical JSON without any inputs outside the schema.
+
     Raises
     ------
     ValueError
-        If the selected platform or public input vocabulary is inconsistent.
+        If platform or public fields are inconsistent.
     """
     facts = dc.replace(inputs.compatibility, ranges=dict(inputs.compatibility.ranges))
     if not _compatible(facts, inputs.build.parameters.platform):
@@ -300,5 +341,4 @@ def freeze(inputs: Inputs) -> FrozenPlan:
         "checks": _checks(inputs.checks),
         "effects": [effect.name for effect in inputs.effects],
     }
-    encoded = json.dumps(document, sort_keys=True, separators=(",", ":")).encode()
-    return FrozenPlan(encoded)
+    return json.dumps(document, sort_keys=True, separators=(",", ":")).encode()

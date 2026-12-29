@@ -1,0 +1,199 @@
+"""Verify immutable plan storage through independent SQLite connections."""
+
+import base64
+import contextlib
+import dataclasses as dc
+import json
+import secrets
+import sqlite3
+import typing as typ
+import urllib.parse
+
+import pytest
+
+from khufu.adapters import ledger_schema as schema
+from khufu.adapters.ledger import ledger, read_ledger
+from khufu.application.ledger import append
+from khufu.domain import ledger as m
+from khufu.domain.plans import MAX_PLAN_BYTES, freeze
+from tests.ledger_refusal import require_refusal
+from tests.test_plan_digest import witness
+
+if typ.TYPE_CHECKING:
+    from pathlib import Path
+
+_ENV = m.Digest.of(b"known")
+_OTHER = m.Digest.of(b"other")
+
+
+@pytest.mark.parametrize("app", ["episodic", "ghillie"])
+def test_scoped_replay(
+    tmp_path: Path, app: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A committed plan reopens unchanged and never stores raw private settings."""
+    canary = secrets.token_hex(32) + '"\n☃'
+    forms = (
+        canary.encode(),
+        urllib.parse.quote(canary, safe="").encode(),
+        json.dumps(canary)[1:-1].encode(),
+        base64.b64encode(canary.encode()),
+    )
+    plan = freeze(dc.replace(witness(app), settings=m.Digest.of(canary.encode())))
+    key = m.Plan(plan.digest, _ENV)
+    with ledger(tmp_path) as writer:
+        with pytest.raises(ValueError, match="Invalid plan inputs") as refusal:
+            freeze(dc.replace(witness(app), settings=typ.cast("m.Digest", canary)))
+        append(writer, m.Environment(_ENV), m.Environment(_OTHER))
+        with pytest.raises(m.LedgerError, match="transaction required"):
+            writer.save_plan(key, plan)
+        with writer.transaction():
+            writer.save_plan(key, plan)
+            writer.save_plan(key, plan)
+        with (
+            pytest.raises(m.LedgerError, match="invalid plan body"),
+            writer.transaction(),
+        ):
+            writer.save_plan(
+                key, freeze(dc.replace(witness(app), application="changed"))
+            )
+        artefacts = tuple(tmp_path.glob("ledger.db*"))
+        assert {"ledger.db", "ledger.db-wal", "ledger.db-shm"} <= {
+            path.name for path in artefacts
+        }, "Missing live files"
+        for path in artefacts:
+            content = path.read_bytes()
+            assert all(form not in content for form in forms), "Settings persisted"
+    with read_ledger(tmp_path) as observer:
+        data = observer.plan_body(key)
+        assert type(data) is bytes, "Mutable projection"
+        assert data == plan.encoding, "Stored projection changed"
+        with pytest.raises(m.LedgerError, match="unavailable plan body"):
+            observer.plan_body(m.Plan(plan.digest, _OTHER))
+    out, err = capsys.readouterr()
+    output = (out + err + str(refusal.value)).encode()
+    assert all(form not in output for form in forms), "Settings printed"
+
+
+def test_exact_bound(tmp_path: Path) -> None:
+    """Keep the entire canonical projection at the limit and reject one extra byte."""
+    inputs = witness()
+    spare = MAX_PLAN_BYTES - len(freeze(inputs).encoding)
+    full = dc.replace(inputs, application=inputs.application + "x" * spare)
+    plan = freeze(full)
+    assert len(plan.encoding) == MAX_PLAN_BYTES, "Missed storage boundary"
+    with pytest.raises(ValueError, match="storage bound"):
+        freeze(dc.replace(full, application=full.application + "x"))
+    key = m.Plan(plan.digest, _ENV)
+    with ledger(tmp_path) as writer, writer.transaction():
+        writer.insert(m.Environment(_ENV))
+        writer.save_plan(key, plan)
+    with read_ledger(tmp_path) as observer:
+        assert observer.plan_body(key) == plan.encoding, "Projection truncated"
+
+
+def test_failed_body_insert(tmp_path: Path) -> None:
+    """A failure after the identity insert rolls back both rows."""
+    plan = freeze(witness())
+    key = m.Plan(plan.digest, _ENV)
+    with ledger(tmp_path) as writer:
+        with (
+            pytest.raises(m.LedgerError, match="transaction failed"),
+            writer.transaction(),
+        ):
+            writer.save_plan(key, plan)
+        append(writer, m.Environment(_ENV))
+        with contextlib.closing(sqlite3.connect(tmp_path / "ledger.db")) as db:
+            db.execute(
+                "CREATE TRIGGER stop BEFORE INSERT ON plan_bodies "
+                "BEGIN SELECT RAISE(ABORT,'body refused'); END"
+            )
+            with (
+                pytest.raises(m.LedgerError, match="transaction failed"),
+                writer.transaction(),
+            ):
+                writer.save_plan(key, plan)
+            assert not db.execute("SELECT * FROM plans").fetchall(), "Identity leaked"
+            assert not db.execute("SELECT * FROM plan_bodies").fetchall(), "Body leaked"
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["oversized", "wrong", "invalid", "whitespace", "version", "nested", "missing"],
+)
+def test_corrupt_storage(tmp_path: Path, case: str) -> None:
+    """A matching digest alone does not establish a canonical redacted body."""
+    original = freeze(witness())
+    data = {
+        "oversized": b"x" * (MAX_PLAN_BYTES + 1),
+        "wrong": freeze(witness("ghillie")).encoding,
+        "invalid": b"{",
+        "whitespace": original.encoding + b" ",
+        "version": original.encoding.replace(
+            b'"schema_version":1', b'"schema_version":true'
+        ),
+        "nested": original.encoding.replace(b'"image":{', b'"image":{"credential":1,'),
+        "missing": b'{"schema_version":1}',
+    }[case]
+    assert data != original.encoding, "Mutation missed"
+    digest = original.digest if case == "wrong" else m.Digest.of(data)
+    identity = m.Plan(digest, _ENV)
+    with ledger(tmp_path) as writer:
+        append(writer, m.Environment(_ENV), identity)
+    with contextlib.closing(sqlite3.connect(tmp_path / "ledger.db")) as db, db:
+        db.execute("PRAGMA ignore_check_constraints=ON")
+        db.execute(
+            "INSERT INTO plan_bodies VALUES (?,?,?)", (digest.value, _ENV.value, data)
+        )
+    with (
+        read_ledger(tmp_path) as observer,
+        pytest.raises(m.LedgerError, match="unavailable plan body"),
+    ):
+        observer.plan_body(identity)
+
+
+def _previous(path: Path) -> None:
+    """Retain a real environment in an exact image-receipt ledger."""
+    with ledger(path) as writer:
+        append(writer, m.Environment(_ENV))
+    with contextlib.closing(sqlite3.connect(path / "ledger.db")) as db:
+        db.executescript("DROP TABLE plan_bodies; PRAGMA user_version=6;")
+
+
+def test_failed_migration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Inject failure during the new DDL and prove the prior version still opens."""
+    _previous(tmp_path)
+    with monkeypatch.context() as patch:
+        patch.setattr(schema, "PLAN_BODIES", "invalid DDL")
+        require_refusal(tmp_path, "migration v7 transaction failed")
+    with contextlib.closing(sqlite3.connect(tmp_path / "ledger.db")) as db:
+        assert db.execute("PRAGMA user_version").fetchone() == (6,), "Version leaked"
+        assert not db.execute("PRAGMA table_info(plan_bodies)").fetchall(), "DDL leaked"
+    with ledger(tmp_path) as writer:
+        assert writer.lookup(m.Environment, _ENV), "Lost prior environment"
+
+
+def test_foreign_mode(tmp_path: Path) -> None:
+    """Refuse the exact unpublished execution-mode layout of #86 at 27ad910."""
+    _previous(tmp_path)
+    path = tmp_path / "ledger.db"
+    with contextlib.closing(sqlite3.connect(path)) as db:
+        db.executescript(
+            "DROP TABLE controls;"
+            "CREATE TABLE controls (sequence INTEGER PRIMARY KEY,"
+            " job BLOB NOT NULL UNIQUE,environment BLOB NOT NULL,"
+            " revision BLOB NOT NULL DEFAULT(randomblob(32))"
+            " CHECK(length(revision)=32),"
+            " pruned INTEGER CHECK(pruned IN (0,1)),"
+            " FOREIGN KEY(job,environment) REFERENCES jobs(job,environment)) STRICT;"
+            "CREATE INDEX visible_jobs ON controls(job) WHERE pruned IS NOT 1;"
+            "CREATE INDEX environment_jobs ON controls(environment,job)"
+            " WHERE pruned IS NOT 1;"
+            "CREATE TABLE execution_modes (job BLOB NOT NULL PRIMARY KEY"
+            " REFERENCES jobs,"
+            " mode INTEGER NOT NULL CHECK(mode IN (1,2))) STRICT;"
+            "PRAGMA user_version=7;"
+        )
+        wal = tmp_path / "ledger.db-wal"
+        before = path.read_bytes(), wal.read_bytes()
+        require_refusal(tmp_path, "unsupported ledger schema")
+        assert (path.read_bytes(), wal.read_bytes()) == before, "Foreign ledger changed"

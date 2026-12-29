@@ -5,6 +5,7 @@ refuse schema drift on reopen. Value codecs preserve the domain vocabulary.
 """
 
 import dataclasses as dc
+import itertools
 import typing as typ
 
 from khufu.domain import ledger as model
@@ -86,7 +87,14 @@ TABLES: dict[type[model.Record], _Table] = {
 }
 
 
-CURRENT_VERSION = 6
+CURRENT_VERSION = 7
+IMAGE_VERSION = 6
+PLAN_BODIES = (
+    "CREATE TABLE plan_bodies (plan BLOB NOT NULL, environment BLOB NOT NULL,"
+    " body BLOB NOT NULL CHECK(length(body) BETWEEN 1 AND 1048576),"
+    " PRIMARY KEY(plan,environment),"
+    " FOREIGN KEY(plan,environment) REFERENCES plans) STRICT"
+)
 CONTROL_VERSION = 5
 IMAGES = (
     "CREATE TABLE image_receipts (job BLOB NOT NULL REFERENCES jobs,"
@@ -144,13 +152,33 @@ def verify(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
         WORKER_VERSION: WORKERS,
         EVENT_VERSION: WORKER_EVENTS,
         CONTROL_VERSION: CONTROLS,
-        CURRENT_VERSION: IMAGES,
+        IMAGE_VERSION: IMAGES,
+        CURRENT_VERSION: PLAN_BODIES,
     }
     expected.update(ddl for since, ddl in additions.items() if version >= since)
     if version not in {0, 1, HISTORY_VERSION, *additions} or actual != expected:
         message = "unsupported ledger schema"
         raise model.LedgerError(message)
     return version
+
+
+def migrate(db: sqlite3.Connection, extension: tuple[str, ...]) -> None:
+    """Recheck version under the writer lock before additive migration."""
+    current = verify(db, extension)
+    if current == CURRENT_VERSION:
+        return
+    initial = () if current else (table.ddl() for table in TABLES.values())
+    for statement in itertools.chain(
+        initial,
+        extension if current < HISTORY_VERSION else (),
+        (WORKERS,) if current < WORKER_VERSION else (),
+        (WORKER_EVENTS,) if current < EVENT_VERSION else (),
+        (CONTROLS,) if current < CONTROL_VERSION else (),
+        (IMAGES,) if current < IMAGE_VERSION else (),
+        (PLAN_BODIES,),
+    ):
+        db.execute(statement)
+    db.execute(f"PRAGMA user_version={CURRENT_VERSION}")
 
 
 _WIDTH = 32

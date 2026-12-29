@@ -61,6 +61,7 @@ def test_schema(tmp_path: Path) -> None:
             db.execute("SELECT name,sql FROM sqlite_schema WHERE type='table'")
         )
         _check_history(db, tables.pop("job_history"))
+        assert tables.pop("plan_bodies").endswith(" STRICT"), "Untyped plan data"
         assert tables.pop("image_receipts").endswith(" STRICT"), "Untyped image data"
         expected_images = {
             "job": "BLOB",
@@ -235,14 +236,21 @@ def test_wal_unavailable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     assert (root / "ledger.db").stat().st_size == 0, "Migrated without WAL"
 
 
+@pytest.mark.parametrize("initial", [0, 6])
 def test_concurrent_initializer(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, initial: int
 ) -> None:
     """A competing first opener may commit between inspection and reservation."""
     from khufu.adapters import ledger as adapter
     from khufu.application.ledger import append
     from khufu.domain import ledger as model
 
+    if initial:
+        with (
+            ledger(tmp_path),
+            contextlib.closing(sqlite3.connect(tmp_path / "ledger.db")) as db,
+        ):
+            db.executescript("DROP TABLE plan_bodies; PRAGMA user_version=6;")
     original = adapter.verify
     owner = model.Environment(model.Digest.of(b"first"))
 
@@ -255,7 +263,7 @@ def test_concurrent_initializer(
             The first opener's stale schema version.
         """
         version = original(db, extension)
-        assert version == 0, "Expected an empty database"
+        assert version == initial, "Unexpected starting version"
         monkeypatch.setattr(adapter, "verify", original)
         with ledger(tmp_path) as other:
             append(other, owner)
@@ -339,6 +347,7 @@ def test_control_migration(tmp_path: Path) -> None:
     with ledger(tmp_path) as store:
         enqueue(store)
     with contextlib.closing(sqlite3.connect(tmp_path / "ledger.db")) as db, db:
+        db.execute("DROP TABLE plan_bodies")
         db.execute("DROP TABLE image_receipts")
         db.execute("DROP TABLE controls")
         db.execute("PRAGMA user_version=4")

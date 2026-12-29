@@ -211,7 +211,8 @@ def test_replay_before_dispatch(host: ManagerFixture) -> None:
 def _drop_worker_extensions(db: sqlite3.Connection) -> None:
     """Remove schema additions shared by the version two and three fixtures."""
     db.executescript(
-        "DROP TABLE image_receipts; DROP TABLE controls; DROP TABLE worker_events;"
+        "DROP TABLE plan_bodies; DROP TABLE image_receipts;"
+        " DROP TABLE controls; DROP TABLE worker_events;"
     )
 
 

@@ -161,15 +161,15 @@ tree; ExecPlan files are excluded from all counts. Count net changed lines by
 purpose in the final PR. If a limit is exceeded, split the work or record the
 reason for independent review before continuing.
 
-- Files: stop above 18 non-ExecPlan files for the full task. The storage
-  amendment may touch at most 10 additional files beyond the existing EP-M1
+- Files: stop above 20 non-ExecPlan files for the full task. The storage
+  amendment may touch at most 12 additional files beyond the existing EP-M1
   implementation; the pre-storage correction may touch three more.
 - Code: stop above 1,358 net lines across source and tests for the full task.
   The storage amendment has an additive ceiling of 620 net Python/test lines
   beyond EP-M1's recorded 598-line Python delta; the pre-storage correction has
   an additional ceiling of 140 net Python/test lines.
-- Canonical body handling: within the storage ceiling, reserve at most 180
-  net Python/test lines and two files for immutable body encoding, bounded
+- Canonical body handling: within the storage ceiling, reserve at most 350
+  net Python/test lines and five files for immutable body encoding, bounded
   round-trip retrieval and boundary tests. This is a line allocation, not a
   byte limit. Derive and justify the full canonical-body byte bound from the
   typed plan fields independently of the 64 KiB structural-summary cap.
@@ -191,10 +191,10 @@ staged verification at `22d2507f` passed 1,418 tests and eight snapshots; log:
 `/tmp/test-khufu-roadmap-2.4.1-staged-22d2507f.out`. The added correction
 budget is bounded to three files and 140 net Python/test lines for shared
 Secret-name validation and generated semantic mutation tests. The storage
-budget is separately bounded to 10 files and 620 net Python/test lines for the
+budget is separately bounded to 12 files and 620 net Python/test lines for the
 existing Ledger/SQLiteReader, migration, atomicity tests, WAL canary tests,
 rollback controls and milestone validation. No new dependency or public command
-is included. Together these ceilings estimate 18 affected files and 1,358 net
+is included. Together these ceilings estimate 20 affected files and 1,358 net
 Python lines; stop if other categories or interfaces grow.
 
 ## Risks
@@ -447,8 +447,8 @@ schema migration and extend the current Ledger writer transaction plus
 commit atomically. Enforce body-size and exact-digest checks before returning
 any bytes. Preserve the existing application-owned transaction and error
 boundaries; add no PlanStore port, new repository/adapter layer, or standalone
-database. The canonical-body work is limited to 180 net Python/test lines and
-two files within the storage ceiling. Derive and justify its byte bound from
+database. The canonical-body work is limited to 350 net Python/test lines and
+five files within the storage ceiling. Derive and justify its byte bound from
 the complete typed plan projection, independently of the 64 KiB structural-
 summary cap; never truncate valid canonical bytes to fit that summary cap.
 
@@ -626,7 +626,7 @@ runtime or development dependencies are authorized.
 - 2026-12-29: Added assessment `8175182135`'s pre-storage Secret-name and
   generated-mutation corrections, then an independent Ledger/SQLiteReader
   storage milestone. The additive budgets are 140 Python/test lines and three
-  files for correction, plus 620 lines and 10 files for storage. Storage uses
+  files for correction, plus 620 lines and 12 files for storage. Storage uses
   schema v7 after actual v6, rejects the incompatible #86 v7-mode, and tests a
   lock-serialized two-opener migration race. At integration, whichever
   migration lands first owns v7; the other composes from the actual base as the
@@ -811,3 +811,39 @@ Ruff, ty, Pylint, Nose and CodeScene passed. See `/tmp/pr88-name-red.out`,
 `/tmp/pr88-name-final.out`, `/tmp/pr88-revision-mutant-final.out` and
 `/tmp/pr88-name-lint2.out`. No schema, persistence or CLI change is included.
 The full gates for this correction remain pending.
+
+### Storage implementation review
+
+The lead approved separating the constructor, bounded reader and boundary tests
+across three files. Independent review then demonstrated that an invalid body
+could have a matching digest. Five controls reproduced that gap. The additional
+validation and tests have a 170-line allowance within the unchanged 620-line
+ceiling. The file allowance above includes the canonical validator and room for
+its controls.
+
+Field counts alone do not imply a finite byte bound. The implementation admits
+complete projections up to 1 MiB. For example, 4,096 checks of 231 bytes plus a
+separator each leave 98,304 bytes for other fields. This is an aggregate limit,
+independent of response summaries. Refuse excess bytes without truncation. The
+isolated integration passed 143 focused cases before the additional URI-escaped
+canary check. Repeat on the integrated tree with the full gates and installed
+wheel. The correction at `8b4eeda` passed 1,422 tests and eight snapshots
+before adding storage.
+
+### Integrated storage evidence
+
+Hosted runs 52457821231 and 52457821239 passed on the pre-storage correction
+`8b4eeda`. The first integrated storage run passed 1,436 tests but failed
+duplication. The repair shares version validation while preserving the
+distinction between a JSON list and an in-memory tuple. All nine gates then
+passed on tree `c14266b309b46b1c83df7f0f0c37b627e100b776`, including 1,436
+tests and eight snapshots. The Python delta against `2b1594d` is 1,097 lines.
+
+The CPython 3.14.7 wheel had SHA-256
+`c2db0ed9def53ddadd8d0af53979f8a4db430e5e96d25f9ffb76a9a67d88d9ca`. All 84
+package files matched the staged source, wheel and isolated install. The
+storage, domain and digest suites ran outside the checkout with 35 passes. The
+lock SHA-256 was
+`6e888985abb4b543f9835f207291816df4c538d31b2e07a03baa5d3bb13d1534`. This
+qualifies internal storage only. Consumer resolution and public plan commands
+still require qualified deployment and contract predecessors.

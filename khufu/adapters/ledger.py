@@ -6,7 +6,6 @@ verify a read-only connection and never enter a write transaction.
 """
 
 import contextlib
-import itertools
 import secrets
 import sqlite3
 import typing as typ
@@ -16,20 +15,14 @@ from khufu.adapters.image_records import ImageRecords
 from khufu.adapters.ledger_location import prepare
 from khufu.adapters.ledger_reader import SQLiteReader
 from khufu.adapters.ledger_schema import (
-    CONTROL_VERSION,
-    CONTROLS,
     CURRENT_VERSION,
-    EVENT_VERSION,
-    HISTORY_VERSION,
-    IMAGES,
     TABLES,
-    WORKER_EVENTS,
-    WORKER_VERSION,
-    WORKERS,
     bind_digest,
+    migrate,
     verify,
 )
 from khufu.domain import ledger as model
+from khufu.domain.plans import FrozenPlan
 from khufu.domain.supervision import Attempt, Stop, Worker
 from khufu.ports.ledger import Ledger
 
@@ -90,6 +83,31 @@ def _writing(*, migration: bool = False) -> cabc.Generator[None]:
 
 class _Store(SQLiteReader, ImageRecords, Ledger):
     """Provide write capability only on a writer connection."""
+
+    @_writing()
+    def save_plan(self, identity: model.Plan, body: FrozenPlan) -> None:
+        """Bind a verified projection inside the caller's writer transaction.
+
+        Raises
+        ------
+        LedgerError
+            For malformed plans, conflicts or missing writer ownership.
+        """
+        if not self._db.in_transaction:
+            message = "ledger transaction required"
+            raise model.LedgerError(message)
+        if type(body) is not FrozenPlan or not body.matches(identity.plan):
+            message = "invalid plan body"
+            raise model.LedgerError(message)
+        key = bind_digest(identity.plan), bind_digest(identity.environment)
+        self._db.execute("INSERT INTO plans VALUES (?,?) ON CONFLICT DO NOTHING", key)
+        self._db.execute(
+            "INSERT INTO plan_bodies VALUES (?,?,?) ON CONFLICT DO NOTHING",
+            (*key, body.encoding),
+        )
+        if self.plan_body(identity) != body.encoding:
+            message = "conflicting plan body"
+            raise model.LedgerError(message)
 
     @_writing()
     def record(self, job: Digest, change: Change, event: Digest | None) -> None:
@@ -285,25 +303,7 @@ def _configure(db: sqlite3.Connection, store: _Store) -> None:
     if version == CURRENT_VERSION:
         return
     with store.transaction(migration=True), _writing(migration=True):
-        _migrate(db, extension)
-
-
-def _migrate(db: sqlite3.Connection, extension: tuple[str, ...]) -> None:
-    """Recheck version under the writer lock before additive migration."""
-    current = verify(db, extension)
-    if current == CURRENT_VERSION:
-        return
-    initial = () if current else (table.ddl() for table in TABLES.values())
-    for statement in itertools.chain(
-        initial,
-        extension if current < HISTORY_VERSION else (),
-        (WORKERS,) if current < WORKER_VERSION else (),
-        (WORKER_EVENTS,) if current < EVENT_VERSION else (),
-        (CONTROLS,) if current < CONTROL_VERSION else (),
-        (IMAGES,),
-    ):
-        db.execute(statement)
-    db.execute(f"PRAGMA user_version={CURRENT_VERSION}")
+        migrate(db, extension)
 
 
 @contextlib.contextmanager
