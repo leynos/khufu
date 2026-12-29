@@ -56,7 +56,7 @@ claim after the last read.
   policy. Preserve the stopped-container metadata path separately from running
   route validation. Allow up to 700 net Python lines, nine non-plan files and
   55 guide lines. Keep each code file within 400 lines.
-- [ ] Add failing tests then implement the comparison. Use actual private
+- [x] Add failing tests then implement the comparison. Use actual private
   files and CmdMox to verify exact vectors and call order. Check a running
   positive, changed second observation, invalid context, unsafe file, stale
   endpoint, stopped and paused containers, independent binding disagreement,
@@ -105,3 +105,44 @@ an otherwise valid route. Require exact running and paused booleans and
 canonical ASCII decimal ports. The real stopped probe establishes refusal only.
 The positive controlled command case must reach the comparison and return the
 exact endpoint.
+
+## Focused evidence
+
+The first focused run on 7299afb exited 2 at collection because `inspect_route`
+was absent. On staged Python tree `470d0e22b9dc5045fb6617d47e488b99c3d7f87d`
+both focused selections above exited 0 with 47 route and 77 regression cases.
+Running
+`uv run --locked pytest -q tests/test_client_document.py tests/test_private_kubeconfig.py`
+also exited 0 with 43 cases. Scoped Ruff, ty, Pylint, DF12, Nose and CodeScene
+checks passed.
+
+The CmdMox controls cleared the environment before interception and checked
+three ordered argument vectors for both consumer names. The replacement test
+swapped the private file after reading its bytes and confirmed selection used
+the first document exactly once. These tests use inert private files and
+controlled engine responses.
+
+In an isolated export, accepting a stopped node, ignoring the observed binding
+and accepting any valid endpoint each broke the expected refusal in
+`test_changed`. Independently ignoring the container ID, config ID or duplicate
+JSON fields also broke that assertion. All six mutations exited 1. Restoring
+the source passed all 47 cases. Installed and real host checks remain separate.
+
+### Installed and stopped-container qualification
+
+The export of tree `470d0e22b9dc5045fb6617d47e488b99c3d7f87d` produced package
+tree `570e5fa6ab6e2615d13fbdd95b73b53713bf3912` and wheel
+`0f6b7c5456075110a6f3f958ee7af63dcd2a95bf670e5e0f6a146675dbfc8739`. All 126
+members matched. The isolated CPython 3.14.7 installation passed 47 route and
+77 regression cases with no skips.
+
+The exact worker environment inspected stopped container
+`4eac90169e90c4774b11560685054111b5b4652c8848c2d0a76cc803d504ff79` created as
+above with the #96 node config. Both singleton mappings for TCP 6443 matched
+the inert private fixture at `127.0.0.1:38551`. Running and paused were both
+false. Each of two calls reached fresh container, image and route reads and
+raised `TargetMismatchError`. Changing only the running bit in memory admitted
+the exact endpoint in the parser control. This establishes refusal only. The
+container never started. Removal by full ID with volumes succeeded, the
+existence check exited 1 and the unchanged private file was removed. Receipt
+SHA-256 `a75e6976eb298bd0321c8a0f78ac1cdbfc4d1345b096af3c3b9fe642f275364b`.

@@ -973,3 +973,8 @@ identifiers and the pinned repository for both Episodic and Ghillie. It can
 inspect a stopped container. A match does not establish that the node is
 running, that the cluster belongs to this job or that an application can run.
 No new command is available for this step.
+
+The internal route check requires a running, unpaused node. Podman may report
+the expected port even when the node has stopped. Khufu compares the configured
+and observed port mappings with the selected private configuration and rejects
+a mismatch. This check makes no connection to the API server.

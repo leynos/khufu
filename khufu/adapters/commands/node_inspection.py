@@ -11,19 +11,34 @@ import typing as typ
 
 import cuprum
 
+from khufu.adapters import client_document, private_kubeconfig
 from khufu.adapters.commands import _podman
 from khufu.adapters.commands.creation import current_worker
 from khufu.adapters.commands.creation_host import check_worker
 from khufu.adapters.commands.creation_window import ByteSink
 from khufu.adapters.commands.worker_tools import identities
 from khufu.domain import bootstrap
+from khufu.schemas.envelope import Failure
 
 if typ.TYPE_CHECKING:
+    import collections.abc as cabc
+
+    from khufu.adapters.commands import ClusterTarget
     from khufu.domain.environment import Creation
 
 _LIMIT = 16384
 _CONTAINER = "{{.Id}} {{.Image}} {{.ImageDigest}}"
 _IMAGE = "{{.Id}} {{.Digest}} {{.Os}}/{{.Architecture}} {{json .RepoDigests}}"
+_ROUTE = (
+    "{{.Id}} {{.Image}} {{.State.Running}} {{.State.Paused}} "
+    '{{json (index .HostConfig.PortBindings "6443/tcp")}} '
+    '{{json (index .NetworkSettings.Ports "6443/tcp")}}'
+)
+_PROJECTIONS = {
+    "container": ("container", _CONTAINER),
+    "image": ("image", _IMAGE),
+    "route": ("container", _ROUTE),
+}
 _ID = r"[0-9a-f]{64}"
 _NODE = re.compile(rf"({_ID}) ({_ID}) (sha256:{_ID})\n")
 _REPOSITORY = re.compile(
@@ -55,9 +70,9 @@ async def _read(uid: int, platform: str, kind: str, identifier: str) -> str:
     if uid != worker.account.uid or platform != worker.platform:
         return ""
     identities(uid, worker.search_path)
-    template = _CONTAINER if kind == "container" else _IMAGE
+    resource, template = _PROJECTIONS[kind]
     command = _podman(
-        "--remote=false", kind, "inspect", "--format", template, identifier
+        "--remote=false", resource, "inspect", "--format", template, identifier
     )
     out, err = ByteSink(_LIMIT), ByteSink(_LIMIT)
     context = cuprum.ExecutionContext(
@@ -70,6 +85,17 @@ async def _read(uid: int, platform: str, kind: str, identifier: str) -> str:
     return out.getvalue()
 
 
+def _single_record(line: str, prefix: str) -> bool:
+    """Check identity before decoding projected JSON.
+
+    Returns
+    -------
+    bool
+        False for an extra record, even if its identity also matches.
+    """
+    return line.startswith(prefix) and re.fullmatch(r"[ -~]+\n", line) is not None
+
+
 def _matches(facts: NodeFacts, line: str) -> bool:
     """Compare the exact config and independent repository membership.
 
@@ -79,7 +105,7 @@ def _matches(facts: NodeFacts, line: str) -> bool:
         True only for a single coherent projection.
     """
     prefix = f"{facts.config_id} {facts.reported_digest} {facts.platform} "
-    if not line.startswith(prefix) or not re.fullmatch(r"[ -~]+\n", line):
+    if not _single_record(line, prefix):
         return False
     pins = json.loads(line[len(prefix) : -1])
     return (
@@ -120,4 +146,98 @@ async def inspect_node(request: Creation, origin: bootstrap.Origin) -> NodeFacts
     except OSError, ValueError, RecursionError:
         pass
     msg = "Cannot establish node identity"
+    raise bootstrap.TargetMismatchError(msg)
+
+
+def _fields(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    """Retain unique fields when decoding a binding.
+
+    Returns
+    -------
+    dict[str,object]
+        One value per key regardless of order.
+
+    Raises
+    ------
+    ValueError
+        For example, two HostIp fields cannot establish a single address.
+    """
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        msg = "Ambiguous port binding"
+        raise ValueError(msg)
+    return fields
+
+
+def _route(facts: NodeFacts, line: str) -> str | None:
+    """Require one identical configured and observed loopback binding.
+
+    Returns
+    -------
+    str | None
+        For example, a stopped node has no usable route.
+    """
+    prefix = f"{facts.container_id} {facts.config_id} true false "
+    if not _single_record(line, prefix):
+        return None
+    decoder = json.JSONDecoder(object_pairs_hook=_fields)
+    configured, end = decoder.raw_decode(line, len(prefix))
+    if line[end : end + 1] != " ":
+        return None
+    observed, stop = decoder.raw_decode(line, end + 1)
+    if stop != len(line) - 1 or configured != observed:
+        return None
+    return _binding(configured)
+
+
+def _binding(configured: object) -> str | None:
+    """Compare one Podman binding with the private client grammar.
+
+    Returns
+    -------
+    str | None
+        For example, binding a wildcard address cannot select a route.
+    """
+    match configured:
+        case [{"HostIp": "127.0.0.1", "HostPort": str() as port, **extra}] if not extra:
+            server = f"https://127.0.0.1:{port}"
+            client_document.require_endpoint(server)
+            return server
+        case _:
+            return None
+
+
+async def inspect_route(
+    request: Creation,
+    origin: bootstrap.Origin,
+    target: ClusterTarget,
+    inherited: cabc.Mapping[str, str],
+) -> str | Failure:
+    """Compare a selected private endpoint to fresh local node evidence.
+
+    Returns
+    -------
+    str | Failure
+        The exact URL, or a selection failure before probing Podman.
+
+    Raises
+    ------
+    bootstrap.TargetMismatchError
+        For example, a changed config invalidates even a matching port.
+    """
+    endpoint = private_kubeconfig.select_endpoint(
+        target, inherited, context=f"kind-{request.environment_id}"
+    )
+    if isinstance(endpoint, Failure):
+        return endpoint
+    facts = await inspect_node(request, origin)
+    try:
+        line = await _read(
+            origin.backend.uid, facts.platform, "route", facts.container_id
+        )
+        if _route(facts, line) == endpoint:
+            return endpoint
+    except OSError, ValueError, RecursionError:
+        pass
+    msg = "Cannot establish node route"
     raise bootstrap.TargetMismatchError(msg)
