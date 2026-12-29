@@ -1326,29 +1326,41 @@ part of a machine contract.
 
 ## Freezing image inputs
 
-For recovery after abrupt staging loss, follow the private supervisor procedure
-in `tests/test_stage_recovery.py`. Use it only with one known non-forking
-child, a bounded input tree, no other writers or writable handles and an
-uninterrupted supervisor. These are caller responsibilities.
+For a private, bounded context use the internal
+`khufu.adapters.supervised_stage.supervise` adapter when the caller must
+observe staging loss. The interpreter must have Khufu installed. For example,
+the following helper waits for publication and returns a verified reservation.
 
-1. Before launch, create a fresh mode-0700 workspace for this child only.
-   Pin it with `O_DIRECTORY | O_NOFOLLOW` and pass the child a fresh UUID
-   through the existing allocation callback. Keep the descriptor open.
-2. Require the exact child's copy barrier and PID. After confirmed unexpected
-   termination, join within the deadline, check the expected signal and verify
-   known partial bytes through the pinned descriptor. The test uses ten seconds
-   for each wait.
-3. Compare the original entry without following links to the open descriptor.
-   Require the same device, inode, effective owner and private mode. Require
-   only the allocated UUID directory and only its unfinished `pending`
-   directory. Reject symlinks at either boundary and completed stages.
-4. Open the reservation relative to the workspace descriptor without following
-   links. Use symlink-safe `shutil.rmtree("pending", dir_fd=owner)` on Linux.
-   Verify the reservation is empty. Leave the parent directories intact.
+```python
+from khufu.adapters.supervised_stage import supervise
 
-On timeout, I/O failure, supervisor loss, shared workspaces or any uncertainty,
-retain the stage. Never rediscover ownership by scanning for old names. The
-ordinary call below provides no such process-loss recovery by itself.
+
+async def prepare_supervised(source, parent, settings):
+    async with supervise(source, parent, settings) as ticket:
+        return await ticket.publish_stage()
+```
+
+The supervisor creates one private workspace and controls one non-forking
+child. The Cuprum catalogue fixes the isolated interpreter and module. A
+private Unix socket checks peer credentials against the Cuprum launch. The
+child receives a bounded request of at most 8 KiB. After closing the first
+copied file it acknowledges the reservation and waits. The supervisor pins the
+workspace, reservation and pending directory before releasing the child. Allow
+ten seconds for the initial handshake and thirty seconds for the child to
+receive release and for each wait. No asynchronous job uses this path yet.
+
+If the acknowledged child dies before release, await `ticket.wait_for_stager()`
+inside the context. Only an observed exit by `SIGKILL` permits an explicit
+one-shot `ticket.discard_partial()`. This checks the process result, all three
+inode identities, effective ownership, private modes and pending-only layout.
+It removes the partial tree relative to the pinned reservation and confirms
+absence. Leave both parent directories intact. A published ticket cannot
+authorize cleanup. Context exit revokes the ticket without deleting files.
+
+This assumes cooperating writers and an exclusive workspace. On timeout,
+supervisor loss, uncertain writer lifetime or changed ownership, retain the
+workspace. Never infer ownership from a name or scan for abandoned stages. The
+ordinary adapter below supplies no process-loss recovery on its own.
 
 Use `khufu.adapters.frozen.freeze(source, workspace, settings)` before handoff
 to an asynchronous worker. Supply an existing private local workspace outside

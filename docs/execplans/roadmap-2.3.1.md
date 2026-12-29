@@ -7,7 +7,8 @@ current.
 
 Status: IN PROGRESS. The integrated wheel built Episodic, reproduced the
 pristine Ghillie failure and built the repaired Ghillie tree on warm layers.
-The recorded result applies to the exact frozen inputs below.
+Those builds predate the revised supervised adapter. Its installed process
+controls passed. Full gates and updated consumer qualification remain open.
 
 Branch: `roadmap-2.3.1`
 
@@ -130,8 +131,12 @@ scope.
 
 ## Progress
 
-- [x] Integrate the typed supervisor and exercise the supervised partial stage
-  procedure, including replacement, link and published-stage refusal.
+- [x] Integrate typed supervision and job controls at `ae6c910`.
+- [x] Record the procedure amendment at `cb309e5` and exercise its original
+  caller-side controls at `8659692`.
+- [x] Implement the reviewed `a3ad3d7` repair and qualify the installed
+  supervisor with real process exits.
+- [ ] Repeat all nine gates and hosted checks on the production repair.
 - [x] Reproduce the SlipCover loader failure and verify the four repaired cases
   and the ownership mutation at `2002737`.
 - [ ] Requalify after the final predecessor lands.
@@ -185,7 +190,9 @@ scope.
 
 The versioned encoding and integration interface are in the developer guide.
 The installed receipts below separate dirty and pristine builds. No application
-runtime or archive transport is qualified here.
+runtime or archive transport is qualified here. The production recovery adapter
+now owns the live process and pinned directories previously held by the test
+harness. It does not recover after supervisor loss.
 
 ## Verification plan
 
@@ -1713,3 +1720,90 @@ against `105b004` for the private adapter, child and controls. Keep the
 configuration ceiling. Revert the increment together on uncertainty, retaining
 partial work without a recovery claim. The earlier runbook remains historical
 evidence. Dispatch and automatic restart recovery remain disabled.
+
+### EP-M1 supervised adapter evidence
+
+Before implementation the new regression could not import the product
+supervisor. The fixed Cuprum invocation now launches the isolated interpreter
+and private child module. The child shares the existing copier. Both peers
+check kernel credentials and the supervisor compares its process result against
+the original Cuprum start PID. Acknowledgement is limited to the reservation
+identifier. Waiting for release after the first closed file leaves the pending
+tree observable before publication. No caller-supplied receipt or status is
+accepted. Recovery is an explicit single use within the same context. Closing a
+ticket does not remove any stage.
+
+The focused run passed 285 cases after moving test scratch to a private
+directory. One earlier generated import-boundary case exceeded its 200 ms
+Hypothesis deadline. The rerun retained that deadline. The command boundary run
+passed 83 tests and one snapshot. Scoped Ruff, ty, Pylint, DF12, Nose and
+CodeScene checks passed.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_stage_recovery.py tests/test_frozen_images.py tests/test_image*.py \
+  tests/test_import_boundaries.py tests/test_substrate_fitness.py --tb=short
+.venv/bin/python -m pytest -q tests/test_command_builders*.py tests/test_command_registry.py --tb=short
+uv build --wheel --no-sources --out-dir "$lease/wheel"
+UV_PROJECT_ENVIRONMENT="$lease/env" uv sync --locked --python 3.14 --no-install-project
+uv pip install --python "$lease/env/bin/python" slipcover==1.1.0 "$lease"/wheel/*.whl
+cp tests/test_stage_recovery.py "$lease/run/"
+cd "$lease/run"
+"$lease/env/bin/python" -I -m slipcover --branch --xml --out ../test.xml -m pytest -v -n 1 test_stage_recovery.py
+```
+
+The installed CPython 3.14.7 candidate from package tree
+`89d641d80ab40f76590afcb5c1b07b0539e19b78` passed all ten isolated cases. All
+81 Python files matched the wheel and installation byte for byte. Wheel SHA-256
+was `825e796d31af9653886fa57640ad3839d81e5076a32ca14d32fb144b69bf1fd7`. The
+lock digest remained
+`8ba0c4abcdd325940dcbaf4c96265c10af4b1e45bf572407e38d342d4ee4954f`. These tests
+verified a surviving concurrent publication with the original verifier,
+rejected a missing barrier and kept an expired ticket unusable.
+
+In disposable checkouts of the staged source, remove each identity, owner, mode
+or only-child check in `supervised_stage.py` separately. Run the following
+selection for the matching case, restoring the adapter each time.
+
+```sh
+python -m pytest -q "tests/test_stage_recovery.py::test_supervised_loss[$case]" --tb=short
+```
+
+The initial pending replacement control still tripped the sibling check. Moving
+the original outside the reservation made the inode control decisive. Removing
+the inode comparison failed the root, owner and pending controls. Removing the
+effective owner or mode comparison failed `uid` or `mode` respectively.
+Removing the reservation layout check failed `sibling`. The revised integration
+adds 3,478 net Python lines against `105b004`. No installed consumer build or
+dispatch claim transfers to this new wheel.
+
+### EP-M1 staging call-site repair
+
+On tree `c8c1140f` Skylos reported three unrecognized staging calls during
+lint. Use the specific ticket operations `wait_for_stager` and `publish_stage`.
+Keep the descriptor-relative removal in a private module function called
+directly by the one-shot ticket. No lint exception or expanded deletion
+authority was required.
+
+The pinned Skylos 4.33.2 check passed. All 285 focused cases passed again. The
+replacement wheel from package tree `25e8d9a9804f1a263b6a7de5519139bd3899531b`
+had SHA-256 `504cfb962a0ac9e2209ad4a9645fac96ffab22e17784a8d5087fe68a0b2e4c51`.
+All 81 installed files matched and all ten isolated SlipCover controls passed
+with the same lock. Net Python growth is 3,483 lines against `105b004`. Repeat
+all nine gates and the consumer witness for this package.
+
+### Warm qualification after the staging repair
+
+All nine gates passed on `8dbbbf09`, including 1763 tests and ten snapshots.
+The lease receipt `wheel77-8dbbbf09/qualification.txt` verifies 82 package
+members including all 81 Python files. The wheel above ran on CPython 3.14.7.
+Both pinned archives matched. Warm rootless Podman produced these identities.
+
+- Episodic `93d0a3b` produced
+  `sha256:5f07476edf87cc59d68c461389ff03194e3bbea0f09d1205e95dfa4312deef83`.
+- Ghillie `fcd348b` produced
+  `sha256:f90eba32b807191db7cb6930a2a05b1e8aed81c587ed9d7f0f250e2eea23c440`.
+
+Ghillie ran as UID 1000 and returned HTTP 200 without build tools. Its image
+still lacks asyncpg. The probe removed both tags, the container, ledgers,
+stages and private installation. Four base digests remained unchanged. Cold
+build, report behaviour and cluster parity remain separate obligations.

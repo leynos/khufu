@@ -14,6 +14,7 @@ from khufu.domain.images import Entry, fingerprint
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
+    import socket
 
     from khufu.domain.images import Inputs
 
@@ -141,8 +142,16 @@ def entries(
         yield _entry(root, path.as_posix())
 
 
-def copy_entries(stage: Path, entries: cabc.Iterable[Entry]) -> None:
-    """Finish the copy and restore directory modes before fingerprinting."""
+def copy_entries(
+    stage: Path, entries: cabc.Iterable[Entry], *, channel: socket.socket | None = None
+) -> None:
+    """Finish the copy and restore directory modes before fingerprinting.
+
+    Raises
+    ------
+    ValueError
+        The supervisor did not release the first closed file.
+    """
     directories = []
     for item in entries:
         target = stage / item.path
@@ -155,6 +164,12 @@ def copy_entries(stage: Path, entries: cabc.Iterable[Entry]) -> None:
             case "file":
                 target.write_bytes(item.payload)
                 target.chmod(item.mode)
+                if channel is not None:
+                    channel.sendall(stage.parent.name.encode())
+                    if channel.recv(2) != b"+":
+                        msg = "Stage not released"
+                        raise ValueError(msg)
+                    channel = None
     for directory, mode in reversed(directories):
         directory.chmod(mode)
 
