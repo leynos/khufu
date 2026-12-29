@@ -19,6 +19,8 @@ _RESULT_CLASSES = (*sorted(supervision._RESULTS), "")
 _STOPS = (
     None,
     Stop(None, None),
+    Stop("success", "7"),
+    Stop("success", "255"),
     *(
         Stop(result, "0" if result == "success" else "7")
         for result in sorted(supervision._RESULTS)
@@ -28,7 +30,9 @@ _STOPS = (
 
 _OUTCOMES: dict[Stop | None, Verdict] = {
     Stop("success", "0"): Verdict.COMPLETE,
-    **{stop: Verdict.STOPPED for stop in _STOPS if stop and stop.status == "7"},
+    **{
+        stop: Verdict.STOPPED for stop in _STOPS if stop and stop.status in {"7", "255"}
+    },
 }
 
 
@@ -178,3 +182,36 @@ def test_required_classes(missing: str) -> None:
     stops = list(_STOPS[1:] if missing == "stop" else _STOPS)
     with pytest.raises(AssertionError, match="Missing generated"):
         Lifecycle().exercise(cases, results, stops)
+
+
+@pytest.mark.parametrize("status", ["7", "255"])
+def test_nonzero_success(status: str) -> None:
+    """A manager success cannot mask an unsuccessful process exit."""
+    seen = Observation("loaded", "inactive", "success", _ID)
+    worker = Worker(_TASK, _ID, Stop("success", status))
+    assert worker.classify(seen) is Verdict.STOPPED, "Accepted a nonzero exit"
+
+
+def test_zero_identity() -> None:
+    """Two copies of the null invocation cannot establish ownership."""
+    null = "0" * 32
+    assert supervision.valid_invocation(null) is False, "Accepted null identity"
+
+
+def test_null_owner() -> None:
+    """Reject loaded services whose receipt and manager both lack an identity."""
+    null = "0" * 32
+    seen = Observation("loaded", "active", "success", null)
+    assert Worker(_TASK, null).classify(seen) is Verdict.ORPHAN, "Adopted null owner"
+
+
+@pytest.mark.parametrize(
+    ("result", "status", "expected"),
+    [("bogus", "0", (None, "0")), ("success", "bad status!", ("success", None))],
+)
+def test_invalid_stop(
+    result: str, status: str, expected: tuple[str | None, str | None]
+) -> None:
+    """Discard only the invalid part of a finalizer observation."""
+    stop = Stop(result, status)
+    assert (stop.result, stop.status) == expected, "Stored an invalid stop field"

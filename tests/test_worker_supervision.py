@@ -383,3 +383,15 @@ def test_denial_without_inspection(host: ManagerFixture) -> None:
         assert _launch(reader, host) is Verdict.DENIED, "Definite denial lost"
         assert recover(reader, attempt.job).state is State.FAILED, "Denial unresolved"
         assert len(host.calls) == 1, "Denied start retried"
+
+
+def test_null_claim(host: ManagerFixture) -> None:
+    """Even matching zero-valued receipts must leave the queued job untouched."""
+    null = "0" * 32
+    host.reply = Accepted(null)
+    host.seen = Observation("loaded", "active", "success", null)
+    with ledger(host.path) as store:
+        _launch(store, host)
+        (attempt,) = host.calls
+        assert claim(store, attempt, null, host.seen) is False, "Claimed null identity"
+        assert not store.history(attempt.job), "Null identity persisted a transition"

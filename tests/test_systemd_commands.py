@@ -228,3 +228,23 @@ def test_service_record_types(record: type, expected: dict[str, object]) -> None
         record, localns={"Digest": Digest}, format=annotationlib.Format.FORWARDREF
     )
     assert observed == expected, "Service identity contract changed"
+
+
+def test_unusable_manager() -> None:
+    """Remote bus overrides, transport failure and a stopping manager all fail."""
+    session = {"XDG_RUNTIME_DIR": _RUNTIME}
+    env = _TASK.job
+    host = adapter.UserServices
+    stopping = mock.Mock(exit_code=1, stdout="stopping")
+    with (
+        mock.patch.object(
+            adapter, "_run", side_effect=[None, stopping, stopping]
+        ) as run,
+        mock.patch.dict(os.environ, session, clear=True),
+    ):
+        with mock.patch.dict(os.environ, SYSTEMD_BUS_ADDRESS="unix:path=/missing"):
+            assert host.probe(env) is None, "Remote bus override accepted"
+            run.assert_not_called()
+        assert host.probe(env) is None, "Absent transport accepted"
+        assert host.probe(env) is None, "Stopping manager accepted"
+        assert host.inspect(Attempt(env)) is None, "Failed unit read accepted"

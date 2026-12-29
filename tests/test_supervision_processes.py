@@ -19,7 +19,14 @@ from khufu.application.supervision import claim, finalize
 from khufu.domain import ledger as m
 from khufu.domain.jobs import State
 from khufu.domain.submission import Manager
-from khufu.domain.supervision import Accepted, Attempt, Observation, Stop, Worker
+from khufu.domain.supervision import (
+    Accepted,
+    Attempt,
+    Observation,
+    Stop,
+    Verdict,
+    Worker,
+)
 from tests import test_supervision_barrier as hold
 from tests import test_supervision_wheel as witness
 
@@ -149,7 +156,10 @@ def _invoke(path: Path, attempt: Attempt, action: str) -> list[str]:
     return ["worker", action, str(path), attempt.job.value.hex(), str(attempt.number)]
 
 
-def test_cgroup_and_finalizer(tmp_path: Path, reserved: Attempt) -> None:
+@pytest.mark.parametrize(("result", "status"), [("exit-code", "7"), ("bogus", "0")])
+def test_cgroup_and_finalizer(
+    tmp_path: Path, reserved: Attempt, result: str, status: str
+) -> None:
     """Reject the wrong cgroup, then verify the real worker and stop entry."""
     run = _invoke(tmp_path, reserved, "run")
     post = _invoke(tmp_path, reserved, "finalize")
@@ -169,15 +179,18 @@ def test_cgroup_and_finalizer(tmp_path: Path, reserved: Attempt) -> None:
             hold.barrier()
             assert (tmp_path / "ready").is_file(), "Worker skipped the claim"
             with mock.patch.object(sys, "argv", post):
-                os.environ.update(SERVICE_RESULT="exit-code", EXIT_STATUS="7")
+                os.environ.update(SERVICE_RESULT=result, EXIT_STATUS=status)
                 assert worker.enter(), "Finalizer rejected"
     with ledger(tmp_path) as reader:
         row = reader.worker(reserved.job)
         assert row, "Lost worker"
         assert row.stop, "Missing stop"
         assert row.stop.event, "Missing finalizer event"
-        expected = Worker(reserved, _ID, Stop("exit-code", "7", row.stop.event))
+        retained = None if result == "bogus" else result
+        expected = Worker(reserved, _ID, Stop(retained, status, row.stop.event))
         assert reader.worker(reserved.job) == expected, "Stop lost"
+        if result == "bogus":
+            assert row.classify(_GONE) is Verdict.UNKNOWN, "Invented completion"
 
 
 def test_protected_worker_storage(tmp_path: Path, reserved: Attempt) -> None:
@@ -263,26 +276,6 @@ def test_checkout_is_not_installation(tmp_path: Path) -> None:
         _run_witness(str(tmp_path))
     probe.assert_not_called()
     assert not list(tmp_path.iterdir()), "Private witness leaked"
-
-
-def test_unusable_manager() -> None:
-    """Remote bus overrides, transport failure and a stopping manager all fail."""
-    session = {"XDG_RUNTIME_DIR": f"/run/user/{os.getuid()}"}
-    env = m.Digest(b"ghillie")
-    host = adapter.UserServices
-    stopping = mock.Mock(exit_code=1, stdout="stopping")
-    with (
-        mock.patch.object(
-            adapter, "_run", side_effect=[None, stopping, stopping]
-        ) as run,
-        mock.patch.dict(os.environ, session, clear=True),
-    ):
-        with mock.patch.dict(os.environ, SYSTEMD_BUS_ADDRESS="unix:path=/missing"):
-            assert host.probe(env) is None, "Remote bus override accepted"
-            run.assert_not_called()
-        assert host.probe(env) is None, "Absent transport accepted"
-        assert host.probe(env) is None, "Stopping manager accepted"
-        assert host.inspect(Attempt(env)) is None, "Failed unit read accepted"
 
 
 def test_witness_directory_lifetime(tmp_path: Path) -> None:
