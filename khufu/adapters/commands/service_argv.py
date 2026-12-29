@@ -65,7 +65,7 @@ def worker_argv(directory: Path, attempt: Attempt) -> tuple[str, ...]:
         "--service-type=exec",
         "--collect",
         "--json=short",
-        f"--unit={attempt.unit}",
+        f"--unit={unit_name(attempt)}",
         f"--property=TimeoutStopSec={FINALIZER_SECONDS}s",
         "--property=ExecStopPost=" + " ".join(finalizer),
         f"--setenv=XDG_RUNTIME_DIR={runtime}",
@@ -83,3 +83,14 @@ def worker_argv(directory: Path, attempt: Attempt) -> tuple[str, ...]:
         "run",
         *args,
     )
+
+
+def unit_name(attempt: Attempt) -> str:
+    """Encode the complete job digest and attempt number for this manager.
+
+    Returns
+    -------
+    str
+        A deterministic name such as khufu-job-<digest>-a1.service.
+    """
+    return f"khufu-job-{attempt.job.value.hex()}-a{attempt.number}.service"

@@ -15,6 +15,7 @@ from khufu.application.jobs import record_change, recover
 from khufu.domain.job_transitions import transition
 from khufu.domain.jobs import Phase, Result, State, TransitionError
 from khufu.domain.ledger import Job
+from khufu.domain.supervision import Outcome, valid_invocation
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -120,7 +121,7 @@ def _verified(store: ControlStore, owner: Worker) -> Job:
     """
     identity = owner.attempt.job
     with store.transaction():
-        if not owner.invocation or store.worker(identity) != owner:
+        if not valid_invocation(owner.invocation) or store.worker(identity) != owner:
             raise TransitionError
         if store.cancelling(identity):
             raise TransitionError
@@ -174,11 +175,11 @@ class Observers:
             Whether this service can no longer run effects.
         """
         if owner.stop or owner.denied:
-            return True
+            return settled(owner)
         seen = self.inspect(owner.attempt) if self.inspect else None
         if seen is None:
             return False
-        return _absent(owner, seen)
+        return owner.confirmed_loss(seen)
 
     def effect(self, intent: jobs.Intent) -> jobs.Observation | None:
         """Check the observation against the exact pending attempt.
@@ -201,17 +202,17 @@ class Observers:
         return change
 
 
-def _absent(owner: Worker, seen: supervision.Observation) -> bool:
-    """Distinguish a missing or inactive service from a replacement.
+def settled(owner: Worker) -> bool:
+    """Check durable terminal evidence, for example settled(claimed).
 
     Returns
     -------
     bool
-        True for manager collection or an inactive verified invocation.
+        True for explicit denial or a stop with a verified invocation.
     """
-    if seen.load == "not-found":
-        return True
-    return seen.matches(owner.invocation) and seen.active in {"inactive", "failed"}
+    return owner.denied or (
+        owner.stop is not None and valid_invocation(owner.invocation)
+    )
 
 
 def _failed(run: jobs.Run) -> bool:
@@ -237,7 +238,7 @@ def _outcome(run: jobs.Run, owner: Worker | None) -> State:
     if any(item.phase is Phase.NEEDS_RECONCILIATION for item in run.attempts):
         return State.INDETERMINATE
     stop = owner.stop if owner else None
-    if stop and stop.result in {"signal", "exit-code", "timeout"}:
+    if stop and stop.result in {Outcome.SIGNAL, Outcome.EXIT_CODE, Outcome.TIMEOUT}:
         return State.FAILED
     return State.FAILED if _failed(run) else State.INDETERMINATE
 

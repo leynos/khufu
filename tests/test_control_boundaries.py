@@ -14,9 +14,10 @@ from khufu.application.job_controls import mutation
 from khufu.application.supervision import claim
 from khufu.domain.jobs import TransitionError
 from khufu.domain.ledger import Digest, Job, LedgerError
-from khufu.domain.supervision import Attempt, Observation, Stop, Worker
+from khufu.domain.supervision import Attempt, Stop, Worker
 from tests.job_fixture import JOB, STEP, enqueue
 from tests.rejected_effect import assert_rejected
+from tests.service_fixture import active_service
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
@@ -37,7 +38,7 @@ def owner(tmp_path: Path) -> Worker:
         enqueue(store)
         with store.transaction():
             store.save_worker(Worker(attempt, invocation))
-        seen = Observation("loaded", "active", "success", invocation)
+        seen = active_service(invocation)
         assert claim(store, attempt, invocation, seen), "Missing initial claim"
     return Worker(attempt, invocation)
 
@@ -164,3 +165,15 @@ def test_cancel_after_receipt_before_reservation(tmp_path: Path) -> None:
         host.inspect.assert_not_called()
         assert store.worker(job) is None, "Reserved a worker after cancellation"
         assert recover(store, job).state is State.CANCELLED, "Lost cancellation"
+
+
+@pytest.mark.parametrize("identity", [None, "0" * 32, "A" * 32])
+def test_unowned_completion(identity: str | None) -> None:
+    """A malformed identity cannot release history or settle cancellation."""
+    from khufu.application.job_controls import Observers
+    from khufu.application.lifecycle import _retained
+    from tests.service_fixture import ABSENT_SERVICE
+
+    invalid = Worker(Attempt(JOB), identity, Stop("success", "0", "b" * 32))
+    assert _retained(invalid), "Unverified stop released history"
+    assert not Observers(lambda _: ABSENT_SERVICE).gone(invalid), "Trusted bad stop"

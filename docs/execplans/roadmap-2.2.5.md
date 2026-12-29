@@ -790,3 +790,39 @@ timeout in 0.19 and 0.17 seconds of call time. SlipCover emitted one assertion
 rewriting warning. An isolated copy returning no observation instead of the
 matching evidence failed both cases. Ruff, ty, both pinned Pylint passes and
 the duplication check passed. Repeat full gates before publication.
+
+### Integrate the typed supervisor and diagnostics on 29 December 2026
+
+Merged prerequisite `2152b8e0186eb043764fc6247afc04816bd89030` into
+`4733714e9e4325e07356f7b4670832eb764e1381` in the worktree without committing.
+Retain the worker entry checks from 2.2.4 M6c, then acquire the mutation lock.
+Use `unit_name` in the stop adapter. Keep raw manager strings at the adapter
+and use typed samples in controlled supervisors. Only an explicit denial or a
+verified receipt changes launch intent. A local invalid start or uncertain
+reply preserves the intent and repeated submission cannot dispatch again.
+
+The first stop and job control run reported 12 failures and 12 setup errors
+because unit construction and controlled observations still used the old API.
+Three further controls exposed premature retention release after unverified
+stop records. Missing, zero and uppercase identities now preserve history. Only
+a queued launch without a claim can settle on absence alone. The tests also
+check lost workers, pending cancellation, stale inspections, replay and
+conflicting locks.
+
+The focused run passed 366 cases on tree `6d35948f`. Repeat with the following
+command from the repository root.
+
+```bash
+uv run --locked pytest -q --tb=short \
+  tests/test_{supervision_processes,supervision_replay,supervision_state_machine,supervision_wheel}.py \
+  tests/test_{systemd_commands,worker_entry,worker_supervision,import_boundaries,ledger_schema}.py \
+  tests/test_{control_boundaries,environment_mutation_lock,job_controls,job_listing,job_recovery}.py \
+  tests/test_{job_recovery_sequences,jobs_commands,jobs_processes,jobs_stateful,jobs_wheel}.py \
+  tests/test_{service_stop,submission_idempotency}.py
+```
+
+DF12 flagged a test constant alias. Importing it directly passed all 29
+recovery cases again. Focused Ruff, ty, Pylint, DF12 lint, Nose and CodeScene
+checks passed. Repeat full gates and installed qualification before crediting
+the new candidate. Application recovery still needs operation-specific
+evidence. Diagnostic publication remains independent of durable state.

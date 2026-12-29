@@ -15,6 +15,8 @@ from khufu.domain.jobs import Result, State
 from khufu.domain.ledger import Job
 from khufu.domain.supervision import Attempt, Observation, Worker
 from tests.job_fixture import FIRST, JOB, enqueue, observed
+from tests.service_fixture import ABSENT_SERVICE as _ABSENT
+from tests.service_fixture import active_service
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
@@ -22,8 +24,7 @@ if typ.TYPE_CHECKING:
     from khufu.domain.jobs import Change
     from khufu.domain.ledger import Digest
 
-_ACTIVE = Observation("loaded", "active", "success", "c" * 32)
-_ABSENT = Observation("not-found", "inactive", "success", "")
+_ACTIVE = active_service("c" * 32)
 
 
 @pytest.fixture
@@ -90,7 +91,11 @@ def test_observed_resume(
         observer = mock.Mock(return_value=observed(result))
         for _ in range(2):
             assert (
-                resume(store, running, observers=Observers(lambda _: _ABSENT, observer))
+                resume(
+                    store,
+                    running,
+                    observers=Observers(lambda _: _ABSENT, observer),
+                )
                 is expected
             ), "Recovery not durable"
         observer.assert_called_once_with(FIRST)

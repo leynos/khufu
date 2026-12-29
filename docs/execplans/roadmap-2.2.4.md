@@ -1,6 +1,10 @@
 # 2.2.4. Supervise durable workers with systemd user services
 
-Status: INTEGRATION PENDING.
+Status: INTEGRATION PENDING. Review assessment `8176525130` identifies five
+open findings across testing, unit architecture, domain boundaries, developer
+documentation, and observability. The testing correction is in progress; none
+of the five findings is closed by the earlier gate or installed-witness
+receipts.
 
 This task lets a committed job continue when its invoking process exits.
 Success is observable when an isolated installed Khufu worker runs in a
@@ -131,6 +135,19 @@ run commands, arbitrary shell, rootful fallback, or alternate supervisor. It
 does not deploy to production or claim user services survive logout or reboot.
 Foreground execution remains deferred to 5.1.2.
 
+## Tolerances for review corrections
+
+The current integrated implementation records 2,469 net Python lines against
+`63a4e8e`. The approved five-finding correction ceiling is 22 additional
+non-plan files, up to 1,000 net Python/test lines, and up to 220 guide/document
+lines. The budget allows separate tests and narrow seams for worker
+composition, domain/adapter normalization, the existing #63 diagnostic
+boundary, and the installed-witness guide; shared files count once. The lead
+approved this budget for the correction. Do not add a parallel logger, service,
+store, dependency, or schema. Recount against the exact review base before
+implementation and stop for lead review if any ceiling or retained contract
+would be exceeded.
+
 ## Milestones
 
 ### M1. Map engine, ledger, and accepted unit contract
@@ -204,6 +221,138 @@ document later jobs commands as available. Run all repository gates in order.
 
 Acceptance: docs match the implemented service and every required gate passes.
 
+### M6. Close assessment `8176525130` in five reviewable checkpoints
+
+This amendment addresses all five findings in order. Keep the current testing
+repair isolated while the other agent owns its tests; coordinate through the
+shared interfaces and do not overwrite that work. The exact review was prepared
+against base `63a4e8ec25a415046165f6ca6c14970b695571ec` and head
+`f4ab3d295611293911cadf1629809c79ad203818`. Earlier gate evidence is not fresh
+evidence for the corrected tree. The prior 83-case installed witness observed
+service survival and collection, but did not simulate logout.
+
+#### M6a. Make the supervision tests detect the claimed defects
+
+Complete the testing fix already in progress in
+`tests/test_supervision_state_machine.py`. Add a direct classification case for
+an owned, inactive observation with `Stop("success", "7")` and another non-zero
+exit status; both classify as `Verdict.STOPPED`. Add exact checks that
+`valid_invocation("0" * 32)` is false, an all-zero claim plus matching all-zero
+manager observation is rejected without a running transition, and a worker plus
+loaded all-zero observation classifies as `ORPHAN`. Cover sanitization of
+invalid `Stop` results, including `Stop("bogus", "0")`,
+`Stop("success", "bad status!")`, and invalid `SERVICE_RESULT` followed by
+classification. Invalid data cannot produce `COMPLETE`.
+
+After the assertions pass normally, apply each proposed mutation separately in
+a leased scratch copy: make every `success` result complete, remove the
+non-zero invocation guard, and retain invalid `Stop` fields. Record the exact
+test and substantive assertion that fails for each mutation, restore the
+implementation, and rerun. The earlier assessment did not run mutations; these
+are proposed controls until their results are recorded.
+
+Acceptance: each invalid-input case reaches its intended assertion, all three
+mutations fail for the expected reason, and the repaired focused suite passes.
+No change to exit taxonomy, worker identity, or finalizer semantics is allowed
+in this checkpoint.
+
+#### M6b. Separate worker composition from claim and finalization behaviour
+
+Refactor `khufu/worker.py` so argument parsing and the composition root remain
+at the entry edge while claim/run and finalization are named operations with
+explicit inputs. Isolate or inject the cgroup reader, monotonic clock, sleep
+function and stop-event ID factory. Keep real filesystem, ledger, process and
+UserServices wiring at the outer edge. Put exit-status mapping in one visible
+place and preserve fail-closed worker behaviour.
+
+Replace call-order mocks in `tests/test_supervision_processes.py` with seam
+fakes. Assert returned claim decisions, persisted stop records, receipt
+deadlines and process exit status. Add read-only contract tests for
+`Worker.classify`, recovery, and `Supervisor.inspect`; prove these paths do not
+call `save_worker`, `record`, or `insert`. Keep UserServices calls outside
+ledger writer transactions.
+
+Acceptance: process behaviour and persisted receipts remain equivalent for
+valid and invalid claims, timeouts, cancellation and finalization. A negative
+control that moves manager I/O inside a writer transaction must fail the
+read-only/transaction-boundary assertion. Do not change exact finalizer replay
+semantics or unit ownership checks.
+
+#### M6c. Normalize systemd values at the domain boundary
+
+Move deterministic systemd unit-name construction out of `Attempt.unit` and
+into the adapter boundary while preserving the name format and cgroup ownership
+check. Translate `LoadState`, `ActiveState`, and `Result` into bounded domain
+concepts before classification. Parse service result and exit status at the
+boundary. Missing, malformed, or unknown values become uncertain; they cannot
+imply ownership or completion. Isolate `InvocationID` format validation at the
+boundary or use a domain identity value object that retains the format and
+non-zero checks. Verify receipt, worker environment and manager identities
+independently.
+
+Resolve the start mapping mismatch so local `ValueError` input failure and
+explicit manager authorization denial have distinct, tested classifications;
+preserve definite denial versus uncertain launch. Exact finalizer replay is
+idempotent only for the same event ID and payload; a new invocation gets a new
+event ID. Document that the caller-verified manager snapshot is rechecked
+transactionally before claim, while all manager I/O stays outside the writer
+transaction.
+
+Acceptance: focused boundary and regression tests cover every changed mapping,
+stale observations, invalid/missing identity, denial and uncertain launch.
+Import-boundary tests pass. No orphan is signalled/adopted and no uncertain
+start is redispatched.
+
+#### M6d. Add bounded observability through the existing diagnostic boundary
+
+Recheck PR #63's exact candidate and interface. When its private
+`DiagnosticSink` and serialization boundary are present, reuse them; do not
+introduce a competing logger or publish diagnostics as durable delivery.
+Classify start outcomes with stable reason codes for local argument failure,
+explicit denial, timeout/unavailable reply, non-zero manager exit and invalid
+receipt. Classify worker refusal for cgroup mismatch, receipt deadline and
+refused claim, preserving the existing exit-code-7 mapping. Add stable
+diagnostics for stale/rejected finalizers, identity mismatch, orphan
+observations and unknown reconciliation, including stale inspection.
+
+Emit only bounded operation, attempt, state and reason fields. Exclude stderr,
+environment values, private paths, credentials and unbounded exception text. Do
+not label metrics with job, attempt or invocation identifiers. A diagnostic
+publication failure must not change job outcomes or be described as durable
+delivery. If PR #63 is unavailable or cannot express this contract, record the
+specific integration blocker instead of adding a second sink.
+
+Acceptance: each reason code is reached by a positive test and the diagnostic
+redaction test rejects canaries in every serialized field. Sink failure leaves
+the job outcome unchanged. Reuse the 2.1.1 lingering diagnostic on the
+integrated candidate and keep its warning separate from manager availability.
+
+#### M6e. Document the installed witness and refresh exact-head evidence
+
+Add an installed-wheel witness subsection to `docs/developers-guide.md`. Name
+`tests/test_supervision_wheel.py` as the manual installed-wheel witness;
+explain that the process observer is a real child but mocks the manager
+boundary. State prerequisites: locked CPython 3.14, reachable local systemd
+user manager, required delegation and a private scratch directory. Missing
+prerequisites block the real-manager witness; they do not justify skipping or
+substituting a mocked result.
+
+Copy the exact build, isolated install, digest, barrier-module, and witness
+commands from the `Installed user-service witness` section above into the guide
+and mark which run under `make test` versus as a separate manual gate. Document
+bounded unit/timer teardown, read-only `systemctl --user show` and
+`journalctl --user -u` inspection, and safe verification without private paths
+or credentials. State that the prior combined witness covered 83 cases and one
+snapshot, observed service survival and collection, and did not simulate logout
+or change lingering policy. It does not qualify landed parents.
+
+Acceptance: every documented command is checked against this plan and the
+installed-witness implementation; documentation gates pass. Repeat the
+installed real-user-service witness against the exact integrated parents and
+wheel digest. Record current systemd/host limitations without calling a blocked
+host test a pass. Run the required repository gates sequentially after all five
+checkpoints and bind results to the tested head.
+
 ## Exact validation commands
 
 From the Khufu repository root in the locked CPython 3.14 environment, capture
@@ -221,13 +370,13 @@ make markdownlint
 make nixie
 ```
 
-Run the focused tests added during M2 and M3, adapting paths to the established
-test layout while preserving separate unit, Cuprum, and state-machine cases.
+Run the focused tests added during M2, M3, and the M6a testing correction,
+preserving separate process, command-adapter, and state-machine cases.
 
 ```sh
-uv run --locked pytest -q tests/test_worker_supervision.py
-uv run --locked pytest -q tests/test_systemd_commands.py
 uv run --locked pytest -q tests/test_supervision_state_machine.py
+uv run --locked pytest -q tests/test_supervision_processes.py
+uv run --locked pytest -q tests/test_systemd_commands.py tests/test_worker_supervision.py
 ```
 
 The real-systemd test must assert the user manager and required delegation are
@@ -768,3 +917,106 @@ and both snapshots. Ruff formatting, Ruff checks, ty and
 `cs delta --staged --error-on-warnings` passed. Direct `cs review` scored both
 ledger modules 10.0 without findings. The earlier full gates and combined wheel
 predate this refactor.
+
+### Repeat after the ledger refactor
+
+Revision `4862e97` passed the nine local gates with 1,003 tests and hosted runs
+52453919109 and 52453919097. The temporary creation base combined doctor
+`4286a13` with job controls `ed3f6fa`, which includes this refactor. The
+installed probe used tree `2556782d01dc5800b79b493653066d4a5603dbc5`. Tree
+`81fe2953` changed only a console test afterwards. Build from the staged files
+with `uv lock --check` and `uv build --wheel`. The wheel SHA-256 was
+`b63ee6709ed28073e96e7d74235cd34e3f526847056d245811b029f5b4d95711`. All 78
+installed modules matched. A separate locked environment passed 83 focused
+cases and one snapshot using that wheel outside the checkout.
+
+The test service remained active after its observer received SIGTERM. Stopping
+the service returned zero. The service and timer were collected. Missing or
+foreign receipts and conflicting manager identities were refused. Lingering
+remained enabled. The missing and inaccessible marker controls used isolated
+paths. Doctor returned exit 3 with 43 findings and empty stdout. The initial
+storage and Podman version failures cleared on retry. IPv4 forwarding and four
+unloaded modules still prevented host qualification. No logout or host
+configuration change occurred. Repeat the test against the landed parents
+before treating this as final integrated evidence.
+
+### M6a review controls on 29 December 2026
+
+The four test modules add 62 net Python lines against `f4ab3d2`, bringing the
+total against `63a4e8e` to 2,531. All 85 focused tests passed. Ruff, ty and
+both pinned Pylint configurations passed. Three isolated mutations failed as
+intended. Accepting successful stops with non-zero status broke both
+`test_nonzero_success` cases. Allowing a null invocation broke the identity,
+owner and claim assertions. Retaining malformed fields broke both
+`test_invalid_stop` cases and the invalid finalizer scenario. The restored
+implementation matched the original bytes. No mutant is part of the change.
+
+The diagnostics prerequisite is PR 63 at `d58b9dd`. Integrate it through the
+shared comparison base before M6d. Keep the manager snapshot outside the ledger
+writer and recheck ownership within the transaction. Neither worker admission
+nor successful launch authorizes a cluster mutation.
+
+### M6b worker composition and observation controls
+
+On 29 December 2026 the integration tree `b75f7e2b` included the diagnostic
+prerequisite through `0153298`. The worker revision before this note is tree
+`79a52a95d8e0611a5c9e79e828af51c25f4773fb`. It adds 231 net Python lines.
+Together M6a and M6b use six non-plan files and 293 net Python lines against
+`f4ab3d2`, excluding the separately reviewed diagnostic prerequisite.
+
+The entry point retains the installed `enter()` API. It composes cgroup and
+event identity readers with the ledger and manager. The receipt wait uses a
+clock and sleep callback. A claim alone still exits 7. A successful finalizer
+exits zero, and only the same event and payload can replay. The controlled
+worker tests use virtual elapsed time and a fixed cgroup reader independent of
+constructor call order.
+
+The following focused run passed 91 cases. Ruff, ty, both pinned Pylint
+configurations and individual CodeScene checks passed for the three changed
+Python files. A separate `python -m khufu.worker run "$state" invalid 1`
+process returned 7 with both streams empty.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_worker_entry.py \
+  tests/test_supervision_processes.py tests/test_worker_supervision.py \
+  tests/test_systemd_commands.py tests/test_supervision_state_machine.py \
+  --tb=short
+```
+
+In an isolated checkout of that tree, moving the manager inspection inside
+`with store.transaction()` failed `test_claim_writer_boundary`. The independent
+zero-timeout connection could no longer acquire `BEGIN IMMEDIATE` during
+manager I/O. The restored worker matched the staged bytes. Another test checks
+that the real inspection adapter with a controlled command response,
+classification and recovery leave all three writer methods untouched. This is
+controlled evidence. The full gates and installed witness remain separate.
+
+### M6c manager evidence and ownership
+
+On 29 December 2026 the lead extended the file ceiling from 12 to 22 to move
+unit naming into the command adapter and update all controlled callers of the
+typed observation API. The line ceilings remain unchanged. The Python revision
+before this entry is tree `007bb6fb20974414a51ef4f2025d6f3e0c24ac86`. It adds
+309 net Python lines against `cc758ed`. M6a to M6c together use 13 non-plan
+files, 624 net Python lines and 14 guide lines against `f4ab3d2`, excluding the
+diagnostic prerequisite. This includes the M6b duplication repair.
+
+Three cases of `test_unowned_stop` returned `COMPLETE` before the validation
+guard. Missing, zero and uppercase identities now give `UNKNOWN` after unit
+collection, even with a success record. Receipt, worker and manager checks
+remain independent. The unit name format and stored stop fields are unchanged.
+The claim checks the durable attempt after reading manager properties outside
+the writer. The adapter distinguishes local construction failures from explicit
+denial and transport uncertainty.
+
+The following run passed 225 cases. Ruff, ty, both pinned Pylint
+configurations, Nose and the staged CodeScene check passed. Repeat the
+installed witness and full gates independently. When restacking jobs and
+foreground work, migrate stop commands to `unit_name` and construct controlled
+supervisor observations with the domain enums.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_supervision_{processes,replay,state_machine,wheel}.py \
+  tests/test_systemd_commands.py tests/test_worker_{entry,supervision}.py \
+  tests/test_import_boundaries.py tests/test_ledger_schema.py --tb=short --maxfail=4
+```
