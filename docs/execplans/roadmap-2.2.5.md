@@ -767,3 +767,26 @@ uv run --locked --with slipcover==1.1.0 python -m slipcover --branch --xml --out
   -m pytest -n 2 -q tests/test_{jobs_stateful,job_recovery,job_controls,control_boundaries}.py \
   tests/test_{jobs_commands,job_listing,job_queries}.py --durations=6 --tb=short
 ```
+
+## Recovery histories for assessment 8176219424
+
+The integrated `ed3f6fa` revision passed all nine local gates, with 1,449 tests
+and ten snapshots. The queued cancellation history alone did not exercise
+recovery on one evolving job. Keep that test and the complete state matrix. Add
+a separate history for each definitive observation, with up to six generated
+examples per case. Each history starts a job, records up to two failed attempts
+with explicit retries, interrupts the latest attempt and permutes a read and
+two resumes. Reopening the ledger checks the exact attempt evidence and state
+after each command. Only the pending attempt may reach the observer, exactly
+once. A successful effect alone cannot certify job completion.
+
+```sh
+uv run --locked --with slipcover==1.1.0 python -m slipcover --branch --xml --out build/recovery.xml \
+  -m pytest -q tests/test_job_recovery_sequences.py --durations=2 --tb=short
+```
+
+With a leased XML destination both cases passed under the existing pytest
+timeout in 0.19 and 0.17 seconds of call time. SlipCover emitted one assertion
+rewriting warning. An isolated copy returning no observation instead of the
+matching evidence failed both cases. Ruff, ty, both pinned Pylint passes and
+the duplication check passed. Repeat full gates before publication.

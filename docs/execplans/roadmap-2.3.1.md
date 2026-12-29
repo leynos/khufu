@@ -1381,3 +1381,30 @@ All nine alternative separator cases failed before repair. The preceding
 focused suite passed 152 cases after repair. Ruff, ty, Pylint, Nose and staged
 CodeScene checks passed. Net Python growth is 2,899 against `ed3f6fa`. Repeat
 full gates and installed qualification for this change.
+
+## Keep each complete history within its own test timeout
+
+Hosted run `52464258925` interrupted the generated `get` case during command
+parsing at the 30-second pytest timeout. Hypothesis could not reproduce the
+failure on replay. The earlier foreground integration in PR #86 used the same
+three paired cases. After integrating `4733714` into `fe77cad`, those four
+instrumented tests passed locally in 29.86 seconds including 7.47 seconds for
+the paired `get` case. This does not reproduce hosted scheduling pressure.
+
+Exercise all six permutations of the three reads explicitly, each with one
+complete generated history. The total stays at six histories. Rotate the
+generated state permutation by the case index so even the simplest examples
+start at different states. Each history still requires all nine states, the
+exact 19 outcomes, snapshot comparisons and the conflicting key refusal.
+Preserve the separate evolving job scenario, pytest timeout and Hypothesis
+deadline policy. The integrated Python delta is 2,900 lines against `4733714`.
+
+```sh
+uv run --locked --offline --with slipcover==1.1.0 python -m slipcover --branch --xml \
+    --out "$d/race77d/final.xml" -m pytest -n 2 -q tests/test_jobs_stateful.py \
+    --durations=8 --tb=short
+```
+
+All seven instrumented cases passed in 31.96 seconds, with a maximum case
+duration of 10.96 seconds. SlipCover emitted one assertion rewrite warning.
+Full gates and hosted qualification of this integration remain outstanding.
