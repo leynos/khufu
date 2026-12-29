@@ -136,8 +136,8 @@ def require_claim(store: ControlStore, owner: Worker) -> Job:
     return _running_job(store, identity)
 
 
-def _verified(store: ControlStore, owner: Worker) -> Job:
-    """Reserve a snapshot around claim verification.
+def verified_job(store: ControlStore, owner: Worker) -> Job:
+    """Check the durable attempt, for example verified_job(store, worker).
 
     Returns
     -------
@@ -168,9 +168,9 @@ def mutation(
     TransitionError
         If the job changed while waiting for the lock.
     """
-    job = _verified(store, owner)
+    job = verified_job(store, owner)
     with locks.hold(job.environment, timeout):
-        if _verified(store, owner) != job:
+        if verified_job(store, owner) != job:
             raise TransitionError
         yield job
 

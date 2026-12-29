@@ -1854,3 +1854,74 @@ after existing runtime and storage checks. Trace failures separately from
 successful opens. On Podman 5.8.2 the client attempts to create an existing
 runtime directory. It must return `EEXIST`. A successful creation fails the
 qualification.
+
+## Selecting private Kubernetes clients
+
+Under the environment lock, pass the recorded `ClusterTarget` and the submitted
+environment to `khufu.adapters.private_kubeconfig.select`. A conflicting
+explicit context, `KUBECONFIG` or `HELM_KUBECONTEXT` refuses selection before
+any file access. Use `selectors` to project the two pinned values into an
+independently sanitized child environment. Never merge the submitted
+environment into that child. The kubectl and Helm builders also require
+explicit arguments for both path and context. Missing or unsafe paths return
+exit 6. An unrelated I/O error while opening or inspecting the private
+configuration returns `SELECTION_FAILED` with exit 7.
+
+The private path ends in `kubeconfig` within the environment's owner-only
+directory. Every ancestor must belong to root or the effective user. Shared
+write permission requires the sticky bit so another user cannot replace the
+checked child before the client opens it. Select the original kind-generated
+file without rewriting it. For an already authenticated configuration supplied
+as bytes, `publish` uses an exclusive temporary file and a no-replacement link
+within the pinned directory. Unsafe paths and collisions return exit 6. An I/O
+failure before the link returns exit 7. After linking, a failed cleanup,
+directory synchronization or verification returns exit 10. Reconcile the
+destination before retry. File checks establish privacy only. The caller must
+separately authenticate the node, endpoint, certificate authority and namespace
+marker before effects.
+
+Each selection reads the checked regular file through its pinned Linux
+descriptor. Reuse `khufu.adapters.client_document.validate` for the private
+kind shape only. PyYAML 6.0.3 supplies the event stream and syntax tree without
+constructing objects. The parser bounds input to 64 KiB, 128 events and ten
+collection levels. It requires a single matching cluster, context and user,
+empty preferences, a loopback HTTPS endpoint at `127.0.0.1` and inline base64
+data. It refuses duplicate keys, aliases, explicit tags, additional fields,
+file references and credential providers. This checks structure. The observer
+still has to verify TLS and compare the endpoint, CA and marker against
+authenticated creation evidence.
+
+## Checking a recorded target before effects
+
+Use `khufu.application.target.dispatch` under the caller's environment lock. It
+calls `guard` immediately before invoking the bound command once. Supply the
+creation identity and private path as `Recorded` from the same authenticated
+readiness record. The observer returns `Live | Failure | None`. Each call must
+independently check the selected private file, inspect the pinned local
+backend, obtain authenticated client and node-admin views, and report the
+current effective input fingerprint. The domain function
+`khufu.domain.bootstrap.recheck` shares creation checks without manufacturing a
+second claim of initial absence.
+
+For controlled worker checks, use
+`TargetWorker(owner, locks, timeout).dispatch(store, recorded, observe, command)`
+as the sole owner of the mutation window. The worker uses
+`khufu.application.job_controls.mutation` and reuses `verified_job` after each
+observation. A missing claim, a changed invocation or pending cancellation
+raises `TransitionError`. A busy environment raises `LockBusyError`. Keep the
+same ledger directory for the worker and its lock adapter.
+
+The controlled fixture hashes the ASCII creation name with `Digest.of` and
+checks it against the submitted job's environment. This only tests agreement.
+An authenticated creation receipt must establish provenance before live use. Do
+not nest this entry point inside `khufu.worker.main`, which already owns the
+lock. Keep production dispatch disabled until a qualified observer and a
+durable pre-dispatch refusal record are available.
+
+A missing observation or mismatch returns a policy refusal. A classified host
+failure retains its category. Only two matching observations let the caller
+continue. Keep the same backend, client selectors and lock until the single
+effect completes. Do not retain or reuse the result. The lock only coordinates
+cooperating workers. The check cannot exclude external replacement after
+dispatch. Actual mutation dispatch, durable refusal recording and host
+qualification remain outstanding.

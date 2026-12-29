@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-RUNTIME = ("cyclopts", "cuprum", "femtologging", "espressotui")
+RUNTIME = ("cyclopts", "cuprum", "femtologging", "espressotui", "pyyaml")
 
 
 def _check_policy(root: Path, distribution: str) -> None:
