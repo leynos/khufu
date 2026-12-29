@@ -5,9 +5,9 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current as work proceeds.
 
-Status: APPROVED (review findings incorporated; EP-M1 gates passed at
-`7615e7f`; population and qualification remain blocked by roadmap 1.2.2 and
-2.1.2)
+Status: APPROVED. EP-M1 passed the nine local gates and hosted checks at
+`b86c6b8`. EP-M2 and EP-M3 remain open pending prerequisite verification,
+population and qualification.
 
 Branch: `roadmap-3.1.1`
 
@@ -172,6 +172,8 @@ previous increase is treated as permission to exceed these ceilings.
   fingerprint preimage and fail-closed loader. The focused run passed 351 tests.
 - [x] (2026-12-27 18:41Z) `EP-M1` Local and hosted gates passed at `7615e7f`
   for the static model, digest, resource loading and refusal controls.
+- [x] Verify the EP-M1 integration with `227d77d`. All nine local gates
+  passed and both hosted workflows passed with 1,313 tests.
 - [ ] `EP-M2` Integrate exact Nile Valley fixture bytes and the 1.2.2 source
   baseline; package the populated lock, schema set, and immutable evidence
   references.
@@ -840,8 +842,8 @@ Pylint, DF12, Nose and the CodeScene delta passed. The task now uses 639 net
 Python lines, 130 configuration lines and 39 guide lines in ten non-plan files.
 The gate receipts for these tests follow below.
 
-[Nile Valley PR 212](https://github.com/leynos/nile-valley/pull/212) is an open
-aggregate-render harness precursor at
+[Nile Valley PR 212](https://github.com/leynos/nile-valley/pull/212) previously
+proposed an aggregate-render harness at
 `0cc2ee22f038c6823ed50f7a406d2305b8293c20` above
 `30cff27b5299b9b8bb9da0ce91684f9e46e7785b`. Its local platform render suite
 passed. Shared fixture parity, an immutable release source and live
@@ -869,15 +871,51 @@ the version-one preimage and rejects non-finite numbers.
 The focused command below passed 450 tests on staged tree
 `6a61cdc14157bb6bf594d7d5ba97f55ed0c408ca` before this receipt update. The
 installed wheel SHA-256 was
-`df8bbd7bab0fb5b1336d7746780103628f1edf3d55398bd2d78603dcd9d7b01c`. Full gates
-and hosted checks for this merge remain pending.
+`df8bbd7bab0fb5b1336d7746780103628f1edf3d55398bd2d78603dcd9d7b01c`.
 
 ```sh
 uv run --locked pytest -s -q tests/test_platform_lock*.py tests/test_platform_fingerprint.py \
   tests/test_environment_create*.py tests/test_import_boundaries.py tests/test_substrate_fitness.py --tb=line
 ```
 
-[Nile Valley PR 213](https://github.com/leynos/nile-valley/pull/213) is an open
-precursor at `f680f88be3ac049dab8512108ce34df84a846fe2`, based on PR 212 at
-`0cc2ee22f038c6823ed50f7a406d2305b8293c20`. Its source has not landed. Neither
-EP-M2 nor EP-M3 has qualified a populated lock.
+### Integration receipt for review 8174561581
+
+PR #84 head `b86c6b85c8bce847d5aee7520475a34a1e0349a9` has tree
+`aac3a92a2fbc1d35b06940ed471dcbed855b9e87`. The focused wheel tree above and
+local gate tree `29525388529f3895f738bca50f3fbc4b32489840` each differ from
+that head only in this plan. The nine Make targets exited zero in order. Logs
+are `/tmp/<target>-khufu-roadmap-3.1.1-29525388.out` for `fmt`, `check-fmt`,
+`typecheck`, `lint`, `test`, `test-workflow-contracts`, `audit`, `markdownlint`
+and `nixie`. Pytest passed 1,313 tests and eight snapshots in 206.29 seconds
+with one worker. The audit excluded the unpublished local package `khufu-cli`
+0.1.0.
+
+GitHub tested merge `9321316bfe222ad09568100fd0bf6ae891e06793` into
+`227d77dda5cfeb76075a691d3590a42ee436ab63`.
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52450343306) and
+[CI](https://github.com/leynos/khufu/actions/runs/52450343210) passed 1,313
+tests and eight snapshots each. CI reported one warning, 97.11% coverage and 84
+passing workflow cases.
+
+On clean `b86c6b8`, uv 0.13.2 exited zero with the following command. Here `d`
+is the leased scratch directory.
+
+```sh
+UV_PYTHON=3.14 uv build --wheel --sdist --out-dir "$d/build84-b86c6b8"
+```
+
+The wheel SHA-256 was
+`df8bbd7bab0fb5b1336d7746780103628f1edf3d55398bd2d78603dcd9d7b01c`. The source
+distribution SHA-256 was
+`b4bec0ed74c6dbd08af0843e120b14cfce91edd9f85f42b33ae2197662101932`. This
+command verified the build only.
+
+[Nile Valley PR 212](https://github.com/leynos/nile-valley/pull/212) remains
+open at `a054ae6f98bc714b5d6e0e94691c89840c371e46`.
+[Nile Valley PR 213](https://github.com/leynos/nile-valley/pull/213) remains
+open at `f680f88be3ac049dab8512108ce34df84a846fe2`. Its recorded base is the
+earlier `0cc2ee22f038c6823ed50f7a406d2305b8293c20`. Neither candidate has
+landed. The loader still refuses an unqualified lock. EP-M2 requires the
+populated lock and exact fixture and schema resources. EP-M3 requires installed
+qualification, chart compatibility and CRD coverage. Live cold installation and
+reconciliation belong to 3.1.2.
