@@ -108,9 +108,9 @@ inventory (D,E) and an outcome referring to D for J's unique open intent.
 
 Rebuilding the pinned request from the name and comparing every encoded byte
 determines the same typed inputs. Checking E binds the omitted field. Exactly
-one reverse mapping plus the forward lookup binds K, S and J. The reserved
-writer serializes racing submissions and cancellation. Rechecking the same
-worker, intent and cancellation under that lock excludes stale completion.
+one reverse creation mapping plus the forward lookup binds K, S and J. The
+reserved writer serializes racing submissions and cancellation. Rechecking the
+same worker, intent and cancellation under that lock excludes stale completion.
 SQLite rollback makes each write prefix invisible to an independent reader. A
 repeated receipt grants no second effect.
 
@@ -187,8 +187,10 @@ original request without adding history or starting a worker. Reject missing
 legacy evidence without backfilling. Preserve generic submissions.
 
 On reconstruction by job, require one request, one supervised mode and one
-mapping across all scopes for that job. Limit the reverse lookup to two rows.
-Compare job, environment, plan, scope and key through `creation_job.request` and
+canonical creation mapping for that job. Limit the reverse creation lookup to
+two rows. Independently refuse any other mapping except a validated
+`jobs resume` binding to that job in the same environment. Compare job,
+environment, plan, scope and key through `creation_job.request` and
 `find_submission`. Restore stored digests with the adapter codec. Require the
 current claimed worker, running state and no cancellation or pruning for
 executable work. Repeat these checks in the intent transaction. Keep receipt
@@ -313,8 +315,8 @@ check within the writer for ready identity or another unresolved creation for
 the same environment. Refuse either collision even for distinct scoped keys.
 Test two competing jobs, including a killed initial worker. Never defer the
 first collision check until after an external action. Preserve predecessor
-aliases. Reject ambiguous reverse lookups across every scope without imposing
-global uniqueness on the predecessor idempotency table.
+aliases. Reject ambiguous creation mappings without imposing global uniqueness
+on the predecessor idempotency table.
 
 Require an exact unique job and environment pair on creation requests. Check
 that inventory has an exact parent key for the proposed foreign key. Include
@@ -414,3 +416,19 @@ four jobs with their modes, mappings and scoped plan bodies across two
 environments. No requests were backfilled. Foreign keys remained valid. These
 are Episodic and Ghillie fixtures. Admission, authenticated readiness and live
 consumer evidence remain open.
+
+### EP-M2 review amendment on 29 December 2026
+
+The original reverse lookup incorrectly ruled out keyed resumes. The lifecycle
+service can legitimately bind a resume key before checking whether the job is
+running or terminal. The lead accepts the architecture review correction.
+Exercise two distinct keys through the resume service while running and after
+completion. Neither may obscure the creation key or authorize another effect.
+The rejection query must also detect alien scopes and cross-environment aliases
+beyond valid resume rows. Verify a second creation key is rejected.
+
+Let late typed refusal escape the writer before converting it to a result. Use
+an independent connection to cancel between initial verification and intent.
+Recheck authorization in the intent transaction and assert that no child
+starts. Cancellation after committed intent cannot establish absence of
+effects. Preserve unresolved evidence and the no-replay policy.
