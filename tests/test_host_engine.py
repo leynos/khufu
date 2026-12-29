@@ -1,4 +1,7 @@
-"""Prove the passive store evidence path against a private SQLite fixture."""
+"""Prove the passive store evidence path against a private SQLite fixture.
+
+Test host_engine using temporary stores and controlled process readings.
+"""
 
 import os
 import sqlite3
@@ -81,6 +84,11 @@ def test_manager(setting: str | None, group: str, *, expected: bool | None) -> N
 
 def test_observation(tmp_path: Path) -> None:
     """Only verified engine facts reach the public scalar projection."""
+    data = {
+        "mountinfo": "mounts",
+        "pause.pid": "invalid",
+        "cgroup": "/podman-pause-1.scope",
+    }
     with (
         mock.patch.object(engine, "settings", return_value=("k8s-file", None)),
         mock.patch.object(engine, "graph_driver", return_value="overlay"),
@@ -88,13 +96,14 @@ def test_observation(tmp_path: Path) -> None:
         mock.patch.object(
             engine,
             "read",
-            side_effect=["mounts", "invalid", "mounts", "123", "/podman-pause-1.scope"],
+            side_effect=lambda p: data[p.name],
         ),
     ):
         invalid = engine.observe(tmp_path, tmp_path, {}, ())
         assert invalid.get("PODMAN_ROOTLESS") is None, "Bad PID accepted"
         assert invalid["STORAGE"] is True, "Lost independent storage"
         assert invalid["LOG_DRIVER"] == "k8s-file", "Lost independent logging"
+        data["pause.pid"] = "123"
         result = engine.observe(tmp_path, tmp_path, {}, ())
     assert result["PODMAN_ROOTLESS"] is True, "Missing rootless evidence"
     assert result["PODMAN_CGROUP"] is True, "Missing scope evidence"

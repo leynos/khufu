@@ -1,4 +1,7 @@
-"""Exercise Linux doctor observations with controlled kernel and engine data."""
+"""Exercise Linux doctor observations with controlled kernel and engine data.
+
+Test host_files and command decoding with path fixtures and CmdMox.
+"""
 
 import asyncio
 import os
@@ -6,6 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 import pytest
+from cmd_mox import CmdMox
 from hypothesis import example, given
 from hypothesis import strategies as st
 
@@ -33,7 +37,8 @@ def test_ancestor_capacity(levels: list[tuple[int, int]]) -> None:
     """Capacity must respect the tightest ancestor and saturate at zero."""
     capacity = 4096
     for limit, used in levels:
-        with mock.patch.object(files, "read", side_effect=[str(limit), str(used)]):
+        data = {"pids.max": str(limit), "pids.current": str(used)}
+        with mock.patch.object(files, "read", side_effect=lambda p, d=data: d[p.name]):
             remaining = files._remaining(Path("/unused"), capacity)
         assert remaining is not None, "Lost valid limit"
         capacity = remaining
@@ -47,7 +52,16 @@ def test_mounted_limit(tmp_path: Path, used: str | None, expected: int | None) -
     (tmp_path / "pids.max").touch()
     with (
         mock.patch.object(files, "_BASE", tmp_path),
-        mock.patch.object(files, "read", side_effect=["4096", "0::/", "10", used]),
+        mock.patch.object(
+            files,
+            "read",
+            side_effect=lambda p: {
+                "pid_max": "4096",
+                "cgroup": "0::/",
+                "pids.max": "10",
+                "pids.current": used,
+            }[p.name],
+        ),
     ):
         assert files._capacity() == expected, "Skipped mounted root"
 
@@ -179,7 +193,11 @@ def test_controller_lookup_error(tmp_path: Path) -> None:
     controller.symlink_to(controller)
     with (
         mock.patch.object(files, "_BASE", tmp_path),
-        mock.patch.object(files, "read", side_effect=["4096", "0::/"]),
+        mock.patch.object(
+            files,
+            "read",
+            side_effect=lambda p: {"pid_max": "4096", "cgroup": "0::/"}[p.name],
+        ),
     ):
         assert files._capacity() is None, "Lookup failure exposed host PID limit"
 
@@ -247,3 +265,52 @@ def test_session_admission(sockets: set[str], process: str, expected: set[str]) 
         )
     assert allowed == expected, "Wrong session probes admitted"
     assert redirected == expected & {"systemctl"}, "Redirected system bus admitted"
+
+
+@pytest.mark.parametrize("mode", [0o720, 0o702, 0o700])
+@pytest.mark.parametrize("private", [True, False])
+def test_mode(tmp_path: Path, mode: int, *, private: bool) -> None:
+    """Reject write access by unrelated accounts even for public roots."""
+    tmp_path.chmod(mode)
+    expected = True if mode == 0o700 else "unsafe"
+    assert files.directory(tmp_path, os.geteuid(), private=private) == expected, (
+        "Unsafe write"
+    )
+
+
+@pytest.mark.parametrize("extra", [0, 1])
+def test_probe_overflow(extra: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Never accept a valid version extracted from a truncated response."""
+    command = next(c for c in probes(1000) if c.program == "kind")
+    monkeypatch.setattr(host, "_MAX_OUTPUT", 128)
+    output = "kind v0.32.0\n".ljust(host._MAX_OUTPUT + extra, "x")
+    with CmdMox() as mox:
+        mox.mock("kind").with_args("version").returns(stdout=output)
+        mox.replay()
+        observed = asyncio.run(host._observe(command))
+    assert observed == ({} if extra else {"KIND_VERSION": "0.32.0"}), (
+        "Overflow accepted"
+    )
+
+
+def test_explicit_uid() -> None:
+    """Reject a different account even when it matches the process owner."""
+    uid = os.geteuid()
+    with pytest.raises(ValueError, match="Unexpected doctor command"):
+        asyncio.run(host.query(probes(uid), uid=uid + 1))
+
+
+@pytest.mark.parametrize(
+    "suffix",
+    ["-alpha.0", "-rc.1+gabc", "-dev", "+", "+gabc..xyz", "+gabc/xyz"],
+)
+def test_unqualified_version(suffix: str) -> None:
+    """Never project a pre-release or malformed build as a stable release."""
+    sample = f"kind v0.32.0{suffix} go1.26.3 linux/amd64"
+    assert not host._version("kind", sample), "Unqualified version became stable"
+
+
+def test_build_metadata() -> None:
+    """A stable release can carry valid build metadata without leaking it."""
+    observed = host._version("helm", "v4.1.1+g5123004.build-2")
+    assert observed == {"HELM_VERSION": "4.1.1"}, "Build metadata changed the pin"

@@ -1,4 +1,7 @@
-"""Verify the actual console boundary before installation."""
+"""Verify the actual console boundary before installation.
+
+Exercise console routing with isolated profiles and captured streams.
+"""
 
 import json
 import sys

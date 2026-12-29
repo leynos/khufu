@@ -1,4 +1,7 @@
-"""Evaluate typed host evidence without inspecting a process or filesystem."""
+"""Evaluate typed host evidence without inspecting a process or filesystem.
+
+Guide adapter probe admission and application.doctor diagnosis.
+"""
 
 import dataclasses as dc
 import enum

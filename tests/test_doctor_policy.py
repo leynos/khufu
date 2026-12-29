@@ -1,26 +1,37 @@
-"""Check host qualification and probe admission independently of Linux adapters."""
+"""Check host qualification and probe admission independently of Linux adapters.
+
+Generate preflight evidence to check independent dispatch gates.
+"""
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from khufu.application.doctor import diagnose
 from khufu.domain import preflight as policy
 
+_STATE = st.sampled_from([True, False, None])
+
 
 @pytest.mark.parametrize("uid", [0, 1000])
 @pytest.mark.parametrize("active", [True, False, None])
-def test_probe_policy(uid: int, *, active: bool | None) -> None:
+@given(gates=st.tuples(_STATE, _STATE, _STATE))
+def test_probe_policy(
+    uid: int, gates: tuple[bool | None, ...], *, active: bool | None
+) -> None:
     """Only a verified warm rootless store permits the version flag."""
+    runtime, local, storage = gates
     session = {"systemctl", "loginctl", "busctl"}
     source = policy.Evidence(
         uid,
-        {"XDG_RUNTIME": True, "PODMAN_LOCAL": True},
+        {"XDG_RUNTIME": runtime, "PODMAN_LOCAL": local},
         session,
         active_store=active,
         available={"podman", "kind", *session},
     )
-    expected = {"kind", "systemctl", "busctl"}
-    source.readings["STORAGE"] = True
-    if uid and active:
+    expected = {"kind", "systemctl", "busctl"} if runtime else {"kind"}
+    source.readings["STORAGE"] = storage
+    if all((uid, active, *gates)):
         expected.add("podman")
     assert policy.permitted(source) == expected, "Unsafe warm command"
     source.available.difference_update(session)

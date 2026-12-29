@@ -1,4 +1,7 @@
-"""Read bounded Linux metadata without probing write access by mutation."""
+"""Read bounded Linux metadata without probing write access by mutation.
+
+Use host_metadata to supply doctor with independent preflight readings.
+"""
 
 import contextlib
 import os

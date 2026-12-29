@@ -2,6 +2,8 @@
 
 Treat incomplete or changing information as unavailable. Only the version flag
 can be launched after the configuration, process and store checks succeed.
+
+Supply doctor with preflight readings from host_files and host_storage.
 """
 
 import os

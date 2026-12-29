@@ -1,4 +1,7 @@
-"""Preserve unavailable Linux metadata separately from confirmed absence."""
+"""Preserve unavailable Linux metadata separately from confirmed absence.
+
+Protect host_files and host_storage against false absence diagnoses.
+"""
 
 import os
 import stat

@@ -1,4 +1,7 @@
-"""Build the bounded public host report from typed evidence."""
+"""Build the bounded public host report from typed evidence.
+
+Project domain.preflight findings into reports for console and cli.doctor.
+"""
 
 import dataclasses as dc
 import typing as typ

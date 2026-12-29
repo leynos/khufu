@@ -1,4 +1,7 @@
-"""Collect host evidence without creating a runtime or activating a manager."""
+"""Collect host evidence without creating a runtime or activating a manager.
+
+Combine host_engine and host_session with commands.probes for application.doctor.
+"""
 
 import asyncio
 import os
@@ -159,5 +162,5 @@ def inspect_host(source: Evidence) -> Readings:
     return (
         source.readings
         | {"PODMAN_STORE": source.active_store}
-        | asyncio.run(query(selected))
+        | asyncio.run(query(selected, uid=source.uid))
     )

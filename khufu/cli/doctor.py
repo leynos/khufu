@@ -1,4 +1,7 @@
-"""Render preflight findings through the shared diagnostic redactor."""
+"""Render preflight findings through the shared diagnostic redactor.
+
+Redact application.doctor Report fields with application.diagnostics.
+"""
 
 import dataclasses as dc
 import json

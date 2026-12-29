@@ -1,4 +1,7 @@
-"""Observe rootless storage and pause-process identity without joining namespaces."""
+"""Observe rootless storage and pause-process identity without joining namespaces.
+
+Use host_files and host_metadata to gate Podman probes for doctor.
+"""
 
 import dataclasses as dc
 import stat
@@ -66,13 +69,13 @@ _STORE_SELECTORS = frozenset({
 
 def default_storage(
     home: Path, env: cabc.Mapping[str, str], roots: tuple[Path, ...] = _ROOTS
-) -> bool:
+) -> bool | None:
     """Admit only the default rootless store layout.
 
     Returns
     -------
-    bool
-        False for an override, unknown path or ambiguous configuration.
+    bool | None
+        False for an override and None for unavailable evidence.
     """
     if _STORE_SELECTORS.intersection(env):
         return False
@@ -87,7 +90,7 @@ def default_storage(
             _standard_paths(p) for root in roots if present(p := root / "storage.conf")
         )
     except OSError, ValueError, KeyError, AttributeError, TypeError:
-        return False
+        return None
 
 
 def _same_process(proc: Path, uid: int, executable: Path) -> bool:
