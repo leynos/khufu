@@ -51,9 +51,10 @@ Python dependencies, and Rust-enabled projects also run `cargo audit` from the
 
 ## Khufu architecture and toolchain
 
-Khufu is designed but not yet implemented. Its developer-facing architecture
-lives in the [Khufu design](khufu-design.md); this section records the
-conventions a contributor must know before implementation begins.
+Khufu implements the command registry and the protocol for rendering operation
+outcomes. The [Khufu design](khufu-design.md) describes the complete system.
+Check the [roadmap](roadmap.md) and the operation's application service before
+relying on a command listed in generated help.
 
 ### Runtime and dependencies
 
@@ -67,11 +68,13 @@ distribution hashes; minimum-version metadata does not establish compatibility
 or logging facade; drift between those seams is the problem Khufu exists to
 remove.
 
-The distribution is named `khufu-cli`; the planned package installs the `khufu`
-import package and the `khufu` command, as
-[ADR 0001](adrs/adr-0001-implementation-home.md) records. The current package
-contains the template stub, and the command arrives with the roadmap 2.x
-implementation.
+The `khufu-cli` distribution provides the `khufu` import package.
+[ADR 0001](adrs/adr-0001-implementation-home.md) specifies the public command
+name. To test the protocol independently of the installed entry point, bind an
+operation to `khufu.cli.protocol.invoke` as described in
+[Rendering operation outcomes](#rendering-operation-outcomes). Keep command
+parsing and wire formatting at this boundary. Application services own the
+operation and return its result without writing to either public stream.
 
 ### Package boundaries
 
@@ -384,9 +387,10 @@ uv run --locked pytest -q tests/test_import_boundaries.py tests/test_import_boun
 All nine packages in [the design](khufu-design.md#52-package-layout) need an
 initializer. Keep the domain independent of the surrounding Khufu layers,
 command execution, logging, Kubernetes clients and terminal rendering. Use
-application services to coordinate effects through ports. Keep espresso imports
-inside `khufu/tui`. A machine-mode entry point importing `khufu.tui` would load
-terminal code even when no inspector was requested.
+application services to coordinate effects through ports. Keep imports of
+`espresso`, `curses`, `prompt_toolkit`, `pty`, `rich`, `termios`, `textual` and
+`tty` inside `khufu/tui`. A machine-mode entry point importing `khufu.tui`
+would load terminal code even when no inspector was requested.
 
 The test helper `tests/import_boundaries.py` parses Python syntax without
 loading the modules. It resolves relative imports from the containing package
@@ -404,9 +408,16 @@ separate review. The helper is for repository checks only.
 Application services depend on ports, never on adapters or clients. Ports
 cannot depend on their callers or implementations. Adapters cannot depend on
 application services or clients. Keep the two clients separate and wire
-concrete adapters outside them. The domain check includes explicit imports of
-asynchronous subprocess APIs. Importing an unrelated asyncio primitive is
-allowed. The check does not analyse attribute access at runtime.
+concrete adapters outside them. The domain excludes `multiprocessing`,
+`subprocess` and `pty`. It also rejects explicit imports of
+`asyncio.subprocess`, `asyncio.create_subprocess_exec`,
+`asyncio.create_subprocess_shell`, `concurrent.futures.process` and
+`concurrent.futures.ProcessPoolExecutor`. For `os` and `posix`, the blocked
+names are `fork`, `forkpty`, `popen`, `system`, `posix_spawn`, `posix_spawnp`
+and the `exec` and `spawn` families with suffixes `l`, `le`, `lp`, `lpe`, `v`,
+`ve`, `vp` and `vpe`. Wildcard imports from those two modules, `asyncio`,
+`concurrent.futures` and `pty` are also forbidden. Other asyncio primitives
+remain available. The check does not analyse attribute access at runtime.
 
 ## Constructing infrastructure probes
 
@@ -521,7 +532,7 @@ sharing the numeric core cannot satisfy a pin.
 
 The internal `khufu.application.creation_job.request` binds the environment
 digest, frozen configuration and platform to the existing submission scope. Use
-`creation_job.execute` only after a supervised worker wins the claim. Under the
+`CreationWorker.execute` after a supervised worker wins the claim. Under the
 environment lock it checks the worker and submission, commits a single
 deployment intent, and awaits the bound command. The ledger records a digest of
 the exit status as an ambiguous observation. A missing reply leaves the
@@ -904,28 +915,34 @@ The immutable values in `khufu.domain.contract` preserve overlay order and sort
 environment bindings by name. Do not treat successful discovery as a durable
 authorization to use a path.
 
-Use the domain constructors for in-memory requirements. They enforce the v1
-version, service references, codec pairings, instance counts, paired ingress
-fields and lexical path rules. The decoder shares these predicates and
-vocabularies so it can locate an invalid leaf before construction. Direct
-construction raises a fixed ValueError without the rejected value. Preserve the
-distinction between the static types `CheckoutPath` and `ContainerPath` when
-passing requirements to adapters. Their string representations retain the
-original spelling. Only the checkout adapter verifies physical containment.
-Chart bindings describe application requirements and carry no Helm execution
-behaviour. Discovery uses the same pure decoder as in-memory validation.
+Use the domain constructors for in-memory requirements. Supply the typed nested
+records even when no variable references a declared service. The constructors
+enforce the v1 version, service references, codec pairings, instance counts,
+paired ingress fields and lexical path rules. The decoder shares these
+predicates and vocabularies so it can locate an invalid leaf before
+construction. Direct construction raises a fixed ValueError without the
+rejected value. Preserve the distinction between the static types
+`CheckoutPath` and `ContainerPath` when passing requirements to adapters. Their
+string representations retain the original spelling. Only the checkout adapter
+verifies physical containment. Chart bindings describe application requirements
+and carry no Helm execution behaviour. Discovery uses the same pure decoder as
+in-memory validation.
 
 The filesystem adapter checks containment and translates access failures to
 `SourceError` at the `ContractSource` port. Discovery reports an
 `UnavailableInputError` with field components, for example
 `("chart", "values", "0")` for the first overlay. An empty tuple identifies the
 application declaration. Keep host paths and underlying diagnostics out of
-these components. The public `discover(source)` boundary passes that error to
-`khufu.schemas.contract_fields.reject_input`. Only the schema builds the JSON
-Pointer and `ContractError.failure`. Existing workspace consumers can handle
-checkout and decoding failures identically. Reuse this translation for
-application discovery only. Workspace identity errors retain their own
-diagnostics.
+these components. The private `khufu.application._discovery` module takes a
+decoder callable. The public `discover(source)` facade binds only
+`khufu.schemas.contract.decode_requirements`. This schema adapter translates
+malformed declarations into `InvalidDeclarationError` with field components and
+sorted alternatives before returning control to discovery. The facade passes
+either refusal to `khufu.schemas.contract_fields.reject_input`. Only the schema
+builds the JSON Pointer and `ContractError.failure`. Existing workspace
+consumers can handle checkout and decoding failures identically. Reuse this
+translation for application discovery only. Workspace identity errors retain
+their own diagnostics.
 
 Reuse `khufu.schemas.contract.decode` for in-memory application contracts. The
 local table reader in `khufu.schemas.contract_fields` tracks escaped pointers
@@ -1012,14 +1029,34 @@ plan-body table. Migration preserves prior rows and does not invent creation
 evidence for legacy jobs. Creation requests use strict tables and foreign keys
 to bind a job to its environment and plan. They store a scoped key digest, the
 bounded name and canonical request bytes. SQLite byte-length constraints
-enforce name, request and identity limits on write. The reader filters name and
-request lengths before projection. `environment.restore` checks the stored
-request against the pinned canonical encoding before returning typed input.
+enforce name, request and identity limits on write. The adapter filters name,
+request and identity lengths before projection. Its
+`creation_records.restore_creation` checks the stored request against the
+canonical encoding of `environment.candidate`. The latter reconstructs the
+pinned topology from a typed name without asserting that the host is ready.
+
+Use `ControlStore` for ordinary worker control. Only the creation reader
+capability exposes typed creation records. `RetentionStore` combines these
+capabilities so pruning can check creation evidence before discarding detail
+under the same writer. `CreationStore` adds creation writes and rival queries.
+Do not infer that a job is safe to prune merely because its request is gone.
+
+Use `CreationFacts` only within the writer that will act on the evidence. The
+projection reports readiness and inventory for the environment separately from
+readiness, request and original creation scope for the job. The creation
+service checks both environment facts before streaming rival jobs. It closes
+the stream even on the first unresolved rival. Retention checks readiness when
+its row exists or when a successful job has either creation witness. A missing
+child must never erase the independent evidence.
 
 The readiness table records the originating job, environment, identity and
 resource digest. A table row alone does not establish that the current target
 is owned or ready. The application must verify live target identity and the
-claimed job before authorizing work.
+claimed job before authorizing work. The supervision ports carry a typed
+`bootstrap.Identity`. The domain derives its resource fingerprint with
+`identity_codec.resource`. The adapter verifies the digest against the stored
+body and decodes canonical bytes before returning an identity. The application
+then checks the registered request and any unpruned success history.
 
 After doctor admission, `creation_job.submit` shares manager checks and the
 single collision reread with regular submissions. Replay validates the stored
@@ -1030,16 +1067,30 @@ readiness or another unresolved creation before any effect. An orphaned
 inventory is a reason to stop, never permission to recreate the target.
 Production dispatch remains disabled.
 
-Use `creation_job.complete` only for an open intent. Its evidence port requires
-a verified prior origin and two authenticated inspections. The journal adapter
-checks the complete anchored window against the supervised unit, invocation,
-rootless user, executable and full container ID before returning the
-observations. The caller must independently verify prior absence, retain the
-original anchor and supply a trusted inspection source. Production wiring and
-live-host proof remain outstanding. Never call this path after recording an
+Construct `creation_job.CreationWorker(store, locks, sink)` once for the
+controlled execution or observation. The optional diagnostic sink receives one
+serialized `creation` event after the writer and environment lock have unwound.
+Its only fields are the phase and outcome. No request values, observations,
+identifiers or exception text enter the handler. A failed handler or a full
+queue cannot change the application result.
+
+The `claim`, `intent`, `child` and `reply` phases identify progress towards a
+command reply. Even a zero exit leaves an `indeterminate` outcome. The
+`pending`, `observe` and `readiness` phases cover completion of an existing
+intent. Only the committed readiness path reports `succeeded`. Other outcomes
+classify transition, target, ledger, unexpected or interrupted failures. A
+process crash can prevent delivery. Recover from the ledger.
+
+Use `CreationWorker.complete` only for an open intent. Its evidence port
+requires a verified prior origin and two authenticated inspections. The journal
+adapter checks the complete anchored window against the supervised unit,
+invocation, rootless user, executable and full container ID before returning
+the observations. The caller must independently verify prior absence, retain
+the original anchor and supply a trusted inspection source. Production wiring
+and live-host proof remain outstanding. Never call this path after recording an
 ambiguous command reply.
 
-Use `readiness.read` with the control store for internal inspection. This
+Use `readiness.read` with the retention store for internal inspection. This
 operation takes a short writer reservation to check all links in one snapshot
 without changing the ledger. It neither claims a worker nor authenticates a
 live target. Before pruning it requires matching history, events and evidence.

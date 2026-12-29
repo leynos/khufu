@@ -5,6 +5,7 @@ import re
 
 from khufu.domain import bootstrap as b
 from khufu.domain.environment import Creation
+from khufu.domain.ledger import Digest
 
 _OBJECTS = 4
 _COMMAS = 15
@@ -145,6 +146,17 @@ def encode(identity: b.Identity) -> bytes:
     except TypeError, ValueError:
         pass
     raise InvalidIdentityError
+
+
+def resource(identity: b.Identity) -> Digest:
+    """Bind the inventory reference to every field of a confirmed identity.
+
+    Returns
+    -------
+    Digest
+        For example, replacing a marker changes the resource fingerprint.
+    """
+    return Digest.of(encode(identity))
 
 
 def _bounded(raw: bytes) -> bool:

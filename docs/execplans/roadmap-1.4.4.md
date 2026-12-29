@@ -919,3 +919,30 @@ This revision reconciles the opening status and tolerances with the review
 record. The capability inventory describes command effects. Enforcement belongs
 to the executing services. Delivery to a private diagnostic handler still
 depends on the integration of task 1.3.3.
+
+### Integrate the shared process helper
+
+Integrate PR #65 at `516a057` into `f4478fe`. Retain both registry
+documentation changes. Reuse the predecessor's bounded process capture for both
+the isolated protocol child and the installed console. Exercise both paths with
+the installed and source tests before repeating the nine gates. Recount the
+unchanged tolerances against this parent.
+
+The merge retained both console and isolated script invocation through the
+shared capture helper. Against `516a057`, the net change comprises 497
+production Python lines, 1,003 test and fixture lines and 131 guide and skill
+lines. The 31 design and three roadmap lines are unchanged from `f4478fe`. The
+merged descriptor module has 399 lines.
+
+```sh
+uv run --locked pytest -q tests/test_{console_context,protocol_channels,installed_context,protocol_wheel}.py
+uv run --locked pytest -q tests/test_{command_registry,registry_validation}.py
+uv run --locked pytest -q tests/test_installed_context.py tests/test_protocol_wheel.py::test_installed_protocol
+```
+
+Running the first two selections together passed 219 cases. The installed
+context double lacked the module search path required for the helper import.
+The separate wheel probe exceeded its 20-second timeout. After supplying the
+interpreter path list to the double, both installed tests passed in 43.26
+seconds. The latter took 14.80 seconds with its original timeout. Scoped Ruff
+and ty checks passed. Repeat all nine gates on this integration.

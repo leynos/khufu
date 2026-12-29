@@ -150,10 +150,10 @@ def _worker(path: Path, boundary: str) -> None:
             with mock.patch.object(
                 creation.job_history, "record_change", _interrupt_commit
             ):
-                asyncio.run(
-                    creation.execute(store, EnvironmentLocks(path), work, child)
-                )
-        asyncio.run(creation.execute(store, EnvironmentLocks(path), work, child))
+                service = creation.CreationWorker(store, EnvironmentLocks(path))
+                asyncio.run(service.execute(work, child))
+        service = creation.CreationWorker(store, EnvironmentLocks(path))
+        asyncio.run(service.execute(work, child))
         _lose()
 
 
@@ -276,18 +276,16 @@ def test_worker_guard(tmp_path: Path, fault: str) -> None:
             with store.transaction():
                 store.request_cancel(job)
         child = mock.AsyncMock(return_value=True)
+        service = creation.CreationWorker(store, EnvironmentLocks(tmp_path))
         with pytest.raises(jobs.TransitionError):
-            asyncio.run(
-                creation.execute(store, EnvironmentLocks(tmp_path), work, child)
-            )
+            asyncio.run(service.execute(work, child))
         run = recover(store, job)
         if fault == "status":
             child.assert_awaited_once()
             assert run.attempts[0].outcome is None, "Accepted a Boolean exit"
+            service = creation.CreationWorker(store, EnvironmentLocks(tmp_path))
             with pytest.raises(jobs.TransitionError):
-                asyncio.run(
-                    creation.execute(store, EnvironmentLocks(tmp_path), work, child)
-                )
+                asyncio.run(service.execute(work, child))
             child.assert_awaited_once()
         else:
             child.assert_not_awaited()
@@ -316,10 +314,9 @@ def test_cancel_after_dispatch(tmp_path: Path) -> None:
                 observer.request_cancel(job)
             return 0
 
+        service = creation.CreationWorker(store, EnvironmentLocks(tmp_path))
         with pytest.raises(jobs.TransitionError):
-            asyncio.run(
-                creation.execute(store, EnvironmentLocks(tmp_path), work, cancel)
-            )
+            asyncio.run(service.execute(work, cancel))
         (attempt,) = recover(store, job).attempts
         assert attempt.outcome is None, "Recorded a cancelled reply"
         assert store.cancelling(job), "Lost independent cancellation"

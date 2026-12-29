@@ -206,7 +206,7 @@ This step answers whether application contracts can express each consumer's
 needs while rejecting infrastructure selection. Its outcome is the schema set
 that discovery and planning consume. See khufu-design.md §6 and §13.1.
 
-- [x] 1.5.1. Implement the `.khufu.toml` application contract schema and
+- [ ] 1.5.1. Implement the `.khufu.toml` application contract schema and
   read-only discovery.
   - Requires 1.4.2.
   - Reject unknown fields and versions with JSON Pointer locations and the
@@ -289,21 +289,21 @@ This step answers whether submission, supervision, and reconciliation are safe
 enough to own multi-minute cluster work. Its outcome lets every later mutation
 run as a job. See khufu-design.md §11.
 
-- [x] 2.2.1. Implement the SQLite ledger under `$XDG_STATE_HOME/khufu`.
+- [ ] 2.2.1. Implement the SQLite ledger under `$XDG_STATE_HOME/khufu`.
   - Requires 1.5.1.
   - Use transactions, foreign keys, and WAL; store environments, plans, jobs,
     steps, inventories, idempotency keys, events, and artefact references.
   - Refuse network filesystems and repository paths.
   - See khufu-design.md §11.1.
   - Success: a schema check proves no column can hold secret values.
-- [x] 2.2.2. Implement the job and step state machines in the pure domain.
+- [ ] 2.2.2. Implement the job and step state machines in the pure domain.
   - Requires 2.2.1.
   - Record intent before effect and observed outcome afterwards for every
     step, with a retry and recovery classification.
   - See khufu-design.md §11.4.
   - Success: a Hypothesis `RuleBasedStateMachine` shows no sequence of
     events reaches an illegal transition or loses a recorded intent.
-- [x] 2.2.3. Implement submission with scope-qualified idempotency keys.
+- [ ] 2.2.3. Implement submission with scope-qualified idempotency keys.
   - Requires 2.2.2.
   - Success: resubmitting a key with the same plan hash returns the same
     job, and a different plan hash returns a conflict with exit code `5`.

@@ -10,6 +10,7 @@ from hypothesis import strategies as st
 from pytest_bdd import given as bdd_given
 from pytest_bdd import scenario, then, when
 
+from khufu.adapters.creation_records import restore_creation
 from khufu.adapters.ledger import ledger, read_ledger
 from khufu.application import creation_job as creation
 from khufu.application import readiness
@@ -31,7 +32,7 @@ from tests.test_plan_digest import witness
 def test_restore_name(name: str) -> None:
     """Two names can legitimately have the same encoded body."""
     original = _request()
-    recovered = environment.restore(name.encode(), original.encoding)
+    recovered = restore_creation(name.encode(), original.encoding)
     assert recovered.environment_id == name, "Original name leaked into replay"
     assert recovered.encoding == original.encoding, "Fingerprint inputs changed"
 
@@ -40,7 +41,7 @@ def test_restore_name(name: str) -> None:
 def test_invalid_name(name: bytes) -> None:
     """A valid body cannot rescue an inadmissible name."""
     with pytest.raises(environment.InvalidEnvironmentError):
-        environment.restore(name, _request().encoding)
+        restore_creation(name, _request().encoding)
 
 
 def test_invalid_bytes() -> None:
@@ -56,7 +57,7 @@ def test_invalid_bytes() -> None:
         b"x" * 16385,
     ):
         with pytest.raises(ValueError, match="creation body"):
-            environment.restore(b"preview", data)
+            restore_creation(b"preview", data)
 
 
 def test_foreign_keys(tmp_path: Path) -> None:

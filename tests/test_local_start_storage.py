@@ -17,7 +17,7 @@ from khufu.domain import ledger as m
 from khufu.domain.jobs import State
 from khufu.domain.supervision import Attempt, Start, Worker
 from tests.ledger_refusal import require_version_rollback
-from tests.protocol_wheel import capture
+from tests.protocol_child import capture
 from tests.service_fixture import ABSENT_SERVICE
 from tests.submission_fixture import MANAGER, REQUEST, seed, snapshot
 from tests.test_creation_readiness import completed as completed

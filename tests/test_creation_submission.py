@@ -188,7 +188,7 @@ def _deny(
     child = mock.AsyncMock(return_value=0)
     locks = EnvironmentLocks(path)
     with pytest.raises(failure):
-        asyncio.run(creation.execute(store, locks, work, child))
+        asyncio.run(creation.CreationWorker(store, locks).execute(work, child))
     child.assert_not_called()
 
 
@@ -288,7 +288,7 @@ def test_alias_after_resumes(tmp_path: Path, foreign: str) -> None:
     ],
 )
 def test_projection_limit(tmp_path: Path, fault: str) -> None:
-    """Oversized fields must never reach the domain decoder."""
+    """Oversized fields must never reach the adapter decoder."""
     with ledger(tmp_path) as store:
         owner = _claim(store, "running")
         with closing(sqlite3.connect(tmp_path / "ledger.db")) as db, db:
@@ -296,7 +296,7 @@ def test_projection_limit(tmp_path: Path, fault: str) -> None:
             changed = db.execute(fault)
             assert changed.rowcount == 1, "Oversize fixture missing"
         with (
-            mock.patch("khufu.domain.environment.restore") as restore,
+            mock.patch("khufu.adapters.creation_records.restore_creation") as restore,
             pytest.raises(m.LedgerReferenceError),
         ):
             creation.reconstruct(store, owner)

@@ -96,14 +96,14 @@ def test_locked_drift(
     """Neither sample may drift before a controlled mutation."""
     before = snapshot(tmp_path)
     read = mock.Mock(
-        side_effect=[_LIVE] * at + [dc.replace(_LIVE, fingerprint="stale")]
+        side_effect=[_LIVE] * at + [dc.replace(_LIVE, fingerprint="stale"), _LIVE]
     )
     command = mock.Mock()
     with ledger(tmp_path) as store:
         result = worker.dispatch(store, _RECORDED, read, command)
+    command.assert_not_called()
     assert isinstance(result, Failure), "Expected refusal"
     assert result.exit == 6, "Wrong refusal"
-    command.assert_not_called()
     assert read.call_count == at + 1, "Continued after mismatch"
     _assert_refused(tmp_path, worker, before)
 

@@ -200,45 +200,12 @@ def _resolve(config: cabc.Mapping[str, object]) -> str:
     raise ValueError(msg)
 
 
-MAX_NAME_BYTES = 49
-MAX_CREATION_BYTES = 16_384
-
-
-def _bounded(value: bytes, limit: int) -> bool:
-    """Check the stored type and byte cap before decoding.
-
-    Returns
-    -------
-    bool
-        For example, an empty body always fails.
-    """
-    return type(value) is bytes and 1 <= len(value) <= limit
-
-
-def restore(name: bytes, body: bytes) -> Creation:
-    """Recover public inputs without treating replay as a fresh host check.
+def candidate(environment_id: str) -> Creation:
+    """Resolve the only supported topology without asserting host readiness.
 
     Returns
     -------
     Creation
-        For example, restore(b"preview", frozen.encoding) retains the name.
-
-    Raises
-    ------
-    ValueError
-        If the stored body is malformed or the candidate has changed.
-    InvalidEnvironmentError
-        For a malformed name.
+        For example, candidate("preview") binds the packaged pins to preview.
     """
-    if not _bounded(name, MAX_NAME_BYTES) or not name.isascii():
-        msg = "Invalid environment identifier"
-        raise InvalidEnvironmentError(msg)
-    if not _bounded(body, MAX_CREATION_BYTES):
-        msg = "Invalid creation body"
-        raise ValueError(msg)
-    # The single supported topology lets us compare without parsing stored JSON.
-    creation = Creation(name.decode("ascii"), _DIGEST, _pins()["node"], _BASELINE)
-    if body != creation.encoding:
-        msg = "Unexpected creation body"
-        raise ValueError(msg)
-    return creation
+    return Creation(environment_id, _DIGEST, _pins()["node"], _BASELINE)

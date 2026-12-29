@@ -62,10 +62,10 @@ a start.
 ## Tolerances
 
 Comparison base is the joined branch `roadmap-2.2.4-local-base` at
-`260a4f7185e81e1fa998580c29c4de210ea5516b`, combining #82 at `105b004`
-(including #76 at `4184eb4`) and #90 at `e616759`. Exclude all
+`83be47d4775a48e9982a6a82c1cf404e20ac067e`, combining #82 at `d5b04eb`
+(including #76 at `5c19502`) and #90 at `3255233`. Exclude all
 `docs/execplans/*.md` from counts. Count net lines by purpose with
-`git diff --numstat 260a4f7185e81e1fa998580c29c4de210ea5516b...HEAD`. Classify
+`git diff --numstat 83be47d4775a48e9982a6a82c1cf404e20ac067e...HEAD`. Classify
 production and test Python as code, TOML and lock changes as configuration, and
 guide/design prose as documentation. No configuration change is planned.
 
@@ -483,3 +483,26 @@ The four documentation gates passed after the repair. SlipCover 1.1.0 on an
 isolated export of `36606cf4` passed 2,797 tests and eleven snapshots with
 97.08% line coverage against the 96.99% threshold. Only this plan changed after
 that export.
+
+### Refresh the joined refusal and recovery base
+
+The updated comparison moved from `260a4f7` to `83be47d`. The two integration
+steps passed all nine gates with 2,881 and 2,908 tests respectively. The
+zero-context patch ID for `khufu` and `tests` remains
+`4a0210f30f00bbdacddaa8e9349a9b94cbba02e0`. The increment still adds 567 net
+Python lines. Recheck all gates and repeat the installed v10 to v11 handover on
+this comparison. Prior live receipts apply to their original inputs only.
+
+The installed handover on `5ba49f7c` verified 127 package files for the v10
+predecessor and 128 for the v11 candidate. Their respective wheel digests were
+`8f507f63c8741381cea8c5c1362b04bc82fecedd83a0984ed7ae3b2b9e821ebb` and
+`489569a7f226e13060f548989e21f65a87e41993abe51506397be87632283ebc`. All nine
+refusal and CLI traces showed no dispatch. The v10 reader refused v11 with exit
+6 without changing the database or WAL. The shared-memory file changed. The new
+reader returned 0 for inspection and 7 for waiting. Separate live controls left
+no active service or timer. The lease retains the receipt in
+`evidence/khufu-91-5ba49f7c-wheel`.
+
+Type checking and test collection exposed an obsolete capture import in the
+local storage test. Switch it to `tests.protocol_child.capture` and require the
+full run to include that module. This changes only the test harness.
