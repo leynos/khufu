@@ -8,28 +8,8 @@ import os
 import stat
 from pathlib import Path
 
+from khufu.adapters.ledger_mount import is_local as _local
 from khufu.domain.ledger import Digest, LedgerError
-
-
-def _local(path: Path) -> bool:
-    """Identify the actual mount, including bind mounts, via a file descriptor.
-
-    Returns
-    -------
-    bool
-        Whether a known local filesystem backs this path.
-    """
-    fd = os.open(path, os.O_PATH | os.O_NOFOLLOW)
-    try:
-        info = Path(f"/proc/self/fdinfo/{fd}").read_text(encoding="utf-8").splitlines()
-        ids = {line.split()[1] for line in info if line.startswith("mnt_id:")}
-        mounts = Path("/proc/self/mountinfo").read_text(encoding="utf-8").splitlines()
-        kinds = [
-            line.split(" - ")[1].split()[0] for line in mounts if line.split()[0] in ids
-        ]
-        return len(kinds) == 1 and kinds[0] in {"ext4", "xfs", "btrfs", "f2fs", "zfs"}
-    finally:
-        os.close(fd)
 
 
 def _check_ancestor(parent: Path) -> None:

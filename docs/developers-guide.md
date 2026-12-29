@@ -582,6 +582,9 @@ errors expose no SQL, paths, record contents or credentials. Only adapter
 operations translate SQLite failures. A caller exception inside a transaction
 rolls back its writes and propagates unchanged.
 
+The adapter uses `ledger_mount.is_local` for both database and object paths. It
+classifies the opened mount independently of ancestor and file checks.
+
 For example, the following transaction creates an environment and plan.
 
 ```python

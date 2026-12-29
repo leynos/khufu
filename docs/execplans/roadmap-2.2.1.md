@@ -769,10 +769,10 @@ private object directory and a mode-0600 file containing the bytes
 `canonical plan` named by their digest. The old expression raised `NameError`
 for `job`. The corrected example returned exactly the stored bytes. Moving the
 fixture path import to type-checking scope alone failed the behavioural
-scenario because the decorator evaluated the annotation. Postponing annotations
-restored it. All 12 observer and artefact cases passed. Keep the returns
-section on `_seed`. Replacing it with the requested one-line docstring failed
-the enforced Ruff 0.17.8 DOC201 check.
+scenario because the decorator evaluated the annotation. The final repair uses
+the runtime import to construct both WAL observation paths. All 12 observer and
+artefact cases passed. Keep the returns section on `_seed`. Replacing it with
+the requested one-line docstring failed the enforced Ruff 0.17.8 DOC201 check.
 
 Allow up to 130 net Python lines for the first-open repair, including explicit
 interleaving and file metadata assertions. Keep file policy local to the
@@ -780,9 +780,19 @@ existing adapter and preserve all sidecar checks.
 
 Both unsafe and private winners reached the connection trap after the initial
 inspection on the old implementation. At exclusive creation both reported
-unavailable instead of busy. All 30 location tests passed after the repair,
-including unrelated I/O failure. Reintroducing the second existence check in an
-isolated export reached the trap twice. Restoring the inspection result passed
-all 30 cases. CodeScene reports overall complexity in the seven-function module
-despite mean complexity falling from 6.17 to 5.86. Combining validation and
-creation in one function raised its complexity to 11.
+unavailable instead of busy. All 30 location and observer tests passed after
+the repair, including unrelated I/O failure. Reintroducing the second existence
+check in an isolated export reached the trap twice. Restoring the inspection
+result passed all 30 cases. CodeScene reports overall complexity in the
+seven-function module despite mean complexity falling from 6.17 to 5.86.
+Combining validation and creation in one function raised its complexity to 11.
+
+### Separate Linux mount classification
+
+Commit `668d566` passed the nine gates with 916 tests and five snapshots. Both
+hosted checks passed. CodeScene still reported overall complexity at 9.38. Move
+only the Linux file descriptor and mount table classification to
+`ledger_mount.is_local`. Retain the same call sites and policy for readers,
+writers and immutable objects. Both modules now score 10.00. Repeat the
+location tests and nine gates. If classification changes, restore the in-module
+function before proceeding.
