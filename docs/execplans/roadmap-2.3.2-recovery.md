@@ -75,8 +75,10 @@ runtime extension is needed.
   lock, on entry under lock and before journal writes. Preserve existing
   transition errors for rejected claims and a negative result for ineligible
   recovery. Confirm stale observations cannot authorize publication.
-- [ ] Repeat installed and repository checks. Document the shared guard and
-  report the remaining host boundaries.
+- [x] Repeat the installed checks on the corrected candidate and verify the
+  published package and test identities against the private export.
+- [x] Record the repository and hosted checks on the combined candidate.
+- [ ] Repeat qualification on the landed stack and the required live host.
 
 ## Acceptance criteria
 
@@ -171,7 +173,7 @@ uv run --locked pytest -q $(git ls-files 'tests/test_archive*.py' | grep -v 'tes
   tests/test_creation_readiness.py tests/test_image_{receipts,recovery}.py tests/test_foreground*.py --tb=short
 ```
 
-Installed, repository and hosted qualification remain open.
+This early selection preceded the installed and repository checks below.
 
 ### Independent guard mutations
 
@@ -204,3 +206,139 @@ worker's independent mode check. Seed the replacement test with a supervised
 submission so it reaches both lookups. Keep legacy fixtures for tests of
 missing authority. All 77 focused cases passed after the change. Consolidate
 the archive test setup and repeat installed checks.
+
+### Installed qualification after the diagnostic repair
+
+The private index for the corrected runtime used tree
+`b3f85db32f9ff8b4f14b7bbb135e96ac659caec8` over
+`5c8a4e2f92b14f24e8e6af85c2a118ce5551047f`. The published commit
+`8fbeea968497bacf75bacce4d7a9238348229c73` has tree
+`e26983e855cf85f8e3debb1ec1b6d3eb02d3cc6e`. Running
+`git diff --name-only b3f85db3 8fbeea9` locally listed only
+`docs/developers-guide.md` and this plan. Both trees have the following
+identical Git objects. The earlier guard mutations used `7525a88`. The
+installed run used the consolidated test blob `1951b77`.
+
+```plaintext
+khufu                       073f072508b65b625900a42a3d74ba5f9cde5508
+tests                       455d001f49627895466f1277f934d2339e2cd054
+tests/test_archive_mode.py  1951b77d82d035f07ccdc99fc57c0e01faa9d73e
+uv.lock                     5404306fccee2a3028e667a398a20ca45fb866a9
+pyproject.toml              76308b3e6ee3577e8b6c3e696ea6b549c70f1b79
+```
+
+The staged tree is local. For an independent replay from the repository root,
+use the published commit below. The original run set `tree` to the full staged
+tree above. Use Bash, a fresh private directory `$r` with an absolute path, the
+managed CPython 3.14.7 interpreter and populated offline caches.
+
+```sh
+set -eu -o pipefail
+umask 077
+tree=8fbeea968497bacf75bacce4d7a9238348229c73
+git rev-parse "$tree:khufu" "$tree:tests" "$tree:tests/test_archive_mode.py" "$tree:uv.lock" "$tree:pyproject.toml"
+mkdir "$r/src" "$r/run"
+export GIT_INDEX_FILE="$r/candidate.index"
+git read-tree "$tree"
+test "$(git write-tree)" = "$(git rev-parse "$tree^{tree}")"
+git checkout-index -a --prefix="$r/src/"
+unset GIT_INDEX_FILE PYTHONPATH
+export UV_OFFLINE=1 UV_PYTHON=3.14
+cd "$r"
+cp -r src/tests run/
+cd src
+uv build --offline --wheel --no-sources --out-dir "$r/dist"
+UV_PROJECT_ENVIRONMENT="$r/env" uv sync --offline --locked --no-build --no-install-project
+uv pip install --offline --no-deps --python "$r/env/bin/python" "$r"/dist/*.whl
+sha256sum uv.lock ../dist/*.whl tests/test_archive_mode.py
+cd "$r/run"
+```
+
+Save the following private verification harness as `$r/check.py`. It checks the
+installed package before adding the copied tests to the import path and checks
+the origins of all loaded Khufu modules again after pytest exits.
+
+```python
+import sys
+import zipfile
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import khufu
+import pytest
+
+root = Path(__file__).resolve().parent
+site = Path(khufu.__file__).resolve().parent.parent
+assert site.is_relative_to(root / "env") and Path(sys.prefix).resolve() == root / "env"
+assert Path.cwd() == root / "run" and not Path("khufu").exists()
+with zipfile.ZipFile(next((root / "dist").glob("*.whl"))) as wheel:
+    names = [name for name in wheel.namelist() if name.startswith("khufu/") and not name.endswith("/")]
+    assert len(names) == len(set(names)) == 133
+    for name in names:
+        assert (site / name).read_bytes() == (root / "src" / name).read_bytes() == wheel.read(name)
+    for directory in (site, root / "src"):
+        assert all(str(p.relative_to(directory)) in names for p in (directory / "khufu").rglob("*.py"))
+
+sys.path.append(str(Path.cwd()))
+label, *files = sys.argv[1:]
+assert files and all(Path(name).is_file() for name in files)
+xml = root / (label + ".xml")
+assert pytest.main(["-q", "--tb=short", "--junitxml=" + str(xml), *files]) == 0
+cases = ET.parse(xml).findall(".//testcase")
+assert len(cases) == {"mode": 19, "archive": 141, "related": 296}[label]
+assert all(not list(case) for case in cases)
+for name, module in sys.modules.items():
+    if (name == "khufu" or name.startswith("khufu.")) and getattr(module, "__file__", None):
+        assert Path(module.__file__).resolve().is_relative_to(site / "khufu")
+```
+
+Run the three selections in order from `$r/run`.
+
+```sh
+"$r/env/bin/python" -I ../check.py mode tests/test_archive_mode.py
+"$r/env/bin/python" -I ../check.py archive tests/test_archive*.py tests/test_job_controls.py
+"$r/env/bin/python" -I ../check.py related tests/test_control_boundaries.py tests/test_creation_submission.py \
+  tests/test_target_worker.py tests/test_target_refusal*.py tests/test_creation_readiness.py \
+  tests/test_image_{receipts,recovery}.py tests/test_foreground*.py
+```
+
+The original installation and all three selections exited zero. All 133 package
+members matched. The mode suite's 19 cases were included in the 141 archive and
+job control cases. Comparing JUnit class and test names confirmed that the
+other 296 cases were disjoint, including ten control boundary and 32 creation
+submission cases. All 437 distinct cases passed without skips. Recorded SHA-256
+values follow.
+
+```plaintext
+uv.lock               4e4b4b35d93df7a258d2f3bf944a99801583e5185d4bb58a31bb062e32b09e1c
+wheel                 164551f80730fb5d579864afaa8e6686e709db5717c1aa05176690535a0fd63f
+test_archive_mode.py  1137a6a4f55c92fe9f54a528d2b2fe1340b25d7297bbb18af1cd1bff0662805b
+private receipt       3cfd2c2893f4d85f3c59338cf1d454edde80561e258d443933900544d162d878
+```
+
+A second private export using the published commit and the commands extracted
+from this plan reproduced the wheel digest and the same three sets of JUnit
+test identities. The private indexes, source exports, copied tests,
+environments and wheels were removed.
+
+Keep 2.3.2 open. Repeat qualification after #91, #93 and #83 land. Live
+dispatch, reader settlement after worker death and consumer migration remain
+outside this installed evidence.
+
+### Repository, hosted and mutation results
+
+On `b3f85db32f9ff8b4f14b7bbb135e96ac659caec8`, the nine sequential Make
+commands in the verification plan each exited 0. The suite passed 3,152 cases
+and 11 snapshots. The audit excludes the unpublished project itself.
+[CI](https://github.com/leynos/khufu/actions/runs/52563415746) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52563415557)
+passed on `8fbeea9`.
+
+Repeat the guard removals on the final test blob
+`1951b77d82d035f07ccdc99fc57c0e01faa9d73e`. The five isolated mutants failed
+four publication, four journal, two early inspection, two early lock and two
+locked recovery cases respectively. Omitting the independent target check
+failed six mode races. Using the legacy replacement fixture missed the second
+lookup. Moving the check back into `require_claim` masked both reconstruction
+errors. All eight runs exited 1. Restoring the source passed all 19 archive
+controls and nine integration cases.
