@@ -87,6 +87,7 @@ def test_tools(tmp_path: Path) -> None:
     link.symlink_to(tool)
     assert not worker_tools.trusted(link, uid), "Followed executable link"
     tool.chmod(0o777)
+    assert not worker_tools.trusted(tool, uid), "Writable tool accepted"
     with pytest.raises(WorkerPolicyError, match="executable"):
         worker_tools.identities(uid, str(tmp_path))
 
@@ -139,13 +140,10 @@ def test_recheck() -> None:
     """Recheck the explicit worker and path before and after the probe."""
     worker = _worker()
     probe = mock.AsyncMock(return_value=_facts())
-    with mock.patch.object(host, "identities", return_value=()) as selection:
-        asyncio.run(host.probe_and_revalidate(_request(), worker, probe))
+    with mock.patch.object(host, "identities", return_value=()):
+        result = asyncio.run(host.probe_and_revalidate(_request(), worker, probe))
     probe.assert_awaited_once_with(worker)
-    expected = mock.call(worker.account.uid, worker.search_path)
-    assert selection.call_args_list == [expected, expected], (
-        "Missing executable selection"
-    )
+    assert result is None, "Matching evidence refused"
 
 
 @pytest.mark.parametrize("active", [True, False, None])
@@ -290,3 +288,102 @@ def test_worker_release(program: str) -> None:
         with pytest.raises(WorkerPolicyError, match="prerequisites"):
             asyncio.run(host.probe_and_revalidate(_request(), worker, probe))
     assert probe.await_count == 2, "Worker reused the submission readings"
+
+
+@pytest.mark.parametrize("home", ["relative", "/home/../alice", "/home/a:b"])
+def test_home(home: str) -> None:
+    """Refuse ambiguous home directories before computing the search path."""
+    with pytest.raises(WorkerPolicyError):
+        worker_environment(dc.replace(_ACCOUNT, home=home))
+
+
+def test_changed_search() -> None:
+    """A changed search path cannot even begin executable selection."""
+    worker = dc.replace(_worker(), search_path="/untrusted")
+    with (
+        mock.patch.object(host, "identities", side_effect=AssertionError),
+        pytest.raises(WorkerPolicyError, match="worker environment"),
+    ):
+        asyncio.run(host.probe_and_revalidate(_request(), worker, mock.AsyncMock()))
+
+
+def test_changed_environment() -> None:
+    """Revalidate the live mapping after the asynchronous probe."""
+    worker = _worker()
+    live = dict(worker.environment)
+    worker = dc.replace(worker, environment=live)
+
+    async def probe(_observed: Worker) -> dict[str, typ.Any]:
+        """Change only the environment during observation.
+
+        Returns
+        -------
+        dict
+            Otherwise qualifying readings.
+        """
+        await asyncio.sleep(0)
+        live["PATH"] = "/foreign"
+        return _facts()
+
+    with (
+        mock.patch.object(host, "identities", return_value=()),
+        pytest.raises(WorkerPolicyError, match="worker environment"),
+    ):
+        asyncio.run(host.probe_and_revalidate(_request(), worker, probe))
+
+
+def test_changed_request() -> None:
+    """Refuse a different frozen identity even with stable tools."""
+    original = _request()
+    changed = dc.replace(original, environment_id="other")
+    with (
+        mock.patch.object(host, "identities", return_value=()),
+        mock.patch.object(host, "_reconstruct", return_value=original),
+        pytest.raises(WorkerPolicyError, match="inputs changed"),
+    ):
+        asyncio.run(host.probe_and_revalidate(changed, _worker(), mock.AsyncMock()))
+
+
+@pytest.mark.parametrize("platform", ["unsupported", "linux/arm64"])
+def test_other_platform(platform: str) -> None:
+    """Reject unsupported workers even with matching release evidence."""
+    worker = dc.replace(_worker(), platform=platform)
+    probe = mock.AsyncMock(return_value=_facts())
+    with (
+        mock.patch.object(host, "identities", return_value=()),
+        pytest.raises(WorkerPolicyError, match="platform"),
+    ):
+        asyncio.run(host.probe_and_revalidate(_request(), worker, probe))
+
+
+@pytest.mark.parametrize(
+    ("machine", "platform"), [("x86_64", "linux/amd64"), ("aarch64", "unsupported")]
+)
+def test_machine(machine: str, platform: str) -> None:
+    """Distinguish a supported worker from an unknown machine."""
+    account = mock.Mock(pw_name="alice", pw_dir="/home/alice")
+    with (
+        mock.patch.object(os, "uname", return_value=mock.Mock(machine=machine)),
+        mock.patch.object(os, "geteuid", return_value=1000),
+        mock.patch.object(creation.pwd, "getpwuid", return_value=account),
+    ):
+        assert creation.current_worker().platform == platform, "Wrong platform"
+
+
+def test_foreign_tool(tmp_path: Path) -> None:
+    """An otherwise private executable owned by another user is untrusted."""
+    tool = tmp_path / "kind"
+    tool.touch(mode=0o700)
+    info = mock.Mock(st_uid=2000, st_mode=tool.stat().st_mode)
+    with mock.patch.object(type(tool), "lstat", return_value=info):
+        assert not worker_tools.trusted(tool, 1000), "Foreign tool admitted"
+
+
+def test_worker_preflight() -> None:
+    """The standalone installed preflight must refuse a stale worker path."""
+    worker = dc.replace(_worker(), search_path="/changed")
+    with (
+        mock.patch.object(creation, "current_worker", return_value=worker),
+        pytest.raises(WorkerPolicyError, match="worker environment"),
+    ):
+        asyncio.run(creation.check_worker(_request()))

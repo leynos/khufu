@@ -635,3 +635,49 @@ EP-M1 still needs positive execution through normal installed supervised worker
 resolution on a suitable rootless host. Live delegation comparison, retention
 after partial failure, cancellation, authenticated readiness and teardown
 remain open. No host configuration was changed.
+
+### Assessment 8174321424 and worker controls
+
+The prior local gates on `227d77dda5cfeb76075a691d3590a42ee436ab63` passed with
+1,080 tests and eight snapshots. Assessment 8174321424 confirmed the
+pre-release repair and kept the whole plan open. Integrate PR 78 at
+`d5af3f9298717f5ed205e0aa8c16863a0f88d1b7`. The diff against that parent covers
+18 files besides this plan and 1,997 net Python lines.
+
+The architecture review inferred a base of `82eb4b9`. Against the actual
+parent, the following comparison is empty. The host reading error taxonomy,
+query UID source, file probe decomposition and ordered doctor mocks belong to
+PR 78. When integrating its forthcoming explicit UID interface, supply
+`source.uid` in `inspect_async`.
+
+```sh
+git diff --cached d5af3f9 -- khufu/adapters/commands/host.py khufu/adapters/host_engine.py \
+  khufu/adapters/host_files.py khufu/adapters/host_storage.py tests/test_doctor_evidence.py
+```
+
+Keep process composition closed to caller-provided probes. The private command
+receives its worker and probe explicitly, and always revalidates before the
+pipeline. Both controlled exit cases initially failed without this unit. The
+positive recheck now asserts admission. Independent tests exercise executable
+replacement, foreign ownership and a writable file without relying on selection
+order. A different valid name alone reconstructs a new matching request because
+the name is an input to reconstruction. To test unequal identities, hold the
+reconstructed request fixed and change only the submitted environment ID.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_creation_host.py tests/test_environment_create*.py tests/test_bootstrap.py
+```
+
+All 168 focused cases passed including the read-only admission behaviour. In a
+disposable copy, remove each home guard, search path comparison, second
+environment check, frozen request comparison, platform forwarding, executable
+owner or writable mode check separately. Invert the architecture mapping. All
+ten changes failed their targeted tests with exit 1. See
+`/tmp/80-explicit-mutants`. Ruff, ty, Pylint, DF12 and duplication checks
+passed. Repeat the full gates on the integrated revision.
+
+The supervised positive witness remains open. Durable creation, locking, replay
+and crash recovery still require the jobs stack. Independent authenticated
+observations and atomic readiness persistence remain outstanding. The five host
+prerequisites reported above still block live qualification, cancellation,
+partial-failure retention, consumer execution and ownership-checked teardown.
