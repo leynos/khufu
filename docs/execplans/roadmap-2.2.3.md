@@ -929,3 +929,11 @@ Formatting affected only documentation. The published tree was
 [Act Validation](https://github.com/leynos/khufu/actions/runs/52565751484)
 passed on that commit. The audit excludes the unpublished project itself.
 Repeat qualification on the landed stack.
+
+### Integrate schema snapshot verification
+
+The merge of parent revision `6a8da8a` into `9dc0b26` produced `25f0c5a7`. The
+schema verifier matches the parent exactly. Exercise both migration
+interleavings, borrowed transactions and competing transitions alongside the
+scoped submission and retry tests. Repeat the nine gates above. Retain the
+previous branch on any regression and repeat qualification after landing.
