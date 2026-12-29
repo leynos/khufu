@@ -600,3 +600,21 @@ sleeping child is reaped on a short deadline. Omitting the wait after kill left
 the status unset and failed the assertion before event loop shutdown. The
 isolated wheel above passed both bindings, input and help again. This focused
 measurement leaves the hosted project coverage decision open.
+
+### Integrated protocol qualification on 29 December 2026
+
+At `2bdb6bbc9a0d246c99e8bfbf2b9a3544a2766a84` on
+`17599a7d9d2860f1c892385efd755b874f132266`, all nine local gates passed with
+577 tests and four snapshots. Hosted runs 52499098953 and 52499098922 passed. A
+fresh CPython 3.14 installation following the developer guide reproduced wheel
+SHA-256 `e48f7a8d4ae97485f5a8470a536c80e0aa4eb2c6edc2c1e14f0f18b51bf36c91`. The
+isolated probe passed both consumer bindings, rejected invalid input and
+verified generated help with closed stdin.
+
+The operation callable belongs to the CLI adapter. It translates application
+outcomes into envelope records. Application services must not import it.
+Expected parse errors are classified in `_dispatch`. Unexpected ordinary errors
+from parser construction, operations and rendering need the same bounded
+internal response. The private observer receives the stage and canonical
+command only alongside the fixed code. It may fail independently. Never expose
+exception text or write an additional response.
