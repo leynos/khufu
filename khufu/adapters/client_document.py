@@ -5,11 +5,14 @@ or execute providers. Structural safety does not authenticate the endpoint.
 """
 
 import base64
+import dataclasses as dc
 import re
 import typing as typ
 
 import yaml
 from yaml import events, nodes
+
+from khufu.adapters import trust_anchor
 
 _LAST_PORT = 65535
 MAX_BYTES = 64 * 1024
@@ -94,13 +97,13 @@ def _entry(node: nodes.Node, key: str, name: str) -> nodes.Node:
     return item[key]
 
 
-def _check(root: nodes.Node, name: str) -> str:
+def _check(root: nodes.Node, name: str) -> tuple[str, str]:
     """Accept only the local kind shape with inline client material.
 
     Returns
     -------
-    str
-        The loopback server in the selected cluster.
+    tuple[str, str]
+        The server and encoded public certificate from the selected cluster.
     """
     config = _mapping(
         root,
@@ -135,7 +138,7 @@ def _check(root: nodes.Node, name: str) -> str:
     server = _text(cluster["server"])
     require_endpoint(server)
     _embedded(cluster["certificate-authority-data"], *user.values())
-    return server
+    return server, _text(cluster["certificate-authority-data"])
 
 
 def require_endpoint(server: str) -> None:
@@ -155,13 +158,13 @@ def _embedded(*items: nodes.Node) -> None:
             _reject()
 
 
-def validate(payload: bytes, context: str) -> str:
+def _validated(payload: bytes, context: str) -> tuple[str, str]:
     """Check one private document before selection, for example kind-preview.
 
     Returns
     -------
-    str
-        The validated server from the same document.
+    tuple[str,str]
+        The validated server and encoded public certificate.
 
     Raises
     ------
@@ -180,3 +183,43 @@ def validate(payload: bytes, context: str) -> str:
     except yaml.YAMLError, ValueError:
         msg = "Invalid private client document"
         raise ValueError(msg) from None
+
+
+@dc.dataclass(frozen=True, slots=True)
+class Selection:
+    """Public fields from one bounded private document."""
+
+    endpoint: str
+    fingerprint: str
+
+
+def validate(payload: bytes, context: str) -> str:
+    """Check the local kind shape without requiring a usable trust anchor.
+
+    Returns
+    -------
+    str
+        For example, the loopback server for kind-preview.
+    """
+    return _validated(payload, context)[0]
+
+
+def select_anchor(payload: bytes, context: str) -> Selection:
+    """Require a single canonical CA on the selected cluster.
+
+    Returns
+    -------
+    Selection
+        The endpoint and digest, excluding all private credentials.
+
+    Raises
+    ------
+    ValueError
+        For example, an alternative base64 spelling is invalid.
+    """
+    server, encoded = _validated(payload, context)
+    certificate = base64.b64decode(encoded, validate=True)
+    if base64.b64encode(certificate).decode("ascii") != encoded:
+        msg = "Invalid embedded certificate"
+        raise ValueError(msg)
+    return Selection(server, trust_anchor.fingerprint(certificate))

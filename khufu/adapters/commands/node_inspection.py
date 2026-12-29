@@ -11,7 +11,7 @@ import typing as typ
 
 import cuprum
 
-from khufu.adapters import client_document, private_kubeconfig
+from khufu.adapters import client_document, private_kubeconfig, trust_anchor
 from khufu.adapters.commands import _podman
 from khufu.adapters.commands.creation import current_worker
 from khufu.adapters.commands.creation_host import check_worker
@@ -57,6 +57,20 @@ class NodeFacts:
     repository_pin: str
 
 
+def _arguments(kind: str, identifier: str) -> tuple[str, ...]:
+    """Project a closed set of worker observations.
+
+    Returns
+    -------
+    tuple[str,...]
+        For example, only the public CA path is readable via exec.
+    """
+    if kind == "ca":
+        return ("exec", identifier, "cat", "/etc/kubernetes/pki/ca.crt")
+    resource, template = _PROJECTIONS[kind]
+    return (resource, "inspect", "--format", template, identifier)
+
+
 async def _read(uid: int, platform: str, kind: str, identifier: str) -> str:
     """Read one bounded projection in the verified local worker.
 
@@ -70,10 +84,7 @@ async def _read(uid: int, platform: str, kind: str, identifier: str) -> str:
     if uid != worker.account.uid or platform != worker.platform:
         return ""
     identities(uid, worker.search_path)
-    resource, template = _PROJECTIONS[kind]
-    command = _podman(
-        "--remote=false", resource, "inspect", "--format", template, identifier
-    )
+    command = _podman("--remote=false", *_arguments(kind, identifier))
     out, err = ByteSink(_LIMIT), ByteSink(_LIMIT)
     context = cuprum.ExecutionContext(
         stdout_sink=out, stderr_sink=err, encoding="latin-1", cancel_grace=0
@@ -220,24 +231,76 @@ async def inspect_route(
     str | Failure
         The exact URL, or a selection failure before probing Podman.
 
-    Raises
-    ------
-    bootstrap.TargetMismatchError
-        For example, a changed config invalidates even a matching port.
+    For example, a changed config invalidates even a matching port.
     """
     endpoint = private_kubeconfig.select_endpoint(
         target, inherited, context=f"kind-{request.environment_id}"
     )
     if isinstance(endpoint, Failure):
         return endpoint
+    await _verified_route(request, origin, endpoint)
+    return endpoint
+
+
+async def _verified_route(
+    request: Creation, origin: bootstrap.Origin, endpoint: str
+) -> NodeFacts:
+    """Compare fresh node facts with a previously selected private endpoint.
+
+    Returns
+    -------
+    NodeFacts
+        Only the exact node whose running route matched.
+
+    Raises
+    ------
+    bootstrap.TargetMismatchError
+        For example, a stopped node cannot support further reads.
+    """
     facts = await inspect_node(request, origin)
     try:
         line = await _read(
             origin.backend.uid, facts.platform, "route", facts.container_id
         )
         if _route(facts, line) == endpoint:
-            return endpoint
+            return facts
     except OSError, ValueError, RecursionError:
         pass
     msg = "Cannot establish node route"
+    raise bootstrap.TargetMismatchError(msg)
+
+
+async def inspect_ca(
+    request: Creation,
+    origin: bootstrap.Origin,
+    target: ClusterTarget,
+    inherited: cabc.Mapping[str, str],
+) -> str | Failure:
+    """Compare the public anchor from the selected client and attributed node.
+
+    Returns
+    -------
+    str | Failure
+        A shared DER digest or a selector failure before the first command.
+
+    Raises
+    ------
+    bootstrap.TargetMismatchError
+        For example, a replacement anchor invalidates a matching route.
+    """
+    selected = private_kubeconfig.select_anchor(
+        target, inherited, context=f"kind-{request.environment_id}"
+    )
+    if isinstance(selected, Failure):
+        return selected
+    facts = await _verified_route(request, origin, selected.endpoint)
+    try:
+        observed = await _read(
+            origin.backend.uid, facts.platform, "ca", facts.container_id
+        )
+        if trust_anchor.fingerprint(observed.encode("latin-1")) == selected.fingerprint:
+            return selected.fingerprint
+    except OSError, ValueError:
+        pass
+    msg = "Cannot establish node trust anchor"
     raise bootstrap.TargetMismatchError(msg)

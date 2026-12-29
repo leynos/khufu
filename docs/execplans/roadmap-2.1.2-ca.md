@@ -56,19 +56,20 @@ result.
 ## Milestones and verification
 
 - [x] Review the selection and command boundaries and commit this plan.
-- [ ] Establish red tests with independently generated public certificates.
+- [x] Establish red tests with independently generated public certificates.
   Check a match, two valid distinct CAs, a leaf, identical garbage, trailing
   bytes, bundles, incorrect framing, bad padding, truncation and overflow.
   Exercise the real private file checks, competing replacement, wrong context,
   changed route, exact argv and command order, stderr, timeout, cancellation
   and changed second observation. Assert stable public errors, unchanged files
   and absence of dependent effects. Never persist test keys.
-- [ ] Implement the shared comparison and document its reuse and limits in
+- [x] Implement the shared comparison and document its reuse and limits in
   the developers' guide. Run the tests from a clean wheel installation with the
   checkout excluded. Record the wheel digest, interpreter and counts. Remove
   each comparison and bypass CA parsing separately in disposable exports and
   require the relevant assertion to fail.
-- [ ] Run the following sequential gates and record the results. Reconcile
+- [x] Run the following sequential gates and record the results.
+- [ ] Reconcile
   the exact parent before opening the dependent PR.
 
 ```sh
@@ -83,3 +84,62 @@ done
 On refusal discard the observation and repeat from selection. Preserve
 cancellation. On a regression revert this increment and keep authenticated
 creation disabled. No durable state or credential migration is involved.
+
+## Focused implementation evidence
+
+The initial focused command on a3d6c13 exited 2 at collection because the trust
+anchor module was absent. The public fixtures in `tests/fixtures/node_ca` came
+from separate OpenSSL invocations with `-keyout /dev/null`. Two certificates
+have CA basic constraints and the third is a leaf. OpenSSL independently
+reported this digest of the first certificate converted to DER.
+
+```text
+6623c940e9ab73c70b2c03c3c1f7480e8e784a8287bb99426d69e945162c1da4
+```
+
+Staged Python tree `4cf972215c274d5891538c265ec4a9e1522939d7` passed 74 focused
+cases. The node inspection, client document, private selection, bootstrap and
+handover selections passed 120 cases on the same runtime. Scoped Ruff, ty,
+Pylint, DF12 and Nose passed. The two consumer names use controlled worker
+reads and actual private files. Neither application was deployed.
+
+Seven independent scratch mutations exited 1. Removing either route or
+fingerprint comparison accepted stale evidence. Skipping CA classification
+allowed a leaf to reach the worker. Removing the size guard reached decoding.
+Skipping the empty-store check reused a populated context. Bypassing canonical
+PEM or definite minimal DER framing reached the worker with invalid input. A
+trailing byte alone failed to distinguish the framing mutant because OpenSSL
+already rejected it. OpenSSL accepted the same certificate with a redundant
+leading length octet, so that case now exercises the explicit framing guard.
+Restoring the source passed all 74 cases.
+
+### Installed qualification
+
+Tree `4cf972215c274d5891538c265ec4a9e1522939d7` produced wheel SHA-256
+`af71b4d5e5820a3a10a80b06f1f6509f688c2474c17e88a878dd452c8b3273f3`. All 127
+package members matched, including the trust anchor module. The three public
+certificates matched the archived tests and remained outside the wheel.
+Isolated CPython 3.14.7 passed 27 CA, 47 route, 44 inspection and 20 client
+document cases without skips. The receipt digest is
+`bb83c78023026c272052ca63dca1fb6403923f35f7f582ad3886bc10c98459cd`. Temporary
+resources were removed. No live cluster was contacted.
+
+### Initial gate run
+
+Eight gates passed on `805a7b20`. The suite passed 2,831 cases and failed the
+seeded lint boundary. The nested generated package tree test took 257.95 ms
+against its 200 ms deadline after removal of the seed. Repeat the boundary test
+and full gates with the same deadlines. Keep this failure separate from the
+installed checks.
+
+The seeded boundary passed in isolation and in the suite on `738317d5`. An
+automation interruption required restarting the suite. Of 2,832 cases, one
+exceeded the installed protocol fixture's 20 second timeout at
+`uv build --wheel`, before protocol invocation. The fixture then passed alone
+in 5.67 seconds. The first successful suite replay used 24 workers because the
+environment setting did not override the Make target. Retain that run
+separately from serial verification. No limits changed.
+
+The explicit `make test PYTEST_XDIST_WORKERS=1` replay passed 2,832 cases and
+11 snapshots on the unchanged tree. The other eight gates passed. Reconcile the
+route parent after the pending inspection refactor.

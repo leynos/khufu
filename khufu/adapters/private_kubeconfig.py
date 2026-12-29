@@ -115,23 +115,23 @@ def _check(info: os.stat_result) -> None:
         raise ValueError(msg)
 
 
-def _verify(directory: int, context: str | None = None) -> str | None:
+def _verify[T](
+    directory: int, decode: cabc.Callable[[bytes], T] | None = None
+) -> T | None:
     """Pin the regular file before reading any client input.
 
     Returns
     -------
-    str | None
-        The selected endpoint, or None for a publication permission check.
+    T | None
+        The selected projection, or None for a publication permission check.
     """
     fd = os.open(_NAME, os.O_PATH | os.O_NOFOLLOW, dir_fd=directory)
     try:
         info = os.fstat(fd)
         _check(info)
-        if context is not None:
+        if decode is not None:
             with Path(f"/proc/self/fd/{fd}").open("rb") as stream:
-                return client_document.validate(
-                    stream.read(client_document.MAX_BYTES + 1), context
-                )
+                return decode(stream.read(client_document.MAX_BYTES + 1))
         return None
     finally:
         os.close(fd)
@@ -262,6 +262,38 @@ def select_endpoint(
     str | Failure
         For example, a conflicting context returns UNSAFE_TARGET.
     """
+    return _select(target, inherited, context, client_document.validate)
+
+
+def select_anchor(
+    target: ClusterTarget,
+    inherited: cabc.Mapping[str, str],
+    *,
+    context: str,
+) -> client_document.Selection | Failure:
+    """Select both public fields using the same pinned file.
+
+    Returns
+    -------
+    client_document.Selection | Failure
+        For example, a leaf certificate causes a policy refusal.
+    """
+    return _select(target, inherited, context, client_document.select_anchor)
+
+
+def _select[T](
+    target: ClusterTarget,
+    inherited: cabc.Mapping[str, str],
+    context: str | None,
+    decode: cabc.Callable[[bytes, str], T],
+) -> T | Failure:
+    """Apply the shared selector policy to one internal decoder.
+
+    Returns
+    -------
+    T | Failure
+        The projection or a bounded selector diagnostic.
+    """
     checks = (
         context is None or context == target.context,
         inherited.get("KUBECONFIG", "") in {"", target.kubeconfig},
@@ -271,7 +303,9 @@ def select_endpoint(
         return _REFUSED
     try:
         with _parent(target, create=False) as directory:
-            endpoint = _verify(directory, target.context)
+            selected = _verify(
+                directory, lambda payload: decode(payload, target.context)
+            )
     except ValueError, FileNotFoundError, NotADirectoryError, PermissionError:
         return _REFUSED
     except OSError as error:
@@ -282,7 +316,7 @@ def select_endpoint(
             "SELECTION_FAILED",
             "Private configuration could not be inspected.",
         )
-    return endpoint or _REFUSED
+    return _REFUSED if selected is None else selected
 
 
 def selectors(target: ClusterTarget) -> dict[str, str]:
