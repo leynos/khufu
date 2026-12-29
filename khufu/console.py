@@ -44,7 +44,7 @@ class _Settings:
     environment: cabc.Mapping[str, str]
 
 
-def _skill() -> Success | Failure:
+def _skill(locator: cabc.Callable[[], Path]) -> Success | Failure:
     """Resolve the installed workflow file.
 
     Returns
@@ -53,7 +53,7 @@ def _skill() -> Success | Failure:
         The durable path or an installation failure.
     """
     try:
-        path = str(workflow.skill_path())
+        path = str(locator())
     except FileNotFoundError:
         return Failure(
             Exit.MISSING_RESOURCE, "SKILL_UNAVAILABLE", "Workflow skill is missing."
@@ -119,7 +119,10 @@ def _project(
 
 
 def dispatch(
-    request: Request, *, settings: _Settings | None = None
+    request: Request,
+    *,
+    settings: _Settings | None = None,
+    locator: cabc.Callable[[], Path] = workflow.skill_path,
 ) -> Success | Failure | Page:
     """Handle a registered operation without simulating unavailable services.
 
@@ -136,7 +139,7 @@ def dispatch(
                 return _project(request, ())
             return _discover(request, settings.path, settings.environment)
         case ("skill-path",):
-            return _skill()
+            return _skill(locator)
         case _:
             return Failure(
                 Exit.MISSING_RESOURCE,
@@ -145,7 +148,7 @@ def dispatch(
             )
 
 
-def main() -> int:
+def main(*, locator: cabc.Callable[[], Path] = workflow.skill_path) -> int:
     """Run the installed command, for example khufu skill-path --json.
 
     Returns
@@ -154,5 +157,7 @@ def main() -> int:
         The protocol exit status.
     """
     path = Path(os.environ.get("KHUFU_WORKSPACE", "khufu.workspace.toml"))
-    operation = functools.partial(dispatch, settings=_Settings(path, os.environ))
+    operation = functools.partial(
+        dispatch, locator=locator, settings=_Settings(path, os.environ)
+    )
     return invoke(sys.argv[1:], operation, stdout=sys.stdout, stderr=sys.stderr)

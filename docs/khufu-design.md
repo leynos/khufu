@@ -269,12 +269,21 @@ khufu/
     services/      # CNPG, Hyperspike Valkey, secret bindings
     jobs/          # SQLite ledger and worker supervision
     artefacts/     # bounded collection, redaction, atomic delivery
-  cli/             # Cyclopts registration and command descriptors
+  cli/             # Cyclopts registration, descriptors, and protocol projections
+  console.py       # installed command entry point and shared CLI composition
   tui/             # espresso models, messages, update and views
   schemas/         # versioned contract, plan, result, and context schemas
   platform/        # platform.lock.toml, operator manifests, CRD schemas
   skills/          # generated and validated agent workflow guidance
 ```
+
+Within `cli/`, `agent_context.py` projects command descriptors and validated
+public application and profile IDs into the bounded machine-readable index.
+`context_page.py` assembles that projection into the shared page representation
+and accounts for record sizes. `paging.py` owns the shared cursor and page
+selection mechanics. `console.py` is the installed entry point and composes
+Cyclopts parsing, the shared dispatcher, and the machine protocol; it does not
+provide a second execution path.
 
 The `cluster` adapter contains one implementation. It is a module, not a
 registry. See [ADR 0002](adrs/adr-0002-fixed-kind-rootless-substrate.md).
@@ -301,9 +310,13 @@ reconciliation tests verify both (§11).
 **femtologging** handles diagnostic logging behind a narrow adapter.[^22] Khufu
 serializes its own redacted event objects before handing messages to handlers
 when the selected femtologging version lacks a suitable structured-field API,
-and assumes no Journald or OpenTelemetry integration. The SQLite ledger, not an
-asynchronous logging queue, records correctness-critical transitions. A logging
-failure never produces a successful validation result.
+and assumes no Journald or OpenTelemetry integration. The initial installed CLI
+slice leaves the private diagnostic observer unset until roadmap 1.3.3 supplies
+a configured private femtologging handler. A reporter callback or a public
+error response alone does not mean that a private diagnostic record was
+persisted or delivered. The SQLite ledger, not an asynchronous logging queue,
+records correctness-critical transitions. A logging failure never produces a
+successful validation result.
 
 **espressoTUI**, imported as `espresso`, implements the optional
 dashboard.[^23] Its model/update/view structure consumes the same versioned
@@ -849,12 +862,30 @@ the machine result channel.
 
 ### 10.5. Agent context
 
-`agent-context` returns a bounded index by default: schema versions, command
-names, effect classes, available profiles, and application IDs. `--command`,
-`--application`, and `--detail` expand individual contracts. Metadata covers
-local-state writes, cluster writes, destructive effects, execution and network
-requirements, valid enums, idempotency semantics, and examples. It never loads
-every chart value or Secret path into an agent's context.
+The installed `khufu` script calls `khufu.console.main`. The console routes
+`agent-context` and `skill-path` through the shared command descriptors and
+machine protocol. By default, `agent-context` returns a bounded, cursor-paged
+index of schema versions, command names, effect classes, application IDs and
+profile IDs. Callers must validate the public IDs before passing them to
+`agent_context()`. The projection trusts the supplied inventory and does not
+screen IDs for private checkout paths or credential values. `--application`
+filters the application ID list. Use `--command` or `--detail` to expand
+command contracts within the same response bounds and continuation rules.
+
+Command metadata declares capabilities and potential effects. It is descriptive
+input for a caller; it does not authorize an operation or prove that a command
+is safe in a particular environment. The application service, target checks,
+and—where required—durable job ledger enforce the applicable policy. In
+particular, an idempotency declaration describes a contract; it is not evidence
+that scoped idempotency is enforced when the required ledger or other enforcing
+dependency is absent.
+
+For `skill-path`, an absent or non-regular skill returns `SKILL_UNAVAILABLE`
+with exit 4. Other filesystem faults, including a permission error or a symlink
+loop, return `INTERNAL_ERROR` with exit 70 and a fixed public diagnostic.
+Private diagnostic delivery remains conditional on the configured handler
+described in §5.3. The commands never load every chart value or Secret path
+into an agent's context.
 
 ## 11. Durable jobs and concurrency
 

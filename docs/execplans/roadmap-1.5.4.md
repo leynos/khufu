@@ -922,3 +922,38 @@ qualification as open work.
 
 [act-0ada]: https://github.com/leynos/khufu/actions/runs/52451443623
 [ci-0ada]: https://github.com/leynos/khufu/actions/runs/52451443619
+
+### Assessment 8175495526 and PR #67 integration
+
+The assessment confirmed the corrected design terminology and candidate
+verification limits at `3b3a795df4988102f3a27c792b9f62a0198130f0`.
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52456125692) and
+[CI](https://github.com/leynos/khufu/actions/runs/52456125714) passed for that
+head against `98c75034a079c65c84220a5503ca98773ebf5806`. The current PR #69 head
+`851af6a4460a7d1191f03145a570a1885361ecf8` was an ancestor.
+
+The worktree merge adds PR #67 at `f4478fe40835a71acf973eaae7fa5c95e9f8e11e`.
+Preserve the shared context page record accounting and extend the same page
+revision with public application contracts only for expanded verified
+inventories. Keep the unconfigured index unchanged. Pass the skill locator
+alongside workspace settings at the console boundary. Only the skill command
+uses the locator. The direct application detail and expanded inventory still
+share the public contract projection.
+
+On staged tree `ee553a283ffb120520e46a60039f2bee80a8885f` the focused command
+below passed 303 tests and four snapshots, including installed inspection of
+both consumer fixtures. Ruff, ty, Pylint and Nose passed. The focused test log
+is `/tmp/pr79-f447-focus.out`. A separate `uv build --wheel` from an archive of
+the same tree produced SHA-256
+`2b902d07822781dfee9ae45893fb10c814ee972ce825b8f557839253aac2c0ba`.
+
+```sh
+uv run --locked pytest -s -q tests/test_installed_context.py tests/test_app_discovery.py tests/test_console_context.py \
+  tests/test_agent_context.py tests/test_context_pages.py tests/test_workspace*.py tests/test_import_boundaries*.py \
+  tests/test_candidate_verification.py tests/test_contract_pages.py --tb=short
+```
+
+Both predecessor PRs remain open. After landing and final restacking, rerun the
+nine gates, integrated coverage and installed qualification. Refresh pre-merge
+checks including the Developer Documentation warning. The earlier assessment
+does not qualify this merge, publication or application launch.
