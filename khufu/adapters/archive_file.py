@@ -26,7 +26,7 @@ _ATTRIBUTE = "user.khufu.archive"
 
 
 @contextlib.contextmanager
-def directory(path: Path) -> cabc.Generator[int]:
+def directory(path: Path, handle: Handle | None = None) -> cabc.Generator[int]:
     """Pin the validated private parent, for example a nonce directory.
 
     Yields
@@ -34,20 +34,53 @@ def directory(path: Path) -> cabc.Generator[int]:
     int
         Open directory descriptor for relative operations.
 
+    Notes
+    -----
+    A privacy failure propagates from the descriptor check. If closing the
+    parent fails, the publishing handle cannot confirm archive settlement.
+    """
+    fd = os.open(path.parent, os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        _require_private(fd)
+        yield fd
+    except BaseException as primary:
+        _close_directory(fd, handle, primary)
+        raise
+    _close_directory(fd, handle, None)
+
+
+def _require_private(fd: int) -> None:
+    """Check the pinned directory itself, even if its path has changed.
+
     Raises
     ------
     ImageMismatchError
         The opened parent is no longer private.
     """
-    fd = os.open(path.parent, os.O_DIRECTORY | os.O_NOFOLLOW)
+    info = os.fstat(fd)
+    if info.st_uid != os.geteuid() or info.st_mode & 0o077:
+        msg = "Unsafe archive directory"
+        raise ImageMismatchError(msg)
+
+
+def _close_directory(
+    fd: int, handle: Handle | None, primary: BaseException | None
+) -> None:
+    """Retain unresolved ownership without disclosing the path or OS message.
+
+    Raises
+    ------
+    OSError
+        Directory release failed without an earlier failure.
+    """
     try:
-        info = os.fstat(fd)
-        if info.st_uid != os.geteuid() or info.st_mode & 0o077:
-            msg = "Unsafe archive directory"
-            raise ImageMismatchError(msg)
-        yield fd
-    finally:
         os.close(fd)
+    except OSError:
+        if handle is not None:
+            handle.closed = False
+        if primary is None:
+            raise
+        primary.add_note("Archive directory close failed")
 
 
 def scope(root: int, path: Path, invocation: str, identity: str) -> Digest:
@@ -133,7 +166,7 @@ class Handle:
         if self.owner is not None:
             msg = "Spent image reservation"
             raise ImageMismatchError(msg)
-        with directory(path) as root:
+        with directory(path, self) as root:
             if os.path.lexists(path):
                 raise FileExistsError(path)
             flags = os.O_TMPFILE | os.O_EXCL | os.O_RDWR

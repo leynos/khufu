@@ -193,8 +193,9 @@ def test_changed_owner(tmp_path: Path, prepared: Archive, change: str) -> None:
 
 
 @pytest.mark.parametrize("failure", [None, TimeoutError, asyncio.CancelledError])
+@pytest.mark.parametrize("target", ["archive", "parent"])
 def test_unconfirmed_close(
-    tmp_path: Path, prepared: Archive, failure: type[BaseException] | None
+    tmp_path: Path, prepared: Archive, failure: type[BaseException] | None, target: str
 ) -> None:
     """A late close error cannot settle the publisher or replace cancellation."""
     directory = tmp_path / "db"
@@ -211,14 +212,19 @@ def test_unconfirmed_close(
         OSError
             Closing the exact archive returned an error.
         """
+        assert fd not in attempted, "Retried failed close"
+        selected = fd == archive_fd
+        if target == "parent":
+            selected = archive_fd >= 0 and os.path.samestat(os.fstat(fd), parent)
         close(fd)
-        if fd == archive_fd:
+        if selected:
             attempted.append(fd)
             msg = "Unconfirmed close"
             raise OSError(msg)
 
     primary = failure or OSError
     unwind = mock.Mock(side_effect=original, return_value=False)
+    parent = prepared.frozen.archive.parent.stat()
     archive_fd = -1
     with (
         ledger(directory) as store,
@@ -231,9 +237,13 @@ def test_unconfirmed_close(
         archive_fd = prepared._owned().fileno()
     if original is not None:
         assert raised.value is original, "Replaced primary error"
+        if target == "parent":
+            assert original.__notes__ == ["Archive directory close failed"], (
+                "Lost close"
+            )
     else:
         assert str(raised.value) == "Unconfirmed close", "Changed close error"
-    assert attempted == [archive_fd], "Missing or retried close"
+    assert len(attempted) == 1, "Missing or retried close"
     complete.assert_not_called()
     _assert_unconfirmed(directory, prepared)
     with ledger(directory) as reopened:

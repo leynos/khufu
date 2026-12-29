@@ -1330,3 +1330,27 @@ and ten snapshots.
 [Act Validation](https://github.com/leynos/khufu/actions/runs/52512564121)
 passed against the comparison base `f4525d8`. This clears the hosted coverage
 gate. Live kind loading and worker-death recovery remain outstanding.
+
+### Directory release correction
+
+The review of `9627a53` found that a failed close on the pinned parent can
+replace a timeout or cancellation and leave a false archive release receipt.
+Expand the 550-line allowance to at most 650 net Python lines for this
+correction and its controls. Extend the existing close test across both
+descriptors. Close the real descriptor before injecting the error. Require one
+attempt, an unchanged primary exception, bounded secondary reporting and
+unresolved cleanup after reopening. Run
+`uv run --locked pytest -q tests/test_archive_settlement.py -k unconfirmed_close`
+before and after the fix, then repeat the archive suites and ordinary gates.
+Keep the change local to the archive adapter. Revert the correction and tests
+together if ownership or replay behaviour changes outside this failure path.
+
+The three new parent cases failed before the correction while all three archive
+cases passed. Afterwards all six passed. The wider command
+`uv run --locked pytest -q tests/test_archive*.py tests/test_image_archive.py tests/test_oci_archive.py`
+passed 96 tests. A late parent error invalidates the handle's settlement flag.
+It propagates on normal return and adds a fixed note to an existing failure
+without leaking the path or operating system message. The tests confirm that no
+acknowledgement is attempted and that recovery still refuses to settle the
+intent. The correction uses 43 net Python lines for a total of 539, so retain
+the original limit of 550 and release the extra allowance.
