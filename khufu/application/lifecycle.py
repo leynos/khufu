@@ -193,16 +193,19 @@ def orphan_candidate(
     store: ControlStore,
     job: Digest,
     inspect: cabc.Callable[[Attempt], Observation | None],
-) -> bool:
+) -> bool | None:
     """Inspect one deterministic unit without adopting or signalling it.
 
     Returns
     -------
-    bool
-        True if the service lacks a matching recorded invocation.
+    bool | None
+        True for an orphan candidate, None if the manager cannot be queried.
     """
     owner = store.worker(job) or Worker(Attempt(job))
-    return owner.classify(inspect(owner.attempt)) is Verdict.ORPHAN
+    seen = inspect(owner.attempt)
+    if seen is None:
+        return None
+    return owner.classify(seen) is Verdict.ORPHAN
 
 
 def prune(store: ControlStore, job: Digest) -> bool:

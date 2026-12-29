@@ -810,6 +810,40 @@ application operation is replayed automatically.
 
 Use `khufu jobs prune --job "$JOB"` to remove one completed job's local detail.
 Omitting the selection or selecting active or uncertain work returns a policy
-refusal. If the named service lacks a matching recorded invocation, Khufu
-retains the job and reports `JOB_ORPHAN` with exit 6. Pruning keeps the
-submission key and shared content. It does not remove clusters.
+refusal. A foreign service returns `JOB_ORPHAN` and exit 6. If Khufu cannot
+inspect the service, it retains the job and reports retryable
+`JOB_INSPECTION_UNAVAILABLE` with exit 10. Restore access to the user manager
+before retrying. Pruning keeps the submission key and shared content. It does
+not remove clusters.
+
+### Upgrade a version 4 job ledger
+
+Job selection uses a read-only connection. An existing version 4 ledger
+therefore returns `JOB_STORAGE` until a writer upgrades it. Finish any active
+jobs with the earlier installation first. Preserve a consistent backup of the
+private state directory, including SQLite side files. Use the same user and
+`XDG_STATE_HOME` as the original installation. Run the following once with the
+Python interpreter from the new Khufu installation.
+
+```bash
+python -I - <<'PYTHON'
+import os
+from pathlib import Path
+
+from khufu.adapters.ledger import ledger
+from khufu.application.ledger import ledger_directory
+
+directory = ledger_directory(os.environ, Path.home())
+if not (directory / "ledger.db").is_file():
+    raise SystemExit("Existing job ledger not found")
+with ledger(directory):
+    pass
+PYTHON
+khufu jobs list --json
+```
+
+Opening the writer installs the version 5 indexes and control rows in one
+transaction. A second open does not repeat the upgrade. If the writer refuses
+the storage or schema, preserve the original files for diagnosis. Do not edit
+the schema version manually or point an older client at the upgraded ledger.
+For rollback, restore the complete backup with all writers stopped.

@@ -5,9 +5,11 @@ The worker stays under the user service manager for the whole experiment.
 """
 
 import asyncio
+import contextlib
 import json
 import os
 import signal
+import sqlite3
 import sys
 import tempfile
 import typing as typ
@@ -18,9 +20,14 @@ import khufu
 from khufu.adapters.commands import service_argv
 from khufu.adapters.commands.supervision import UserServices
 from khufu.adapters.ledger import ledger
+from khufu.adapters.ledger_schema import restore_digest
+from khufu.application.jobs import advance
 from khufu.application.ledger import append
 from khufu.application.supervision import supervise
-from khufu.domain.ledger import Digest, Environment, Idempotency, Plan
+from khufu.cli.descriptors import COMMANDS
+from khufu.cli.examples import JOB_ID
+from khufu.domain.jobs import State
+from khufu.domain.ledger import Digest, Environment, Idempotency, Job, Plan
 from khufu.domain.submission import Manager, Request
 from khufu.domain.supervision import Attempt, Verdict
 from tests.test_supervision_wheel import _wait
@@ -109,8 +116,55 @@ def _observers(
         (directory / "release").touch()
 
 
+def _legacy(directory: Path, environment: str) -> None:
+    """Create a private v4 fixture with a successful job for the examples."""
+    directory.mkdir(mode=0o700)
+    directory.chmod(0o700)
+    env = restore_digest(bytes.fromhex(environment.removeprefix("env_")))
+    job = restore_digest(bytes.fromhex(JOB_ID.removeprefix("job_")))
+    plan = Plan(Digest(b"upgrade"), env)
+    with ledger(directory) as store:
+        append(store, Environment(env), plan, Job(job, plan.plan, env))
+        advance(store, job, State.RUNNING)
+        advance(store, job, State.SUCCEEDED)
+    with contextlib.closing(sqlite3.connect(directory / "ledger.db")) as db, db:
+        db.execute("DROP TABLE controls")
+        db.execute("PRAGMA user_version=4")
+
+
+def _upgrade(root: Path) -> None:
+    """Exercise the writer upgrade before executing the published jobs examples."""
+    examples = {
+        cmd.path[-1]: cmd.examples[0] for cmd in COMMANDS if cmd.path[0] == "jobs"
+    }
+    directory = root / "khufu"
+    listing = examples["list"]
+    _legacy(directory, listing[listing.index("--environment") + 1])
+    path = directory / "ledger.db"
+    before = path.read_bytes()
+    rejection = asyncio.run(_command(6, *listing))
+    assert rejection["error"]["code"] == "JOB_STORAGE", "Legacy read was accepted"
+    assert path.read_bytes() == before, "Reader migrated the ledger"
+    with ledger(directory) as writer:
+        assert writer.selected(bytes.fromhex(JOB_ID[4:])), "Upgrade dropped the job"
+    page = asyncio.run(_command(0, *listing))
+    assert page["result"]["items"] == [JOB_ID], "Lost migrated identity"
+    for action in ("get", "resume", "cancel"):
+        reply = asyncio.run(_command(0, *examples[action]))
+        assert reply["result"]["state"] == "succeeded", "Changed migrated outcome"
+    receipt = asyncio.run(_command(0, *examples["prune"]))
+    assert receipt["result"]["pruned"], "Explicit retention failed"
+    asyncio.run(_command(4, "jobs", "get", JOB_ID))
+    print("v4 upgrade and five published job examples verified")
+
+
 def witness(root: Path) -> None:
     """Verify observer exits followed by the same worker's durable success."""
+    with (
+        tempfile.TemporaryDirectory(dir=root) as legacy,
+        mock.patch.dict(os.environ, {"XDG_STATE_HOME": legacy}),
+    ):
+        _upgrade(Path(legacy))
     directory = root / "khufu"
     directory.mkdir(mode=0o700)
     directory.chmod(0o700)

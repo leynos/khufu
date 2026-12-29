@@ -684,15 +684,16 @@ At the composition boundary, call
 `khufu.adapters.ledger.read_ledger(directory)` for observers. It supplies
 `LedgerReader` queries over a SQLite `mode=ro` connection, rejects missing
 storage and never runs a migration. Both access modes enable and verify foreign
-keys on every connection. A reader requires the complete version 2 schema,
-including the job history table and index. Use a writer to upgrade version 1
-before observing jobs. A reader refuses an initialized database using a
-rollback journal. SQLite may initialize auxiliary WAL and shared-memory files
-on a cold open. Never use immutable mode here because concurrent writers can
-publish new frames. Reads leave the database and existing WAL contents
-unchanged. The internal `ledger_reader.SQLiteReader` shares typed queries
-between both access modes. Use the context managers for connection setup and
-schema verification.
+keys on every connection. A reader requires the complete version 5 schema,
+including the job history and control indexes. Use the
+[writer upgrade procedure](users-guide.md#upgrade-a-version-4-job-ledger)
+before observing jobs from an earlier ledger. A reader refuses an initialized
+database using a rollback journal. SQLite may initialize auxiliary WAL and
+shared-memory files on a cold open. Never use immutable mode here because
+concurrent writers can publish new frames. Reads leave the database and
+existing WAL contents unchanged. The internal `ledger_reader.SQLiteReader`
+shares typed queries between both access modes. Use the context managers for
+connection setup and schema verification.
 
 For writes, open `khufu.adapters.ledger.ledger(directory)` as a context
 manager. It supplies both capabilities through `Ledger`. Pass only

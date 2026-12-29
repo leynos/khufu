@@ -39,6 +39,11 @@ def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     Path
         New ledger location with independent profile configuration.
     """
+    from khufu.adapters.commands.supervision import UserServices
+    from khufu.domain.supervision import Observation
+
+    absent = Observation("not-found", "inactive", "success", "")
+    monkeypatch.setattr(UserServices, "inspect", mock.Mock(return_value=absent))
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     monkeypatch.delenv("KHUFU_PROFILE", raising=False)
@@ -319,8 +324,11 @@ def test_invalid_profile_budget(job: Job, monkeypatch: pytest.MonkeyPatch) -> No
     assert invalid not in json.dumps(refusal), "Leaked invalid setting"
 
 
-def test_prune_foreign_service(state: Path, job: Job) -> None:
-    """A same-name live unit without an owned invocation blocks retention."""
+@pytest.mark.parametrize(
+    ("code", "reason"), [(6, "JOB_ORPHAN"), (10, "JOB_INSPECTION_UNAVAILABLE")]
+)
+def test_prune_foreign_service(state: Path, job: Job, code: int, reason: str) -> None:
+    """Foreign or uninspectable services prevent deletion of terminal history."""
     from khufu.adapters.commands.supervision import UserServices
     from khufu.domain.supervision import Attempt, Observation
     from tests.submission_fixture import snapshot
@@ -328,9 +336,10 @@ def test_prune_foreign_service(state: Path, job: Job) -> None:
     with ledger(state) as store:
         advance(store, job.job, State.CANCELLED)
     before = snapshot(state)
-    foreign = Observation("loaded", "active", "success", "c" * 32)
-    with mock.patch.object(UserServices, "inspect", return_value=foreign) as read:
-        result = _call(6, "jobs", "prune", "--job", _name(job))
+    seen = Observation("loaded", "active", "success", "c" * 32) if code == 6 else None
+    with mock.patch.object(UserServices, "inspect", return_value=seen) as read:
+        result = _call(code, "jobs", "prune", "--job", _name(job))
     read.assert_called_once_with(Attempt(job.job))
-    assert result["error"]["code"] == "JOB_ORPHAN", "Orphan not classified"
+    assert result["error"]["code"] == reason, "Inspection not classified"
+    assert result["error"]["retryable"] is (seen is None), "Wrong retry advice"
     assert snapshot(state) == before, "Foreign service caused a deletion"

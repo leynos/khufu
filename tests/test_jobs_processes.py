@@ -135,7 +135,16 @@ def test_observers_end_independently(
             The child process owned by this test.
         """
         assert binary.endswith("/khufu"), "Unexpected executable"
-        script = "from khufu.console import main; raise SystemExit(main())"
+        script = """
+from unittest.mock import patch
+from khufu.adapters.commands.supervision import UserServices
+from khufu.console import main
+from khufu.domain.supervision import Observation
+
+gone = Observation("not-found", "inactive", "success", "")
+with patch.object(UserServices, "inspect", return_value=gone):
+    raise SystemExit(main())
+"""
         return await launch(
             sys.executable, "-c", script, *args, stdout=stdout, stderr=stderr
         )

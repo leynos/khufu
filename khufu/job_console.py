@@ -56,6 +56,30 @@ def _cancel(directory: Path, store: ControlStore, job: Job) -> Success | Failure
     return jobs.status(job, state)
 
 
+def _retention_refusal(name: str, *, orphan: bool | None) -> Failure:
+    """Distinguish missing inspection evidence from an observed foreign unit.
+
+    Returns
+    -------
+    Failure
+        Only an unavailable inspection permits a retry.
+    """
+    if orphan is None:
+        return Failure(
+            Exit.INDETERMINATE,
+            "JOB_INSPECTION_UNAVAILABLE",
+            "Service inspection unavailable. Job retained.",
+            job_id=name,
+            retryable=True,
+        )
+    return Failure(
+        Exit.POLICY_REFUSAL,
+        "JOB_ORPHAN",
+        "A service without a matching invocation was found. Job retained.",
+        job_id=name,
+    )
+
+
 def _prune(directory: Path, store: ControlStore, job: Job) -> Success | Failure:
     """Apply the explicit single-job retention rule.
 
@@ -65,13 +89,9 @@ def _prune(directory: Path, store: ControlStore, job: Job) -> Success | Failure:
         A tombstone receipt or a refusal for an ineligible job.
     """
     name = jobs.identity(job.job)
-    if lifecycle.orphan_candidate(store, job.job, UserServices(directory).inspect):
-        return Failure(
-            Exit.POLICY_REFUSAL,
-            "JOB_ORPHAN",
-            "A service without a matching invocation was found. Job retained.",
-            job_id=name,
-        )
+    orphan = lifecycle.orphan_candidate(store, job.job, UserServices(directory).inspect)
+    if orphan is not False:
+        return _retention_refusal(name, orphan=orphan)
     if not lifecycle.prune(store, job.job):
         return Failure(
             Exit.POLICY_REFUSAL,

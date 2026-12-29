@@ -609,3 +609,64 @@ scope remains job control with fixture operations. No application deployment is
 claimed. The focused SlipCover job and worker run passed 166 tests. The
 separate listing and registry run passed 204 tests and three snapshots. Full
 gates, predecessor integration and fresh review remain open.
+
+### Assessment 8128040546 and retention safety
+
+At `e81c33a365ec3f5c7216be62c117928d68c629a6` the local record reports nine
+green gates, 1,194 tests and eight snapshots. The audit excluded the
+unpublished local project. Hosted
+[CI](https://github.com/leynos/khufu/actions/runs/52155597632) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52155597609)
+succeeded on that head. These results precede the following changes.
+
+On the old head, an eligible terminal job was deleted when service inspection
+returned no result. The paired foreign-service control already refused
+deletion. Both now preserve an identical logical database snapshot. Missing
+inspection returns retryable `JOB_INSPECTION_UNAVAILABLE` and exit 10. A
+positive foreign observation keeps `JOB_ORPHAN` and exit 6.
+
+The generated controls now require the exact set of 19 outcomes in every
+history. A successful response contributes a checked command or durable state.
+Each failure contributes its actual public diagnostic after checking the exit
+and output channels. This distinguishes observer expiry, a terminal deadline,
+lock contention, conflicting resume keys, definitive failure, ambiguous
+recovery, refusal, cancellation and retention. The model checks storage before
+and after read-only operations and rejected writes, including stale key reuse.
+The focused SlipCover run passed 167 tests. After extracting the refusal
+diagnostic, all 19 command cases passed again. CodeScene reported no new issues
+relative to `f6c0a8a`.
+
+### Installed upgrade and live qualification
+
+Tree `a5d1b738c8b5c6d8be088945968c9021cfdc05d9` produced wheel SHA-256
+`ba8e9411ab82aa6dc62adabbc44dc6dcff8b37acdf8f35a3afcec344219c263e`. The
+isolated witness now verifies an unchanged version 4 database after a refused
+read, opens the writer and runs all five published job examples against the
+migrated job. The protocol probe also passed.
+
+A second run used the actual supervision wheel with SHA-256
+`9e9e456759f4a28224fc8a93a447cd6859b00937b519b094a6ba0132f9c2aa60` to create a
+queued job in a separate private directory. The initial fixture inherited a
+set-group-ID bit from scratch and failed the owner-only permission check.
+Recreating the test directory with mode 0700 resolved that fixture issue.
+Before upgrade, all five installed commands returned `JOB_STORAGE` and exit 6
+without changing the database bytes. The
+[operator procedure](../users-guide.md#upgrade-a-version-4-job-ledger) ran
+twice. The same job remained visible and queued, resume preview succeeded,
+cancellation and pruning succeeded, and the final lookup returned exit 4. The
+fixture directory was removed. The leased receipt is
+`qualification82-retention/upgrade.log`.
+
+The production contender `46487ef334034aeabbd5f150cc9d0f30` reported conflict 5
+while invocation `332d1d96f9224704bff35c82628f144a` survived exits 9 and 130
+before completing successfully. Both units were collected. The pinned Episodic
+and Ghillie control fixtures passed live cancellation and descendant teardown
+with invocations `0929bce5139e48c7bc558e28b5e62a8a` and
+`25abe5e0527a4c129585a602c7e53ab2`, respectively. The lease contains
+`controls225-ba8e94/SHA256SUMS`.
+
+Application-specific effect observation and successful continuation still
+require the future application operations. Cancellation cannot prove ownership
+of a legacy running job without a worker record. It records the request, leaves
+the state running and reports uncertainty. Predecessor integration, fresh gates
+and review remain open.
