@@ -1333,3 +1333,14 @@ M6h adds 178 net Python lines in three Python files and updates the existing
 guide. Across M6 the 17 non-plan files and 1,472 net Python lines remain within
 the reviewed limits, excluding the diagnostic prerequisite. M6i is unchanged
 and remains separate.
+
+### Integrate command, diagnostics and submission updates
+
+Merge `ccb2492` into `4184eb4`. The joined base includes #63 at `453de91`, #61
+at `8b2c6df` and #75 at `82d7b39`. The zero-context patch ID for `khufu` and
+`tests` remains `0cbfec25abfcd2a940967f68c738d859247b691b`. Repeat all nine
+gates. The earlier real systemd receipts apply to their respective wheels. Keep
+local rejection evidence in the separate M6i branch.
+
+Local gates on `2f39cd1f` passed, including 1,276 tests and seven snapshots
+with one worker. The formatter updated this plan.
