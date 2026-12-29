@@ -8,7 +8,7 @@ import pytest
 
 from khufu.adapters import job_history
 from khufu.adapters.ledger import ledger
-from khufu.adapters.ledger_schema import TABLES
+from khufu.adapters.ledger_schema import ARTEFACT_INDEX, TABLES
 from khufu.application.jobs import recover
 from khufu.application.ledger import append
 from khufu.domain import ledger as m
@@ -35,6 +35,11 @@ def test_v1_upgrade(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
             "INSERT INTO jobs VALUES (?,?,?)", (JOB.value, plan.value, env.value)
         )
         db.execute("PRAGMA user_version=1")
+    # Reject an incomplete predecessor before adding any history objects.
+    _unchanged_on_refusal(path, "unsupported ledger schema")
+    require_refusal(tmp_path, "unsupported ledger schema")
+    with contextlib.closing(sqlite3.connect(path)) as db, db:
+        db.execute(ARTEFACT_INDEX)
     _unchanged_on_refusal(path, "unsupported ledger settings")
     with monkeypatch.context() as patch:
         patch.setattr(job_history, "INDEX", "invalid DDL")

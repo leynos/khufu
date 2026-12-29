@@ -506,11 +506,16 @@ The immutable values in `khufu.domain.contract` preserve overlay order and sort
 environment bindings by name. Do not treat successful discovery as a durable
 authorization to use a path.
 
-The v1 schema owns the version, service references, codec pairings, instance
-counts and paired ingress fields. Direct construction of the immutable data
-classes does not validate these rules. Chart bindings describe application
-requirements and carry no Helm execution behaviour. Discovery uses the same
-pure decoder as in-memory validation.
+Use the domain constructors for in-memory requirements. They enforce the v1
+version, service references, codec pairings, instance counts, paired ingress
+fields and lexical path rules. The decoder shares these predicates and
+vocabularies so it can locate an invalid leaf before construction. Direct
+construction raises a fixed ValueError without the rejected value. Preserve the
+distinction between the static types `CheckoutPath` and `ContainerPath` when
+passing requirements to adapters. Their string representations retain the
+original spelling. Only the checkout adapter verifies physical containment.
+Chart bindings describe application requirements and carry no Helm execution
+behaviour. Discovery uses the same pure decoder as in-memory validation.
 
 The filesystem adapter checks containment and translates access failures to
 `SourceError` at the `ContractSource` port. Discovery reports an
@@ -595,6 +600,15 @@ event, discover its evidence with `store.artefacts(event.event)`. Use
 enumerate each environment's references. These four two-digest relations share
 a private reader for child and parent pairs in the closed schema. Use a
 separate reader when ordering depends on sequence, as for events.
+
+For event evidence, `store.artefacts(event_id)` searches the covering
+`artefacts_by_event` index on `(event, digest)`. It returns only matching
+references in digest order. Primary lookup keeps the original `(digest, event)`
+argument order. The index belongs to the initial version 1 schema. A database
+made by an earlier unpublished build without the index fails verification.
+Preserve that database and its sidecars for inspection. Use a fresh private
+directory for a new development ledger. Opening a ledger never silently repairs
+a missing or altered index.
 
 Inventory lookup requires both identities, as in
 `store.lookup(Inventory, resource, environment)`. Two environments can
@@ -732,15 +746,59 @@ has no committed transition to observe. Handle the refusal at the calling
 boundary. Replaying a history must never emit a fresh transition for each
 previously committed change.
 
+### Observing committed job changes
+
+Task 2.2.2 provides durable history and read-only recovery. It emits no
+transition logs, metrics or traces. Lifecycle reporting is deferred to the
+callers that own submission (2.2.3) and worker supervision (2.2.4). Use the
+following boundaries when integrating those callers.
+
+- At submission, the transaction that creates the queued job and associates
+  its scoped key establishes the initial state. Report a new job only after
+  that commit. If the reply is lost, a matching retry returns the existing job
+  identity. A conflicting plan leaves history unchanged. Neither case creates a
+  second queued event.
+- At supervision, start the unit only after the job and attempt are durable.
+  After a lost start reply, reconcile the unit name and recorded invocation
+  identity before classifying the worker. A name match alone cannot establish
+  ownership. Use committed changes from `advance` for lifecycle reporting,
+  including interruption, reconciliation and indeterminate outcomes. A unit
+  exit alone cannot establish whether an external effect completed.
+
+A caller reporting a committed change should use the operation, job digest,
+applicable step and attempt digests, previous and new state, and phase. A
+refused transition or ledger error belongs at the caller as a bounded error
+category. A failed migration leaves the state unavailable to that reader. Keep
+identifiers out of metric labels. Use only bounded states or phases for counts.
+Never report raw inputs, evidence, credentials or exception text. A process can
+exit after commit but before reporting. Recover from the ledger even if a
+notification is missing.
+
 ### Internal job submission
 
-Use `khufu.application.submission.submit` for reservation and replay. The
-caller supplies the registered plan, the submitting descriptor's canonical path
-and a digest of the caller key. For example, both Episodic and Ghillie use
-`("run", "create")`, hashed as `run.create`. Their environment digests keep the
-key spaces independent. The manager evidence is a trusted input from the
-caller. Absent evidence or a mismatch in user or environment returns
-`USER_MANAGER_UNAVAILABLE` before storage access.
+The pure domain module `khufu.domain.submission` owns `Request`, `Manager`,
+`Decision`, `Receipt`, `Refusal` and `decide`. Given a request and the
+previously mapped plan or `None`, `decide` selects creation, replay or conflict
+without reading or writing storage. For a registered plan and a verified
+caller, use the application service as follows.
+
+```python
+from khufu.application.submission import submit
+from khufu.domain.submission import Manager, Request
+
+request = Request(plan, ("run", "create"), key_digest)
+expected = Manager(plan.environment, owner_uid)
+outcome = submit(store, request, expected, observed)
+```
+
+Pass `None` as `observed` when no manager probe result exists. Otherwise pass
+the independently observed `Manager`. The caller supplies the registered plan,
+the submitting descriptor's canonical path and a digest of the caller key. For
+example, both Episodic and Ghillie use `("run", "create")`, hashed as
+`run.create`. Their environment digests keep the key spaces independent. The
+manager evidence is a trusted input from the caller. Absent evidence or a
+mismatch in user or environment returns `USER_MANAGER_UNAVAILABLE` before
+storage access.
 
 A new receipt represents a committed queued job. An identical request returns
 the same job with `created=False`. The injected ledger provides
@@ -755,5 +813,15 @@ use `khufu.cli.submission.acknowledgement` to encode a receipt as `accepted` and
 separately to determine its outcome. A changed plan yields
 `IDEMPOTENCY_CONFLICT` (exit 5). A busy writer returns retryable `LEDGER_BUSY`.
 A uniqueness collision without a resolvable winner returns `LEDGER_INTEGRITY`.
-Both storage failures use exit 7. The service performs no manager probe or
+A missing job or plan, or a job from another environment, returns
+`LEDGER_BROKEN_REFERENCE`. Other transaction failures return `LEDGER_FAILURE`.
+All four storage refusals use exit 7. The service performs no manager probe or
 dispatch and has no public command in this increment.
+
+For `LEDGER_BROKEN_REFERENCE`, stop retries and preserve the ledger. Open
+`read_ledger(directory)` privately. Use `lookup` to follow the `Idempotency`
+record by environment, scope and key digest, then the `Job` by its ID. Verify
+the environment before looking up the `Plan` by plan digest and environment.
+Report only the failure category. Keep paths, keys and record contents private.
+Use the task 1.3.3 logging adapter for supplementary diagnostics when
+available. The ledger remains the evidence for the reservation.

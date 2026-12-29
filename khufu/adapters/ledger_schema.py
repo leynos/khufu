@@ -87,6 +87,7 @@ TABLES: dict[type[model.Record], _Table] = {
 
 
 CURRENT_VERSION = 2
+ARTEFACT_INDEX = "CREATE INDEX artefacts_by_event ON artefacts(event,digest)"
 
 
 def verify(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
@@ -110,6 +111,8 @@ def verify(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
     expected = set(map(_Table.ddl, TABLES.values())) if version else set()
     if version == CURRENT_VERSION:
         expected.update(extension)
+    if version:
+        expected.add(ARTEFACT_INDEX)
     if version not in {0, 1, 2} or actual != expected:
         message = "unsupported ledger schema"
         raise model.LedgerError(message)
