@@ -94,7 +94,7 @@ consumer, registry, consumer adoption, or production dispatch acceptance.
 
 ## Tolerances
 
-Comparison base is `51d5886`. Exclude ExecPlan files from all line and file
+Comparison base is `3255233`. Exclude ExecPlan files from all line and file
 counts. Count Python production and tests as code, configuration separately,
 and prose documentation separately. Limits are net lines, additions minus
 deletions. No configuration change is allowed. No non-ExecPlan documentation
@@ -415,4 +415,16 @@ Merge #90 at `2157bbc` into `1001960`. The zero-context patch ID for `khufu` and
 `0cf63cab0e654296e3358fec5a3c49a6e72d58f3b3f26cda38a8a333dbbf1a9e`. All six
 installed cases passed. Under the same lease root above, replace
 `handover.gHfenvVw` with `handover.sixC6P3t` for this run. The interpreter and
-import paths within the lease were unchanged. Repeat all nine gates.
+import paths within the lease were unchanged.
+
+The comparison moved from `51d5886` to `3255233` to include the updated v10
+reader and its refusal receipt from #90. Against that parent, `85a8a9b` adds
+228 Python lines and removes four across two test files (224 net).
+
+All nine gates listed above exited zero on the integration candidate staged as
+`2cfcf131`. The tests passed 2,714 cases and eleven snapshots. Formatting the
+handover plan was the only change before publishing `3ab07ea`. The parent
+receipt then changed only the refusal plan. Formatting, format checking,
+Markdown lint and Nixie each exited zero on tree `9bc7cb34`, published as
+`85a8a9b`. Both hosted workflows passed there. Compared with the installed
+export `f87fe9d3`, only the two plans differ.
