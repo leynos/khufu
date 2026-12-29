@@ -96,7 +96,7 @@ def test_index_creation_rollback(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A failure after creating the tables must leave version zero intact."""
-    from khufu.adapters import ledger as adapter
+    from khufu.adapters import ledger_schema as adapter
 
     with monkeypatch.context() as patch:
         patch.setattr(

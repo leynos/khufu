@@ -6,20 +6,19 @@ verify a read-only connection and never enter a write transaction.
 """
 
 import contextlib
-import itertools
 import secrets
 import sqlite3
 import typing as typ
 
-from khufu.adapters import control_records, job_history, ledger_schema
+from khufu.adapters import control_records, job_history
 from khufu.adapters.image_records import ImageRecords
 from khufu.adapters.ledger_location import prepare
 from khufu.adapters.ledger_reader import SQLiteReader
 from khufu.adapters.ledger_schema import (
-    ARTEFACT_INDEX,
     CURRENT_VERSION,
     TABLES,
     bind_digest,
+    migrate,
     verify,
 )
 from khufu.domain import ledger as model
@@ -30,8 +29,8 @@ if typ.TYPE_CHECKING:
     import collections.abc as cabc
     from pathlib import Path
 
+    from khufu.domain import submission
     from khufu.domain.jobs import Change
-    from khufu.domain.submission import Request
 
 
 def _busy(error: Exception) -> bool:
@@ -112,7 +111,9 @@ class _Store(SQLiteReader, ImageRecords, Ledger):
                 with _writing(migration=migration):
                     self._db.rollback()
 
-    def find_submission(self, request: Request) -> tuple[model.Job, model.Plan] | None:
+    def find_submission(
+        self, request: submission.Request
+    ) -> tuple[model.Job, model.Plan] | None:
         """Resolve the scoped mapping through its own job and frozen plan.
 
         Returns
@@ -149,10 +150,11 @@ class _Store(SQLiteReader, ImageRecords, Ledger):
         """
         return model.Digest.of(secrets.token_bytes(32))
 
+    @_writing()
     def reserve_submission(
-        self, request: Request, identity: model.Digest
+        self, request: submission.Request, identity: model.Digest, mode: submission.Mode
     ) -> model.Job | None:
-        """Store both halves of a reservation under the caller's writer lock.
+        """Store job, key and execution mode under the caller's writer lock.
 
         Returns
         -------
@@ -165,6 +167,9 @@ class _Store(SQLiteReader, ImageRecords, Ledger):
         job = model.Job(identity, request.plan.plan, env)
         self.insert(job)
         self.insert(model.Idempotency(env, request.scope, request.key, identity))
+        self._db.execute(
+            "INSERT INTO execution_modes VALUES (?,?)", (bind_digest(identity), mode)
+        )
         return job
 
     @_writing()
@@ -286,28 +291,7 @@ def _configure(db: sqlite3.Connection, store: _Store) -> None:
     if version == CURRENT_VERSION:
         return
     with store.transaction(migration=True), _writing(migration=True):
-        _migrate(db, extension)
-
-
-def _migrate(db: sqlite3.Connection, extension: tuple[str, ...]) -> None:
-    """Recheck version under the writer lock before additive migration."""
-    current = verify(db, extension)
-    if current == CURRENT_VERSION:
-        return
-    initial = () if current else (table.ddl() for table in TABLES.values())
-    for statement in itertools.chain(
-        initial,
-        () if current else (ARTEFACT_INDEX,),
-        extension if current < ledger_schema.HISTORY_VERSION else (),
-        (ledger_schema.WORKERS,) if current < ledger_schema.WORKER_VERSION else (),
-        (ledger_schema.WORKER_EVENTS,) if current < ledger_schema.EVENT_VERSION else (),
-        ledger_schema.INSTALL_CONTROLS
-        if current < ledger_schema.CONTROL_VERSION
-        else (),
-        (ledger_schema.IMAGES,),
-    ):
-        db.execute(statement)
-    db.execute(f"PRAGMA user_version={CURRENT_VERSION}")
+        migrate(db, extension)
 
 
 @contextlib.contextmanager

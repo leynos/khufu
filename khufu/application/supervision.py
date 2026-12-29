@@ -9,11 +9,11 @@ from khufu.application.lifecycle import interrupt
 from khufu.application.submission import submit
 from khufu.domain.job_transitions import transition
 from khufu.domain.jobs import State
-from khufu.domain.submission import Refusal
+from khufu.domain.submission import Manager, Mode, Receipt, Refusal, Session, Status
 from khufu.domain.supervision import Accepted, Attempt, Start, Verdict, Worker
 
 if typ.TYPE_CHECKING:
-    from khufu.domain.submission import Manager, Request
+    from khufu.domain.submission import Request
     from khufu.domain.supervision import Observation, Stop
     from khufu.ports.supervision import Supervisor, WorkerStore
 
@@ -136,6 +136,20 @@ def _dispatch(store: WorkerStore, host: Supervisor, attempt: Attempt) -> bool:
     return True
 
 
+def _can_observe(observed: Manager | Session | None, mode: Mode | None) -> bool:
+    """Require a reachable manager and persisted supervision before inspection.
+
+    Returns
+    -------
+    bool
+        False for a confirmed-absence replay or an unresolved owner.
+    """
+    reachable = isinstance(observed, Manager) or (
+        isinstance(observed, Session) and observed.status is Status.REACHABLE
+    )
+    return reachable and mode is Mode.SUPERVISED
+
+
 def supervise(
     store: WorkerStore, host: Supervisor, request: Request, expected: Manager
 ) -> Verdict | Refusal:
@@ -146,10 +160,44 @@ def supervise(
     Verdict | Refusal
         Classified observation or pre-dispatch failure.
     """
-    receipt = submit(store, request, expected, host.probe(request.plan.environment))
+    response = supervise_with_receipt(store, host, request, expected)
+    return response if isinstance(response, Refusal) else response[1]
+
+
+def supervise_with_receipt(
+    store: WorkerStore, host: Supervisor, request: Request, expected: Manager
+) -> tuple[Receipt, Verdict] | Refusal:
+    """Keep admission separate from observation, including during manager loss.
+
+    Returns
+    -------
+    tuple[Receipt, Verdict] | Refusal
+        For example, an exact replay can acknowledge the original job even
+        when the service verdict is unknown.
+    """
+    observed = host.probe(request.plan.environment)
+    receipt = submit(store, request, expected, observed)
     if isinstance(receipt, Refusal):
         return receipt
+    return receipt, _observe_submission(store, host, receipt, observed)
+
+
+def _observe_submission(
+    store: WorkerStore,
+    host: Supervisor,
+    receipt: Receipt,
+    observed: Manager | Session | None,
+) -> Verdict:
+    """Limit effects to the committed owner and the verified session.
+
+    Returns
+    -------
+    Verdict
+        For example, UNKNOWN without inspection on a manager-absent replay.
+    """
     job = receipt.job.job
+    if not _can_observe(observed, store.execution_mode(job)):
+        return Verdict.UNKNOWN
     if receipt.created and not _dispatch(store, host, Attempt(job)):
         return Verdict.UNKNOWN
     current = store.worker(job)
@@ -157,11 +205,11 @@ def supervise(
         # Without a persisted intent, a name is a search key only. An
         # invocation-free worker can classify presence but never prove ownership.
         attempt = Attempt(job)
-        observed = host.inspect(attempt)
+        unclaimed = host.inspect(attempt)
         with store.transaction():
             if store.worker(job) is not None:
                 return Verdict.UNKNOWN
-            return Worker(attempt).classify(observed)
+            return Worker(attempt).classify(unclaimed)
     # A claim changes the job state but can leave the worker row identical.
     prior = recover(store, job).state
     seen = host.inspect(current.attempt)

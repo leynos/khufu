@@ -76,6 +76,8 @@ def test_writers(tmp_path: Path, second: str) -> None:
             keys = db.execute("SELECT environment,scope,key,job FROM idempotency")
             expected = (ENV.value, REQUEST.scope.value, REQUEST.key.value, job)
             assert keys.fetchall() == [expected], "Incorrect winning scope or job"
+            modes = db.execute("SELECT job,mode FROM execution_modes").fetchall()
+            assert modes == [(job, 1)], "Winner missing unique supervised mode"
         winner = outputs.index("created " + job.hex())
         assert plan == Digest.of(variants[winner].encode()).value, "Winner plan changed"
         loser = (

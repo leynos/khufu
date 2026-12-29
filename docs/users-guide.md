@@ -747,6 +747,10 @@ observer does not cancel that service. Without lingering, the last logout can
 stop the user manager after its configured delay. A reboot stops the service. A
 missing unit alone cannot tell you whether the work finished.
 
+The ledger records how Khufu reserved each new job. Repeating a request keeps
+its original ownership, even if manager availability changes. Old jobs without
+a recorded mode remain unclassified. Foreground execution is still unavailable.
+
 These guarantees describe the internal worker. This increment adds no public
 job command or application deployment operation.
 
@@ -823,6 +827,12 @@ confirmed. A definite failure can settle as `failed`. Missing evidence or an
 unavailable continuation leaves the result `indeterminate`. No unresolved
 application operation is replayed automatically.
 
+For a legacy job without a recorded execution mode, cancellation and resume
+leave the job unchanged. A missing service cannot prove that the original
+worker stopped. Even for a completed legacy job, pruning returns `JOB_RETAINED`
+with exit 6 without inspecting a service. The ledger keeps the job history and
+step evidence. Restoring manager access cannot establish missing ownership.
+
 Use `khufu jobs prune --job "$JOB"` to remove one completed job's local detail.
 Omitting the selection or selecting active or uncertain work returns a policy
 refusal. A foreign service returns `JOB_ORPHAN` and exit 6. If Khufu cannot
@@ -831,14 +841,14 @@ inspect the service, it retains the job and reports retryable
 before retrying. Pruning keeps the submission key and shared content. It does
 not remove clusters.
 
-### Upgrade a version 4 or 5 job ledger
+### Upgrade a version 4, 5 or 6 job ledger
 
-Job selection uses a read-only connection. A version 4 or 5 ledger therefore
-returns `JOB_STORAGE` until a writer upgrades it. Finish any active jobs with
-the earlier installation first. Preserve a consistent backup of the private
-state directory, including SQLite side files. Use the same user and
-`XDG_STATE_HOME` as the original installation. Run the following once with the
-Python interpreter from the new Khufu installation.
+Job selection uses a read-only connection. A version 4, 5 or 6 ledger therefore
+returns `JOB_STORAGE` until a writer upgrades it. Finish active jobs with the
+earlier installation first. Preserve a consistent backup of the private state
+directory, including SQLite side files. Use the same user and `XDG_STATE_HOME`
+as the original installation. Run the following once with the Python
+interpreter from the new Khufu installation.
 
 ```bash
 python -I - <<'PYTHON'
@@ -857,11 +867,15 @@ PYTHON
 khufu jobs list --json
 ```
 
-Opening the writer adds any missing version 5 controls and version 6 image
-receipts in one transaction. Reopening does not repeat it. If the writer
-refuses the storage or schema, preserve the original files for diagnosis. Do
-not edit the schema version manually or point an older client at the upgraded
-ledger. For rollback, restore the complete backup with all writers stopped.
+Opening the writer adds any missing version 5 controls, version 6 image
+receipts and version 7 execution modes in one transaction. A version 6 ledger
+only needs the new table. Existing jobs keep their identities and remain
+unclassified. Khufu cannot infer their ownership from old worker records.
+
+Reopening the writer does not repeat the migration. If the writer refuses the
+storage or schema, preserve the original files for diagnosis. Do not edit the
+schema version manually or point an older client at the upgraded ledger. For
+rollback, restore the complete backup with all writers stopped.
 
 ## Frozen image inputs
 

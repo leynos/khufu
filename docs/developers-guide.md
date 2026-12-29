@@ -1080,6 +1080,45 @@ invocation and records a single terminal event. Pending, partial, denied and
 complete service outcomes are distinct. A service outcome alone does not
 establish the application's result.
 
+Version 7 adds a strict `execution_modes` table keyed by job. The existing
+reservation writer inserts the job, scoped key and mode in one transaction. Use
+`store.execution_mode(job)` for ownership. An absent row leaves legacy
+ownership unresolved. A writer adds this table after worker events (version 4),
+cancellation controls (version 5) and image receipts (version 6).
+`ledger_schema.migrate` rechecks the declarations under the writer reservation
+and preserves earlier evidence. Readers never migrate storage. The superseded
+development version 4 mode table is incompatible. Keep a backup and the
+matching reader for rollback. Never change a version marker by hand.
+
+`UserServices.session` classifies local evidence before a start attempt. With
+no session environment or overrides, a missing canonical runtime directory
+provides evidence of absence. A directory that exists but cannot be inspected,
+an unexpected address or a failed manager probe cannot authorize foreground
+work. The detached adapter returns a manager for reachability, an explicit
+session for verified absence and no evidence for unsafe or ambiguous
+observations. New submissions require supervised ownership. An explicit
+`Session` with confirmed absence and matching user and environment can replay
+an existing key through `submit`. It cannot create a job. A missing probe
+result alone does not establish absence. Read the stored mode through
+`LedgerReader`. Supervision returns uncertainty before service inspection when
+a legacy job lacks that mode, even if an old worker record survives.
+Cancellation and resume do not consult systemd without a persisted supervised
+mode. Verified absence allows exact replay through the supervisor without
+dispatch or inspection.
+
+Pruning requires a persisted supervised mode before service inspection and
+again inside the deletion transaction. The first check prevents a service query
+for a legacy job. The second protects direct callers of `prune`. Report missing
+authority as `JOB_RETAINED` even for terminal jobs. Reserve the retryable
+inspection failure for supervised jobs whose service cannot be queried.
+
+Use `supervise_with_receipt` when a caller needs the committed job identity. It
+returns a refusal or a pair containing the receipt and the service verdict.
+Pass the receipt to `acknowledgement` for the client response. An exact replay
+can return the original job ID and `created=false` even when the verdict is
+`UNKNOWN`. This acknowledges admission only. Existing observers can continue
+using `supervise` for the verdict or refusal. Neither path retries dispatch.
+
 Use the same private directory for `ledger(directory)` and
 `UserServices(directory)`. The adapter uses the installed interpreter and the
 local user bus. Use absolute paths containing only letters, digits, slashes,

@@ -13,7 +13,7 @@ from khufu.application.ledger import append
 from khufu.application.supervision import claim, finalize, supervise
 from khufu.domain.jobs import State
 from khufu.domain.ledger import Digest, Environment, Plan
-from khufu.domain.submission import Manager, Refusal, Request
+from khufu.domain.submission import Manager, Mode, Refusal, Request
 from khufu.domain.supervision import (
     Accepted,
     Attempt,
@@ -22,6 +22,7 @@ from khufu.domain.supervision import (
     Stop,
     Verdict,
 )
+from tests.ledger_refusal import remove_worker_extensions
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
@@ -195,17 +196,11 @@ def test_lost_finalizer(host: ManagerFixture, claimed: Attempt) -> None:
         assert not finalize(store, attempt, _ID, success), "Replaced missing fields"
 
 
-def _drop_worker_extensions(db: sqlite3.Connection) -> None:
-    """Remove schema additions shared by the version two and three fixtures."""
-    db.executescript(
-        "DROP TABLE image_receipts; DROP TABLE controls; DROP TABLE worker_events;"
-    )
-
-
 def test_migration(host: ManagerFixture) -> None:
     """Preserve v2 rows across the additive migration and a second open."""
     with contextlib.closing(sqlite3.connect(host.path / "ledger.db")) as db:
-        _drop_worker_extensions(db)
+        db.execute("DROP TABLE execution_modes")
+        remove_worker_extensions(db)
         db.execute("DROP TABLE workers")
         db.execute("PRAGMA user_version=2")
     with ledger(host.path) as migrated:
@@ -275,7 +270,8 @@ def test_previous_worker_schema(host: ManagerFixture, claimed: Attempt) -> None:
     """Reopen a v3 service record without inventing a finalizer event."""
     attempt = claimed
     with contextlib.closing(sqlite3.connect(host.path / "ledger.db")) as db:
-        _drop_worker_extensions(db)
+        db.execute("DROP TABLE execution_modes")
+        remove_worker_extensions(db)
         db.execute("PRAGMA user_version=3")
     event = Stop("signal", "TERM", "b" * 32)
     with ledger(host.path) as migrated:
@@ -390,3 +386,14 @@ def test_denial_without_inspection(host: ManagerFixture) -> None:
         assert _launch(reader, host) is Verdict.DENIED, "Definite denial lost"
         assert recover(reader, attempt.job).state is State.FAILED, "Denial unresolved"
         assert len(host.calls) == 1, "Denied start retried"
+
+
+def test_foreground_replay(host: ManagerFixture) -> None:
+    """Restored manager access cannot transfer a job to a transient unit."""
+    with ledger(host.path) as store:
+        job = store.new_job_id()
+        with store.transaction():
+            store.reserve_submission(_REQUEST, job, Mode.FOREGROUND)
+        assert _launch(store, host) is Verdict.UNKNOWN, "Invented a service outcome"
+        assert not host.calls, "Created an additional execution"
+        assert store.worker(job) is None, "Inserted a service for foreground work"

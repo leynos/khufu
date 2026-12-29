@@ -8,17 +8,18 @@ Retention is always an explicit request for one selected terminal identity.
 import enum
 import typing as typ
 
-from khufu.application.job_controls import SYSTEM_CLOCK, Observers, reconcile
+from khufu.application import job_controls
+from khufu.application.job_controls import Observers, reconcile
 from khufu.application.jobs import recover
 from khufu.domain.job_transitions import transition
 from khufu.domain.jobs import Phase, Run, State
 from khufu.domain.ledger import Digest, Idempotency, Job, Plan
+from khufu.domain.submission import Mode
 from khufu.domain.supervision import Attempt, Verdict, Worker
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
-    from khufu.application.job_controls import Clock
     from khufu.domain.supervision import Observation
     from khufu.ports import supervision
 
@@ -83,7 +84,7 @@ _FINALIZER_GRACE_SECONDS = 5.0
 
 
 def _await_finalizer(
-    store: supervision.ControlStore, owner: Worker, clock: Clock
+    store: supervision.ControlStore, owner: Worker, clock: job_controls.Clock
 ) -> None:
     """Bound the grace period between leader exit and the ExecStopPost receipt."""
     deadline = clock.monotonic() + _FINALIZER_GRACE_SECONDS
@@ -113,7 +114,18 @@ class CancellationOptions(typ.TypedDict, total=False):
     """Provide optional worker inspection and a finalizer clock."""
 
     inspect: cabc.Callable[[Attempt], Observation | None] | None
-    clock: Clock
+    clock: job_controls.Clock
+
+
+def _managed(store: supervision.ControlStore, job: Digest) -> bool:
+    """Authorize systemd observations only for explicitly supervised jobs.
+
+    Returns
+    -------
+    bool
+        False for legacy records even if a worker receipt survives.
+    """
+    return store.execution_mode(job) is Mode.SUPERVISED
 
 
 def cancel(
@@ -133,15 +145,20 @@ def cancel(
         run = recover(store, job)
         if run.state not in {State.QUEUED, State.RUNNING}:
             return run.state
+        if not _managed(store, job):
+            return run.state
         owner = store.worker(job)
         store.request_cancel(job)
         if owner is None:
             return _cancel_unclaimed(store, job, run.state)
     can_stop = owner.invocation and _retained(owner)
     if can_stop and stop(owner):
-        _await_finalizer(store, owner, options.get("clock", SYSTEM_CLOCK))
+        _await_finalizer(store, owner, options.get("clock", job_controls.SYSTEM_CLOCK))
     return _settle(
-        store, owner, run.state, gone=Observers(options.get("inspect")).gone(owner)
+        store,
+        owner,
+        run.state,
+        gone=Observers(options.get("inspect")).gone(owner),
     )
 
 
@@ -183,6 +200,9 @@ def resume(
         The current state or a reconciliation barrier. No effect is replayed.
     """
     job = expected.job
+    if not _managed(store, job):
+        _verify_resume(store, expected)
+        return recover(store, job).state
     owner = store.worker(job)
     gone = owner is None or observers.gone(owner)
     with store.transaction():
@@ -214,6 +234,7 @@ def _retained(worker: Worker | None) -> bool:
 class Inspection(enum.Enum):
     """Describe service ownership independently of a terminal worker result."""
 
+    NOT_SUPERVISED = enum.auto()
     NO_ORPHAN = enum.auto()
     ORPHAN = enum.auto()
     UNKNOWN = enum.auto()
@@ -229,8 +250,10 @@ def inspect_ownership(
     Returns
     -------
     Inspection
-        A missing unit shows no orphan even without a terminal receipt.
+        A missing unit rules out an orphan only for a supervised job.
     """
+    if not _managed(store, job):
+        return Inspection.NOT_SUPERVISED
     owner = store.worker(job) or Worker(Attempt(job))
     seen = inspect(owner.attempt)
     if seen is None:
@@ -249,7 +272,7 @@ def prune(store: supervision.ControlStore, job: Digest) -> bool:
         True only if this request discarded completed history.
     """
     with store.transaction():
-        if store.control(job) == "pruned":
+        if not _managed(store, job) or store.control(job) == "pruned":
             return False
         run = recover(store, job)
         if run.state not in _TERMINAL or unresolved(run):

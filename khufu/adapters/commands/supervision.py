@@ -7,7 +7,7 @@ import typing as typ
 
 from khufu.adapters.commands import _systemctl, _systemd_run
 from khufu.adapters.commands.service_argv import session_address, worker_argv
-from khufu.domain.submission import Manager
+from khufu.domain.submission import Manager, Session, Status
 from khufu.domain.supervision import Accepted, Observation, Start, valid_invocation
 
 if typ.TYPE_CHECKING:
@@ -40,6 +40,63 @@ async def _run(command: cuprum.SafeCmd, seconds: int) -> cuprum.CommandResult | 
         return None
 
 
+def _missing_runtime(runtime: str) -> Status:
+    """Distinguish a missing canonical directory from a hidden session.
+
+    Returns
+    -------
+    Status
+        Only a definite absence can qualify for foreground selection.
+    """
+    try:
+        os.lstat(runtime)
+    except FileNotFoundError:
+        return Status.ABSENT
+    except OSError:
+        return Status.UNKNOWN
+    return Status.UNKNOWN
+
+
+def _manager_status() -> Status:
+    """Verify the canonical user session with a bounded status read.
+
+    Returns
+    -------
+    Status
+        A degraded but reachable manager still owns detached work.
+    """
+    result = asyncio.run(_run(_systemctl("--user", "is-system-running"), PROBE_SECONDS))
+    if result is None:
+        return Status.UNKNOWN
+    reply = (result.exit_code, (result.stdout or "").strip())
+    reachable = reply in {(0, "running"), (1, "degraded")}
+    return Status.REACHABLE if reachable else Status.UNKNOWN
+
+
+def _session_status(uid: int) -> Status:
+    """Check user and bus configuration before contacting the manager.
+
+    Returns
+    -------
+    Status
+        Unsafe for overrides and unknown for inconclusive local evidence.
+    """
+    runtime, bus = session_address()
+    configured = os.getenv("XDG_RUNTIME_DIR")
+    address = os.getenv("DBUS_SESSION_BUS_ADDRESS")
+    unsafe = (
+        not uid,
+        "SYSTEMD_BUS_ADDRESS" in os.environ,
+        configured not in {None, runtime},
+        address not in {None, bus},
+    )
+    if any(unsafe):
+        return Status.UNSAFE
+    if configured is None:
+        return _missing_runtime(runtime) if address is None else Status.UNKNOWN
+    return _manager_status()
+
+
 @dc.dataclass(frozen=True, slots=True)
 class UserServices:
     """Launch the installed interpreter against a trusted private ledger."""
@@ -47,33 +104,31 @@ class UserServices:
     directory: Path
 
     @staticmethod
-    def probe(environment: Digest) -> Manager | None:
+    def probe(environment: Digest) -> Manager | Session | None:
         """Check reachability, for example host.probe(environment).
 
         Returns
         -------
-        Manager | None
-            A degraded manager is still usable.
+        Manager | Session | None
+            A reachable manager, confirmed absence for replay, or no proof.
         """
-        runtime, bus = session_address()
-        if not os.getuid() or os.getenv("XDG_RUNTIME_DIR") != runtime:
-            return None
-        if os.getenv("DBUS_SESSION_BUS_ADDRESS", bus) != bus or os.getenv(
-            "SYSTEMD_BUS_ADDRESS"
-        ):
-            return None
-        result = asyncio.run(
-            _run(_systemctl("--user", "is-system-running"), PROBE_SECONDS)
-        )
-        if not result:
-            return None
-        state = (result.stdout or "").strip()
-        if (result.exit_code, state) in {
-            (0, "running"),
-            (1, "degraded"),
-        }:
-            return Manager(environment, os.getuid())
-        return None
+        session = UserServices.session(environment)
+        if session.status is Status.REACHABLE:
+            return Manager(environment, session.uid)
+        return session if session.status is Status.ABSENT else None
+
+    @staticmethod
+    def session(environment: Digest) -> Session:
+        """Observe local evidence, for example host.session(environment).
+
+        Returns
+        -------
+        Session
+            A missing runtime directory can establish absence only without
+            overrides. Timeout, hidden configuration and access errors cannot.
+        """
+        uid = os.getuid()
+        return Session(environment, uid, _session_status(uid))
 
     def start(self, attempt: Attempt) -> Start | Accepted:
         """Dispatch once, for example host.start(attempt).
