@@ -9,7 +9,7 @@ from khufu.application.lifecycle import interrupt
 from khufu.application.submission import submit
 from khufu.domain.job_transitions import transition
 from khufu.domain.jobs import State
-from khufu.domain.submission import Manager, Mode, Refusal, Session, Status
+from khufu.domain.submission import Manager, Mode, Receipt, Refusal, Session, Status
 from khufu.domain.supervision import Accepted, Attempt, Start, Verdict, Worker
 
 if typ.TYPE_CHECKING:
@@ -160,10 +160,41 @@ def supervise(
     Verdict | Refusal
         Classified observation or pre-dispatch failure.
     """
+    response = supervise_with_receipt(store, host, request, expected)
+    return response if isinstance(response, Refusal) else response[1]
+
+
+def supervise_with_receipt(
+    store: WorkerStore, host: Supervisor, request: Request, expected: Manager
+) -> tuple[Receipt, Verdict] | Refusal:
+    """Keep admission separate from observation, including during manager loss.
+
+    Returns
+    -------
+    tuple[Receipt, Verdict] | Refusal
+        For example, an exact replay can acknowledge the original job even
+        when the service verdict is unknown.
+    """
     observed = host.probe(request.plan.environment)
     receipt = submit(store, request, expected, observed)
     if isinstance(receipt, Refusal):
         return receipt
+    return receipt, _observe_submission(store, host, receipt, observed)
+
+
+def _observe_submission(
+    store: WorkerStore,
+    host: Supervisor,
+    receipt: Receipt,
+    observed: Manager | Session | None,
+) -> Verdict:
+    """Limit effects to the committed owner and the verified session.
+
+    Returns
+    -------
+    Verdict
+        For example, UNKNOWN without inspection on a manager-absent replay.
+    """
     job = receipt.job.job
     if not _can_observe(observed, store.execution_mode(job)):
         return Verdict.UNKNOWN

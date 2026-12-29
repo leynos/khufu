@@ -797,3 +797,39 @@ and 6.25 seconds. Ruff, ty, pinned Pylint and DF12, Nose and CodeScene passed.
 No Python file changed against either parent exceeds 400 lines. The task uses
 594 net Python lines against the new predecessor. Repeat the full gates and
 hosted checks before accepting this integration.
+
+### Preserve the receipt through supervision
+
+The merged rollback test still patched the old index declaration. Retargeting
+the fault to the schema module restored its failed migration and retry checks.
+Tree `92679fab43f423ce372d6f80388c94c329777f4d` passed the nine local gates
+with 1,580 tests and ten snapshots. The CodeScene delta and both hosted jobs
+passed for `8c86141ca71ce41ecae3f8eaf33e8f9c7610c2af`. Those results predate
+the repair for assessment `khufu-86-8c86141-whole`.
+
+The replay control first failed because the supervisor exposed only a verdict.
+Use `supervise_with_receipt` for callers that need the committed identity and
+keep `supervise` as a projection of that same operation. The control checks the
+client acknowledgement directly, including the original job ID, accepted status
+and false creation flag. It also checks the unknown service verdict, unchanged
+ledger and absence of dispatch and inspection. No public command or foreground
+execution was enabled. The user upgrade procedure now covers the read-only
+refusal and writer migration from version 6.
+
+Integrate #86 first with version 7 for execution modes. On the actual joined
+base, #88 must add plan bodies at version 8. Test migration from the actual
+predecessor and identify any stores created by the competing version 7 plan
+branch before integration. Keep incompatible stores isolated and preserve
+backups. Never change version markers by hand. This sequence is a decision, not
+evidence of a completed migration.
+
+The following run passed 102 tests with two snapshots. Scoped Ruff, ty, Pylint
+and DF12 checks passed. The task uses 635 net Python lines against `8812501`.
+Repeat full gates, hosted checks and the installed replay on a manager-absent
+host. EP-M2 and EP-M3 remain outstanding.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_foreground*.py tests/test_supervision_replay.py \
+    tests/test_worker_supervision.py tests/test_submission*.py tests/test_ledger_schema.py \
+    tests/test_ledger_artefacts.py --tb=short
+```

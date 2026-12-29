@@ -1106,6 +1106,13 @@ Cancellation and resume do not consult systemd without a persisted supervised
 mode. Verified absence allows exact replay through the supervisor without
 dispatch or inspection.
 
+Use `supervise_with_receipt` when a caller needs the committed job identity. It
+returns a refusal or a pair containing the receipt and the service verdict.
+Pass the receipt to `acknowledgement` for the client response. An exact replay
+can return the original job ID and `created=false` even when the verdict is
+`UNKNOWN`. This acknowledges admission only. Existing observers can continue
+using `supervise` for the verdict or refusal. Neither path retries dispatch.
+
 Use the same private directory for `ledger(directory)` and
 `UserServices(directory)`. The adapter uses the installed interpreter and the
 local user bus. Use absolute paths containing only letters, digits, slashes,

@@ -839,14 +839,14 @@ inspect the service, it retains the job and reports retryable
 before retrying. Pruning keeps the submission key and shared content. It does
 not remove clusters.
 
-### Upgrade a version 4 or 5 job ledger
+### Upgrade a version 4, 5 or 6 job ledger
 
-Job selection uses a read-only connection. A version 4 or 5 ledger therefore
-returns `JOB_STORAGE` until a writer upgrades it. Finish any active jobs with
-the earlier installation first. Preserve a consistent backup of the private
-state directory, including SQLite side files. Use the same user and
-`XDG_STATE_HOME` as the original installation. Run the following once with the
-Python interpreter from the new Khufu installation.
+Job selection uses a read-only connection. A version 4, 5 or 6 ledger therefore
+returns `JOB_STORAGE` until a writer upgrades it. Finish active jobs with the
+earlier installation first. Preserve a consistent backup of the private state
+directory, including SQLite side files. Use the same user and `XDG_STATE_HOME`
+as the original installation. Run the following once with the Python
+interpreter from the new Khufu installation.
 
 ```bash
 python -I - <<'PYTHON'
@@ -865,11 +865,15 @@ PYTHON
 khufu jobs list --json
 ```
 
-Opening the writer adds any missing version 5 controls and version 6 image
-receipts in one transaction. Reopening does not repeat it. If the writer
-refuses the storage or schema, preserve the original files for diagnosis. Do
-not edit the schema version manually or point an older client at the upgraded
-ledger. For rollback, restore the complete backup with all writers stopped.
+Opening the writer adds any missing version 5 controls, version 6 image
+receipts and version 7 execution modes in one transaction. A version 6 ledger
+only needs the new table. Existing jobs keep their identities and remain
+unclassified. Khufu cannot infer their ownership from old worker records.
+
+Reopening the writer does not repeat the migration. If the writer refuses the
+storage or schema, preserve the original files for diagnosis. Do not edit the
+schema version manually or point an older client at the upgraded ledger. For
+rollback, restore the complete backup with all writers stopped.
 
 ## Frozen image inputs
 

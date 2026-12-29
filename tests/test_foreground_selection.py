@@ -221,7 +221,8 @@ def test_migrated_controls(tmp_path: Path, *, interrupted: bool) -> None:
 
 def test_replay_through_absent_probe(tmp_path: Path) -> None:
     """Route verified absence through the detached adapter without dispatch."""
-    from khufu.application.supervision import supervise
+    from khufu.application.supervision import supervise, supervise_with_receipt
+    from khufu.cli.submission import acknowledgement
     from khufu.domain.supervision import Verdict
     from tests.submission_fixture import pending_job
 
@@ -235,9 +236,18 @@ def test_replay_through_absent_probe(tmp_path: Path) -> None:
             mock.patch.object(UserServices, "inspect") as inspect,
             mock.patch.object(UserServices, "start") as start,
         ):
-            result = supervise(store, UserServices(tmp_path), REQUEST, MANAGER)
+            host = UserServices(tmp_path)
+            result = supervise(store, host, REQUEST, MANAGER)
+            replay = supervise_with_receipt(store, host, REQUEST, MANAGER)
         assert result is Verdict.UNKNOWN, "Exact replay refused"
-        assert store.find_submission(REQUEST) == (original, REQUEST.plan), "Job lost"
+        assert not isinstance(replay, Refusal), "Replay refused"
+        receipt, observation = replay
+        assert observation is Verdict.UNKNOWN, "Invented a service observation"
+        assert receipt == Receipt(original, created=False), "Wrong receipt"
+        response = acknowledgement(receipt)
+        assert response.job_id == "job_" + original.job.value.hex(), "Job lost"
+        assert response.status == "accepted", "Incorrect terminal claim"
+        assert response.result == {"created": False}, "Replay marked as new"
         assert store.execution_mode(original.job) is Mode.SUPERVISED, "Mode changed"
         inspect.assert_not_called()
         start.assert_not_called()
