@@ -148,3 +148,9 @@ coverage against a 96.99% floor. Integrate the test correction and verify the
 new base before implementing the migration. Keep the comparison branch out of
 release evidence. The decision to implement the refusal receipt is approved
 within the existing roadmap. No owner action is required to proceed.
+
+Storage head `2da369d` passed hosted runs 52497048501 and 52497048641.
+Assessment 8181989894 confirmed the three storage milestones on inspection. The
+combined base `ee385b6` passed all nine gates with 2,590 tests and eleven
+snapshots. This removes the coverage blocker for the migration. Live ownership
+and acceptance of the full creation task remain open.
