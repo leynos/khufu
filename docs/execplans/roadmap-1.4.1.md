@@ -1,6 +1,6 @@
 # 1.4.1. Generate Cyclopts registration from command descriptors
 
-Status: Local and hosted gates passed for the 9ffba48 increment. Formal review
+Status: Local and hosted gates passed for the 75def28 increment. Formal review
 and integration after PR #60 lands remain open.
 
 ## Purpose
@@ -385,3 +385,41 @@ Hosted
 head. PR #60 has since advanced. Require its merge first, then verify the
 landed base, integrated head, local gates, required hosted checks and formal
 review before merging this increment.
+
+### Requalification against the import boundary revision
+
+Head `75def282cca99d94736b165f40b31847f9e381f5` integrates parent
+`0675b299f879a721eaedbc3262102650b0702e4c`. Both guide sections survived
+conflict resolution. All nine local gates passed on tree
+`0b0c13b8bfc1c2e7836961dcc4d28a0096af3642`, including 524 tests, one snapshot
+and 145 boundary checks. Audit excluded the unpublished local package.
+[Hosted tests](https://github.com/leynos/khufu/actions/runs/52506002577) and
+[workflow validation](https://github.com/leynos/khufu/actions/runs/52506002823)
+passed. CodeScene found no issues against this parent. Approval 6543698583
+covered the earlier head `17599a7`. Repeat qualification and obtain current
+review after #60 lands.
+
+### Registry review amendment
+
+The lead accepts the architecture review of the remaining checks in
+8120951072. Preserve the existing token tuples and the single parameter
+vocabulary. Allow up to 140 further net Python lines and 50 design lines
+relative to `932477b`, confined to the five registry and test modules and
+design section 5.3. No new dependency or interface.
+
+- Publish a read-only view over a fresh vocabulary dictionary. Attempt to
+  replace an entry and prove the prior meaning remains unchanged.
+- Verify empty, equal and unequal lengths directly. Test both mismatch
+  directions before parser allocation. Remove the alignment guard and require a
+  focused case to fail before the registry reaches the parser.
+- Document classification of effects independently of submission, the module
+  responsibilities and tokenization failures during catalogue construction.
+  Keep validation next to the single catalogue. Run
+  `uv run --locked pytest -q tests/test_registry_validation.py tests/test_command_registry.py`
+  and all nine gates. If registration semantics change, revert this increment
+  and retain the failing example.
+
+The reviewed amendment used 58 net Python lines and 19 design lines. All 68
+focused tests and one snapshot passed. Replacing the immutable vocabulary with
+a mutable mapping, dropping length equality and bypassing preflight validation
+each failed the intended test in an isolated copy.
