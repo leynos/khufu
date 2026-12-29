@@ -1035,3 +1035,22 @@ Python lines for adapting the verified migration and historical fixtures. The
 earlier tree had 1,182 net Python lines relative to `2b1594d`. Recount only
 task changes against the joined predecessor. Keep the 400-line module limit and
 the existing storage and response bounds.
+
+### Verified comparison for the storage migration
+
+On 29 December 2026 the join of PR 85 at `cfd31f3` and PR 86 at `54fdac5`
+produced commit `d2d30c8c022ca4bf051d017d60cc3a6ff72653f6`, tree
+`c7e2ccbaf2ae5898ef1a659999d3d7345dda6c4e`. All nine local gates passed,
+including 1,771 tests and ten snapshots. The 156 focused cases also passed. The
+comparison hashes sorted non-null `sqlite_schema.sql` strings joined by line
+feeds without a terminal line feed using SHA-256.
+
+- Indexed version 6 has 17 entries and digest
+  `8ee9aa43cda19bdad9ba5a71804ff251b582d353a5fcfe06e9e848062180878f`.
+- Migrated and fresh version 7 each have 18 entries and digest
+  `866e74886e2c3ec4efe3253375c3132b3d116d8a62c18516a89feaf6b9c4f09a`.
+
+Only the strict execution modes table was added. Integrity and foreign keys
+were checked. Assign immutable storage version 8 against that comparison.
+Reject either missing prerequisite and the competing version 7 draft before any
+write. The joined candidate still awaits landed dependency qualification.
