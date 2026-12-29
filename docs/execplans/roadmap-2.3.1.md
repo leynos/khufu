@@ -152,7 +152,7 @@ scope.
 - [x] Repair the receipt and builder findings in assessment 8127784989.
 - [x] Repeat installed consumer and builder evidence after these repairs.
 - [x] Repeat full gates, coverage and hosted assessment at `d90ec59`.
-- [ ] Repeat qualification after the padded ignore-rule repair.
+- [x] Repeat warm qualification after the ignore-rule repairs at `2ebc4d9`.
 
 ## Surprises & discoveries
 
@@ -1478,5 +1478,27 @@ Ghillie `bbdfa61` nor `fcd348b` supplied an effective ignore file. This checks
 rule compatibility only. The first refusal controls exposed 16 failures. The
 broader tests then caught a rejected leading `./` exception. After restoring
 that form all 188 focused tests passed. Ruff, ty, Pylint, Nose and staged
-CodeScene checks passed. Repeat full gates, installed consumer qualification
-and hosted checks for this revision.
+CodeScene checks passed. The integrated results follow.
+
+### Warm qualification after normalization repairs
+
+Revision `2ebc4d9` on `4733714` passed the nine gates with 1,607 tests. Hosted
+jobs 162322564604 and 162322564924 passed, including coverage. Assessment
+8177881631 confirmed both parser repairs. The Podman matrix compared 13
+accepted rules against direct exports and refused 17 ambiguous rules. The
+installed CPython 3.14.7 wheel matched all 74 package modules at tree
+`49d9150ad4c04ab62e0be22edc18986551b8adec`. Its SHA-256 was
+`0b7ed07d8a22eec11353d3ca6217ad0a5f3c98bf35549284f631c0a07b0f821f`. The lock
+SHA-256 was `8ba0c4abcdd325940dcbaf4c96265c10af4b1e45bf572407e38d342d4ee4954f`.
+
+The same installed harness built Episodic `93d0a3b` with image ID
+`5f07476edf87cc59d68c461389ff03194e3bbea0f09d1205e95dfa4312deef83`. Pristine
+Ghillie `bbdfa61` failed with builder exit 1 and harness exit 7. No image was
+recorded. Ghillie `fcd348b` built image
+`ed5490fd060f30550243285a201f9ade356f5ed71e51c9fcd2985058583eec8c`. The process
+ran as UID 1000 with no build tools and served HTTP 200. The asynchronous
+driver remained absent. All three ledgers reopened, changed arguments were
+rejected, the controlled tags and container were absent after cleanup and all
+four base digests remained unchanged. The lease retains
+`wheel77-4eb244df/qualification.txt`. Cold builds and installed report-domain
+acceptance remain unqualified.
