@@ -399,12 +399,10 @@ package.
 
 The assessed head was `f5581cbdab17c2c12a55c8680efaf98e690ef0bd` against
 `d2ac7a214064dac583ff5890de0b99d4f6a4581c`. The local suite passed 460 tests.
-Hosted
-[Act Validation](https://github.com/leynos/khufu/actions/runs/52143715311) and
-[CI](https://github.com/leynos/khufu/actions/runs/52143715296) passed on that
-head. PR #60 has since advanced. Require its merge first, then verify the
-landed base, integrated head, local gates, required hosted checks and formal
-review before merging this increment.
+Hosted Act Validation[^1] and CI[^2] passed on that head. PR #60 has since
+advanced. Require its merge first, then verify the landed base, integrated
+head, local gates, required hosted checks and formal review before merging this
+increment.
 
 ### Requalification against the revised package boundary
 
@@ -413,8 +411,31 @@ On parent `0675b299f879a721eaedbc3262102650b0702e4c`, head
 restrictions and the complete diagnostic publication guide. All nine gates
 passed on tree `0cdd56eb8f2a9c220351fb496afd11861c5bef92`, including 527 tests
 and 145 boundary checks. The audit excluded the unpublished local package. Both
-[hosted tests](https://github.com/leynos/khufu/actions/runs/52508572070)
-and
-[workflow validation](https://github.com/leynos/khufu/actions/runs/52508571978)
-passed. CodeScene found no issues against this parent. Requalify after #60
-lands and obtain current formal review.
+hosted tests[^3] and workflow validation[^4] passed. CodeScene found no issues
+against this parent. Requalify after #60 lands and obtain current formal review.
+
+### Formal review of diagnostic fidelity
+
+At `453de91` review 6546709593 identified a lossy normalization and a
+dictionary overwrite. Preserve safe neighbours byte for byte and emit one value
+for each non-sensitive input field. Match on a length-preserving copy and
+splice original ranges. Reserve all sanitized keys before assigning stable
+numbered aliases to collisions in encounter order. Never serialize the original
+key as a disambiguator. Omit sensitive subtrees first. Retain URL masking,
+literal case sensitivity and the conservative decoded fallback.
+
+The existing 1,077 lines against `0675b29` leave 23 for both fixes. Allow 1,240
+net code and fixture lines for the two helpers and independent real handler
+controls. Retain the guide allowance and public event shape. Before repair run
+`uv run --locked pytest -q tests/test_diagnostic_fidelity.py` and require
+failures on changed safe escapes and missing values. Repeat with both input
+orders, nested fields, an occupied alias, repeated matches and a sensitive
+sibling. Revert each fix separately in an export and require the corresponding
+failure. Run the nine gates above and both hosted checks. If handler output
+leaks a registered spelling or drops an unrelated field, withhold publication
+and revert the repair as a unit.
+
+[^1]: <https://github.com/leynos/khufu/actions/runs/52143715311>
+[^2]: <https://github.com/leynos/khufu/actions/runs/52143715296>
+[^3]: <https://github.com/leynos/khufu/actions/runs/52508572070>
+[^4]: <https://github.com/leynos/khufu/actions/runs/52508571978>
