@@ -1664,3 +1664,32 @@ The focused installed protocol case passed with the original 20-second timeout.
 All nine gates then passed on tree `841b0726` with 2,093 tests and ten
 snapshots. The failure and replay establish timing sensitivity. They do not
 determine its cause or qualify a live kind transfer.
+
+### M4. Retain every directory close failure
+
+At `080130d`, the parent opened during journal reservation can fail to close
+after the cleanup intent is committed. A later successful file close can
+overwrite the earlier failure. The empty-directory inspection during release
+can also fail before a later retry appears to succeed. Neither sequence proves
+all descriptors settled.
+
+The file close and every directory close are separate obligations. Make a
+directory failure sticky for the lifetime of the handle. Associate each
+publishing, finishing and scope-check directory with the same handle. A later
+successful file or directory close cannot repair missing evidence. Preserve
+primary exceptions and cancellation. Never retry a descriptor number or allow a
+reconstructed publisher to complete a pending intent.
+
+Run `uv run --locked pytest -q tests/test_archive_directory.py`. Inject a
+one-shot failure before and after the kernel close, independently for each
+stage. Confirm reservation first and check the exact intent after reopening.
+Require retained status, no successful outcome, no double close, no primary
+error replacement and no leaked test descriptors. Require fault-free success.
+In isolated exports remove the sticky state and individual handle bindings.
+Require the corresponding controls to fail before repeating all nine gates,
+installed archive tests and hosted checks.
+
+Allow 260 additional Python lines and 20 guide lines against `080130d`. Keep
+the schema, command surface and reader guard unchanged. On failure withhold the
+repair and leave unresolved intents pending. No new cluster operations or
+production dispatch are authorized by this increment.
