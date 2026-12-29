@@ -5,8 +5,9 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current.
 
-Status: REVIEW REPAIRS IMPLEMENTED. Focused checks and installed qualification
-passed. Full gates and instrumented coverage remain pending on the repair.
+Status: Repair verified at `1bc84d8`. All nine local gates, instrumented
+coverage, installed qualification and both hosted workflows passed. Formal
+review and qualification after the predecessors land remain open.
 
 Branch: `roadmap-2.2.4-local`
 
@@ -250,7 +251,7 @@ rerun from a fresh private state directory.
 - [x] Verify replay without a manager and reject conflicting worker events.
 - [x] Assert both predecessor versions directly after migration failure.
 - [x] Requalify the repaired wheel.
-- [ ] Run the complete verification sequence on the repaired candidate.
+- [x] Run the complete verification sequence on the repaired candidate.
 
 ## Surprises & discoveries
 
