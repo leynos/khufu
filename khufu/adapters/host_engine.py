@@ -81,6 +81,29 @@ def backing(store: Path, mounts: str) -> str | None:
     return types.pop() if len(types) == 1 else None
 
 
+def _configuration(roots: tuple[Path, ...]) -> cabc.Iterator[Path]:
+    """Visit vendor, system, system rootless and user settings in order.
+
+    Yields
+    ------
+    Path
+        Candidate files, with the system root immediately before the user root.
+
+    Raises
+    ------
+    ValueError
+        For a rootless override outside the documented system location.
+    """
+    for index, root in enumerate(roots):
+        yield root / "containers.conf"
+        override = root / "containers.rootless.conf"
+        if index == len(roots) - 2:
+            yield override
+        elif present(override):
+            message = "ambiguous rootless configuration"
+            raise ValueError(message)
+
+
 def settings(roots: tuple[Path, ...]) -> tuple[object, object]:
     """Resolve explicit containers.conf settings in system to user order.
 
@@ -88,15 +111,61 @@ def settings(roots: tuple[Path, ...]) -> tuple[object, object]:
     -------
     tuple[object,object]
         Absent logging and cgroup settings remain unknown.
+
+    Raises
+    ------
+    ValueError
+        For ambiguous or unreadable configuration.
     """
     logging = manager = None
-    for root in roots:
-        path = root / "containers.conf"
+    for path in _configuration(roots):
         if present(path):
-            data = tomllib.loads(read(path) or "")
+            content = read(path)
+            if content is None:
+                message = "unreadable configuration"
+                raise ValueError(message)
+            data = tomllib.loads(content)
             logging = data.get("containers", {}).get("log_driver", logging)
             manager = data.get("engine", {}).get("cgroup_manager", manager)
     return logging, manager
+
+
+def _storage(store: Path) -> bool | None:
+    """Qualify the graph driver independently of the pause process.
+
+    Returns
+    -------
+    bool | None
+        Unavailable if the driver cannot be inspected.
+    """
+    try:
+        driver = graph_driver(store)
+    except OSError, ValueError, sqlite3.Error:
+        return None
+    try:
+        fs = backing(store, read(Path("/proc/self/mountinfo")) or "")
+    except OSError, IndexError:
+        fs = None
+    return preflight.storage(driver, fs)
+
+
+def _configured(roots: tuple[Path, ...], pid: str) -> preflight.Readings:
+    """Apply explicit settings even when a pause scope cannot be read.
+
+    Returns
+    -------
+    Readings
+        Unreadable settings prevent conclusions about either configured value.
+    """
+    try:
+        logging, manager = settings(roots)
+    except OSError, ValueError, AttributeError:
+        return {}
+    result: preflight.Readings = {"LOG_DRIVER": preflight.log_driver(logging)}
+    if pid.isdecimal():
+        group = read(Path("/proc") / pid / "cgroup") or ""
+        result["PODMAN_CGROUP"] = preflight.systemd_manager(manager, group)
+    return result
 
 
 def observe(
@@ -111,19 +180,8 @@ def observe(
     """
     store = Path(env.get("XDG_DATA_HOME", home / ".local/share")) / "containers/storage"
     user = Path(env.get("XDG_CONFIG_HOME", home / ".config")) / "containers"
-    try:
-        logging, manager = settings((*roots, user))
-        driver = graph_driver(store)
-        fs = backing(store, read(Path("/proc/self/mountinfo")) or "")
-        pid = read(runtime / "libpod/tmp/pause.pid") or ""
-        if not pid.isdecimal():
-            return {}
-        group = read(Path("/proc") / pid / "cgroup") or ""
-    except OSError, ValueError, AttributeError, sqlite3.Error, IndexError:
-        return {}
-    return {
-        "PODMAN_ROOTLESS": True,
-        "PODMAN_CGROUP": preflight.systemd_manager(manager, group),
-        "STORAGE": preflight.storage(driver, fs),
-        "LOG_DRIVER": preflight.log_driver(logging),
-    }
+    result: preflight.Readings = {"STORAGE": _storage(store)}
+    pid = read(runtime / "libpod/tmp/pause.pid") or ""
+    if pid.isdecimal():
+        result["PODMAN_ROOTLESS"] = True
+    return result | _configured((*roots, user), pid)

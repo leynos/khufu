@@ -80,16 +80,23 @@ summarizes the observations. Doctor does not apply the suggested fixes.
   `PATH`. Versions and positive resource counters are observations until a
   platform lock qualifies them. An observed value alone does not establish
   compatibility.
+- Pre-release tools produce an unavailable version finding. Use a stable
+  release. Build metadata such as Helm's Git identifier is allowed.
 - For a remote or ambiguous Podman connection, select the local rootless
   engine explicitly outside Khufu. Doctor skips engine queries on a cold store.
-  Do not initialize a store merely to obtain a diagnostic.
+  Unexamined connection or storage drop-ins also prevent the version probe. Do
+  not initialize a store merely to obtain a diagnostic.
 - A missing or unsafe XDG directory requires an existing directory owned by
   the invoking account with safe permissions. Doctor inspects the metadata and
-  available bytes without a test write.
+  available bytes without a test write. An unavailable directory observation
+  can mean a parent denies access. Check traversal permissions before creating
+  any directory. If storage inspection fails, independent logging findings
+  still apply.
 - Manager presence and user bus reachability are separate checks. Missing
-  lingering warns that logout can interrupt jobs. A missing stop delay means
-  the host did not expose the effective value. Never infer logout survival from
-  an unavailable value. Reboot interrupts jobs regardless of lingering.
+  lingering warns that logout can interrupt jobs. An inaccessible linger marker
+  produces `LINGERING_UNAVAILABLE`. A missing stop delay means the host did not
+  expose the effective value. Never infer logout survival from an unavailable
+  value. Reboot interrupts jobs regardless of lingering.
 - PID, inotify, controller and network findings describe local kernel state.
   The default IPv4 route must be enabled on an interface reporting `up`. Doctor
   checks overlay backing storage and reports disabled logging. Ask the host

@@ -3,6 +3,7 @@
 import asyncio
 import os
 import shutil
+import stat
 import tomllib
 import typing as typ
 from pathlib import Path
@@ -11,6 +12,7 @@ from khufu.adapters import host_engine, host_session
 from khufu.adapters.commands import probes
 from khufu.adapters.commands.host import query
 from khufu.adapters.host_files import local, read
+from khufu.adapters.host_metadata import marker
 from khufu.adapters.host_storage import active_store, present
 from khufu.domain.preflight import Evidence, permitted
 
@@ -50,7 +52,12 @@ def _root_settings(root: Path) -> bool | None:
     bool | None
         None if local execution is uncertain.
     """
-    if any(present(root / d) for d in ("containers.conf.d", "containers.rootless.d")):
+    directories = (
+        "containers.conf.d",
+        "containers.rootless.d",
+        "containers.rootless.conf.d",
+    )
+    if any(present(root / d) for d in directories):
         return None
     general = _local_config(root / "containers.conf")
     if general is not True:
@@ -123,9 +130,9 @@ def collect(uid: int, env: cabc.Mapping[str, str]) -> Evidence:
     home = Path(env.get("HOME", ""))
     result = local(uid, home, env)
     runtime = Path(env.get("XDG_RUNTIME_DIR", ""))
-    result["USER_MANAGER_RUNNING"] = Path(
-        f"/run/user/{uid}/systemd/private"
-    ).is_socket()
+    result["USER_MANAGER_RUNNING"] = marker(
+        Path(f"/run/user/{uid}/systemd/private"), stat.S_IFSOCK
+    )
     result["PODMAN_LOCAL"] = local_engine(home, env)
     session: set[str] = set()
     active = None

@@ -1,11 +1,13 @@
 """Observe rootless storage and pause-process identity without joining namespaces."""
 
 import dataclasses as dc
+import stat
 import tomllib
 import typing as typ
 from pathlib import Path
 
-from khufu.adapters.host_files import directory, read
+from khufu.adapters.host_files import read
+from khufu.adapters.host_metadata import directory, marker
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -78,7 +80,8 @@ def default_storage(
         Path(env.get("XDG_CONFIG_HOME", home / ".config")) / "containers/storage.conf"
     )
     try:
-        if present(user):
+        dropins = (root / "storage.conf.d" for root in (*roots, user.parent))
+        if any(map(present, (user, *dropins))):
             return False
         return all(
             _standard_paths(p) for root in roots if present(p := root / "storage.conf")
@@ -166,18 +169,22 @@ def store_state(store: Path, runtime: Path, uid: int, paths: PausePaths) -> bool
         A vanished process yields unknown evidence, a wrong executable false.
     """
     root = runtime / "libpod"
-    if root.is_symlink() or directory(root, uid, private=True) is not True:
-        return False
+    status = directory(root, uid, private=True)
+    if status is not True:
+        return None if status is None else False
     state = root / "tmp"
-    pid = read(state / "pause.pid") or ""
-    if not pid.isdecimal() or not (state / "alive").is_file():
-        return False
-    proc = paths.processes / pid
+    required = (
+        marker(state / "alive", stat.S_IFREG),
+        marker(state / "pause.pid", stat.S_IFREG),
+        marker(store / "db.sql", stat.S_IFREG),
+        marker(runtime / "containers", stat.S_IFDIR),
+    )
+    if not all(required):
+        return None if None in required else False
+    pid = read(state / "pause.pid")
+    if pid is None or not pid.isdecimal():
+        return None
     try:
-        return all((
-            (store / "db.sql").is_file(),
-            (runtime / "containers").is_dir(),
-            pause_identity(proc, uid, paths.executable),
-        ))
+        return pause_identity(paths.processes / pid, uid, paths.executable)
     except OSError:
         return None

@@ -477,7 +477,10 @@ Boolean prerequisite lacking positive evidence. Use `Report.failure_codes` for
 the ordered blocking findings. Worker and foreground checks share the same
 probe selection. The passive store reading must be positive even when cached
 evidence suggests a ready engine. The worker may check the Podman client
-version only after doctor admits it.
+version only after doctor admits it. Compare each tool pin with a fresh release
+reading from the shared doctor decoder. Missing version evidence blocks
+admission and revalidation. Build metadata is permitted, while a pre-release
+sharing the numeric core cannot satisfy a pin.
 
 Use `khufu.domain.bootstrap.confirm_agreement` only for fresh creation. Its
 typed inputs carry public observations. The adapter must independently prove
@@ -777,7 +780,13 @@ checks for journals and changed metadata around the query. The observation is
 advisory evidence for the instant sampled, never a transactional snapshot of a
 running engine. Match the filesystem device to mount information, inspect the
 pause scope, and use explicit log settings. A missing setting cannot be
-replaced with a distribution guess.
+replaced with a distribution guess. Isolate configuration, database and process
+reads so an unavailable graph driver leaves the logging diagnosis intact.
+
+Use `host_metadata.directory` for ownership checks and `host_metadata.marker`
+for typed Linux markers. Only a missing entry proves absence. A failed metadata
+read leaves the observation unavailable. Boolean path predicates remain
+suitable when either result withholds a command or a text reading.
 
 Use `khufu.adapters.host_storage` for passive Podman store admission. It
 recognizes the default rootless layout and the observed Rocky Linux
@@ -818,7 +827,13 @@ command unless an existing session and logind are observable. The effective
 ancestor slices. Querying the daemon risks activation, so report
 `OOMD_UNAVAILABLE` until a non-activating effective observation is qualified.
 Treat ambiguous configuration, including rootless drop-ins, as unavailable and
-withhold Podman entirely.
+withhold Podman entirely. Check both `containers.rootless.d` and
+`containers.rootless.conf.d`, plus `storage.conf.d` at each configuration root.
+For explicit log and manager observations, pass the vendor, system and user
+roots to `host_engine.settings` in that order. Apply the system
+`containers.rootless.conf` after the system `containers.conf` and before the
+user file. A rootless override in an unknown location, an unreadable file or
+invalid syntax prevents qualification.
 
 Run `uv run --locked pytest -q tests/test_doctor*.py` for controlled probes.
 CmdMox is development-only. Separately test an installed wheel with closed
