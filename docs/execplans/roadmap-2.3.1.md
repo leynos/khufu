@@ -100,9 +100,9 @@ build qualification. Reuse those boundaries and keep archive handling out of
 scope.
 
 - Files: review the revised scope below before adding unrelated files.
-- Code: stop above the revised 2,380 net Python lines.
+- Code: stop above the revised 2,900 net Python lines.
 - Configuration: stop above 100 net lines.
-- Documentation: stop above 140 net lines, excluding ExecPlans.
+- Documentation: stop above 160 net lines, excluding ExecPlans.
 - Interface: stop if a second build engine or production extension point is
   required.
 - Dependencies: stop if a new dependency is required.
@@ -1248,3 +1248,80 @@ both extensions before resetting the fixture version. Seven focused checks
 passed, including the independent observer processes, all five published job
 examples, version 4 migration and version 5 rollback. Production schema
 verification remains unchanged.
+
+## Reconcile interrupted image builds and bound ignore syntax
+
+Assessment 8175000632 on `ada2a94` identified a mismatch in Buildah's
+interpretation of plus signs and an event-only settlement path for interrupted
+images. The candidate already adds 2,665 net Python lines and 144 guide and
+design lines against `98d2119`. The lead approved 2,900 and 160 respectively
+before this repair to cover both controls and the atomic receipt update. Keep
+the existing observer boundary. A digest alone cannot recover an image ID.
+
+The preceding local gate log for `8702f5f1` recorded 1,292 tests and eight
+snapshots. Hosted runs 52452905212 and 52452905180 passed on `ada2a94`. Neither
+result qualifies this subsequent change.
+
+Before the fix, five unsupported rules reached staging. The digest-only resume
+case failed on reopening with `image receipt lacks matching history`. Two typed
+completion cases failed because the image observer was missing. With rootless
+Podman 5.8.2, create `foo`, `foo+` and `keep` alongside a Dockerfile containing
+`FROM scratch` and `COPY . /`. Write `foo+` to `.containerignore`. Build once
+from the source and once from the private stage, using a fresh local tag and ID
+file each time. Export without starting the container.
+
+```sh
+podman --remote=false build --quiet --network=none --pull=never --no-cache \
+    -t "$tag" --iidfile "$iid" "$src"
+cid=$(podman --remote=false create --network=none "$tag" /never)
+podman --remote=false export "$cid" | tar -tf - | grep -E 'foo|keep'
+podman --remote=false rm "$cid"
+```
+
+The direct image contained `foo+` and `keep`. The stage lost `foo+`. The new
+matcher refuses that rule. With `foo*` both exports contained only `keep` among
+the probes. Removed all four test tags with `image rm --no-prune` after
+checking the tag against its ID file.
+
+The existing observer now accepts a checked terminal image receipt. Reject a
+different declaration, leave a digest-only observation unresolved and roll back
+the event when saving the receipt fails. Independent readers verified both
+successful and failed outcomes after retrying reconciliation.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_image*.py tests/test_job_controls.py \
+    tests/test_frozen_images.py tests/test_job_migration.py --tb=short
+```
+
+All 123 focused tests passed. Moving local imports to resolve Pylint's local
+variable limit left all 16 recovery checks green. Focused Ruff, ty, Pylint and
+CodeScene delta checks passed. Net changes against `98d2119` are 2,798 Python
+lines and 154 guide and design lines. Repeat full gates, installed consumer
+qualification and review before closing this task.
+
+## Reconcile a competing receipt and reject ambiguous paths
+
+Assessment 8175541611 identified two defects at `958489e`. Both new tests
+failed before repair. The recursive pattern `**/foo` let the freezer omit a
+file below a directory named `line` followed by a newline and `break`. A direct
+rootless Podman 5.8.2 build with that rule, `FROM scratch` and `COPY . /`
+included the file. The exported container from image
+`195e0e2467570548095c7cf5db7a248be78327890f78804f3bce1788a9fd1e00` contained
+the literal newline path. The probe used `--network=none`, `--pull=never` and
+`--no-cache`. After comparing the unique tag with the ID file, remove the
+created container and the tag with `image rm --no-prune`. Both removals
+succeeded and the tag was absent. Staging now refuses newline paths before
+invoking the builder. The earlier real consumer witnesses do not establish
+installed qualification of this revision.
+
+The second test commits a failed receipt and outcome on another connection
+between history and receipt reads. The stale observer ran before repair.
+Recheck the history before offering an image receipt to the observer and retain
+the final check under the writer reservation. This keeps callbacks outside
+transactions. The test verifies the competing commit happened, the stale
+callback was never called and the failed receipt survived.
+
+The preceding focused command passed 125 tests. After extracting the history
+check, all 18 recovery tests passed. Scoped Ruff, ty, DF12 Pylint and staged
+CodeScene checks passed. Net Python growth is 2,873 against `98d2119`. Repeat
+all gates and installed qualification before completion.

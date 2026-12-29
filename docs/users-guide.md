@@ -861,9 +861,10 @@ ledger. For rollback, restore the complete backup with all writers stopped.
 Image builds use a private copy of the selected working directory. Review
 uncommitted and untracked files as well as tracked files. Use the effective
 Podman ignore file to exclude credentials, local caches and unrelated data.
-Khufu keeps the recipe and effective ignore file available to the builder.
-Avoid bracket classes beginning with `!` or `^`. Khufu rejects these ambiguous
-patterns before dispatch.
+Khufu keeps the recipe and effective ignore file available to the builder. Use
+simple globs such as `*.py[cod]` and `**/cache`. Khufu rejects ambiguous
+patterns such as `foo+`, `ab**cd` and `[!a]` before dispatch. Review the
+supported patterns in the developers' guide before changing exclusion rules.
 
 A changed input or damaged copy prevents the queued build from starting. Create
 a new plan for the changed content. If the source or private copy changes

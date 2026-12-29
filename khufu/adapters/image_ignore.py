@@ -71,9 +71,8 @@ def patterns(content: bytes) -> list[tuple[bool, str, re.Pattern[str]]]:
         pattern = line.removeprefix("!").strip("/")
         if any((
             not pattern,
-            "[!" in pattern,
-            "[^" in pattern,
-            "\\" in pattern,
+            re.fullmatch(r"(?:[\w./*? -]|\[[a-zA-Z0-9_]+\])+", pattern) is None,
+            any("**" in part and part != "**" for part in pattern.split("/")),
             ".." in pattern.split("/"),
         )):
             msg = "Unsupported ignore rule"
@@ -91,7 +90,16 @@ def include(relative: str, compiled: list[tuple[bool, str, re.Pattern[str]]]) ->
     -------
     bool
         True by default, including files with no matching rule.
+
+    Raises
+    ------
+    ValueError
+        If a path contains a newline.
     """
+    # Python recursive globs cross newlines that Buildah leaves unmatched.
+    if "\n" in relative:
+        msg = "Unsupported newline in build context path"
+        raise ValueError(msg)
     parts = relative.split("/")
     names = ["/".join(parts[:end]) for end in range(1, len(parts) + 1)]
     for allow, _, matcher in reversed(compiled):

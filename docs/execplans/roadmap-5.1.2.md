@@ -736,3 +736,28 @@ Ruff, ty, Nose and CodeScene passed. The task uses 590 net Python lines against
 `ada2a94`. Foreground execution stays disabled. The live host, ownership,
 interruption, cancellation and integrated reporting obligations remain open.
 Repeat all gates on the repaired candidate.
+
+### Image recovery after integrating 825b65d
+
+[CI](https://github.com/leynos/khufu/actions/runs/52458785073) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52458785084)
+failed on the hosted merge for `48ae6e5c8322d706975fbabb13baa142579781e4`. The
+CI lint and type checks succeeded. Both runs failed the same two image resume
+cases and the concurrent recovery test. The tests need a supervised job to
+enter recovery. Their fixture inserted a bare job with unknown ownership, so
+the legacy guard correctly refused to inspect evidence.
+
+After integrating `825b65dae9907c4b34e87dff83de69d75a92ae8e`, the image
+recovery file reproduced all three failures alongside 15 passes. Reused
+`enqueue_supervised` in the image worker fixture. The ownership guard remains
+unchanged. The following run passed 158 tests including the migrated-job
+refusal controls on tree `af40f0ffdd4e84415adb0c0775a1db6694f04d44`.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_image*.py tests/test_frozen_images.py \
+    tests/test_foreground*.py tests/test_job_{controls,recovery}.py --tb=short
+```
+
+Ruff and ty passed on the fixture. The change remains at 590 net Python lines
+against the new parent. Foreground execution remains disabled. Full gates and
+hosted checks on this integration are outstanding.

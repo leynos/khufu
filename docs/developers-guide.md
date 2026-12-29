@@ -1059,13 +1059,16 @@ exception names it as a literal parent. For example, after `cache/`,
 `!cache/keep.txt` and `!./cache/keep.txt` restore the file and its parent.
 Normalize dot segments before deciding to descend. The pattern `!**/keep.txt`
 alone does not reopen `cache/`. Backslash escapes and parent traversal are
-unsupported. Reject bracket classes starting with `!` or `^` because Buildah
-and Python disagree on class negation. Nested ignore files are ordinary inputs.
-Explicitly exclude `.git` and nested caches when appropriate. Always stage the
-recipe, effective ignore file and their ancestors, even beneath excluded paths.
-Keep the rules unchanged for the builder to apply to `COPY` and `ADD`. Finish
-writing the private copy before hashing it. Verify the source against that
-fingerprint before handing the reservation to the worker.
+unsupported. Use word characters, spaces, dots, hyphens, slashes, `?`, `*` and
+simple bracket lists of ASCII letters, digits and underscores. Use `**` as a
+whole path component. Reject ambiguous expressions such as `foo+` and `[!a]`
+before staging because Buildah and Python disagree on their meaning. Nested
+ignore files are ordinary inputs. Explicitly exclude `.git` and nested caches
+when appropriate. Always stage the recipe, effective ignore file and their
+ancestors, even beneath excluded paths. Keep the rules unchanged for the
+builder to apply to `COPY` and `ADD`. Finish writing the private copy before
+hashing it. Verify the source against that fingerprint before handing the
+reservation to the worker.
 
 Use `khufu.application.images.ImageWorker(owner, locks, timeout)` to bind the
 claimed worker, the ledger directory's `EnvironmentLocks` and the lock wait in
@@ -1101,6 +1104,12 @@ raises `BuildFailedError` on definite process failure. Other exceptions leave
 the outcome unconfirmed. Keep deterministic controls at these boundaries.
 
 ### Recovering image builds
+
+For interrupted builds, supply `Observers(image=...)` with a check that returns
+a terminal receipt for the exact reservation or `None` if uncertain. The
+reconciler derives the event from the receipt and saves both in one
+transaction. Generic observations lack an image ID and cannot settle a reserved
+build. Legacy builds without a receipt retain their existing observation path.
 
 Back up the ledger before migrating to version 6. The writer adds image
 receipts after the version 5 controls and retains worker events and
