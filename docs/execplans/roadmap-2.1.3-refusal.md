@@ -271,3 +271,111 @@ The warm candidate references are Episodic
 `fcd348bb52c7dd934aeca7973ce43e4a443657ae`. These controlled ledger checks did
 not run either application or qualify a live cluster, platform lock,
 publication or adoption. Keep the parent roadmap task open.
+
+### Guard mutation evidence on 29 December 2026
+
+At `e6167597652e3a4b57cc0dae16108d089eb9a1ec` all nine local gates listed above
+passed, including 2,681 tests and 11 snapshots. Hosted runs
+[CI](https://github.com/leynos/khufu/actions/runs/52506312361) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52506312335) both
+succeeded at that head. These results precede the following test repairs for
+[review 8183438706](https://github.com/leynos/khufu/pull/90#issuecomment-8183438706).
+
+Two mutants initially survived. C10 reached an independently illegal failed
+edge when the observer returned no sample. Supply matching samples and require
+zero reads with pending work. C22 reached the final authority check after
+comparing a stale second sample. Count comparisons as well as dispatches.
+Supply a spare valid sample to expose continued dispatch after first-sample
+drift. Verify that neither a later storage error nor a missing insert can
+satisfy an earlier authorization or rollback assertion.
+
+The following selection passed all 159 cases both at source and in a copy
+without the source package using the M3 wheel. The production package tree is
+unchanged. The new tests and documentation require fresh repository gates.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_target_refusal*.py tests/test_target_{worker,verification}.py \
+  tests/test_control_boundaries.py tests/test_job_controls.py --tb=short
+```
+
+For each receipt below, start with a disposable copy of that production tree
+and the indicated test, remove the named check or introduce the stated dispatch
+fault, then run `python -B -m pytest -q --tb=short` with that single node. Each
+of the 69 final runs exited 1 at the stated assertion. The private lease
+`graph.bCFyhCGP/perguard` contains the exact substitutions, individual logs and
+node index `matrix.log` with SHA-256
+`c970f34dca58a6b91ca986c9ae1db56839d7944a85ec1b21be25f4509293d648`. Numbers
+grouped below correspond in order to the listed checks and cases.
+
+#### Claim, lock and persistence boundaries
+
+- C01 removed the local stop check. `test_terminal_owner` detected a worker
+  query before rejection. C02 and C04 removed worker equality and running state
+  respectively. `test_stale_worker` admitted a wrong invocation and a stale
+  worker.
+- C03 removed cancellation and C05 bypassed the first claim.
+  `test_cancel_before_lock` admitted a cancelled owner and opened a lock after
+  cancellation respectively. C06 skipped the second identity check.
+  `test_job_replaced_while_waiting` admitted a changed plan. C07 omitted the
+  lock. `test_exclusion` acquired a competing descriptor.
+- C08 and C09 omitted supervised mode and open control checks. `test_race`
+  lost the expected `TransitionError` on mode replacement and control deletion.
+  C10 removed pending-effect detection. `test_pending` lost that exception. C19
+  removed the first authority check. The same test detected a read.
+- C11 and C22 omitted sample revalidation. `test_race` compared stale first
+  and second samples after control deletion. C20 checked only normal returns.
+  The second observation's `OSError` masked ownership loss. C21 bypassed the
+  claim recheck and a finalized worker escaped rejection on sample two.
+- C12 and C13 removed the last command and refusal checks.
+  `test_last_writer_race` lost `TransitionError` after a matching comparison
+  and detected a stale write after drift.
+- C14 removed receipt readback. `test_readback_failure` lost
+  `TransitionError`. C23 removed receipt insertion. The same test recorded zero
+  saves. C24 omitted the failed edge. The history trigger in
+  `test_atomic_abort` no longer raised `LedgerError`. C25 bypassed refusal
+  persistence and C26 dropped its return value. `test_replay_and_prune`
+  detected a missing receipt and missing failure respectively.
+- C15–C17 removed denial, invocation presence and job presence separately.
+  `test_claim` lost `TransitionError` for each corresponding case. C18 ignored
+  complete job equality. `test_changed_job` accepted another plan.
+
+#### Dispatch and identity boundaries
+
+- D01 skipped the environment digest. `test_wrong_environment` attempted a
+  foreign operation. D02 sampled only once and D07 dispatched twice.
+  `test_exclusion` rejected both operation sequences.
+- D03 and D10 accepted missing first and second observations respectively.
+  `test_missing` lost the refusal. D04 and D05 ignored returned failures in
+  inspection and dispatch respectively. `test_forward_failure` counted one
+  command instead of zero. D06 dispatched on mismatch. `test_replay_and_prune`
+  detected the forbidden command.
+- D08 omitted node verification. `test_single_disagreement` dispatched after
+  independent administrator marker UID drift. D09 omitted comparison with
+  recorded readiness. `test_decoded_replacement` admitted a coherent UID
+  replacement. D11 and D12 bypassed client matching. `test_locked_drift`
+  detected dispatch after fingerprint drift at either sample.
+- F01–F03 removed client path, environment and fingerprint equality one at
+  a time. Each corresponding `test_single_disagreement` counted a command.
+- P01–P07 made `test_invalid_record` accept a relative path, double root,
+  root parent, embedded NUL, wrong basename, traversal and noncanonical
+  spelling respectively. P01 removed both absolute-path predicates together
+  because a single slash root already implies an absolute POSIX path.
+
+#### Receipt integrity
+
+- S01–S06 removed the read checks for a clear control, supervised mode,
+  matching environment, invocation, attempt and newest worker respectively. S20
+  allowed denial. Each corresponding `test_inconsistent_read` lost its expected
+  `LedgerReferenceError`.
+- S07–S12 removed the write checks for a clear control, supervised mode,
+  matching environment, invocation, live worker and newest attempt. S19 ignored
+  zero inserted rows after control deletion. S21 allowed denial. Each
+  `test_inconsistent_write` lost `LedgerReferenceError`. The two denial
+  fixtures inject an otherwise impossible row on a separate test connection to
+  distinguish the query guard from the table constraint.
+- S13 and S16 accepted a wrong attempt and denied caller in
+  `test_invalid_owner`. S14 and S15 accepted matching invalid invocation values
+  on write and read in `test_invalid_invocation`. S17 accepted a stopped caller
+  in `test_stopped_owner`. All five lost `LedgerReferenceError`. S18 permitted
+  insertion outside a transaction in `test_record`, losing the required
+  `LedgerError`.

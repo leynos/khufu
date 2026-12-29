@@ -21,6 +21,18 @@ if typ.TYPE_CHECKING:
     from pathlib import Path
 
 
+_DENY = "UPDATE workers SET denied=1"
+
+
+def _corrupt(path: Path, change: str) -> None:
+    """Inject one inconsistent row before opening a fresh production connection."""
+    with closing(sqlite3.connect(path / "ledger.db")) as db, db:
+        if change == _DENY:
+            # Isolate the query guard from the separate denied-invocation constraint.
+            db.execute("PRAGMA ignore_check_constraints=ON")
+        db.execute(change)
+
+
 def test_record(tmp_path: Path, running: Worker) -> None:
     """A later stop preserves classification until authorized detail removal."""
     job = running.attempt.job
@@ -45,6 +57,7 @@ def test_record(tmp_path: Path, running: Worker) -> None:
     "change",
     [
         "DELETE FROM controls",
+        _DENY,
         "UPDATE controls SET environment=randomblob(32)",
         "UPDATE controls SET pruned=0",
         "UPDATE execution_modes SET mode=2",
@@ -55,8 +68,7 @@ def test_record(tmp_path: Path, running: Worker) -> None:
 )
 def test_inconsistent_write(tmp_path: Path, running: Worker, change: str) -> None:
     """A missing control, stale worker or changed mode invalidates the write."""
-    with closing(sqlite3.connect(tmp_path / "ledger.db")) as db, db:
-        db.execute(change)
+    _corrupt(tmp_path, change)
     before = snapshot(tmp_path)
     with (
         ledger(tmp_path) as store,
@@ -71,8 +83,11 @@ def test_inconsistent_write(tmp_path: Path, running: Worker, change: str) -> Non
     "change",
     [
         "DELETE FROM controls",
+        _DENY,
         "UPDATE controls SET environment=randomblob(32)",
         "DELETE FROM workers",
+        "UPDATE controls SET pruned=0",
+        "UPDATE execution_modes SET mode=2",
         "UPDATE target_refusals SET attempt=2",
         "UPDATE target_refusals SET invocation=lower(hex(randomblob(16)))",
         "INSERT INTO workers SELECT job,2,NULL,0,0,NULL,NULL FROM workers",
@@ -82,8 +97,7 @@ def test_inconsistent_read(tmp_path: Path, running: Worker, change: str) -> None
     """A retained mismatch cannot become an ordinary failure."""
     with ledger(tmp_path) as store, store.transaction():
         store.save_target_refusal(running)
-    with closing(sqlite3.connect(tmp_path / "ledger.db")) as db, db:
-        db.execute(change)
+    _corrupt(tmp_path, change)
     with read_ledger(tmp_path) as reader, pytest.raises(m.LedgerReferenceError):
         reader.target_refusal(running.attempt.job)
 
@@ -110,7 +124,12 @@ def test_invalid_owner(tmp_path: Path, running: Worker) -> None:
     """A missing invocation or a different job cannot borrow the verified claim."""
     other = dc.replace(running.attempt, job=m.Digest.of(b"other"))
     with ledger(tmp_path) as store:
-        for actor in (Worker(running.attempt), Worker(other, running.invocation)):
+        for actor in (
+            Worker(running.attempt),
+            Worker(other, running.invocation),
+            Worker(dc.replace(running.attempt, number=2), running.invocation),
+            dc.replace(running, denied=True),
+        ):
             with pytest.raises(m.LedgerReferenceError), store.transaction():
                 store.save_target_refusal(actor)
         assert store.target_refusal(running.attempt.job) is None, "Claim borrowed"
@@ -139,3 +158,22 @@ def test_stopped_owner(tmp_path: Path, running: Worker) -> None:
         assert store.target_refusal(running.attempt.job) is None, (
             "Stopped owner recorded"
         )
+
+
+def test_invalid_invocation(tmp_path: Path, running: Worker) -> None:
+    """Matching invalid manager identities cannot establish a live claim."""
+    invalid = dc.replace(running, invocation="0" * 32)
+    with closing(sqlite3.connect(tmp_path / "ledger.db")) as db, db:
+        db.execute("UPDATE workers SET invocation=?", (invalid.invocation,))
+    with (
+        ledger(tmp_path) as store,
+        pytest.raises(m.LedgerReferenceError),
+        store.transaction(),
+    ):
+        store.save_target_refusal(invalid)
+    with closing(sqlite3.connect(tmp_path / "ledger.db")) as db, db:
+        db.execute(
+            "INSERT INTO target_refusals SELECT job,attempt,invocation FROM workers"
+        )
+    with read_ledger(tmp_path) as reader, pytest.raises(m.LedgerReferenceError):
+        reader.target_refusal(running.attempt.job)
