@@ -919,3 +919,30 @@ landed. The loader still refuses an unqualified lock. EP-M2 requires the
 populated lock and exact fixture and schema resources. EP-M3 requires installed
 qualification, chart compatibility and CRD coverage. Live cold installation and
 reconciliation belong to 3.1.2.
+
+### Candidate fixture verification on 29 December 2026
+
+Nile Valley PR 213 at `4123db54c0a6ee473e5c3f0a0e86fee39248a3c1` now targets PR
+212 at `8d10643cbbabb467d0e474b3dda2892188e87e5f`. Repeat from an archive of
+that PR 213 revision using the Nile Valley toolchain.
+
+```sh
+uv run --offline --python 3.13 scripts/validate_shared_fixtures.py
+sha256sum fixtures/platform/shared-fixtures*.json
+```
+
+The validator passed. Independent UTF-8 serialization with sorted keys, compact
+separators, literal Unicode and no trailing newline reproduced both files byte
+for byte. The version 1.0.0 fixture comprised 1,564 bytes with SHA-256
+`9f9838fcb5d4e722a463179e6e587ce7b3919065985eb509574163176341d25b`. The
+5,444-byte schema had SHA-256
+`b4961b6de12eae9bfab1c052c3e542be3e544d5c81f16999e51e5f06650cb79d`.
+
+The candidate selects `cloudnative-pg` 0.26.1 and `valkey-operator` 0.0.60. In
+isolated copies, replacing either chart version with 9.9.9 independently
+returned exit 1 at the changed operator version. Khufu revision `8998388` still
+returned `PLATFORM_LOCK_UNAVAILABLE`. The two PRs remain open. Neither the
+chart defaults nor these controls establish deployed versions. Recompute the
+digests after landing and require approved deployment inputs or operator
+release receipts before qualifying either chart. No fixture was vendored or
+promoted.
