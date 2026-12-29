@@ -1672,3 +1672,63 @@ Successful replay and missing attempts stay silent. The private image event
 contains the archive operation, phase, reason and attempt number. Keep paths,
 selectors, command output and exceptions out of the event. Sink failure never
 changes the original result or authorizes cleanup.
+
+## Comparing direct Helm ownership
+
+Use `khufu.domain.releases.permits` for one read of a release's ledger and live
+state. A `Release` scopes the name to the environment digest, namespace and
+application instance. A `Revision` describes the recorded executor and
+immutable chart and image inputs. The observer must establish Flux absence and
+corroborate the exact executor and Helm revision on upgrade. Supply a zero
+revision and absent executor only for confirmed absence. An unavailable
+observation is `None` and always refuses. Labels confer no authority. Do not
+cache the decision or use it as evidence of a lock or authenticated target.
+
+Use `overrides` with the validated contract's `chart.bindings`, a Secret name,
+verified `Imports` and the current scheduling snapshot. It maps declared paths
+to nested values, including the imported tag and pull policy `Never`. It
+reserves declared ingress fields without changing them. Supply the result as a
+final values document over the consumer overlays. Never pass credential
+contents. This pure comparison and projection performs no cluster operation.
+Recheck the target under the worker lock and verify running Pods separately.
+
+### Preview a local chart
+
+Use `khufu.adapters.commands.chart.render` only with a trusted, immutable
+checkout and a sanitized worker environment. Its `Preview` carries a selected
+private client, chart, current import evidence and one release comparison. The
+adapter reuses the release selector checks, refuses conflicting ownership and
+stale scheduling evidence before dispatch, and resolves checkout paths. It
+passes each values filename as a single CSV field because Helm splits
+`--values` even within one argument. An owner-only temporary document contains
+the projected overrides and is removed when the command scope exits.
+
+Supply an independent `Projection` for the expected runtime variable. Its key
+identifies a required direct Secret field. A missing key selects one unprefixed
+whole-Secret import with no explicit variable shadow. Use `DATABASE_URL` and
+`database-url` for the direct Episodic preview, and `GHILLIE_DATABASE_URL` with
+no key for the Ghillie preview. Whole-Secret projection cannot attest to the
+contents of the Secret.
+
+The 30-second `helm template --dry-run=client` probe returns only a digest. The
+manifest adapter uses the locked PyYAML 6.0.3 safe loader at runtime. Before
+construction it rejects aliases, explicit tags, duplicate mapping keys, nesting
+above 64 levels, over 50,000 parser events and renders above 2 MiB. These
+limits apply after capturing Helm output. This extraction requires a single
+application Deployment with one container, the imported image name, `Never`
+pull policy and the exact projection. The adapter binds the release namespace
+and Secret name in `SecretTarget`. An omitted resource namespace inherits the
+Helm release namespace. An explicit namespace must match it.
+
+Use `chart_workload.application_container` only for this preview. It accepts one
+`apps/v1` Deployment without init or ephemeral containers. Reject image
+volumes regardless of their pull policy. The container import evidence does not
+cover an independent volume image. The two qualified chart shapes also allow
+core v1 Services, ServiceAccounts and ConfigMaps, and `networking.k8s.io/v1`
+Ingresses. Refuse other resource types until their workload semantics have been
+checked. A digest covers only the rendered input, before admission or
+controller changes.
+
+A successful preview cannot verify a target, authorize a mutation, or prove
+readiness. Keep child output private. Acquire the actual worker lock and repeat
+authenticated observations before any future install or upgrade.

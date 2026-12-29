@@ -170,6 +170,20 @@ def namespace_query(target: ClusterTarget, namespace: str) -> cuprum.SafeCmd:
     )
 
 
+def _check_release(target: ClusterTarget, namespace: str, release: str) -> None:
+    """Check the shared Helm selectors, for example rejecting option-like names.
+
+    Raises
+    ------
+    ValueError
+        If the release name is invalid.
+    """
+    _check_query(target, namespace)
+    if _invalid_text(release, _LABEL, _RELEASE_LIMIT):
+        msg = "Invalid Helm release"
+        raise ValueError(msg)
+
+
 def release_status(
     target: ClusterTarget, namespace: str, release: str
 ) -> cuprum.SafeCmd:
@@ -180,21 +194,13 @@ def release_status(
     cuprum.SafeCmd
         Namespaced Helm status query.
 
-    Raises
-    ------
-    ValueError
-        Invalid release label.
-
     Examples
     --------
     >>> target = ClusterTarget("/cfg", "kind-test")
     >>> release_status(target, "reports", "ghillie").argv[:2]
     ('status', 'ghillie')
     """
-    _check_query(target, namespace)
-    if _invalid_text(release, _LABEL, _RELEASE_LIMIT):
-        msg = "Invalid Helm release"
-        raise ValueError(msg)
+    _check_release(target, namespace, release)
     return _helm(
         "status",
         release,

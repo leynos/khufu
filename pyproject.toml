@@ -10,6 +10,7 @@ dependencies = [
     "cyclopts==4.25.2",
     "espressoTUI==1.4.0",
     "femtologging==0.2.0b1",
+    "pyyaml==6.0.3",
 ]
 
 [project.scripts]
@@ -21,7 +22,6 @@ dev = [
     "interrogate",
     "pip-audit",
     "ruff==0.17.8",
-    "pyyaml==6.0.3",
     "types-pyyaml",
     "tomli-w==1.2.0",
     "pyright",
