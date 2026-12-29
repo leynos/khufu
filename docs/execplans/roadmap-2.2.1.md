@@ -673,3 +673,29 @@ All nine gates passed, including 906 tests. The published tree is
 [CI](https://github.com/leynos/khufu/actions/runs/52520602170) and
 [Act Validation](https://github.com/leynos/khufu/actions/runs/52520602321)
 passed at `0769735`. Earlier installed evidence remains scoped to its wheel.
+
+### Review amendment for generated transaction histories
+
+At `a4722ef` the orphan and interrupted-write examples use fixed orders.
+Generate valid topological orders as well as invalid permutations. Compare each
+insert with an independent model of the immediate parent constraints, including
+cross-environment references. Require exact successful prefixes. For a
+generated first failure position, including after several successful writes,
+reopen the database independently. Verify the entire committed baseline and
+absence of every new key, with unchanged version and indexes. An uninterrupted
+valid sequence must instead persist every expected record.
+
+Check the documented directory preconditions explicitly. Trusted ancestors must
+remain stable during verification and open. Do not claim concurrent replacement
+protection. Verify the controls on isolated exports by disabling foreign keys,
+committing a partial prefix on failure and bypassing the directory check
+separately. A missing rollback alone can be masked by close. Use the focused
+ledger command above, then repeat all nine gates. Discard mutated copies and
+revert only the test change if the reference model is wrong. This exercise
+checks the actual SQLite adapter. A separate solver model would still need
+these checks to establish correspondence.
+
+CI runs 52521376223 and 52519206109 both reported SlipCover assertion
+rewriting, Node action deprecations and missing post-job cache paths. The
+workflow, dependency manifest and lock are unchanged relative to #66. No
+warning filters or workflow changes are part of this test amendment.
