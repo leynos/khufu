@@ -294,3 +294,17 @@ The [hosted tests](https://github.com/leynos/khufu/actions/runs/52538000338) and
 passed at `237e9cb`. Review identified missing operator guidance. The
 [users’ guide](../users-guide.md) now explains exit 10, inspection of the
 original attempt and why generic evidence cannot settle creation.
+
+### Ordinary observation coverage
+
+At `91e616c` both hosted checks passed. Clarify that reconciliation follows
+resume and that a plain read succeeds even when the waiter returns 10. Extend
+`test_observed_resume` to cover successful deployment and migration
+observations. The observation is retained once. Without a continuation the job
+remains indeterminate. No creation diagnostic is emitted.
+
+`uv run --locked pytest -q tests/test_job_recovery.py::test_observed_resume`
+passed all six cases. In a private export, forcing the readiness hold for every
+deployment failed exactly the three deployment cases, including the success
+case at the unexpected diagnostic assertion. The three migration controls still
+passed.

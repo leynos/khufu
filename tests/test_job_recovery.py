@@ -75,16 +75,13 @@ def test_lost_worker(tmp_path: Path, running: Job) -> None:
         assert result is State.CANCELLED, "Lost service still running"
 
 
-@pytest.mark.parametrize(
-    "case",
-    [(Result.FAILURE, State.FAILED), (Result.AMBIGUOUS, State.INDETERMINATE)],
-)
+@pytest.mark.parametrize("result", [Result.FAILURE, Result.AMBIGUOUS, Result.SUCCESS])
 @pytest.mark.parametrize("effect", [Effect.MIGRATE, Effect.DEPLOY])
 def test_observed_resume(
-    tmp_path: Path, running: Job, case: tuple[Result, State], effect: Effect
+    tmp_path: Path, running: Job, result: Result, effect: Effect
 ) -> None:
     """Persist matching observations exactly once and retire old cancellation."""
-    result, expected = case
+    expected = State.FAILED if result is Result.FAILURE else State.INDETERMINATE
     with ledger(tmp_path) as store:
         intent = dc.replace(FIRST, effect=effect)
         advance(store, JOB, intent)
