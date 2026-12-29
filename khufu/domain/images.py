@@ -37,6 +37,18 @@ class StaleBuildError(ValueError):
     """Refuse execution when either source no longer matches the plan."""
 
 
+class PostBuildDriftError(StaleBuildError):
+    """The stage or original inputs changed after Podman dispatch."""
+
+
+class IdentityUnavailableError(RuntimeError):
+    """Independent inspection did not establish the build identity."""
+
+
+class IdentityMismatchError(RuntimeError):
+    """The inspected image differs from the original build result."""
+
+
 @dc.dataclass(frozen=True, slots=True)
 class Inputs:
     """Explicit target platform, relative recipe path and public build options."""

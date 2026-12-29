@@ -1897,3 +1897,33 @@ The original passed all four local-engine tests again. On tree
 `db92c4e170762c2e61409ca855cd3635e5ada160`, scoped Ruff, ty, Pylint, DF12 lint
 and CodeScene passed. This increment adds 189 net Python lines and 14 guide
 lines. Repeat full gates and installed qualification separately.
+
+### EP-M1 private image diagnostics
+
+Starting at `6a980ac`, the first focused test refused the new sink argument. An
+initial supervisor import also failed the dependency test. Staging now accepts
+a callback with no data, keeping publication in the application. The worker
+reports typed drift and identity failures or a committed build exit. Recovery
+reports an unresolved receipt only after committing its indeterminate result.
+No writer remains open during publication.
+
+The following focused command passed 273 tests.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_frozen_images.py tests/test_image*.py \
+    tests/test_stage_recovery.py tests/test_import_boundaries.py tests/test_job_controls.py --tb=short
+```
+
+The eleven diagnostic cases check empty public channels. The ten build variants
+record the exact event through an independent ledger writer before rejecting or
+raising. They reopen the ledger and exercise recovery for uncertain effects.
+The staging case drives a real failed handshake. Replacing the reason name with
+a constant in an isolated index export failed all eleven cases. The original
+passed. Scoped Ruff, ty, Pylint, DF12, Vulture, Nose and staged CodeScene
+checks passed.
+
+This increment adds 415 net Python lines and 36 guide and design lines. The
+cumulative amendment uses 649 of 650 Python lines and 50 of 80 prose lines
+outside this plan. Keep existing file read and decode exceptions. The internal
+sink is optional. Public dispatch, full gates and renewed installed
+qualification remain separate.

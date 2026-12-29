@@ -3,10 +3,17 @@
 import dataclasses as dc
 import typing as typ
 
+from khufu.application import image_diagnostics
 from khufu.application.job_controls import mutation
 from khufu.application.jobs import record_change, recover
 from khufu.domain.image_receipts import ImageReceipt, Phase
-from khufu.domain.images import BuildFailedError
+from khufu.domain.images import (
+    BuildFailedError,
+    IdentityMismatchError,
+    IdentityUnavailableError,
+    PostBuildDriftError,
+    StaleBuildError,
+)
 
 if typ.TYPE_CHECKING:
     from khufu.domain.ledger import Digest
@@ -21,6 +28,7 @@ class ImageWorker:
     owner: Worker
     locks: mutation_lock.MutationLocks
     timeout: float
+    sink: image_diagnostics.DiagnosticSink | None = None
 
 
 def execute(
@@ -35,20 +43,56 @@ def execute(
     -------
     str | None
         A confirmed ID or definite failure, for example a non-zero Podman exit.
+
+    Raises
+    ------
+    StaleBuildError
+        An input changed before or during dispatch.
+    IdentityUnavailableError
+        Inspection failed to establish an identity.
+    IdentityMismatchError
+        Inspection disagreed with the build receipt.
     """
-    with mutation(store, worker.locks, worker.owner, timeout=worker.timeout) as job:
-        return _dispatch(store, job.job, step, frozen)
+    try:
+        with mutation(store, worker.locks, worker.owner, timeout=worker.timeout) as job:
+            result = _dispatch(store, job.job, step, frozen)
+    except StaleBuildError as error:
+        drift = (
+            image_diagnostics.Reason.COMMAND_DRIFT
+            if isinstance(error, PostBuildDriftError)
+            else image_diagnostics.Reason.PREFLIGHT_DRIFT
+        )
+        image_diagnostics.report(worker.sink, drift, worker.owner)
+        raise
+    except IdentityMismatchError:
+        image_diagnostics.report(
+            worker.sink, image_diagnostics.Reason.IDENTITY_MISMATCH, worker.owner
+        )
+        raise
+    except IdentityUnavailableError:
+        image_diagnostics.report(
+            worker.sink, image_diagnostics.Reason.IDENTITY_UNAVAILABLE, worker.owner
+        )
+        raise
+    if result.phase is Phase.FAILED:
+        image_diagnostics.report(
+            worker.sink,
+            image_diagnostics.Reason.BUILD_EXIT,
+            worker.owner,
+            exit_code=result.exit_code,
+        )
+    return result.identity
 
 
 def _dispatch(
     store: ledger.Ledger, job: Digest, step: Digest, frozen: images.FrozenBuild
-) -> str | None:
+) -> ImageReceipt:
     """Record intent, then the actual image ID reference or definite failure.
 
     Returns
     -------
-    str | None
-        A confirmed ID on success. An interrupted attempt retains its intent.
+    ImageReceipt
+        The committed receipt. Interrupted attempts retain their intent.
     """
     frozen.verify()
     reserved = ImageReceipt.reserve(frozen.plan)
@@ -69,4 +113,4 @@ def _dispatch(
         with store.transaction():
             record_change(store, job, recover(store, job), outcome)
             store.save_image(job, step, completed)
-    return completed.identity
+    return completed

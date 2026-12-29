@@ -660,6 +660,13 @@ copy. Authority binds the acknowledged process, its confirmed loss before
 publication and the pinned private directory identities. No pathname or
 caller-supplied status can authorize removal after supervisor loss.
 
+The owning application boundary publishes private image diagnostics after
+leaving the ledger writer. Typed failures select fixed reasons. A supervisor
+callback carries no command or filesystem data. The transport task can extend
+the same reason table at its own command boundary without repeating a build
+signal. Any later metrics integration belongs at these closed outcomes. No
+metrics provider or public output channel is added.
+
 The adapter owns local tag formatting and the canonical digest of public
 arguments. The domain owns the reserved, dispatching and terminal build
 transitions. The worker commits dispatch before the command. Only a verified

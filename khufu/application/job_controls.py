@@ -10,6 +10,7 @@ import math
 import time
 import typing as typ
 
+from khufu.application import image_diagnostics
 from khufu.application.jobs import record_change, recover
 from khufu.domain.job_transitions import transition
 from khufu.domain.jobs import Effect, Phase, Result, State, TransitionError
@@ -22,7 +23,6 @@ if typ.TYPE_CHECKING:
     from khufu.domain import jobs, supervision
     from khufu.domain.image_receipts import ImageReceipt
     from khufu.domain.ledger import Digest
-    from khufu.domain.supervision import Worker
     from khufu.ports.ledger import LedgerReader
     from khufu.ports.mutation_lock import MutationLocks
     from khufu.ports.supervision import ControlStore
@@ -106,7 +106,7 @@ def _running_job(store: ControlStore, identity: Digest) -> Job:
     return job
 
 
-def _verified(store: ControlStore, owner: Worker) -> Job:
+def _verified(store: ControlStore, owner: supervision.Worker) -> Job:
     """Check the durable attempt, for example _verified(store, worker).
 
     Returns
@@ -132,7 +132,7 @@ def _verified(store: ControlStore, owner: Worker) -> Job:
 def mutation(
     store: ControlStore,
     locks: MutationLocks,
-    owner: Worker,
+    owner: supervision.Worker,
     *,
     timeout: float,
 ) -> cabc.Generator[Job]:
@@ -165,10 +165,10 @@ class Observers:
         cabc.Callable[[supervision.Attempt], supervision.Observation | None] | None
     ) = None
     observe: cabc.Callable[[jobs.Intent], jobs.Observation | None] | None = None
-
     image: cabc.Callable[[ImageReceipt], ImageReceipt | None] | None = None
+    sink: image_diagnostics.DiagnosticSink | None = None
 
-    def gone(self, owner: Worker) -> bool:
+    def gone(self, owner: supervision.Worker) -> bool:
         """Check for verified loss outside the writer transaction.
 
         Returns
@@ -204,7 +204,7 @@ class Observers:
         return change
 
 
-def settled(owner: Worker) -> bool:
+def settled(owner: supervision.Worker) -> bool:
     """Check durable terminal evidence, for example settled(claimed).
 
     Returns
@@ -229,7 +229,7 @@ def _failed(run: jobs.Run) -> bool:
     return any(item and item.result is Result.FAILURE for item in latest.values())
 
 
-def _outcome(run: jobs.Run, owner: Worker | None) -> State:
+def _outcome(run: jobs.Run, owner: supervision.Worker | None) -> State:
     """Choose a safe terminal result when no executor can continue the job.
 
     Returns
@@ -248,7 +248,7 @@ def _outcome(run: jobs.Run, owner: Worker | None) -> State:
 def reconcile(
     store: ControlStore,
     job: Digest,
-    owner: Worker | None,
+    owner: supervision.Worker | None,
     observers: Observers,
 ) -> State:
     """Observe uncertain attempts, for example reconcile(db, job, owner, checks).
@@ -259,12 +259,14 @@ def reconcile(
         The persisted result. A missing observer leaves the effect uncertain.
     """
     run = recover(store, job)
-    changes = _observations(store, job, run, observers)
+    changes, pending = _observations(store, job, run, observers)
     with store.transaction():
         current = recover(store, job)
         if current != run or store.worker(job) != owner:
             return current.state
-        return _settle(store, job, owner, _record_outcomes(store, job, run, changes))
+        state = _settle(store, job, owner, _record_outcomes(store, job, run, changes))
+    image_diagnostics.recovered(observers.sink, owner, state, pending=pending)
+    return state
 
 
 type _Evidence = tuple[jobs.Observation, ImageReceipt | None]
@@ -272,26 +274,28 @@ type _Evidence = tuple[jobs.Observation, ImageReceipt | None]
 
 def _observations(
     store: ControlStore, job: Digest, run: jobs.Run, observers: Observers
-) -> list[_Evidence]:
+) -> tuple[list[_Evidence], bool]:
     """Collect typed observations without holding a SQLite writer reservation.
 
     Returns
     -------
-    list[_Evidence]
-        Evidence in original attempt order, limited to unresolved intents.
+    tuple[list[_Evidence], bool]
+        Ordered evidence and whether an image still lacks an observation.
     """
     changes: list[_Evidence] = []
+    pending = False
     for attempt in run.attempts:
         if attempt.phase is not Phase.NEEDS_RECONCILIATION:
             continue
         intent = attempt.intent
         prior = _pending_image(store, job, intent)
-        # Discard receipts committed after the history read.
         if prior is not None and _history_changed(store, job, run):
-            return []
+            return [], False
         if evidence := _evidence(observers, intent, prior):
             changes.append(evidence)
-    return changes
+        elif prior is not None:
+            pending = True
+    return changes, pending
 
 
 def _history_changed(store: ControlStore, job: Digest, run: jobs.Run) -> bool:
@@ -380,10 +384,7 @@ def _record_outcomes(
 
 
 def _settle(
-    store: ControlStore,
-    job: Digest,
-    owner: Worker | None,
-    run: jobs.Run,
+    store: ControlStore, job: Digest, owner: supervision.Worker | None, run: jobs.Run
 ) -> State:
     """Record the final decision in the same reservation as the evidence.
 

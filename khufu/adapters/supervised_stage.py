@@ -34,6 +34,7 @@ class _Reservation:
     _source: Path
     _settings: Inputs
     _wait_seconds: int
+    _on_refusal: cabc.Callable[[], None] | None
     _spent: bool = False
 
     @property
@@ -76,12 +77,15 @@ class _Reservation:
 
     def discard_partial(self) -> None:
         """Discard once after confirmed abrupt child death."""
-        check(valid=not self._spent and self._task.done(), reason="Writer unconfirmed")
-        self._spent = True
-        check(valid=not self._task.cancelled(), reason="Writer unconfirmed")
-        result = self._task.result()
-        check(valid=result.pid == self.pid and result.exit_code == -signal.SIGKILL)
-        stage_handles.discard_pinned_tree(self._pins)
+        with _staging(self._on_refusal):
+            check(
+                valid=not self._spent and self._task.done(), reason="Writer unconfirmed"
+            )
+            self._spent = True
+            check(valid=not self._task.cancelled(), reason="Writer unconfirmed")
+            result = self._task.result()
+            check(valid=result.pid == self.pid and result.exit_code == -signal.SIGKILL)
+            stage_handles.discard_pinned_tree(self._pins)
 
     async def publish_stage(self) -> Frozen:
         """Release the acknowledgement and verify the completed fingerprint.
@@ -91,24 +95,25 @@ class _Reservation:
         Frozen
             The ordinary verified build input.
         """
-        check(valid=not self._spent)
-        self._spent = True
-        self._pins.verify_lineage()
-        await asyncio.get_running_loop().sock_sendall(self._peer, b"+")
-        check(valid=await self.wait_for_stager() == 0)
-        digest = stage_handles.only(self._pins.owner)
-        self._pins.verify_lineage(digest)
-        nonce = self.pending.parent.name
-        plan = ImagePlan(
-            digest,
-            nonce,
-            self._settings,
-            local_tag(nonce),
-            argument_digest(self._settings),
-        )
-        result = Frozen(self._source, self.pending.with_name(digest), plan)
-        result.verify()
-        return result
+        with _staging(self._on_refusal):
+            check(valid=not self._spent)
+            self._spent = True
+            self._pins.verify_lineage()
+            await asyncio.get_running_loop().sock_sendall(self._peer, b"+")
+            check(valid=await self.wait_for_stager() == 0)
+            digest = stage_handles.only(self._pins.owner)
+            self._pins.verify_lineage(digest)
+            nonce = self.pending.parent.name
+            plan = ImagePlan(
+                digest,
+                nonce,
+                self._settings,
+                local_tag(nonce),
+                argument_digest(self._settings),
+            )
+            result = Frozen(self._source, self.pending.with_name(digest), plan)
+            result.verify()
+            return result
 
 
 @dc.dataclass(frozen=True, slots=True)
@@ -144,7 +149,11 @@ class _Launch:
 
 @contextlib.asynccontextmanager
 async def supervise(
-    source: Path, parent: Path, settings: Inputs
+    source: Path,
+    parent: Path,
+    settings: Inputs,
+    *,
+    on_refusal: cabc.Callable[[], None] | None = None,
 ) -> cabc.AsyncGenerator[_Reservation]:
     """Start one controlled freeze outside the source.
 
@@ -161,24 +170,26 @@ async def supervise(
             pid.set_result(event.pid)
 
     with contextlib.ExitStack() as stack:
-        launch = _Launch()
-        request, directory = launch.prepare(stack, source, parent, settings)
-        token = launch.token.hex
-        listener = stack.enter_context(
-            socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
-        )
-        listener.settimeout(0)
-        listener.bind("\0" + token)
-        listener.listen(1)
-        with cuprum.observe(started):
-            task = asyncio.create_task(stage_child(token).run(capture=False))
+        with _staging(on_refusal):
+            launch = _Launch()
+            request, directory = launch.prepare(stack, source, parent, settings)
+            token = launch.token.hex
+            listener = stack.enter_context(
+                socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+            )
+            listener.settimeout(0)
+            listener.bind("\0" + token)
+            listener.listen(1)
+            with cuprum.observe(started):
+                task = asyncio.create_task(stage_child(token).run(capture=False))
         try:
-            async with asyncio.timeout(launch.connect_seconds):
-                peer = stack.enter_context(await stage_peer.connect(listener, pid))
-                await request.handshake(peer)
-                pins = stage_handles.pin_pending(
-                    stack, request.root, request.nonce, directory
-                )
+            with _staging(on_refusal):
+                async with asyncio.timeout(launch.connect_seconds):
+                    peer = stack.enter_context(await stage_peer.connect(listener, pid))
+                    await request.handshake(peer)
+                    pins = stage_handles.pin_pending(
+                        stack, request.root, request.nonce, directory
+                    )
             handle = _Reservation(
                 pins,
                 task,
@@ -187,6 +198,7 @@ async def supervise(
                 request.source,
                 settings,
                 launch.wait_seconds,
+                on_refusal,
             )
             try:
                 yield handle
@@ -195,3 +207,28 @@ async def supervise(
         finally:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
+
+
+@contextlib.contextmanager
+def _staging(on_refusal: cabc.Callable[[], None] | None) -> cabc.Generator[None]:
+    """Report only a supervisor operation, excluding the caller's own block.
+
+    Yields
+    ------
+    None
+        For example, the initial private workspace handshake.
+
+    Raises
+    ------
+    OSError
+        The underlying operation failed.
+    ValueError
+        Staging evidence was refused.
+    """
+    try:
+        yield
+    except OSError, ValueError:
+        if on_refusal is not None:
+            with contextlib.suppress(Exception):
+                on_refusal()
+        raise
