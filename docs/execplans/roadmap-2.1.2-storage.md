@@ -1,0 +1,341 @@
+# 2.1.2 Persist creation requests and authenticated readiness
+
+Status: APPROVED for execution under the roadmap mandate.
+
+## Purpose / big picture
+
+A supervised worker with a job ID needs to recover exactly the public inputs
+admitted by its caller. An interrupted writer must leave either an unresolved
+intent or a complete authenticated result. Prove these properties with two
+independent SQLite connections and a killed test writer. Deliver this internal
+part of roadmap 2.1.2 on `roadmap-2.1.2-storage`. Leave the roadmap open.
+
+## Constraints
+
+Base on the verified join `roadmap-2.1.2-storage-base` of `f817ef4` and
+`636c1de`. The inspected index tree was
+`2755990b5fe5cda47d8f8ca1046d32f515fa4586`. Record the committed base and
+reconcile differences before starting. Retain every existing ledger shape,
+local filesystem policy, WAL, foreign keys and private file protections.
+Version 9 owns only creation requests and readiness. Reserve version 10 for
+refusal storage and version 11 for later local start. Refuse future schemas.
+Keep production dispatch, public commands, real cluster effects, cleanup,
+adoption, new execution modes and release changes outside this increment.
+
+## Tolerances (exception triggers)
+
+Allow 22 non-plan files and 1,650 net lines across this increment including
+tests and guides. Target 450 lines for migration and codec, 550 for admission
+and reconstruction and 650 for completion and evidence. Keep files within 400
+lines. Split adapter operations by responsibility. Escalate a required schema
+rewrite, a new dependency, altered public behaviour, a missing trust boundary
+or a cumulative overrun to the integration lead before exceeding scope.
+
+## Risks
+
+The fingerprint deliberately excludes the environment name. A query by plan
+alone substitutes another environment. An existing job can have several keys
+under the physical schema. A joined query filtered by the expected scope can
+conceal an extra key. A restart can also see a pruned job with no history.
+Exercise each case independently. A successful child exit or a decoded event
+alone provides no authority to claim a resource.
+
+## Progress
+
+- [x] 2026-12-29. Inspected both parents together and reconciled the storage
+  boundaries with the lead's architecture review.
+- [ ] EP-M1. Prove exact additive migration and bounded representation.
+- [ ] EP-M2. Prove atomic admission and reconstruction by claimed job.
+- [ ] EP-M3. Prove atomic authenticated completion and installed recovery.
+
+## Surprises & discoveries
+
+`khufu/domain/environment.py` hashes the version, platform, node and effective
+configuration. `khufu/application/creation_job.py::request` separately hashes
+the ASCII name. The plans primary key is (plan, environment). The idempotency
+primary key is (environment, scope, key), with a foreign key to job and
+environment. The existing `find_submission` checks the forward link only. The v8
+`plan_body` validates the complete application projection. Creation bytes
+cannot satisfy that contract. The existing `_finish` records ambiguity which
+leaves an indeterminate attempt. It cannot precede a success observation.
+
+## Decision log
+
+- 2026-12-29. Keep existing request and scope digests. Store the name
+  separately and bind the request to its job and hashed key. Preserve the v8
+  table and its codec unmodified. Reserve successful completion for an
+  authenticated service call while the creation attempt remains open.
+- 2026-12-29. Retain immutable creation evidence through terminal detail
+  pruning. A retained record never authorizes fresh execution. Never use a
+  recorded identity alone to authorize future mutations.
+
+## Outcomes & retrospective
+
+Only the joined-tree investigation is complete. Record each failing control,
+repair, gate result and remaining prerequisite here. No host qualification or
+implemented migration is claimed.
+
+## Context and orientation
+
+Read `docs/contents.md`, `docs/repository-layout.md`, the 2.1.2 ExecPlan
+sections EP-M2a through EP-M2b3 and the 2.4.1 ExecPlan migration evidence. In
+`khufu/adapters/ledger_schema.py`, verification compares exact declarations and
+the version marker in one snapshot. Migration repeats verification under the
+writer lock. The application owns transitions through `recover` and
+`record_change` in `khufu/application/jobs.py`. The worker currently claims a
+job without dispatching it. Keep this behaviour.
+
+## Conformance basis
+
+Roadmap 2.1.2 requires 1.2.1 and 2.1.1. Design sections 8.2 and 8.3 govern
+rootless creation and target identity. Sections 11.1 and 11.2 govern storage
+and scoped replay. Preserve 2.2.1 ledger, 2.2.3 submission, v7 execution modes
+and v8 application plans. Treat the joined branches as candidate evidence until
+their prerequisites land. Future live observations remain governed by the
+parent 2.1.2 plan and 2.1.3.
+
+## Verification plan
+
+### Abstract model
+
+Let E hash the ASCII name, P hash the creation encoding, S hash the canonical
+operation `environment.create`, K be the caller key digest and J the job.
+Admission commits (E,P) and (E,S,K) mapping to J together with the request and
+supervised mode. Readiness adds one canonical identity B, its digest D,
+inventory (D,E) and an outcome referring to D for J's unique open intent.
+
+### Invariants and lemmas
+
+Rebuilding the pinned request from the name and comparing every encoded byte
+determines the same typed inputs. Checking E binds the omitted field. Exactly
+one reverse mapping plus the forward lookup binds K, S and J. The reserved
+writer serializes racing submissions and cancellation. Rechecking the same
+worker, intent and cancellation under that lock excludes stale completion.
+SQLite rollback makes each write prefix invisible to an independent reader. A
+repeated receipt grants no second effect.
+
+### Trusted assumptions
+
+Trust SQLite transaction semantics on supported local storage, the existing
+digest implementation and the packaged candidate pins. The authorized caller
+must authenticate external observations and retain the environment and creation
+locks. A storage test cannot prove journal completeness, absence or live target
+ownership.
+
+### Methods per obligation
+
+Use Hypothesis for canonical reconstruction, cross-environment substitutions
+and key variation. Use pytest for migration and failure injection, independent
+processes for crash recovery and pytest-bdd for the service boundary. Mutate
+one guard at a time in isolated leased copies and require the corresponding
+assertion to fail. Restore the original and rerun. No skipped required checks.
+
+### Formal verification decision
+
+The proof depends on actual SQLite isolation and authenticated observations.
+Exercise those boundaries directly. No new Rust extension or solver is needed.
+
+### Suggested BDD features
+
+Given two admitted environments with identical platform bytes and caller key,
+when one worker is cancelled before completion, then only its peer can commit
+the matching identity and inventory. Reopening must recover the same result.
+
+## Plan of work
+
+### EP-M1. Install exact v9 storage
+
+Start with failing migration and codec tests. Name the v8 threshold separately
+and guard both expected declarations and installation of `PLAN_BODIES` at 8.
+Add two strict tables at 9. Key creation requests by job with environment,
+plan, scoped key digest, ASCII name and canonical request bytes. Reference jobs
+by (job, environment) and plans by (plan, environment). Key readiness by
+environment with a unique originating job, identity bytes and resource digest.
+Enforce the originating request pair and inventory pair with exact foreign keys
+and corresponding unique parent keys. Constrain digest lengths to 32. Never
+synthesize rows for legacy jobs. Verify all cross-record equalities again on
+reads, even where individual foreign keys pass.
+
+Use BLOBs with SQL byte bounds before projection, including the 1–49 byte name,
+1–16,384 byte request and existing 16 KiB identity limit. Check storage class
+before fetching. Never filter corruption into apparent absence. Build a pure
+pinned constructor beside `freeze` sharing its resolved defaults, without
+simulating doctor readings. Compare its encoding exactly with stored bytes
+before returning. Reuse `identity_codec.encode` and `decode` for B. Reject
+malformed, extra, duplicate, reordered, wrong-version and oversized bytes even
+with a matching digest. Distinguish an in-bound invalid body from an over-limit
+one. Never persist credential material, raw keys or streams.
+
+Test fresh creation, exact v1–v8 upgrades, repeated opening, read-only refusal
+of old versions, concurrent migration between marker and declaration reads, two
+altered declarations, future markers and rollback after the first new table.
+Reopen v8 fixtures with independent application plans in two environments and
+prove their original bytes and mode rows survive. Update older fixture builders
+to drop v9 additions in child-first order before lowering markers. Preserve
+existing v7 and v8 refusal controls.
+
+### EP-M2. Admit and recover the same job
+
+Use the existing host admission and manager selection before reserving a
+writer. Factor the transaction-local reservation from application submission so
+typed creation uses the same decisions and collision reread. No nested
+transactions. Validate the typed candidate before mutation. For a new key,
+ensure environment and scoped plan references, job, mapping, supervised mode
+and request commit together. Roll back on any failure including a late typed
+refusal. Resolve conflicts before adding references. Replay verifies the
+original request without adding history or starting a worker. Reject missing
+legacy evidence without backfilling. Preserve generic submissions.
+
+On reconstruction by job, require one request, one supervised mode and one
+mapping across all scopes for that job. Limit the reverse lookup to two rows.
+Compare job, environment, plan, scope and key through `creation_job.request` and
+`find_submission`. Restore stored digests with the adapter codec. Require the
+current claimed worker, running state and no cancellation or pruning for
+executable work. Repeat these checks in the intent transaction. Keep receipt
+replay separate from work authorization. Test concurrent identical submissions,
+a conflicting plan, missing links, wrong scope, aliased keys, changed job,
+legacy mode, stale invocation, cancellation and cross-environment swaps. Remove
+the reverse uniqueness check and require the alias test to fail.
+
+### EP-M3. Commit authenticated readiness once
+
+Keep the existing ambiguous exit path. Add a separate internal service for the
+still-open running attempt. Require confirmed prior absence, matching rootless
+backend, full container ID tied to the exact supervised invocation and complete
+creation window, and two independently authenticated observations. Bind
+evidence to the claimed job and attempt. Require the existing window checks and
+`bootstrap.confirm_agreement`. Accept no standalone boolean, caller-supplied
+identity or child status as authorization. Collect external evidence under the
+mutation locks before reserving the writer. Exercise with test-owned evidence
+only. If the origin cannot be substantiated, leave the attempt unresolved or
+follow the established ambiguous path.
+
+Inside one writer transaction reconstruct and recheck the claim and request.
+Recover exactly one open intent and compare the entire expected intent from
+`_begin`, including step, attempt, inputs, observer and no-replay policy.
+Reject any intervening cancellation, replacement or existing ready record.
+Insert inventory, immutable readiness and the success observation through
+`record_change` with D as evidence. Record the legal succeeded transition in
+the same transaction. Read back the bound identity before commit. No external
+calls inside that transaction. Never overwrite or adopt a collision.
+
+Kill a child writer at each persisted prefix and after commit, synchronize
+using test-owned barriers and assert each barrier was reached. Reopen from
+another process and verify intent, history, event, inventory and ready bytes
+together. Vary origin, worker, immutable fields, marker, CA, endpoint, image,
+backend and cancellation independently. Mutate the claim recheck and split the
+transaction in separate copies. Require stale-claim and crash tests to fail.
+Check retained identity after pruning and refuse execution. Exercise a
+generated canary through typed rejection and scan database, WAL, journal and
+captured diagnostics for raw, escaped and encoded forms with a leaking control.
+
+## Milestones and plateaus
+
+Commit the reviewed plan first. Gate each milestone in order. EP-M1 provides
+verifiable storage, EP-M2 recovers authorized work and EP-M3 demonstrates
+atomic completion. Update this plan after each checkpoint. Keep one reviewable
+increment against the joined base and leave production wiring to a successor.
+
+## Concrete steps
+
+From the dedicated worktree root run focused checks as each test file exists.
+Capture commands and statuses under the lease with pipeline failure enabled.
+
+```sh
+git branch --show-current
+git rev-parse HEAD HEAD^{tree}
+.venv/bin/python -m pytest -q tests/test_ledger_schema.py tests/test_plan_storage.py tests/test_creation_storage.py
+.venv/bin/python -m pytest -q tests/test_creation_submission.py tests/test_submission_idempotency.py
+.venv/bin/python -m pytest -q tests/test_creation_readiness.py tests/test_creation_recovery.py tests/test_bootstrap.py
+.venv/bin/python -m pytest -q tests/test_environment_create_bdd.py tests/test_identity_codec.py
+git diff --cached --check
+```
+
+Have the candidate gate runner execute sequentially with separate logs.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+make test
+make audit
+make markdownlint
+make nixie
+```
+
+## Validation and acceptance
+
+Build the exact staged tree in a leased checkout using
+`uv build --wheel --out-dir "$lease/dist"`. In a clean Python 3.14 environment
+install the locked dependencies and wheel. Copy the focused tests and fixtures
+outside the checkout and repeat the commands with the installed interpreter and
+`--import-mode=importlib`. Assert package paths resolve inside that environment
+and compare installed package bytes to the wheel. Record the wheel digest,
+candidate tree, migration signatures and substantive assertions. Retain
+existing Episodic and Ghillie plan digest witnesses, running
+`tests/test_plan_digest.py` against the installed package. Report source and
+installed evidence separately. No live consumer, cluster or release claim.
+
+## Idempotence and recovery
+
+Retry only after reopening and resolving the scoped mapping. Never replay a
+kind effect. Before migration preserve a consistent private SQLite backup with
+writers stopped. On migration failure verify the prior schema and rows before
+retrying. Older binaries must refuse v9. Roll back by restoring the verified
+backup only when no later committed work would be discarded. Otherwise retain
+the ledger and repair forward.
+
+## Artefacts and notes
+
+Record bounded receipts with exact revisions, command exits, wheel SHA-256,
+consumer fixture revisions and failing mutation names. Keep private databases,
+credentials and unbounded output outside repository evidence.
+
+## Interfaces and dependencies
+
+Use narrow typed creation methods on the existing SQLite adapter and a
+creation-specific port extending the required ledger and control operations.
+Keep SQL in adapters, pure codecs in domain and all authorization decisions in
+application services. Document reuse and retention in the developers' guide and
+update design section 11.1. Keep the public surface unchanged.
+
+## Revision note
+
+Initial draft incorporates the joined v8 declarations, independent environment
+binding and the lead's atomic readiness review. Live authorization and dispatch
+remain separate work.
+
+## Reviewed amendments for implementation
+
+Under the environment mutation lock, before recording a new effect intent,
+check within the writer for ready identity or another unresolved creation for
+the same environment. Refuse either collision even for distinct scoped keys.
+Test two competing jobs, including a killed initial worker. Never defer the
+first collision check until after an external action. Preserve predecessor
+aliases. Reject ambiguous reverse lookups across every scope without imposing
+global uniqueness on the predecessor idempotency table.
+
+Require an exact unique job and environment pair on creation requests. Check
+that inventory has an exact parent key for the proposed foreign key. Include
+the exact declaration of any required new unique index in verification,
+migration rollback and missing or non-unique replacement controls. Exercise
+real inserts followed by `PRAGMA foreign_key_check`.
+
+Pruning removes worker and history rows. Do not reference disposable rows from
+retained readiness. Before pruning require matching success and evidence. After
+explicit pruning permit read-only identity via the retained job, request and
+inventory. Missing history without a tombstone is corruption. Never infer an
+executable claim from retained readiness. Test a crash after success but before
+worker finalization. A late finalizer and reconciliation must preserve the
+result without repeating observation or creation. Refuse late success after
+interruption or an ambiguous outcome. Check running state, current claim,
+cancellation, pruning, job and intent inside the completion writer.
+
+The joined base commit is `11b3a8767d8730fae978117509884f62ce5c106c`. All nine
+gates passed, including 2,372 tests and 11 snapshots. The join qualifies the
+job history import and uses a compiled digest pattern to avoid duplicate code.
+The worker-loss controls now patch the qualified call. Both failed on the stale
+target and passed after the repair. No ledger semantics changed. The lead
+accepts the amended plan and the stated limits. This is a comparison branch.
+Reconcile both independently reviewed parents before merge.
