@@ -529,6 +529,21 @@ original intent unresolved. Recover through `lifecycle.resume` without
 repeating the command. Neither path establishes ownership. The public command
 remains unavailable pending authenticated verification and safe cleanup.
 
+Use `khufu.adapters.creation_origin.matches_create` only for private journal
+evidence from one supervised creation. Supply the expected UID, verified Podman
+executable, unit, invocation and independently inspected full container ID. The
+adapter compares one newline-terminated JSON object in at most 8 KiB. It
+requires the selected event and process fields plus the observed journal
+metadata for boot, cursor, sequence number and sequence ID, and both clocks. A
+missing executable, duplicate field, unexpected payload or second event makes
+the evidence unusable. Never include event contents in diagnostics.
+
+The future live reader must establish cursor continuity and complete delivery
+before setting `complete=True`. Select every container create in the window for
+that invocation. Filtering by the desired ID would hide a conflicting creation.
+A matching record establishes neither prior absence nor ownership. Keep the
+bootstrap checks and environment lock independent of this decoder.
+
 Use `khufu.domain.bootstrap.confirm_agreement` only for fresh creation. Its
 typed inputs carry public observations. The adapter must independently prove
 prior absence, attribute a full container ID to the committed creation intent

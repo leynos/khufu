@@ -1149,3 +1149,26 @@ non-plan files and 390 net Python lines for the decoder and tests, taking the
 cumulative ceiling to 29 files and 3,390 lines. Record the adapter reuse
 boundary in the developer guide. Revert the decoder and tests together if the
 contract fails. No database or host rollback applies.
+
+### EP-M2b2 decoder evidence
+
+On `a05d275`, the initial test failed to import the missing adapter. The
+decoder now accepts exactly one complete newline-terminated projection within 8
+KiB. It checks all seven event and process fields against the expected
+operation and requires the six observed journal metadata fields. The cursor is
+opaque. The reader must establish continuity independently. No event contents
+enter a diagnostic or an ownership record.
+
+The focused command passed 83 cases. Import, package and substrate boundary
+tests passed 124 cases. The adapter and tests add 340 lines. Including the
+guide, the cumulative delta against `e0aee15` covers 24 non-plan files and
+3,217 net Python lines. Focused Ruff, ty, Pylint, DF12 lint, Nose and CodeScene
+checks passed. In isolated copies removing invocation comparison failed two
+cases. Ignoring extra records failed four cases.
+
+Replaying all four private projections against the separate probe receipts
+accepted three complete observations. The first `origin80.71rgtsmb` sample
+lacked `_EXE` and failed closed. Swapping the two invocations within each pair
+refused all four samples. The replay supplied the completeness flag for decoder
+testing only. Journal continuity, supervised kind attribution, authenticated
+ownership and cleanup remain unproved.
