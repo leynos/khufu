@@ -332,3 +332,67 @@ The resulting 198-line test file passed all six cases against the same wheel in
 1.95 seconds. All nine local gates passed on
 `7e633156bb81604744ed11735cb12708acd0b697` with 2,696 tests and eleven
 snapshots. Logs use `/tmp/<gate>-khufu-roadmap-2.1.3-handover-7e633156.out`.
+
+### Evidence reconciliation for assessment 8185708474
+
+The comparison base `51d5886585227693817349a4561e6f18a4dea3cf` has tree
+`a047883f37257c653c5b99437ead6b65d24a6c46`. The assessed commit
+`679f22d1eae35d5d60cb9def2c50f51d0d936f04` has published tree
+`a6a21d1dd7aa80ffb125fb137e512e37ac292900`. Verify with:
+
+```sh
+git rev-parse 51d5886^{tree} 679f22d^{tree}
+git rev-parse 679f22d:tests/test_target_handover.py
+```
+
+The published test blob is `0d07bc3ec917d85ccf4538eace0ac575caa04e3c`. The
+local comparison with `7e633156:tests/test_target_handover.py` returned that
+same ID. The six installed cases in 1.95 seconds used this test version.
+`git diff --stat 7e633156 679f22d` changed this plan alone, adding 11 lines and
+deleting one to update M3 status and record the final local checks. The local
+tree is an index snapshot and need not exist in a remote clone.
+
+On that local snapshot, `make fmt`, `make check-fmt`, `make typecheck`,
+`make lint`, `make test`, `make test-workflow-contracts`, `make audit`,
+`make markdownlint` and `make nixie` each exited 0. Both hosted checks reported
+success for the published head,
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52520943665) and
+[CI](https://github.com/leynos/khufu/actions/runs/52520943645).
+
+### Completed readiness decoy
+
+The original unrelated claim lacked a readiness record. Requiring its readback
+failed with `LedgerReferenceError`. Complete it after the intended creation,
+using distinct container, client context, endpoint and marker observations.
+Delete inventory only for the intended environment in the damage case. Leave
+the decoy inventory intact. The increment now uses 224 net lines in two test
+files against `51d5886`.
+
+The following controls used test blobs
+`896a7d415678a6d67249c6563a19b90ad7fb2281` (handover) and
+`1c01d8df73838c9cc5ebf1a9a956f36df502babb` (creation readiness). To reproduce
+in an isolated export, read the newest job bytes in `_recorded` before the
+verified read. Replace the explicit job with the corresponding stored ID:
+
+```python
+with closing(sqlite3.connect(root / "ledger.db")) as db:
+    latest = db.execute("SELECT job FROM readiness ORDER BY rowid DESC LIMIT 1").fetchone()[0]
+    job = next(item for item in store.job_ids() if item.value == latest)
+```
+
+An initial mutant hashed those bytes again and was discarded. With the actual
+newest ID, `test_matching` returned exit 6 instead of success and
+`test_missing_inventory` failed to raise the required reference error. Running
+the two cases together exited 1. Repeat the three earlier mutations separately
+on the same export. Each exited 1 at the expected marker, foreign observation
+or inventory check. Restoring the original files passed all six cases. The
+broader focused selection passed 325 tests with exit 0. Repeat installed and
+full gate qualification against these revised blobs before accepting M3.
+
+The revised blobs above were present in tree
+`05fd0f41f07a7bcca98962275348e1d1dd28647a`. All nine local gates passed,
+including 2,696 tests and eleven snapshots. All six handover cases passed in a
+fresh CPython 3.14.7 installation of wheel SHA-256
+`3435f772c181293a096bb1f2917a6434fb748c1aa8c240adb1e5ea4bb236adbd`. The import
+resolved from the isolated environment's site-packages. This qualifies the
+explicit handover with controlled observations only.

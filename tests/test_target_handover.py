@@ -18,8 +18,8 @@ from khufu.domain.submission import Receipt
 from khufu.domain.supervision import Attempt
 from khufu.schemas.envelope import Failure
 from tests.submission_fixture import MANAGER, REQUEST, snapshot
+from tests.test_bootstrap import _ORIGIN
 from tests.test_creation_readiness import _complete, _start
-from tests.test_creation_recovery import _claim
 from tests.test_identity_codec import _changes
 from tests.test_job_controls import running as running
 from tests.test_target_verification import _LIVE, _RECORDED
@@ -45,8 +45,25 @@ def creation_id(tmp_path: Path) -> m.Digest:
         work = _start(store)
         identity = _complete(tmp_path, work)
         assert identity == _RECORDED.identity, "Unexpected creation"
-        other = _claim(store, "running", name="unrelated")
-        assert other.attempt.job != work.owner.attempt.job, "No unrelated job"
+        other = _start(store, "unrelated")
+        sample = _changes()[-1]
+        container = "1" * 64
+        decoy = dc.replace(
+            sample,
+            container=container,
+            admin=dc.replace(sample.admin, container=container),
+            port=41444,
+            client=dc.replace(
+                sample.client,
+                context="kind-unrelated",
+                endpoint="https://127.0.0.1:41444",
+            ),
+        )
+        origin = dc.replace(_ORIGIN, created_container=container)
+        later = _complete(tmp_path, other, before=origin, samples=(decoy, decoy))
+        assert later != identity, "Indistinguishable targets"
+        assert other.owner.attempt.job != work.owner.attempt.job, "Replayed creation"
+        assert readiness.read(store, other.owner.attempt.job) == later, "Missing decoy"
         return work.owner.attempt.job
 
 
@@ -149,7 +166,12 @@ def test_missing_inventory(
     """An intact readiness row alone must never authorize the second job."""
     with closing(sqlite3.connect(tmp_path / "ledger.db")) as db, db:
         db.execute("PRAGMA foreign_keys=OFF")
-        assert db.execute("DELETE FROM inventories").rowcount == 1, "Fault missed"
+        delete = "DELETE FROM inventories WHERE environment = ?"
+        assert db.execute(delete, (REQUEST.plan.environment.value,)).rowcount == 1, (
+            "Fault missed"
+        )
+        remaining = db.execute("SELECT COUNT(*) FROM inventories").fetchone()
+        assert remaining == (1,), "Damaged decoy"
     before = snapshot(tmp_path)
     observe = mock.Mock(return_value=_LIVE)
     command = mock.Mock(return_value=None)
