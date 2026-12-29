@@ -1218,3 +1218,23 @@ fail. Each observed a forbidden journal completion call. Scoped Ruff, ty,
 Pylint, DF12, Skylos, Nose and CodeScene checks passed. This amendment uses 96
 net Python lines of the 550-line allowance. Repeat the nine gates and installed
 qualification before advancing.
+
+### M4 worker stop amendment
+
+On `82b4551`, twelve characterization cases passed before refactoring. The
+application settlement boundary now converts both persisted strings and typed
+stop results to `supervision.Outcome`. It passes only the keyword argument
+`worker_failed` alongside the run to `interrupted_outcome`. Signal, exit code
+and timeout retain their previous meaning. Unresolved effects take precedence
+over worker failure. The stored stop format is unchanged.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_{job_controls,job_recovery,job_recovery_sequences}.py \
+  tests/test_{archive_recovery,archive_settlement,worker_supervision}.py --tb=short
+```
+
+All 112 focused cases passed. In a disposable copy removing signal
+classification failed both signal cases. Giving worker failure priority over
+unresolved effects failed both pending timeout cases. Scoped Ruff, ty, Pylint,
+DF12, Nose and CodeScene checks passed. This uses 53 net Python lines, bringing
+the running total to 149 of 550. Full gates remain due.

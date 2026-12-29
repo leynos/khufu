@@ -11,6 +11,7 @@ import time
 import typing as typ
 
 from khufu.application.jobs import record_change, recover
+from khufu.domain import supervision
 from khufu.domain.job_transitions import transition
 from khufu.domain.jobs import (
     Effect,
@@ -26,7 +27,7 @@ from khufu.domain.supervision import valid_invocation
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
-    from khufu.domain import jobs, supervision
+    from khufu.domain import jobs
     from khufu.domain.image_receipts import ImageReceipt
     from khufu.domain.ledger import Digest
     from khufu.ports import supervision as services
@@ -375,7 +376,13 @@ def _settle(
     if run.state is State.INDETERMINATE:
         return run.state
     stop = owner.stop if owner else None
-    outcome = interrupted_outcome(run, stop.result if stop else None)
+    result = supervision.Outcome(stop.result) if stop and stop.result else None
+    failed = result in {
+        supervision.Outcome.SIGNAL,
+        supervision.Outcome.EXIT_CODE,
+        supervision.Outcome.TIMEOUT,
+    }
+    outcome = interrupted_outcome(run, worker_failed=failed)
     target = transition(run, outcome).state
     store.record(job, target, None)
     return target
