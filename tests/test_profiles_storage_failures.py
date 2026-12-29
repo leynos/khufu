@@ -6,12 +6,14 @@ check descriptor cleanup and preservation of entries owned by others.
 
 import errno
 import os
+import stat
 import typing as typ
 
 import pytest
 
 from khufu.adapters import profiles as storage
 from khufu.adapters.profiles import FileProfiles
+from khufu.application.profiles import Profiles
 from khufu.domain.profiles import MissingProfileError
 
 if typ.TYPE_CHECKING:
@@ -124,3 +126,57 @@ def test_directory_creation(
         store.change(lambda records: None)
         assert (root / "profiles.json").is_file(), "Lost edit"
         assert store.read() == {}, "Unexpected profiles"
+
+
+@pytest.mark.parametrize("defect", ["mode", "owner"])
+@pytest.mark.parametrize("operation", ["read", "write"])
+def test_private_directory_refusal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, defect: str, operation: str
+) -> None:
+    """Reject the directory independently of a valid, private snapshot."""
+    store = FileProfiles(tmp_path)
+    profiles = Profiles(store)
+    profiles.create("episodic", {"cpu": 2})
+    baseline = {"episodic": {"cpu": 2}}
+    assert store.read() == baseline, "Invalid starting snapshot"
+    private = tmp_path / "khufu"
+    snapshot = private / "profiles.json"
+    previous = snapshot.read_bytes()
+    identity = private.stat()
+    original = os.fstat
+
+    def foreign_owner(fd: int) -> os.stat_result:
+        """Substitute a foreign owner only for the pinned directory.
+
+        Returns
+        -------
+        os.stat_result
+            Unchanged metadata for every other inode.
+        """
+        info = original(fd)
+        if not os.path.samestat(info, identity):
+            return info
+        fields = list(info)
+        fields[stat.ST_UID] = info.st_uid + 1
+        return os.stat_result(fields)
+
+    def publish() -> None:
+        """Attempt a distinct, valid change to the collection."""
+        profiles.create("ghillie", {})
+
+    try:
+        with monkeypatch.context() as patch:
+            if defect == "mode":
+                private.chmod(0o755)
+            else:
+                patch.setattr(storage.os, "fstat", foreign_owner)
+            attempt = store.read if operation == "read" else publish
+            with pytest.raises(storage.UnsafeStorageError):
+                attempt()
+            assert snapshot.read_bytes() == previous, "Refusal changed the file"
+    finally:
+        private.chmod(stat.S_IMODE(identity.st_mode))
+    assert store.read() == baseline, "Restoring the directory lost the profile"
+    publish()
+    assert snapshot.read_bytes() != previous, "Control edit did not change the file"
+    assert store.read() == {**baseline, "ghillie": {}}, "Control edit lost"

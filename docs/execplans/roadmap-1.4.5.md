@@ -967,3 +967,15 @@ otherwise change the file. Run
 in an isolated export with only the directory check removed. Require every new
 refusal case to fail. Restore the check and run all nine gates and hosted
 checks. If the mutant survives, withhold publication and revise the witness.
+
+At `9b378d8` the original nine cases passed. In an isolated index export,
+removing only `_check(os.fstat(fd), _PRIVATE_DIR)` left all nine passing and
+failed each new case because neither read nor write raised `UnsafeStorageError`
+for mode 0755 or the substituted directory owner. With the check present, all
+13 cases passed using the command above. Each case reopened the original
+Episodic record after restoration, then successfully added Ghillie and observed
+different snapshot bytes.
+
+Scoped Ruff formatting and lint, ty and CodeScene passed. This adds 56 test
+lines, bringing the net Python count against `90e6b98` to 2,627 lines. The full
+gates and hosted checks remain pending.
