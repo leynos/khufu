@@ -895,3 +895,11 @@ The integration published as `325abd4` passed all nine local gates with 1,011
 tests and seven snapshots. Both hosted workflows and CodeScene passed. The
 installed result for the earlier wheel does not cover this merge. Repeat the
 installed submission suite and both consumer probes after #74 lands.
+
+### Integrate the reviewed first-open behaviour
+
+Repeat the nine gates and contention cases on #74 at `9563e3a` with the
+generated histories and the first-open correction in #71. Check both the busy
+diagnostic and the subsequent scoped submission. The initial merge tree is
+`3c40f563`. Keep the prior published branch intact on any failure and repeat
+installed qualification after landing.

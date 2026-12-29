@@ -586,6 +586,9 @@ errors expose no SQL, paths, record contents or credentials. Only adapter
 operations translate SQLite failures. A caller exception inside a transaction
 rolls back its writes and propagates unchanged.
 
+The adapter uses `ledger_mount.is_local` for both database and object paths. It
+classifies the opened mount independently of ancestor and file checks.
+
 For example, the following transaction creates an environment and plan.
 
 ```python
@@ -646,7 +649,7 @@ ancestor for symlinks and repository markers before it reads private bytes.
 At composition time bind the object directory to the filesystem reader. Use the
 same `ObjectReader` port for plans, inventory and evidence. A test may
 substitute a reader. The application always verifies the digest before it
-returns bytes. For example, with the job above and a configured directory,
+returns bytes. For example, with the plan above and a configured directory,
 resolve the reviewed plan as follows.
 
 ```python
@@ -656,7 +659,7 @@ from khufu.adapters.ledger_location import read_object
 from khufu.application.ledger import resolve
 
 reader = partial(read_object, directory)
-reviewed = resolve(reader, job.plan)
+reviewed = resolve(reader, plan)
 ```
 
 Refuse missing or mismatched objects. Resolving a record does not authorize

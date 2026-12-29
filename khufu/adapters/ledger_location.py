@@ -8,28 +8,8 @@ import os
 import stat
 from pathlib import Path
 
+from khufu.adapters.ledger_mount import is_local as _local
 from khufu.domain.ledger import Digest, LedgerError
-
-
-def _local(path: Path) -> bool:
-    """Identify the actual mount, including bind mounts, via a file descriptor.
-
-    Returns
-    -------
-    bool
-        Whether a known local filesystem backs this path.
-    """
-    fd = os.open(path, os.O_PATH | os.O_NOFOLLOW)
-    try:
-        info = Path(f"/proc/self/fdinfo/{fd}").read_text(encoding="utf-8").splitlines()
-        ids = {line.split()[1] for line in info if line.startswith("mnt_id:")}
-        mounts = Path("/proc/self/mountinfo").read_text(encoding="utf-8").splitlines()
-        kinds = [
-            line.split(" - ")[1].split()[0] for line in mounts if line.split()[0] in ids
-        ]
-        return len(kinds) == 1 and kinds[0] in {"ext4", "xfs", "btrfs", "f2fs", "zfs"}
-    finally:
-        os.close(fd)
 
 
 def _check_ancestor(parent: Path) -> None:
@@ -90,6 +70,24 @@ def _private(path: Path, mode: int) -> None:
         raise LedgerError(message)
 
 
+def _check_database_files(path: Path) -> bool:
+    """Check the database and sidecars before deciding whether to create it.
+
+    Returns
+    -------
+    bool
+        True if the database was absent at inspection, even if a writer races.
+    """
+    absent = not path.exists(follow_symlinks=False)
+    if not absent:
+        _private(path, stat.S_IFREG | 0o600)
+    for suffix in ("-wal", "-shm", "-journal"):
+        child = path.with_name(path.name + suffix)
+        if child.exists(follow_symlinks=False):
+            _private(child, stat.S_IFREG | 0o600)
+    return absent
+
+
 def prepare(directory: Path, *, create: bool = True) -> Path:
     """Prepare a private local ledger, for example prepare(state).
 
@@ -101,7 +99,7 @@ def prepare(directory: Path, *, create: bool = True) -> Path:
     Raises
     ------
     LedgerError
-        On missing read-only storage or unsafe objects.
+        On missing read-only storage, unsafe objects or competing creation.
     """
     _check_path(directory)
     if create:
@@ -111,12 +109,14 @@ def prepare(directory: Path, *, create: bool = True) -> Path:
         raise LedgerError(message)
     _private(directory, stat.S_IFDIR | 0o700)
     path = directory / "ledger.db"
-    for suffix in ("", "-wal", "-shm", "-journal"):
-        child = directory / (path.name + suffix)
-        if child.exists(follow_symlinks=False):
-            _private(child, stat.S_IFREG | 0o600)
-    if create and not path.exists(follow_symlinks=False):
-        path.touch(mode=0o600, exist_ok=False)
+    absent = _check_database_files(path)
+    if create and absent:
+        # A concurrent winner still needs a fresh permissions check on retry.
+        try:
+            path.touch(mode=0o600, exist_ok=False)
+        except FileExistsError:
+            message = "ledger busy"
+            raise LedgerError(message) from None
     return path
 
 
