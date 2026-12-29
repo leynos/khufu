@@ -269,9 +269,24 @@ def _observations(
             continue
         intent = attempt.intent
         prior = _pending_image(store, job, intent)
+        # Another reconciler may have committed the receipt and its outcome
+        # since the history read. Never offer that newer receipt for replay.
+        if prior is not None and _history_changed(store, job, run):
+            return []
         if evidence := _evidence(observers, intent, prior):
             changes.append(evidence)
     return changes
+
+
+def _history_changed(store: ControlStore, job: Digest, run: jobs.Run) -> bool:
+    """Check that the receipt read belongs to the observed history.
+
+    Returns
+    -------
+    bool
+        True when another writer changed the run during observation.
+    """
+    return recover(store, job) != run
 
 
 def _pending_image(
