@@ -1,0 +1,128 @@
+# Inspect the exact created node and its image (2.1.2)
+
+Status: Approved for implementation after review.
+
+## Purpose and context
+
+Supply the first concrete Podman reads for the inspection callable in
+`creation_window.Evidence`. A successful journal window still needs two fresh,
+independent observations. A name, tag or matching first digest cannot connect
+an environment to the actual node. Both Episodic and Ghillie must use the same
+path.
+
+Branch `roadmap-2.1.2-node` starts at #92
+`6f6e1ac3ffb9486fd04e7886952846feddf09f86` including #89 and #80. These are
+unmerged candidates. See
+[design §8.2](../khufu-design.md#82-kind-on-rootless-podman), §8.3, the
+[creation plan](roadmap-2.1.2.md) and the [target plan](roadmap-2.1.3.md). Live
+acceptance requires 1.2.1 and 2.1.1. The dedicated host still lacks IPv4
+forwarding. Keep both tasks open.
+
+## Invariants and scope
+
+Given a validated frozen creation request and the full lowercase container ID
+attributed by the worker, inspect exactly that ID on local rootless Podman.
+Compare the returned ID before issuing an image command. Use only the validated
+full config ID for image inspection. Require the exact same config ID and
+membership of the frozen repository pin regardless of order. Never accept a
+digest for another repository. Reject wrong platform, truncated, ambiguous,
+malformed, missing or excessive responses.
+
+Use fixed Cuprum vectors, worker environment and bounded streams. Project only
+public fields with fixed templates. No ambient connection, fallback, raw
+inspect logs, credential fields, installation dependency or new port. Use a
+private typed observation of those facts only. Keep the Podman reported digest
+distinct from the platform manifest. Do not construct a complete bootstrap
+observation, grant readiness, start a node, dispatch commands to Kubernetes or
+mutate a consumer. Backend, mapped port, CA and both namespace reads remain
+required before live use.
+
+Allow up to 700 net Python lines, eight non-plan files and 50 guide lines. Use
+pure comparison where reusable. Check existing builders, captures and
+validators before adding code. Keep modules below 400 lines.
+
+## Evidence and risk
+
+On 29 December 2026 a temporary stopped container created without a pull,
+network or process from the cached kind image reported the following config ID
+and image digest. The image reported the same digest, second in its repository
+digest list. A separate local raw manifest measurement returned the first
+digest and the same config ID.
+
+```text
+152b34afd8a2de5c8348a264426bc99b71058ee0e1a15eab9b30849605e4752d
+sha256:3489c7674813ba5d8b1a9977baea8a6e553784dab7b84759d1014dbd78f7ebd5
+sha256:21c46cf61fd45873f89e6a1bfcba4b7904dffa84c2bec88aeeca9a0409af4725
+```
+
+The exact created container
+`ad071aef58553fc384c652d4b08e868b7d6a0498de9dd838a13a14de2c9b2be0` was removed
+with its volumes and the existence check returned 1. This is a storage
+observation only. Do not infer platform provenance from ordering or introduce
+the independent measurement tool into Khufu.
+
+## Milestones and acceptance
+
+- [x] Reconcile the command catalogue, worker policy, inspection contract
+  and evidence above. Review the exact candidate and freeze the plan.
+- [ ] Add failing tests, then implement the typed adapter. Exercise CmdMox
+  argv, environment, refusal before follow-up, stderr, exit, timeout,
+  cancellation, bounded capture and malformed output. Test pin order, aliases
+  and full identifier boundaries. A repeated inspection must issue fresh reads.
+  Verify a replacement between reads cannot be mistaken for the original.
+  Remove identity and membership checks separately and require the
+  corresponding assertions to fail.
+- [ ] Verify installed module bytes in an isolated locked CPython 3.14
+  environment. Repeat the focused cases there and exercise the real local
+  adapter with a dedicated disposable stopped container, preserving the
+  distinction from a running authorized node. Record candidate, image,
+  assertions and teardown. Document reuse and verify all gates.
+
+```sh
+uv run --locked pytest -q tests/test_node_inspection*.py
+uv run --locked pytest -q tests/test_bootstrap.py tests/test_target_handover.py
+uv build --wheel --out-dir build/node
+make fmt && make check-fmt && make typecheck && make lint
+PYTEST_XDIST_WORKERS=1 make test && make test-workflow-contracts
+make audit && make markdownlint && make nixie
+```
+
+## Recovery and rollback
+
+On uncertainty return the existing bounded refusal and perform no dependent
+read. Preserve cancellation. If a probe fails, remove only its captured
+container ID and owned volumes and verify absence. Never prune shared storage.
+Revert this increment as one unit. Repeat installed and hosted qualification
+when the predecessors land.
+
+## Progress and retrospective
+
+The parent verifies journal attribution before calling its injected inspection
+twice. This increment supplies only the node and image reads. The full
+inspector and live host qualification remain open.
+
+## Review decisions
+
+Take the full ID from the caller's existing `Origin.created_container`. The
+journal window confirms an expected ID. It cannot discover one. The production
+origin acquisition and backend recheck remain prerequisites to composing this
+callable. Do not select by name, list order or tag. Reuse the worker policy and
+fixed executable catalogue with these vectors.
+
+```text
+podman --remote=false container inspect --format CONTAINER_FORMAT FULL_ID
+podman --remote=false image inspect --format IMAGE_FORMAT CONFIG_ID
+```
+
+Project only container ID, image config ID and ImageDigest from the first read.
+Project image ID, Digest, OS, architecture and the JSON repository digest list
+from the second. Bound each stdout to 16 KiB, refuse any stderr, enforce a
+five-second deadline per read and reject extra records. Check the platform
+against the verified packaged platform pin used by `freeze`. Require both
+reported digests to agree separately from repository membership. Test
+disagreement with equal config IDs. Return a private immutable record
+containing container ID, config ID, reported digest, platform and verified
+repository pin. Do not fill `bootstrap.Image.manifest` with the reported
+digest. The raw platform digest requires independent qualification. A second
+observation can expose replacement between reads. Keep the pre-dispatch
+verification even after two matching reads.
