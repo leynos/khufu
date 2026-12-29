@@ -670,3 +670,24 @@ passed 652 tests. Both checked out `1f806ecb9cecbc1a663cbfb975cda2c563856514`,
 a merge into `f4fe5fa0460a599618f0d446cf7076a70ce7b8e1`. Refresh the user and
 developer documentation warnings. Keep 1.4.3 unchecked until PR #64 lands and
 the integrated candidate passes fresh gates and PR verification.
+
+### Registry integration at `2da68da`
+
+The merge with #64 at `01ab148` retains one child-process capture helper for
+both uv and installed-wheel probes. All 16 focused cases passed. The nine local
+gates passed with 728 tests and five snapshots.
+[CI](https://github.com/leynos/khufu/actions/runs/52512352803) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52512352768)
+passed. The predecessor still needs to land before final qualification.
+
+### Scope reconciliation against `01ab148`
+
+The lead missed a five-line overrun when integrating the shared child capture
+helper. Running `git diff --shortstat 01ab148 386bbf4 -- khufu tests` gives
+1,313 insertions and 48 deletions, including 26 fixture lines. Compared with
+the 1,258-line increment against `f4fe5fa`, the shared child module adds 16 net
+lines, the wheel probe saves ten and its test adds one. Production counts are
+unchanged. Retain the shared capture path for both probes and revise the code
+and fixture ceiling to exactly 1,265 net lines against `01ab148`. The two
+guides account for 97 net lines. Recount against the landed parent before
+closing the task.

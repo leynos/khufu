@@ -46,7 +46,24 @@ def test_no_arbitrary_arguments(builder: object, args: tuple[object, ...]) -> No
         signature.bind(*args, flags=["--all"])
 
 
-@pytest.mark.parametrize("path", ["", "/", "relative", "/a/../b", "/a\0b", "/a/"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "",
+        "/",
+        "relative",
+        "/a/../b",
+        "/a/..",
+        "//a",
+        "///a",
+        "/a//b",
+        "/./a",
+        "/a/./b",
+        "/a/.",
+        "/a\0b",
+        "/a/",
+    ],
+)
 def test_invalid_config(path: str) -> None:
     """Refuse ambiguous paths before preparing a command."""
     with pytest.raises(ValueError, match="kubeconfig"):

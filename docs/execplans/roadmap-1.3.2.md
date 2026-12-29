@@ -1,6 +1,7 @@
 # 1.3.2. Enforce Khufu package boundaries
 
-Status: IMPLEMENTED locally. Local gates passed. Hosted checks pending.
+Status: IMPLEMENTED. Local and hosted gates passed at `db9a0cf`. PR #58 must
+land before the final integration check.
 
 ## Purpose and conformance basis
 
@@ -140,6 +141,22 @@ No release or adoption is implied.
 
 Initial scope fixes the nine package locations and static import contract.
 
+## Pre-merge initializer documentation correction
+
+On 29 December 2026 the pre-merge review for PR #60 identified that the nine
+package initializers named below described their contents without explaining
+their utility or allowed dependency direction. Expanded only those module
+docstrings. The domain remains pure. Application services consume domain and
+port contracts, adapters implement ports, the TUI alone may use espressoTUI,
+and machine layers do not depend on terminal presentation. Each initializer now
+points to `tests/import_boundaries.py` for the enforced package edges.
+
+The two focused package tests passed. CodeGraph inspection of the staged export
+confirmed the checker rejects outward imports and isolates espresso. For
+platform, schemas and skills, isolation from the inspector is enforced. Their
+additional design guidance describes intended use. The AST comparison confirmed
+that only docstrings changed in the nine initializers.
+
 Peer review added explicit tests for `from khufu import adapters`,
 `from .. import adapters`, machine imports of espresso and the indirect route
 through `khufu.tui`. Reject static imports of that package from outside the
@@ -195,3 +212,39 @@ command builder is exposed.
 Integrating `ea08372` into `529931e` passed the nine local Make gates with 393
 tests, including the 84 import-boundary checks in lint. Logs are at
 `/tmp/<target>-roadmap132-ea08372.out`.
+
+The integration of `27f286a` into `4d8a38d` produced `d2ac7a2` and retained the
+lockfile in the mutation test workspace. Local gates passed. Hosted CI
+52141992540 passed with 84 boundary checks and 393 tests. Act Validation
+52141992641 passed on the same head.
+
+### Review 6543205090 on 29 December 2026
+
+Integrating `283da6a` with the package descriptions passed all nine gates,
+including 399 tests. The review found two gaps in the static rules. An
+unqualified import of `pty` could reach the domain. Outside the domain the
+checker isolated only espresso and the inspector. Use a single explicit set of
+terminal modules across all machine layers. Keep domain-only exclusions
+separate so the CLI can use Cyclopts and adapters can use Cuprum.
+
+Allow 25 additional net checker and test lines for these two findings. On
+`0cfe519` the new cases failed 51 times, including the alias and every
+previously permitted terminal root. After repair all 144 cases passed with the
+focused developer guide command. Positive controls retain the inspector imports
+and the two permitted machine libraries. This checks static imports only. No
+dynamic attribute tracking or runtime dependencies are introduced.
+
+### Source order and integrated evidence
+
+At `db9a0cf` on parent `283da6a`, nine local gates and hosted runs 52498757520
+and 52498757547 passed. The run covered 144 boundary cases and 459 tests. Both
+inline threads from review 6543205090 were resolved. The developer guide now
+lists the process factories and wildcard imports.
+
+The pre-merge review identified a remaining ordering gap. Add one nine-line
+test with a nested import before a top-level import. The first loose-file
+control imported the original checker and was discarded. In a full export,
+replace the sorted traversal in `violations` with the raw import list. The new
+case then reported line 3 before line 2. With the sort restored, the focused
+suite passed all 145 cases. The correction only adds evidence for the existing
+diagnostic order.

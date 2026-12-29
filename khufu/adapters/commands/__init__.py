@@ -7,6 +7,7 @@ the resulting cuprum commands. No process runs during construction.
 import dataclasses as dc
 import re
 import sys
+from pathlib import PurePosixPath
 
 import cuprum
 
@@ -69,8 +70,15 @@ class ClusterTarget:
         if _invalid_text(path, _ABSOLUTE_PATH):
             msg = "Expected an absolute kubeconfig file path"
             raise ValueError(msg)
-        parts = path.split("/")[1:]
-        if not {"", ".", ".."}.isdisjoint(parts):
+        config = PurePosixPath(path)
+        # pathlib folds dots and repeated separators but preserves a double root.
+        requirements = (
+            config.root == "/",
+            str(config) == path,
+            bool(config.name),
+            ".." not in config.parts,
+        )
+        if not all(requirements):
             msg = "Invalid kubeconfig file path"
             raise ValueError(msg)
         if _invalid_text(self.context, _CONTEXT):

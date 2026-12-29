@@ -1,10 +1,12 @@
 # 2.2.3. Submit jobs with scope-qualified idempotency
 
-Status: IMPLEMENTED (review pending). This task makes a submission retry return
-the one durable job for that request, including when two processes submit at
-once. Success is observable when identical scoped submissions converge on one
-job, a changed plan conflicts with exit code 5, and unrelated scopes remain
-independent.
+Status: Integrated the open transition branch. Qualification after #74 lands
+remains pending.
+
+This task makes a submission retry return the one durable job for that request,
+including when two processes submit at once. Success is observable when
+identical scoped submissions converge on one job, a changed plan conflicts with
+exit code 5, and unrelated scopes remain independent.
 
 ## Scope and design traceability
 
@@ -880,3 +882,16 @@ suite passed 84 cases.
 [Act Validation](https://github.com/leynos/khufu/actions/runs/52152988309)
 passed 743 tests and seven snapshots. Refresh the developer documentation check
 and formal review before merging.
+
+### Integrate the current transition history
+
+Merge #74 at `cdecc34` into `6e809e8`. The zero-context patch for `khufu` and
+`tests` retained stable ID `96ce67ff4aed16b5c96c44721d5a0ffd3b3c6ca0` across
+the merge. Repeat the nine gates, including the two-process contention tests.
+Keep the task open while its predecessor awaits qualification. If integration
+fails, retain the previous published revision while repairing the candidate.
+
+The integration published as `325abd4` passed all nine local gates with 1,011
+tests and seven snapshots. Both hosted workflows and CodeScene passed. The
+installed result for the earlier wheel does not cover this merge. Repeat the
+installed submission suite and both consumer probes after #74 lands.
