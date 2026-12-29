@@ -1140,3 +1140,37 @@ retained the same intent without an invocation. The later test and guide
 changes preserve the package and installed witness. The M6d focused command
 passed 310 cases. Pinned Vulture, both Pylint configurations, Ruff, ty, Nose
 and staged CodeScene checks passed.
+
+### M6g deterministic coverage of the private witness
+
+Hosted coverage on `fd90e8d` failed at 96.81%. Local `build/check76.xml`
+reported 10,197 of 10,534 lines (96.80%). The separate installed check had
+exercised the stale finalizer. The ordinary suite had missed its call site and
+all executable lines from 207 through 255 of `test_supervision_wheel.py`. The
+lead authorized up to 100 more net Python lines above the M6f ceiling for a
+deterministic test. The additional test module uses 129 lines, bringing M6 to
+1,294 net Python lines in 16 non-plan files against ceilings of 1,360 lines and
+26 files. No exclusion or threshold changed.
+
+The controlled test uses a real private ledger and CmdMox to require both
+service inspections and the complete isolated finalizer command. It supplies
+the first worker and controls the installation and delegation prerequisites.
+The negative cases reject an occupied unit before launch, exit zero, machine
+output, a leaked environment canary, a missing diagnostic and an incorrect
+event. These tests run under `make test`. They cannot qualify a wheel or the
+user manager. Keep the M6f installed witness separate.
+
+```sh
+uv run --offline --no-sync --with slipcover==1.1.0 python -m slipcover \
+  --branch --xml --out build/check76-focused.xml -m pytest -q \
+  tests/test_stale_finalizer_witness.py tests/test_supervision_processes.py \
+  tests/test_supervision_wheel.py --tb=short
+```
+
+On tree `0c8e8c7a7ec3d8c662b32eae4c646478bde0425b` all 23 focused cases passed
+with one SlipCover assertion rewriting warning. The witness covered 254 of 256
+lines, up by 48. The new module covered 91 of 92 lines. Only the typing imports
+and the witness script entry remain uncovered in these two files. Ruff, ty,
+both pinned Pylint configurations, Vulture, Nose and staged CodeScene checks
+passed. Repeat full coverage and hosted checks on the final head before
+crediting the gate.
