@@ -406,3 +406,13 @@ and import origin relative to the lease root
 - `env/lib/python3.14/site-packages/khufu/__init__.py`
 
 Both hosted workflows passed at `e5736a0`.
+
+### Integrate the updated v10 reader
+
+Merge #90 at `2157bbc` into `1001960`. The zero-context patch ID for `khufu` and
+`tests` remains `dca6706512397153a3d2dfeb97605fbbd70c61db`. The isolated export
+`f87fe9d3` produced the same wheel digest as #90,
+`0cf63cab0e654296e3358fec5a3c49a6e72d58f3b3f26cda38a8a333dbbf1a9e`. All six
+installed cases passed. Under the same lease root above, replace
+`handover.gHfenvVw` with `handover.sixC6P3t` for this run. The interpreter and
+import paths within the lease were unchanged. Repeat all nine gates.

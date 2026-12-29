@@ -263,7 +263,7 @@ def inspect_ownership(
     return Inspection.NO_ORPHAN
 
 
-def prune(store: supervision.ControlStore, job: Digest) -> bool:
+def prune(store: supervision.RetentionStore, job: Digest) -> bool:
     """Remove selected terminal detail, for example prune(store, done).
 
     Returns
