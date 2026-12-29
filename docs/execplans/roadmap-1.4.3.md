@@ -788,3 +788,29 @@ checks above also passed. No consumer workload ran.
 The repair leaves 1,297 net code and fixture lines against `a94d5fa`. Repeat
 local and hosted gates on the repaired candidate. Once #64 lands, verify the
 actual base and head, recount scope and repeat qualification before landing.
+
+### Integrated candidate verification
+
+The following sequential commands each exited 0 on the candidate with index tree
+`2973d0a1b2481f022a15a607e715c3b2ca77193e`. The test suite passed 761 cases
+and five snapshots with one worker.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+PYTEST_XDIST_WORKERS=1 make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+Formatting affected only documentation. The published tree was
+`732023661174aaf3cb5d5bdc91367bf33ec11e79` at
+`cfc12d1cb10bcbb13cc5e8c700947dd76ce5b8f4`. Both
+[CI](https://github.com/leynos/khufu/actions/runs/52563408334) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52563408122)
+passed on that commit. The audit excludes the unpublished project itself.
+Repeat qualification on the landed stack.
