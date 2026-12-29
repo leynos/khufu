@@ -586,6 +586,16 @@ errors expose no SQL, paths, record contents or credentials. Only adapter
 operations translate SQLite failures. A caller exception inside a transaction
 rolls back its writes and propagates unchanged.
 
+Both open paths read the schema version and declarations in one snapshot.
+Verification borrows an existing transaction, including the migration writer's
+immediate reservation. Otherwise it starts a deferred transaction and releases
+it on success or failure before any change to journal mode. In rollback journal
+mode this shared lock can delay a competing commit or journal change until the
+competing opener reports `ledger busy`. Retry from a fresh open. Under WAL, a
+reader that observed version 1 still reports `unsupported ledger settings` even
+if another opener upgraded the ledger during verification. The writer rechecks
+the schema under its reservation.
+
 The adapter uses `ledger_mount.is_local` for both database and object paths. It
 classifies the opened mount independently of ancestor and file checks.
 

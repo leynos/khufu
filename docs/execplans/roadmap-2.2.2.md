@@ -732,13 +732,13 @@ transaction. In rollback journal mode a conflicting commit may return busy.
 Document that outcome and preserve the existing diagnostic contract. Do not
 change the schema, migration policy or job API.
 
-- [ ] Force a second connection to migrate between reads in WAL mode.
+- [x] Force a second connection to migrate between reads in WAL mode.
   Demonstrate the old erroneous refusal before fixing verification. Exercise
   reader and writer paths, busy handling and transaction cleanup.
-- [ ] Seed an independent version 1 job with step, event and artefact. Check
+- [x] Seed an independent version 1 job with step, event and artefact. Check
   their original references after migration, unavailable job history and the
   queued control. Verify that dropping evidence breaks the test.
-- [ ] Interleave two writers so the competing transition commits before
+- [x] Interleave two writers so the competing transition commits before
   writer reservation. Require fresh validation inside the transaction,
   rejection of the stale transition and exact reopened history. Move recovery
   outside the transaction in an isolated control and require this test to fail.
@@ -760,3 +760,37 @@ diagnostic is incorrect. Release the local read transaction before changing
 journal mode. Check uncommitted sentinel data after both successful and failed
 verification inside a borrowed transaction. Distinguish the existing file
 creation collision tests from the new two-writer history test in PR evidence.
+
+### Review follow-up evidence
+
+On `dbc8983`, running the migration module with the new controls exited 1. Both
+openers reported `unsupported ledger schema` after a competing migration. The
+schedule uses a SQLite trace callback before the declarations query. A third
+connection verifies that the rival committed version 2 before that query
+proceeds. After the repair the reader retains version 1 and reports
+`unsupported ledger settings`. The writer rechecks under its existing lock. A
+fresh reader sees the preserved version 2 data.
+
+On Python tree `85d25b1b95a02e818b0697366e4fdc90aab55fe5` the two commands
+above passed 10 and 139 tests respectively with one worker. Scoped Ruff, ty,
+Pylint, DF12, Nose and CodeScene checks passed.
+
+All six controls in a disposable export exited 1. Removing the read snapshot
+broke both openers. Rolling back a borrowed transaction lost caller state.
+Deleting legacy events or artefacts broke their separate reference checks.
+Moving recovery before reservation admitted a repeated running edge.
+Substituting identity 254 for 255 broke the reopened retry assertion. The
+two-writer test races one job in an initialized ledger. The predecessor's
+file-creation collision tests exercise a different boundary. Full gates and
+hosted review remain pending.
+
+Tree `629b978e192835940dacf7f72adcf85e90034e65` produced wheel SHA-256
+`e22c1307da655dcc3db9d670f16ae854b59338056c5f4d9672408e0af8578ea3`. All 35
+package members matched. Eight migration and two state machine cases passed
+outside the checkout on installed CPython 3.14.7. Receipt SHA-256
+`8b447562445dbb03a62a77670a86cbc7f0513cc448249e2540c1cd3aaf9a5f1b`.
+
+Eight gates passed. The full suite passed 991 cases and failed the ledger order
+property. Its first run took 318.03 ms against the 200 ms deadline. Repeat that
+property separately and repeat the suite without relaxing deadlines. Keep the
+failed attempt in the record.
