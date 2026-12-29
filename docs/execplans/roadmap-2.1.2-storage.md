@@ -681,3 +681,38 @@ Revision on 29 December 2026 records the coverage-specific test harness repair.
 The cumulative non-plan change is 2,042 net lines across 26 files. Ruff, ty,
 Nose and CodeScene delta passed. Full gates and the hosted rerun remain
 separate from the focused results.
+
+### Coverage amendment for PR 89 on 29 December 2026
+
+At `2e7c784` all 2,459 hosted tests passed. Coverage reached 96.98% against
+96.99% required. The reviewed extension permits one new test module of up to
+220 lines and 40 lines of plan evidence. This adds 167 test lines, bringing the
+non-plan change to 2,209 net lines in 27 files. No exemptions changed.
+
+Keep the six process crashes. Separately raise a writer exception at each
+barrier in the same interpreter. Require an unchanged database before commit,
+successful recovery and refusal of a second completion. Also exercise a
+duplicate readiness insertion after an inventory write, absent jobs, a
+substituted canonical identity, control deletion during observation and a
+Boolean child result. Each corruption begins with a real reservation.
+
+Repeat in an isolated locked checkout with SlipCover 1.1.0 before and after
+adding the module. Use a separate output file for each run.
+
+```sh
+export PYTEST_XDIST_AUTO_NUM_WORKERS=2
+.venv-coverage/bin/python -m slipcover --branch --xml --out ../amended.xml -m pytest -q -n auto tests/test_creation*.py
+```
+
+The focused suite grew from 252 to 263 passing cases. Covered lines grew from
+5,788 to 5,937. Of the 149 additional lines, seven were production guards, 18
+were existing crash harness lines and 124 were new test lines. Both runs
+emitted the pytest import rewrite warning. The hosted coverage decision remains
+pending. All 11 new cases also passed against the previously verified installed
+wheel with unchanged package tree `9e0c70ce`.
+
+In disposable copies, removing the controls join or digest comparison, ignoring
+duplicate receipts, accepting Boolean status or committing inventory early each
+caused the corresponding test to fail. All 11 passed on restoration. Lease
+`coverage89.4KiTzO4a` holds the XML files and fault logs. Revert this test
+module and amendment together if the verification approach changes.
