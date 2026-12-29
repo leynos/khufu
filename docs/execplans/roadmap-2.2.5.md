@@ -1066,3 +1066,21 @@ python -m pytest -q tests/test_ledger_locations.py tests/test_ledger_observer.py
 
 Repeat all gates before publication. Retain the previous branch on failure.
 These controls do not establish live cluster behaviour.
+
+### Location complexity follow-up
+
+After `3b4370d`, share the private file check between the database and its
+sidecars. Keep exclusive creation and its busy error together. The original
+inspection still determines whether to create the database. Running
+`cs delta -f khufu/adapters/ledger_location.py` raised the score from 9.38 to
+10.00 and cleared the overall complexity finding.
+
+In a private export, repeating the existence check again failed both inspection
+races. Independently bypassing sidecar inspection failed the `-wal`, `-shm`, and
+`-journal` alias cases. Each mutation exited 1. Restoring the source and
+repeating the four-file pytest command above passed all 55 cases with exit 0.
+
+All nine sequential gates passed on `b2b8bf36` with 1,734 tests and ten
+snapshots using one worker. This repeats the `3b4370d` suite after the ledger
+location refactor. The earlier supervised runs remain evidence for their
+original candidate only.

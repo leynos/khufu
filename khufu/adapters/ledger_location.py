@@ -82,6 +82,20 @@ def _private(path: Path, mode: int) -> None:
         raise LedgerError(message)
 
 
+def _check_existing_file(path: Path) -> bool:
+    """Validate a database file or sidecar if present.
+
+    Returns
+    -------
+    bool
+        True if the inspected path existed and passed the privacy checks.
+    """
+    if not path.exists(follow_symlinks=False):
+        return False
+    _private(path, stat.S_IFREG | 0o600)
+    return True
+
+
 def _check_database_files(path: Path) -> bool:
     """Check the database and sidecars before deciding whether to create it.
 
@@ -90,14 +104,26 @@ def _check_database_files(path: Path) -> bool:
     bool
         True if the database was absent at inspection, even if a writer races.
     """
-    absent = not path.exists(follow_symlinks=False)
-    if not absent:
-        _private(path, stat.S_IFREG | 0o600)
+    absent = not _check_existing_file(path)
     for suffix in ("-wal", "-shm", "-journal"):
-        child = path.with_name(path.name + suffix)
-        if child.exists(follow_symlinks=False):
-            _private(child, stat.S_IFREG | 0o600)
+        _check_existing_file(path.with_name(path.name + suffix))
     return absent
+
+
+def _create_database(path: Path) -> None:
+    """Reserve the database name exclusively.
+
+    Raises
+    ------
+    LedgerError
+        If another writer created the database after inspection.
+    """
+    # A concurrent winner still needs a fresh permissions check on retry.
+    try:
+        path.touch(mode=0o600, exist_ok=False)
+    except FileExistsError:
+        message = "ledger busy"
+        raise LedgerError(message) from None
 
 
 def prepare(directory: Path, *, create: bool = True) -> Path:
@@ -123,12 +149,7 @@ def prepare(directory: Path, *, create: bool = True) -> Path:
     path = directory / "ledger.db"
     absent = _check_database_files(path)
     if create and absent:
-        # A concurrent winner still needs a fresh permissions check on retry.
-        try:
-            path.touch(mode=0o600, exist_ok=False)
-        except FileExistsError:
-            message = "ledger busy"
-            raise LedgerError(message) from None
+        _create_database(path)
     return path
 
 
