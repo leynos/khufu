@@ -1365,3 +1365,26 @@ worker, job and history. Timeout left the queued job unchanged. Explicit
 cancellation produced `JOB_CANCELLED`. No dispatch occurred. Both isolated
 environments and private state were removed. This does not qualify the later
 v11 writer.
+
+### Integrate the schema snapshot repair
+
+The merge of `911c17e` into `2993b9b` produced implementation tree
+`6b7d4c20e5869589bb75e0c9b7e8906b425e8226`. Preserve the parent's read snapshot
+and borrowed transaction handling around the worker branch's version-specific
+declarations. The competing migration test now requires an independent
+connection to see version 4 before the original opener checks the declarations.
+The version 1 rollback diagnostic also uses the current schema version.
+
+The first command passed ten cases. The second passed 146 in a private export,
+including the version 2 dispatch upgrade and version 3 worker finalization and
+reopen checks.
+
+```sh
+uv run --locked --no-sync pytest -q tests/test_job_migration.py tests/test_job_state_machine_hypothesis.py
+python -m pytest -q -k 'migration or upgrade or worker or ledger'
+```
+
+In that export, bypassing snapshot acquisition made both reader and writer
+cases of `tests/test_job_migration.py::test_snapshot` fail. Restoring the
+source passed both. Repeat the full gates and retain the prior published head
+if integration fails. These checks do not qualify a live manager.
