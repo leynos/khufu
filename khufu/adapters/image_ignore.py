@@ -7,7 +7,6 @@ excluded directory when an exception explicitly names that parent.
 import glob
 import re
 import typing as typ
-from pathlib import PurePosixPath
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -50,6 +49,23 @@ def rules(
     return b"", (settings.recipe,)
 
 
+def _unsupported(pattern: str) -> bool:
+    """Check the shared subset without cleaning ambiguous path components.
+
+    Returns
+    -------
+    bool
+        True for padding, repeated slashes, dot segments or unsupported globs.
+    """
+    parts = pattern.split("/")
+    return any((
+        pattern != pattern.strip(),
+        re.fullmatch(r"(?:[\w./*? -]|\[[a-zA-Z0-9_]+\])+", pattern) is None,
+        any(part in {"", ".", ".."} for part in parts),
+        any("**" in part and part != "**" for part in parts),
+    ))
+
+
 def patterns(content: bytes) -> list[tuple[bool, str, re.Pattern[str]]]:
     """Compile root-relative slash globs with ordered exceptions.
 
@@ -64,20 +80,16 @@ def patterns(content: bytes) -> list[tuple[bool, str, re.Pattern[str]]]:
         For unsupported escaping or unnormalized paths.
     """
     compiled = []
-    for raw in content.decode("utf-8-sig").split("\n"):
-        line = raw.strip()
+    # Buildah handles comments and slashes before trimming. Never silently
+    # turn a padded comment or BOM-prefixed path into a different rule.
+    for line in content.decode("utf-8").replace("\r\n", "\n").split("\n"):
         if not line or line.startswith("#"):
             continue
-        pattern = line.removeprefix("!").strip("/")
-        if any((
-            not pattern,
-            re.fullmatch(r"(?:[\w./*? -]|\[[a-zA-Z0-9_]+\])+", pattern) is None,
-            any("**" in part and part != "**" for part in pattern.split("/")),
-            ".." in pattern.split("/"),
-        )):
+        # Permit one root marker, including the observed !./cache exception.
+        pattern = re.sub(r"^\.?/", "", line.removeprefix("!")).removesuffix("/")
+        if _unsupported(pattern):
             msg = "Unsupported ignore rule"
             raise ValueError(msg)
-        pattern = str(PurePosixPath(pattern))
         regex = glob.translate(pattern, recursive=True, include_hidden=True)
         compiled.append((line.startswith("!"), pattern, re.compile(regex)))
     return compiled

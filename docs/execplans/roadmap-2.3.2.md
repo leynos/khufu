@@ -1062,3 +1062,29 @@ nested publication, then reopened durable cleanup after descriptor closure.
 Private temporary directories were empty. No controlled tag, stage or service
 remained. Four base digests matched. Live kind import, child lifetime and
 interrupted Podman scratch containment remain unqualified.
+
+### M4 integration with supervised start and image recovery
+
+On 29 December 2026 the merge of `dcf2f6c` with PR 77 at `ae6c9108`, tree
+`3aefc48c31188a70da898b5604db7545aaccb4a8`, included PR 82 at `a64abae` and PR
+76 at `06b588a`. Preserve the owner-aware cancellation guard and typed service
+loss predicate. Check pending archive cleanup before image observations and
+retain the transaction's owner and history recheck. Preserve the domain
+decision on interruption and the explicit local start failure path.
+
+The opened-descriptor death case initially refused recovery because its fixture
+still supplied untyped service fields. Reuse `ABSENT_SERVICE` from the image
+tests. In an isolated copy, removing the archive guard made
+`test_interrupted[True]` return indeterminate before cleanup. The corrected
+candidate passed 205 focused cases, scoped Ruff formatting and lint, ty and
+Pylint.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_{archive_recovery,image_recovery,job_controls,job_recovery}.py \
+  tests/test_{job_recovery_sequences,supervision_replay,worker_supervision,stale_finalizer_witness}.py \
+  tests/test_{image_archive,archive_stream}.py --tb=short
+```
+
+Repeat the standard gates and installed qualification. Earlier wheel receipts
+cannot qualify this integrated package. Live kind import, child lifetime and
+Podman scratch containment remain open.
