@@ -1323,3 +1323,10 @@ and 4,172 of 6,060 previously. This focused comparison has 19 fewer missed
 statements. It cannot establish the hosted percentage. The three affected tests
 failed on deliberate unlink or replay mutations. The change adds 91 net Python
 lines for a cumulative 496 of 550.
+
+The repaired candidate `2b103cf` passed the nine local gates with 1,937 tests
+and ten snapshots.
+[CI](https://github.com/leynos/khufu/actions/runs/52512564084) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52512564121)
+passed against the comparison base `f4525d8`. This clears the hosted coverage
+gate. Live kind loading and worker-death recovery remain outstanding.
