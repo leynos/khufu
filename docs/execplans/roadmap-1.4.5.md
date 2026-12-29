@@ -1,8 +1,9 @@
 # 1.4.5. Persist host profiles and explain effective settings
 
-Status: PR #70 passed local gates (674 tests) and hosted checks at `17068fd`
-with parent `d5ce180`. The subsequent review repairs passed focused checks.
-Repeat candidate gates and confirm the landed predecessors before merging.
+PR #70 passed all nine local gates with 739 tests and seven snapshots for
+revision `33109b0` on `3715843`. Both hosted workflows passed. Reconcile the
+landed revisions of PRs #65 and #67 before final qualification. The
+documentation review and formal review remain open.
 
 ## Purpose and conformance basis
 
@@ -48,10 +49,10 @@ activity, application discovery or release claims.
 
 Measure staged additions minus deletions with
 `git diff --cached --numstat 57c3717`, excluding ExecPlans and adjusting the
-comparison for integrated predecessors. Allow 1900 code lines for domain and
-services (290), storage (365), CLI and composition (270), tests and installed
-probes (930) and 45 contingency. Allow 60 configuration lines for packaging,
-lock metadata and fixtures, including 15 contingency, and 130 documentation
+comparison for integrated predecessors. Allow 2500 code lines for domain and
+services (290), storage (410), CLI and composition (400), tests and installed
+probes (1355) and 45 contingency. Allow 60 configuration lines for packaging,
+lock metadata and fixtures, including 15 contingency, and 200 documentation
 lines for both guides, design and roadmap, including 20 contingency. Keep each
 module within 400 lines. Reassess before expanding a category.
 
@@ -246,7 +247,39 @@ domain and storage work and record the precise integration dependency.
       [Act Validation](https://github.com/leynos/khufu/actions/runs/52128339324)
       and [CI](https://github.com/leynos/khufu/actions/runs/52128339428)
       passed on the same head.
-- [ ] Repeat gates and hosted checks for the review repairs.
+- [x] `5f5d696` integrated the parent and passed 707 tests.
+- [x] `a373a8d` added failure controls through installed profile commands.
+- [x] `54da877c902cd76b3bb206e1f3f39c5c124d6307` reduced the descriptor module
+      to 398 lines. All nine gates passed, including 713 tests on one worker
+      after a Hypothesis deadline failure.
+      [Act Validation](https://github.com/leynos/khufu/actions/runs/52146118333)
+      and [CI](https://github.com/leynos/khufu/actions/runs/52146118265)
+      passed. Both isolated installations reproduced SHA-256
+      `c913a99a0d244709146f69f65902c49dff702b5287b6eb6a753feac03d6875c7`.
+- [x] All nine local gates passed with 724 tests on
+      `acf4e7b082873a7f9e75b8670310574c1502925c`.
+      [Act Validation](https://github.com/leynos/khufu/actions/runs/52149473164)
+      and [CI](https://github.com/leynos/khufu/actions/runs/52149473335)
+      passed on that head.
+- [x] Verify staging cleanup at `147cda6`. Nine local gates passed with 731
+      tests.
+      [Act Validation](https://github.com/leynos/khufu/actions/runs/52151523443)
+      passed. [CI](https://github.com/leynos/khufu/actions/runs/52151523477)
+      failed type checking. Both installs reported wheel SHA-256
+      `3e71d0c2997bdbe20a4bb7e93cfcdc04f7f47479721aa271c3f4f080e3a8ad6d`.
+- [x] Verify the local dispatch repair for `7e6da34`. Nine local gates passed
+      with 732 tests. The
+      [commit checks](https://github.com/leynos/khufu/commit/7e6da34/checks)
+      have no recorded hosted result. Both installs reported wheel SHA-256
+      `2cd49efb9510ec3f93de298e1325c6df19d5292440c52324224630553d363a2a`.
+- [x] Repeat all gates after review 8127054124 on `d748543`. Nine local gates
+      passed with 733 tests.
+      [Act Validation](https://github.com/leynos/khufu/actions/runs/52153692424)
+      and [CI](https://github.com/leynos/khufu/actions/runs/52153692462)
+      passed on the test merge. Both installs reported wheel SHA-256
+      `8c6b7a994c8a6789c85b53ba5bfee1a23aa62717b4e9e6240228dac33cec629a`.
+- [x] Verify the storage repair in the integrated suite and reconcile hosted
+      checkouts for `62a1611` (see the integration evidence below).
 - [ ] Confirm the landed predecessors and renew the pre-merge assessment.
 
 ## Surprises & discoveries
@@ -517,3 +550,290 @@ Pinned Nose 0.20.0, Ruff, ty and Pylint passed. Adding `tests/test_protocol.py`
 to the focused command above passed 325 tests and six snapshots. Both installed
 probes reported wheel SHA-256
 `0bb2d3efdbc575739d5c016fdb7b96d106615bc458f6db4e4f56a3f07e9b7fb4`.
+
+## Coverage repair on the integrated parent
+
+The parent at `f3d287a4d06e30c8430eeb3de55fcd93444117fe` brought a
+tracked-project SlipCover result of 5,289 of 5,455 lines (96.96%). The lead
+approved 1,960 net Python lines for additional failure controls, including a
+possible installed-probe extension. The parent team is supplying the shared
+probe controls in 1.4.4. Keep them there and remeasure coverage after merging.
+That interim comparison added 1,897 net Python lines. The three affected test
+modules contain 386, 48 and 44 lines.
+
+The split preserves the disappearing-directory test for profile creation and
+checks the distinct missing-profile result on edit. The CLI controls verify
+numeric environment provenance and refusal of a forged operation after a
+successful create. The first run failed because the read-only assertion
+expected pytest's own temporary directory to be absent. Require the directory
+to remain empty. Run `.venv/bin/python -m pytest -q tests/test_profiles*.py`
+for the profile suite. All 84 tests and one snapshot passed. The staged
+CodeScene delta was clean. The 713-test run above supersedes this result.
+
+## Review of 54da877
+
+Assessment 8126588754 and pre-merge report 8122360241 require a clearer
+composition boundary, injected temporary identities, existing-file read
+controls, generated storage invariants and closed observer classifications. The
+lead approved 2,350 net Python lines and 200 documentation lines against
+`6b0625a` before editing. The assessed head used 1,896 Python lines. Keep
+profile reads free of writes and introduce no additional diagnostic sink.
+GitHub has no published release, and there is no previous release boundary for
+a migration guide. Document initial adoption in the users' guide and reassess
+migration at release qualification.
+
+Four new tests failed against the assessed head. The injected home lost to the
+ambient home and none of the three storage fault categories reached the private
+observer. Reading a saved profile already preserved its bytes and modification
+time. The regression test now verifies the inode and exact public names across
+get, list and context too.
+
+The repair separates profile composition and diagnostic mapping from console
+routing. The file adapter accepts an injected byte source for staging names.
+The CLI separates reads and edits. The existing invocation observer receives a
+closed storage category, canonical command and fixed stage, even when its
+callback then fails. Tests cover generated codec round trips, name grammar,
+budget and environment boundaries, and sequences of successful and refused
+edits checked against a dictionary after every reopen.
+
+```sh
+.venv/bin/python -m pytest -q -s tests/test_profile*.py tests/test_installed_context.py \
+    tests/test_console_context.py tests/test_protocol*.py \
+    tests/test_import_boundaries.py::test_production_dependencies --tb=short
+cs delta --staged 6b0625a
+```
+
+The focused command passed 291 tests and four snapshots without a deadline
+change. The independent profile and context installations both reported wheel
+SHA-256 `ab473554bc0b66eced33c812079823c607a4c490786599eac5ea207fecde5b67`. The
+staged CodeScene comparison found no issues and all eight revised Python
+modules scored 10.00. The comparison includes 1,002 production and 1,225 test
+lines, totalling 2,227. The subsequent gate results appear under Progress.
+Reconciliation against landed predecessors remains pending.
+
+## Review 8127054124
+
+The lead approved 2,500 net Python lines for explicit dispatch dependencies,
+account fallback at composition, and descriptor cleanup controls covering
+staging setup and loss of ownership. The assessed head used 2,227. Preserve the
+private observer as an optional dependency. No additional sink is approved, so
+the installed entry point retains no private diagnostic data.
+
+Five failing controls demonstrated a missing account fallback, an ambient
+dispatch dependency, a leaked staging descriptor and an owned file left behind
+during setup. The console now binds the environment in `main`. Only the process
+composition path supplies a missing home from the account. Explicit mappings
+remain isolated. The BDD and console tests pass their own mappings without
+clearing process variables.
+
+The staged file remains pinned until publication or cleanup. A failed initial
+metadata read triggers a check of the open descriptor via Linux
+`/proc/self/fd`. Cleanup requires the same device and inode. Loss of that
+identity prevents unlinking, including when both metadata sources fail. The
+setup tests replace the directory entry independently during `fdopen` and
+`fstat` failures, assert that the descriptor closed and verify that the
+existing published bytes and any foreign entry survive.
+
+Repeating the focused command for `54da877` above passed 298 tests and four
+snapshots. Both isolated installations produced wheel SHA-256
+`3e71d0c2997bdbe20a4bb7e93cfcdc04f7f47479721aa271c3f4f080e3a8ad6d`. The staged
+CodeScene comparison against `6b0625a` found no issues. All six revised Python
+files scored 10.00. The comparison adds 1,040 production and 1,363 test lines
+(2,403 total), using eight contingency lines for tests. Repeat local and hosted
+gates and reassess the landed parent before merge.
+
+## Hosted typecheck repair on the updated protocol
+
+Hosted run `52151523477` failed for `147cda6`. The branch alone passed
+`uvx ty@0.0.56 check tests/test_console_context.py --output-format concise`.
+Merging `origin/roadmap-1.4.4` at `545e660` with `--no-ff --no-commit`
+reproduced the missing keyword-only environment at line 174.
+
+The observer test initially passed because a dispatch argument error and the
+intended private filesystem fault both yield exit 70. Resetting the fault mock
+before the observed invocation and requiring exactly one call exposed zero
+calls. Binding an explicit empty environment to dispatch fixed the type error
+and reached the intended fault. The observer saw exactly one bounded event and
+the public error remained identical with and without observation.
+
+Repeating the focused command for `54da877` passed 299 tests and four
+snapshots. Both isolated installs from package tree
+`3b37712f039700b874ab23106e6596b31d602147` produced wheel SHA-256
+`2cd49efb9510ec3f93de298e1325c6df19d5292440c52324224630553d363a2a`. The
+comparison against `545e660` adds 1,040 production and 1,367 test lines (2,407
+total). The local run passed 732 tests. Hosted verification followed on the
+integrated candidate below.
+
+## Integrating the real skill lookup fault
+
+Merged parent `9e7658d` into `7e6da34` with `--no-ff --no-commit`. The console
+test verifies a real symbolic link loop raises `ELOOP`. A wrapping spy calls
+the actual lookup once during public dispatch and once more during observed
+dispatch with an explicit empty environment. The two diagnostics must match.
+This catches a missing dispatch argument even when it also produces exit 70.
+
+Weave verified all 28 files. Focused Ruff, ty and the staged CodeScene delta
+against `9e7658d` passed. The Python delta totals 2,409 net lines. The focused
+command for `54da877` first passed 299 tests with one failure. The explicit
+history example took 483.66 ms against its 200 ms deadline. It passed alone and
+the unchanged command then passed 300 tests and four snapshots with the
+original deadline. Both isolated installs from staged tree
+`70c7c4924182802f4e6b62a5e10e43e50414d6d2` reported wheel SHA-256
+`8c6b7a994c8a6789c85b53ba5bfee1a23aa62717b4e9e6240228dac33cec629a`. The
+corresponding logs are `/tmp/r70-merge-focused.out`,
+`/tmp/r70-merge-history.out` and `/tmp/r70-merge-repeat.out`.
+
+## Verification after review 8127054124
+
+Each local sequence ran the Make targets `fmt`, `check-fmt`, `typecheck`,
+`lint`, `test`, `test-workflow-contracts`, `audit`, `markdownlint` and `nixie`.
+All nine exited zero on each candidate. The earlier logs are
+`/tmp/<target>-khufu-roadmap-1.4.5-87b753ad.out` for `147cda6` and
+`/tmp/<target>-khufu145-256f64cf.out` for the dispatch repair. Its local tree
+`256f64cfe5aabbcdc9acf7475e126e67f3d6be78` differs from `7e6da34` only in
+paragraph wrapping in this plan.
+
+Head `d7485437177525e6f8d270e5e1d68de2c46fe4a8` has local gate tree
+`d11ae23c8a6e36cdb04ec81f8a871ea2835bf54f`. Logs are
+`/tmp/<target>-khufu145-d11ae23c.out`. Pytest passed 733 tests and seven
+snapshots in 94.12 seconds with one worker. The audit excluded the unpublished
+local package `khufu-cli` 0.1.0.
+
+Both hosted workflows for this head checked out
+`fa826e13e808ea6f50fa55124e0b47da1d4fde8c`, a merge into
+`5ab3ce142409e43203a726c57c430572a458ba79`. That base differs from the
+integrated parent `9e7658d` only in the 1.4.4 ExecPlan. Both passed 733 tests
+and seven snapshots. CI reported one warning, 97.54% coverage and 84 passing
+workflow cases. Repeat the integration gates and pre-merge assessment against
+the landed predecessors.
+
+## Integration with the injected skill locator
+
+Assessment 8128037123 found no further correctness defect at `313ee86` against
+`9e7658d`. It left final integration verification open. Merged `fe3212a` with
+`--no-ff --no-commit`. The console binds the locator and environment together.
+Both observed and ordinary dispatch reach the lookup spy. The original effect
+guard rejected a read-only directory open during profile discovery. Inspect
+open flags to reject writes, creation, truncation and append while permitting
+directory traversal in an isolated profile root.
+
+Weave verified 29 files. Focused Ruff, ty and the staged CodeScene comparison
+passed. The Python delta totals 2,410 net lines. Repeating the focused command
+for `54da877` on staged tree `56a7d12d454b12181a3d47b8c4c9265244bf80e8` passed
+302 tests and four snapshots with one failure. Both isolated installs reported
+wheel SHA-256
+`151cf62b123cfae056af5832c9218f056772e69008d48b76a42b7d0ee2bfbb85`. The history
+property exceeded its 200 ms deadline at 304.50 ms. The module alone reproduced
+the failure at 311.68 ms and with temporary storage on `/dev/shm` at 285.05 ms.
+The deadline remained unchanged. This attempt was incomplete. See
+`/tmp/r70-fe-focused.out`, `/tmp/r70-fe-property.out` and
+`/tmp/r70-fe-tmpfs.out`.
+
+### History deadline diagnosis
+
+The previous `--basetemp` trial moved pytest fixtures only. The history test
+uses `tempfile.TemporaryDirectory` independently. Profiling five seven-step
+histories measured 837 ms total, including 489 ms in directory creation, 159 ms
+in directory removal and 34 ms in file synchronization. This supports
+filesystem contention as the main contributor in that sample. Do not remove
+durability checks or relax the deadline.
+
+A separate trial under the scratch lease failed 46 tests. Its directories
+inherit the set-group-ID bit, and the profile adapter correctly refused the
+resulting mode. Use a short private ext4 temporary directory without inherited
+special bits. The following run passed all five property tests unchanged in
+12.06 seconds (`/tmp/r70-private-ext4.out`). This result covers the property
+module only. The integrated results follow below.
+
+```sh
+export TMPDIR="$(mktemp -d /tmp/kh70.XXXXXXXX)"
+export HYPOTHESIS_STORAGE_DIRECTORY="$TMPDIR/hypothesis"
+.venv/bin/python -m pytest -q tests/test_profile_properties.py --tb=short
+```
+
+### Avoid redundant profile directory creation
+
+The integrated run on tree `9b49142e` passed 735 tests but failed
+`test_profile_history` under contention (424.36 ms against 200 ms). See
+`/tmp/test-khufu-pr76-roadmap-1.4.5-9b49142e.out`. Each creation traversal
+previously attempted `mkdir` on every existing component. Open first using the
+same pinned parent and no-follow flags. Only absence permits creation. After a
+competing creation, reopen with the original flags and retain all ownership,
+mode and durability checks.
+
+The lead reallocated five production lines to tests for the real directory,
+competing creator and symlink controls. With contingency the test ceiling is
+1,405 lines. Against the integrated predecessor the candidate uses 1,042
+production lines (376 storage) and 1,402 test lines, totalling 2,444 of 2,500.
+All three controls initially failed on the redundant parent creation. Using the
+private temporary directory settings above, the following command passed 72
+tests in 7.15 seconds without changing deadlines, examples or history depth.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_profiles_storage_failures.py \
+  tests/test_profile_properties.py tests/test_profiles.py --tb=short
+```
+
+See `/tmp/r70-first-red.out`, `/tmp/r70-first-final.out` and
+`/tmp/r70-first-lint.out`. The focused result cannot establish behaviour under
+the full suite’s contention. The integrated run below tested that boundary.
+
+### Integration evidence for assessment 8174719542
+
+All nine local gates passed for the storage repair. The logs under
+`/tmp/<target>-khufu-roadmap-1.4.5-16e2f10f.out` cover `fmt`, `check-fmt`,
+`typecheck`, `lint`, `test-workflow-contracts`, `test`, `audit`, `markdownlint`
+and `nixie`. The test gate passed 739 tests and seven snapshots in 159.06
+seconds. Comparing the input tree `16e2f10fd22a869cb17361401a16f9472ae03649`
+with `62a161112b7299cf4671cdcb01430cf3b66e812d` shows only formatting of this
+plan. The property deadline, depth and examples remained unchanged.
+
+[Act validation](https://github.com/leynos/khufu/actions/runs/52451339964) and
+[CI](https://github.com/leynos/khufu/actions/runs/52451339955) passed for head
+`62a1611`. Both job logs record checkout of test merge
+`04a94d854cdc0b6b6edfd490ce588322f0bcd759` with parent
+`502f750f1c26c1db5ef2f3422e460f42b2845038`. Only the 1.4.4 ExecPlan differed
+between that parent and comparison base `fe3212a`. PRs #65 and #67 were open at
+review. Reconcile their landed revisions and repeat qualification after
+landing. These results precede the module documentation changes.
+
+The saved module check required relationships and failure semantics for three
+production and seven test modules. The lead approved reallocating the test
+ceiling to 1,430 lines within the existing aggregate. Including docstrings, the
+delta from `fe3212a` totals 1,060 production and 1,430 test lines (2,490). The
+ten modules retained identical syntax trees after removing their module
+docstrings. Focused Ruff and ty checks passed and 18 CLI failure, lock and
+storage tests passed. See `/tmp/r70-docs-lint.out` and
+`/tmp/r70-docs-tests.out`.
+
+Profiles remain part of initial adoption. There is no published 0.1.0 to 0.2.0
+transition to document. Retain the users' guide procedure. Defer a private sink
+to integration with task 1.3.3 to preserve the single machine response.
+Maintainers rely on the public storage codes alone. For `PROFILE_STORAGE` (exit
+6), verify the absolute configuration root, ownership, directory mode 0700 and
+file mode 0600 before retrying. For `PROFILE_UNCERTAIN` (exit 10), replacement
+succeeded but directory sync failed. Run `khufu profile get NAME --json` or
+`khufu profile list --json` after deletion. Compare with the intended state
+before deciding whether another edit is needed.
+
+### Integrating the revised skill and agent context design
+
+The local test gate for tree `286191b2d68ae156731c21f0aadae9bad6fd38eb` passed
+739 tests and seven snapshots in 134.90 seconds. See
+`/tmp/test-khufu-roadmap-1.4.5-286191b2.out`. Only this plan differed in commit
+`9313b654b63107b13106d3fc0658b30fc317976e`. Hosted pull request CI could not
+run for that revision. GitHub reported a merge conflict and zero checks.
+
+Integrated predecessor `37158433daeb3225b35f57d70830227ebdb23a4e`. Resolved the
+conflict in design §10.5 by retaining the validated inventory boundary, skill
+error handling and capability limits together with profile pagination. The
+merge changed documentation alone. The following focused run passed 167 tests
+and two snapshots in 28.14 seconds. See `/tmp/r70-3715843-focused.out`. The
+subsequent revision `33109b0` documented the module responsibilities and passed
+the integrated gates and hosted checks recorded above.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_agent_context.py \
+  tests/test_console_context.py tests/test_context_pages.py \
+  tests/test_profiles_bdd.py tests/test_profiles_cli_failures.py --tb=short
+```

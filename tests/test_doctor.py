@@ -4,6 +4,7 @@ Check doctor dispatch with CmdMox and temporary directory fixtures.
 """
 
 import asyncio
+import functools
 import io
 import json
 import os
@@ -122,7 +123,8 @@ def test_rejection(tmp_path: Path, endpoint: str) -> None:
         for program, args, output in VECTORS[1:4]:
             mox.mock(program).with_args(*args).returns(stdout=output)
         mox.replay()
-        status = invoke(["doctor"], console.dispatch, stdout=out, stderr=err)
+        operation = functools.partial(console.dispatch, env=os.environ)
+        status = invoke(["doctor"], operation, stdout=out, stderr=err)
     assert not any(tool.invocations for tool in denied), "Unsafe invocation"
     assert not list(tmp_path.iterdir()), "Created runtime state"
     assert status == 3, "Missing prerequisite accepted"

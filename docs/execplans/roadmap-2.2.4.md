@@ -1,0 +1,770 @@
+# 2.2.4. Supervise durable workers with systemd user services
+
+Status: INTEGRATION PENDING.
+
+This task lets a committed job continue when its invoking process exits.
+Success is observable when an isolated installed Khufu worker runs in a
+transient systemd user service, a separate observer can disconnect, and restart
+reconciliation never invents or adopts an unowned worker.
+
+## Scope and design traceability
+
+Roadmap task 2.2.4 depends on 2.2.3 and 1.1.3. It commits the job before
+starting the unit, records and verifies the unit identity, and reconciles the
+commit-to-start crash window by unit name.
+
+Follow accepted
+[ADR 0003](../adrs/adr-0003-systemd-user-service-supervision.md) and
+[design §11.3](../khufu-design.md#113-supervision). The unit must be a
+transient user service started by `systemd-run --user`, service type `exec`, and
+`--collect`. It must never use `--scope`, `--pty`, `--pipe`, or `--wait`. Unit
+names are `khufu-job-<job-id>-a<attempt>.service`; the worker writes its
+`InvocationID` to the ledger. An `ExecStopPost=` finalizer records
+`$SERVICE_RESULT` and `$EXIT_STATUS`. Recovery reads `LoadState`, `ActiveState`,
+`Result`, and `InvocationID`.
+
+Use the pure job and attempt state machine from 2.2.2 and durable submission
+from 2.2.3. Use the existing typed Cuprum command catalogue and application
+execution engine. Unit start, inspect, and finalizer operations cross explicit
+ports with typed requests. The adapter owns argv and environment construction.
+There is no production arbitrary-shell command or test-double extension point.
+
+This task implements worker supervision only. It does not claim that later
+public `jobs get`, `list`, `cancel`, `resume`, or `prune` commands exist. Those
+belong to 2.2.5. It does not implement application environment operations or
+production cluster effects. Its real worker uses a test-only bounded task
+fixture and never contacts a production service.
+
+## Invariants and proof sketch
+
+- A mutating application precondition verifies a usable user manager before
+  any job persistence. Failure returns exit code `3` and leaves no queued job.
+- The committed job and attempt identity exist before `systemd-run` is called.
+  A successful start records the manager-reported `InvocationID` and verifies
+  it against `systemctl --user show` before the worker is treated as owned.
+- The worker receives systemd's `INVOCATION_ID` and durably records it before
+  any worker effect. The value is checked against the start observation and
+  unit properties. The finalizer also carries the attempt and invocation IDs.
+- The deterministic unit name binds one job ID and attempt. A matching unit
+  is never enough to prove ownership. Recovery requires the recorded invocation
+  identity, job/attempt association, and bounded manager result details. A
+  similarly named unit with missing or mismatched identity is an orphan
+  candidate and must not be signalled, adopted, or cleaned up.
+- A definite start failure after durable job commit follows the legal
+  `queued -> interrupted -> reconciling -> failed` path, with the start result
+  recorded and exit code `7`. There is no direct `queued -> failed` transition.
+  If the start reply is lost, the outcome is uncertain. Reconcile the
+  deterministic unit name and identity before classifying it as failed or
+  recording a running worker.
+- The worker environment is explicit and minimal. Credentials and ambient
+  tokens are excluded. Worker subprocesses stay in the worker cgroup except
+  rootless Podman cluster containers in their documented scopes.
+- A waiting process is an observer. Killing it does not stop the worker.
+  Unit disappearance, logout, and reboot follow the recovery state machine
+  without claiming detached durability beyond ADR 0003's guarantees.
+- The finalizer records the service result and exit status using the same
+  typed ledger port, with bounded redacted fields and idempotent finalization.
+  An atomic duplicate guard checks job, attempt, invocation identity, and
+  finalizer event identity. Stale duplicate finalizers cannot overwrite a newer
+  attempt. Missing status fields are recorded as absent, never inferred as
+  success. Immediate `--collect` unit disappearance is reconciled from these
+  durable records.
+
+The abstract model is a committed job attempt, deterministic unit name,
+optional invocation identity, and a manager observation tuple. The
+representation relation maps these values to ledger rows and transient unit
+properties. By case analysis, start may produce no unit, one unit with a
+verified identity, or an ambiguous/mismatched unit. Only the verified case
+establishes worker ownership. Recovery maps `not-found` to the ledger-based
+outcome, matching live identity to observation, and mismatched or incomplete
+identity to an orphan or indeterminate result. Hypothesis explores these tuples
+and fault-injection tests cover commit/start/identity boundaries. This is a
+finite state and identity proof obligation; a separate Verus model is not
+warranted.
+
+## Acceptance criteria
+
+- A real Linux user-manager test starts a transient service from an isolated
+  installed wheel. It verifies exact unit type, flags, deterministic name,
+  explicit environment, cgroup placement, service result, and invocation ID.
+- The real witness uses a fixture-only IPC hold/release barrier. It waits until
+  the worker has persisted and verified its invocation identity, confirms the
+  worker is held, terminates only the owned observer process, proves the worker
+  remains active, releases it, and verifies the finalizer result from a newly
+  opened ledger connection.
+- The test fixture is finite, local, and effect-safe. It writes only a
+  test-owned marker in a private temporary directory. It cannot run arbitrary
+  shell, contact production, or mutate a Kubernetes cluster.
+- A second observer reads committed state independently. Terminating only the
+  observer leaves the worker active and the ledger intact. The test waits for
+  the worker to finish and verifies finalizer fields from a reopened ledger.
+- Fault injection at job commit, before unit start, after start before
+  invocation recording, and during finalization yields the declared states.
+  Reconciliation by deterministic unit name verifies the invocation identity
+  before observing or acting on a unit.
+- Missing and degraded managers are tested separately. Missing manager fails
+  before persistence with exit code `3` and no queued job. A degraded but
+  reachable manager is not treated as absent. Lingering status emits the
+  documented warning without repair. This acceptance criterion depends on
+  integrating and verifying the 2.1.1 diagnostic. It remains open. A reachable
+  manager that denies start is tested after commit and yields the legal
+  interruption/reconciliation path to failed with exit code `7`.
+- A similarly named foreign unit, a unit with missing invocation identity,
+  and a unit with mismatched identity are each reported as orphan/ambiguous.
+  Tests prove Khufu neither signals nor adopts them.
+- A Hypothesis state machine covers each manager/unit result and interruption
+  class, including `not-found`, active, inactive, start failure, matching,
+  mismatched, and absent invocation identities. Coverage assertions require
+  every category to be reached.
+- Supervision retries and commands have explicit finite budgets. The test
+  asserts configured manager probe, start, inspect, and finalizer deadlines,
+  bounded start attempts, and terminal behaviour after exhaustion.
+- An isolated CPython 3.14 install of the built wheel runs the real service
+  witness. Record the wheel digest and systemd version. A checkout import is
+  not acceptance evidence.
+
+## Non-goals
+
+This task does not add a Khufu-owned daemon, synchronous scope, foreground
+execution, `--wait` observer CLI, public job commands, environment create or
+run commands, arbitrary shell, rootful fallback, or alternate supervisor. It
+does not deploy to production or claim user services survive logout or reboot.
+Foreground execution remains deferred to 5.1.2.
+
+## Milestones
+
+### M1. Map engine, ledger, and accepted unit contract
+
+Inspect the existing typed Cuprum catalogue, application execution engine,
+2.2.2 state transitions, and 2.2.3 submission boundary. Record the exact ledger
+methods and typed records used for commit, invocation identity, and finalizer
+result. Derive systemd argv and environment from ADR 0003, including the fixed
+unit name and exact forbidden flags. Inspect environment inheritance without
+logging inherited values. Pass only the required XDG runtime and user bus
+values, locked runtime selection, and explicitly declared safe worker values.
+Confirm 1.1.3's manager precondition implementation is present. If any
+dependency cannot express the accepted contract, describe the exact gap for an
+independently reviewed predecessor correction. Do not fork the engine or create
+an alternate command path.
+
+Acceptance: a boundary table traces manager check, job commit, unit start,
+identity verification, finalizer, and recovery read to their ports and
+persisted fields.
+
+### M2. Add red typed command and boundary tests
+
+Use CmdMox to assert exact systemd-run and systemctl argv, environment,
+stdin/stdout/stderr, exit, timeout, and cancellation behaviour. Assert
+forbidden flags are absent. Test that the verified manager check precedes all
+writes, commit precedes start, and the worker records `INVOCATION_ID` before
+its first effect. Test illegal queued-to-failed rejection. Add failure controls
+for every crash boundary and for foreign or mismatched units. Test duplicate
+and stale finalizers with an atomic compare-and-insert guard, including absent
+`$SERVICE_RESULT` or `$EXIT_STATUS`, and verify immediate collection does not
+erase the durable outcome.
+
+Acceptance: tests fail for start-before-commit, unverified invocation ID,
+ambient environment inheritance, manager failure after a write, foreign unit
+signalling, duplicate finalizer overwrite, and the illegal queued-to-failed
+transition.
+
+### M3. Implement transient service supervision and reconciliation
+
+Implement the application service and typed systemd adapter using the existing
+engine. Commit job/attempt first, start the unit detached with the accepted
+flags, record and verify invocation identity, and persist the finalizer result.
+The worker must persist manager-provided `INVOCATION_ID` before any effect.
+Guard finalizer persistence atomically by job, attempt, invocation, and event
+identity. Implement reconciliation reads only as required for commit/start
+recovery; do not expose later job observer commands.
+
+Acceptance: unit tests and controlled command tests prove all ordering,
+identity, exit taxonomy, and orphan-control invariants.
+
+### M4. Prove real user-systemd and installed-wheel behaviour
+
+Build the locked wheel and install it into a clean isolated CPython 3.14
+environment. From that installation, run a test-owned finite worker under the
+current user's systemd manager. Hold the worker at a fixture-owned IPC barrier
+after it persists and verifies its invocation identity. Terminate only the
+owned observer, prove the worker remains active, release it, then verify the
+service, invocation identity, finalizer result, and ledger after process
+reopen. Exercise each documented unit absence and identity mismatch case. Keep
+logs bounded and redact private paths or values that could contain credentials.
+
+Acceptance: systemd and wheel evidence is from the exact digest tested, the
+test-owned marker is cleaned up, no foreign unit was acted on, and no
+production effect occurred.
+
+### M5. Run repository gates and document guarantees
+
+Update user/developer documentation only for behaviour that exists in this
+task. Document observer independence and honest logout/reboot limits. Do not
+document later jobs commands as available. Run all repository gates in order.
+
+Acceptance: docs match the implemented service and every required gate passes.
+
+## Exact validation commands
+
+From the Khufu repository root in the locked CPython 3.14 environment, capture
+each command's full output under `/tmp` and retain the exit status.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+Run the focused tests added during M2 and M3, adapting paths to the established
+test layout while preserving separate unit, Cuprum, and state-machine cases.
+
+```sh
+uv run --locked pytest -q tests/test_worker_supervision.py
+uv run --locked pytest -q tests/test_systemd_commands.py
+uv run --locked pytest -q tests/test_supervision_state_machine.py
+```
+
+The real-systemd test must assert the user manager and required delegation are
+available before invocation, then fail as blocked if the host cannot provide
+them. Do not skip it and do not substitute a mocked service result. Every
+manager probe, unit start, identity inspection, barrier wait, worker hold, and
+cleanup has a finite deadline. Bound start attempts to the ADR's attempt
+identity range. Record systemd version, wheel digest, exact installed
+interpreter, unit name, invocation identity, result, observer termination,
+worker survival, and fixture teardown. Inspect required inherited manager
+environment keys without logging their values.
+
+## Failure handling and rollback
+
+If the manager is unusable, verify the prerequisite probe and stop before
+ledger writes. Do not start a scope or foreground process as fallback. If
+`systemd-run` returns a definite error after commit, move through `interrupted`
+and `reconciling` to the declared failed state. Never write an illegal
+`queued -> failed` transition. If the start reply is lost, treat it as
+uncertain and reconcile the deterministic unit name. If start succeeds but
+identity recording fails, verify the worker's `INVOCATION_ID` against the
+manager before any action. If identity is missing or differs, report an
+orphan/indeterminate result and take no action on the unit.
+
+If the finalizer fails, keep the prior durable intent and mark the outcome
+unresolved for reconciliation. Duplicate finalizer events are idempotent only
+when attempt and invocation identity both match. A stale finalizer is ignored
+with a stable diagnostic and cannot overwrite current state. Never infer
+success from absent status or a missing finalizer. Do not delete units or
+ledger entries automatically as recovery. Unit and ledger evidence must be
+retained for diagnosis within bounded redacted limits.
+
+Rollback means reverting service code without deleting jobs or changing their
+ledger history. Do not change the accepted ADR or unit naming contract. Any
+schema change must be a forward migration with reopen and recovery evidence.
+
+## Completion record
+
+Update this plan during implementation with exact predecessor and candidate
+SHAs, worker unit and invocation IDs where safe, isolated wheel digest, systemd
+version, observer and crash-boundary results, orphan-control results, gate
+evidence, and known host limitations. Do not include credentials, unbounded
+logs, or sensitive per-user paths.
+
+### Implementation evidence
+
+The planning checkpoint was `875420a2b78d05f559cd91c9dcc2970d58ac98da` above
+submission `2dc4a7e`. The branch lacked the command catalogue. An isolated
+staged overlay of `khufu/adapters/commands/__init__.py` from
+`23f94bdd25834f4be181a4752a64059596d6b3bd` supplies this prerequisite. Its
+binary patch in the leased `khufu-224-probes` experiment has SHA-256
+`2bb32c9c733139aea981d8ae769f262f1ae4842bd5d6235528ec51fcc0d0a3a6`. The actual
+catalogue edits are separate from that patch. Requalify after integrating the
+prerequisite. CmdMox 0.2.0 adds one development declaration and 24 lockfile
+lines. It is absent from the runtime install.
+
+| Boundary | Port or service                               | Durable evidence                                     |
+| -------- | --------------------------------------------- | ---------------------------------------------------- |
+| Manager  | `Supervisor.probe`                            | None before the local owner matches                  |
+| Commit   | `submit` and `WorkerStore.save_worker`        | Scoped receipt then attempt intent                   |
+| Start    | `Supervisor.start`                            | One start per newly created receipt                  |
+| Worker   | `claim` and `Supervisor.inspect`              | Invocation and running transition in one transaction |
+| Stop     | `finalize`                                    | First stop event under the same writer reservation   |
+| Replay   | `WorkerStore.worker` and `Supervisor.inspect` | No dispatch, including the gap between commits       |
+
+Version 3 adds a strict workers table. A version 2 migration and reopen test
+retains a registered plan and the new attempt. The service component is the
+64-digit digest since the display prefix would exceed ADR 0003's limit. A
+current worker record with no confirmed invocation remains uncertain on a fresh
+accepted dispatch. Reads of unverified units report an orphan. A missing
+finalizer or absent status remains uncertain. The worker's service result
+cannot substitute for application evidence.
+
+The initial focused test failed during import of the absent supervision module.
+The schema check subsequently caught the version change. Its new independent
+column list verifies the complete worker declaration. The fixed manager probe,
+start and inspect deadlines are 5, 15 and 5 seconds. The finalizer has a
+10-second stop budget. The barrier expires after 30 seconds. CmdMox covers the
+complete service argv, discarded client output, degraded manager, denial,
+incomplete properties and lost reply. Cancellation and timeouts use a
+controlled Cuprum call. The state machine and independent identity matrix
+exercise live, foreign, absent and inactive observations.
+
+### Installed user-service witness
+
+Use a fresh private directory inside the scratch lease for the test. The test
+installs its finite task solely in the isolated verification environment and
+replaces the worker module name only in the launching test process. Both the
+worker claim and finalizer come from the wheel.
+
+```sh
+set -eo pipefail
+b=build/supervision
+scratch="$(git rev-parse --git-common-dir).scratch/experiments/khufu-224-probes"
+uv build --wheel --out-dir "$b"
+uv venv --clear --python 3.14 "$b/.venv"
+UV_PROJECT_ENVIRONMENT="$b/.venv" uv sync --locked --no-dev --no-build --no-install-project
+uv pip install --no-deps --python "$b/.venv/bin/python" "$b"/*.whl
+sha256sum "$b"/*.whl
+cp tests/test_supervision_barrier.py "$b"/.venv/lib/python3.14/site-packages/
+"$b/.venv/bin/python" -I tests/test_supervision_wheel.py "$scratch"
+```
+
+CPython 3.14.7 at `build/supervision/.venv/bin/python` loaded wheel SHA-256
+`b0c56f25ae36d4ed16560da1990eb373485945bb1333f4a2c3c2d9de9c159a1b`. Systemd 257
+was reachable and degraded. The installed probe verified memory and process
+controller delegation, type `exec`, collection mode `inactive-or-failed`, the
+worker cgroup and the clean environment. Service
+`khufu-job-2cb341dd4ae44625bc54da1bddd8e664ef7efd1937c4c8e6bab73fdb6aee5d18-a1.service`
+retained invocation `26d6c8e1e6d54384a411bfd306b9509e` after observer exit
+`-15`. The reopened ledger contained `success` and `0` after release. The unit
+was collected and the fixture directory removed. No cluster, image, published
+package, application operation or consumer adoption is claimed. This witness
+does not verify the lingering warning. That acceptance criterion remains open.
+
+### Initial focused checks
+
+The focused run below passed 239 tests. In a separate process, replacing
+`Observation.matches` with a load-state-only check made
+`test_lost_reply_and_collection` fail at the orphan assertion. The controlled
+defect reported a live worker based on the unit name alone. Focused Ruff, ty,
+Pylint, DF12, interrogate, duplication and Skylos checks passed. CodeScene
+reported 10.00 on every changed Python file.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_worker_supervision.py tests/test_systemd_commands.py \
+  tests/test_supervision*.py tests/test_ledger*.py tests/test_submission*.py tests/test_job*.py \
+  tests/test_step_intents.py tests/test_import_boundaries*.py --tb=short
+```
+
+### Verification on the prerequisite merge
+
+The implementation now uses base `c41ecb5ab57e00fcc2180dbaefe19c865e47b441`,
+merging catalogue PR 61 (`23f94bdd25834f4be181a4752a64059596d6b3bd`) and
+submission PR 75 (`712f43deb430ca3765a9ec97572babb2bdea8bb2`). This replaces
+the earlier catalogue overlay. Before the evidence update, the staged tree was
+`57701cc8327b12f7ed020eae1db58809303767ba`.
+
+The missing-manager test initially failed with an attribute error when the
+supervisor tried to obtain a job from a refusal. Supervision now returns the
+domain `Refusal` directly and leaves formatting to the CLI. A separate
+unregistered-plan control also proves that the supervisor never dispatches on
+refusal. Both failed-migration controls still check the exact diagnostic for
+version 3 and verify rollback. The generated lifecycle test runs through
+Hypothesis explicitly. A deterministic interruption sequence verifies that a
+stale identity cannot replace the original service.
+
+The initial focused command with `tests/test_command_builders*.py` added passed
+284 tests. Repeating the installed user-service witness with
+`b=build/supervision-c41ecb5` produced wheel SHA-256
+`120ce36fcdc19d037ec522cdbb4cde94f8804ca635a99c0da9683ea93876a702`. The
+isolated CPython 3.14.7 process started
+`khufu-job-a611322b43a012a599502deb50581e0a455adb2b4dec52498a4be93e43a78e83-a1.service`
+with invocation `9fff79d02a744edfa6c01e956a9c168c` under systemd 257. The
+initial uncertain observation resolved to a verified active worker. The worker
+survived observer exit `-15`. The reopened ledger reported `success` and `0`,
+the service was collected and fixture teardown passed. The commands below then
+passed 109 installed tests against that wheel, including both consumer
+submission fixtures.
+
+```sh
+b=build/supervision-c41ecb5
+git archive "$(git write-tree)" tests | tar -x -C "$b"
+UV_PROJECT_ENVIRONMENT="$b/.venv" uv sync --locked --no-build --no-install-project --inexact
+cd "$b"
+unset PYTHONPATH
+touch tests/__init__.py
+printf '[pytest]\n' > pytest.ini
+.venv/bin/python -c 'import khufu,sys; assert khufu.__file__.startswith(sys.prefix)'
+.venv/bin/python -m pytest -c pytest.ini -q tests/test_worker_supervision.py tests/test_systemd_commands.py \
+  tests/test_supervision*.py tests/test_job_migration.py tests/test_ledger_schema.py tests/test_submission*.py \
+  tests/test_command_builders*.py --tb=short
+```
+
+For the staged integration of `875420a` with `c41ecb5`, all nine local gates
+passed. The first lint run identified duplicate command setup. The corrected
+test uses a generated canary. Format checking, type checking, lint and tests
+passed again with 704 tests and five snapshots. The logs are
+`/tmp/<target>-khufu-pr60-22-4-integrated-actual.out` and
+`/tmp/<target>-khufu-pr60-22-4-dup-repair.out`. A separate earlier run against
+the prerequisite tree alone is excluded from this result.
+
+The service witness uses the test barrier to exercise claim and finalization.
+No application executor is wired into the production entry point yet. A worker
+without an operation fails closed with exit 7. The next integration must
+preserve the ownership checks before invoking any application effect.
+
+### Review corrections after integrating 24cf19d
+
+Assessment 8125081240 identified four gaps. A red test reproduced unauthorized
+self-claim with the right manager properties but no accepted start. The
+launcher now requests the JSON start receipt, validates its unit and invocation
+and records the latter while the job remains queued. The worker waits at most
+16 seconds for that receipt and rechecks the live manager identity before
+recording the running transition. Lost or malformed receipts confer no
+authority.
+
+Schema version 4 adds a finalizer event table keyed by job and attempt. The
+migration preserves version 3 workers without manufacturing historical event
+identities. An exact replay requires the same event, invocation and bounded
+payload. A verified stop or confirmed disappearance interrupts an unfinished
+job through the existing transition model. Application recovery must still
+reconcile uncertain effects. The lifecycle model now varies manager results and
+exercises every service verdict under a deterministic coverage check.
+
+The isolated CPython 3.14.7 wheel with SHA-256
+`b49d0356b4b9b5a909270eba1a392a4430ed8d1ecc4ae615848ac5cfe71352cc` passed the
+real systemd 257 witness. Invocation `8b5313dd59b34755a905612d0048947e`
+remained active after observer termination. The finalizer persisted event
+`ea358b93826f4933adb3344028ef4a6e` with success and status zero. The test
+confirmed collection and removed its temporary ledger. This verifies
+supervision only. Consumer deployment is still pending.
+
+The focused supervision, systemd command and migration run passed 73 tests.
+Ruff, ty, Pylint, DF12, interrogate and the duplication check passed. The full
+gates and hosted assessment must be repeated for the repaired candidate.
+
+### Verification of dispatch identity and finalizer replay
+
+The combined candidate on `3f81788` passed all nine Make gates with 761 tests
+and five snapshots. The local instrumentation also ran 761 cases. Its explicit
+source root includes unimported files, so the percentage cannot substitute for
+the hosted coverage comparison. The earlier stale migration assertion and
+unused mock attribute both failed before repair. The real user service evidence
+above applies to the installed worker, independently of the observer's process
+lifetime.
+
+### Coverage controls after integrating 083fda7
+
+The parent `083fda7f62ed929382b41f95498f5bcfc747bac2` requires fresh
+qualification. The service record tests check the declared types of receipt,
+attempt, observation, stop and durable worker fields. They resolve type-only
+names with Python 3.14 forward references and pin the supervisor capability set
+to probe, start and inspect. The initial type checks raised `NameError` for
+type-only imports until the tests used forward-reference resolution.
+
+The controlled witness now rejects missing memory or process delegation before
+probing the manager. With both controllers available, a failed probe must
+prevent dispatch. The observer script refuses a queued job, and an observer of
+a committed running job takes its normal return path. A second child disconnect
+case persists exit status 7 and must fail the witness at the stop-result
+assertion. These tests use private storage and a controlled manager. The
+installed real-service check remains separate.
+
+```sh
+files="tests/test_supervision_processes.py tests/test_systemd_commands.py"
+.venv/bin/python -m pytest -q $files tests/test_worker_supervision.py tests/test_supervision_state_machine.py
+uv run --offline --no-sync --with slipcover==1.1.0 python -m slipcover \
+    --xml --out build/reg224-control.xml -m pytest -q $files --tb=short
+cs delta --staged 083fda7
+```
+
+All 69 focused tests passed. SlipCover passed 39 tests with one pytest
+assertion rewriting warning. The focused report covers the targeted record
+annotations and wheel lines 117–120, 167–168 and 179. The standalone script
+test reaches the queued-state assertion through `runpy`, but the report still
+marks its module entry line 188 as missed. CodeScene found no issues. Repeat
+project coverage and all gates on the final staged candidate.
+
+The full SlipCover run on tree `14c1a152` subsequently failed in the import
+loader when `runpy` requested `get_resource_reader`. The queued observer test
+now starts a real child with closed stdin and a five-second timeout. It
+requires status 1, empty stdout, the precise running-state assertion on stderr
+and no readiness file. The child entry point is outside the parent
+instrumentation. Repeating the focused SlipCover command with `--branch`,
+`-n 2` and output `build/reg224-child.xml` passed 39 tests with the same
+rewriting warning. Recheck full coverage on the merged tree.
+
+### Observer process coverage
+
+Integrating `083fda7` exposed a SlipCover loader failure while importing
+`runpy`. Run the actual observer as a bounded child instead. Confirm the
+queued-job refusal, then exercise a running worker, wait for the observer
+handshake, time out and reap the observer. The intermediate suite passed 808
+tests but covered only 8,164 of 8,424 project lines. Naming expected values
+keeps the assertions readable and separates checks from their failure text. The
+revised focused run passed 70 cases. The full coverage gate remains
+authoritative.
+
+### Assessment 8126858120 on 27 December 2026
+
+At `87280971d65625367b228b2abcd57989ffff71bf` the integrated local gates
+reported 809 tests and five snapshots, with 97.32% instrumented project
+coverage. Hosted [CI](https://github.com/leynos/khufu/actions/runs/52147870177)
+and [Act validation](https://github.com/leynos/khufu/actions/runs/52147870167)
+passed on this head. Those results precede the following repair.
+
+Bind each observation to both the attempt record and the job state before
+inspection. Revalidate under the writer reservation before recording loss. A
+claim can leave the worker row identical while moving the job from queued to
+running. Never hold the reservation across a manager call. Persist a definitive
+denial in the existing version 4 flag before inspection. Only a confirmed
+absence authorizes the legal failure transitions. Unavailable or foreign
+observations do not authorize a new dispatch, claim or signal.
+
+Generate all declared service results and interruption categories and require
+their coverage. Verify rejection of inconsistent identity against an actual
+held service. The lingering diagnostic belongs to 2.1.1. Draft PR #78 has
+separate source evidence only. Keep that warning acceptance outstanding until
+its behaviour is verified on the combined tree.
+
+### Review repair evidence
+
+The three regression cases failed at `8728097`. Both delayed absence reads
+interrupted the winning claim, including the case with an unchanged worker row.
+Replay after an unavailable inspection lost the denial. The repaired runtime
+tree `793be18c2d7d034c872369ada9480290795cb907` kept the winning job running
+and retained the denial across reopen, a foreign observation and eventual
+collection. Version 4 needs no migration.
+
+The following focused command passed 78 cases. The state machine generates the
+full state and identity matrix, all declared service results, missing and
+partial events, manager loss and denial in each example. Removing failed units,
+signal results or lost finalization independently trips its coverage assertions.
+
+```sh
+uv run --locked pytest -q tests/test_worker_supervision.py tests/test_supervision*.py tests/test_systemd_commands.py
+```
+
+Repeat the installed user-service witness above with
+`b=build/supervision-review` and a private directory in the marathon lease.
+CPython 3.14.7 loaded the isolated wheel with SHA-256
+`02011487093e1bfa2bee5d94c76fbb29a874c3afc7c98c2f038606daf155d68e`. The first
+witness passed but removing its outer directory failed because using it for the
+build left an empty uv lock. Remove that owned lock after uv exits and keep the
+build temporary directory separate. The repeat on systemd 257 passed through
+collection and directory removal. Service
+`khufu-job-aa459bf9191be48a3b6c8d130e47e20090b7f57355daa042bf0ce1e74b4b6b3a-a1.service`
+retained invocation `9a87cf1005994e27920a0e04cb1b146a` after observer exit
+`-15`. The real held unit was observed against deliberately missing and
+conflicting receipts. Both classifications were orphaned and both attempted
+finalizations were rejected without changing the running job. No foreign
+service was created or signalled. Reopening confirmed event
+`67ec2027a4a24fdc910500d1ae897d82` with success and zero status.
+
+Independent checks on the separate draft PR #78 at head `e684f9a` with staged
+tree `7f187abedf1eef377d7e7bc3b886cc6d7131a433` passed four doctor cases and
+one snapshot. They cover the `loginctl` query, a degraded reachable manager
+with lingering disabled and a successful result with one warning. This is
+source evidence only. Integrated and installed warning evidence remains open.
+
+### Assessment 8127321274 and outstanding integration
+
+The published candidate `fe98db4f7698abc2e8da83cd17c40a471becafde` passed all
+nine local gates with 817 tests and five snapshots. The dependency audit
+excluded the unpublished local project. Hosted
+[CI](https://github.com/leynos/khufu/actions/runs/52151156116) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52151156181) both
+succeeded on that head. Those results precede the following repairs.
+
+Four regression cases failed at that head. A replay without a worker record
+skipped inspection entirely. It now inspects the deterministic first attempt
+once. An absent unit or unavailable inspection gives `UNKNOWN`. A present unit
+without a receipt gives `ORPHAN`. No case authorizes a start, adoption, signal
+or ledger write. The tests compare the complete logical database before and
+after replay and check the manager calls.
+
+A competing observer also demonstrated that loss can commit `INTERRUPTED`
+without changing the worker row. Returning `LIVE` now requires both the same
+worker and the same running job state inside one transaction after inspection.
+The external manager call stays outside the transaction. This preserves the
+version 4 ledger format.
+
+The focused supervision suite passed 81 tests. The repaired tree
+`0670a94c0ed264082c70213fda3969ed9b0c452d` produced wheel SHA-256
+`3049da35c4a2fde7778b26f6e819a4c45116c7dc8e3c2e93ff50fcd14825143c`. CPython
+3.14.7 loaded the isolated installation for 20 passing replay and worker tests.
+The installed user-service witness rejected missing and foreign receipts.
+Invocation `d1a0fb2b262a4ae481fcd111e890ea11` remained active after observer
+termination, recorded successful exit zero with finalizer event
+`703cac86535e49019cb24f8ead58b563` and was collected.
+
+The lingering warning still requires an installed combined candidate with
+[PR 78](https://github.com/leynos/khufu/pull/78). Keep the roadmap task open
+until that check and the repaired candidate gates have passed.
+
+### Assessment 8127581041 and manager identity controls
+
+Local tree `d2c0c1a63f91786077d390fc6e0d85bcf04eb2fe` passed the nine gates
+with 820 tests and five snapshots. The audit excluded unpublished local
+`khufu-cli` 0.1.0. Only this plan differed from the published head
+`296267268d8f359808d02226bdbd09bcc2a08585`, where both
+[CI](https://github.com/leynos/khufu/actions/runs/52152911062) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52152911134)
+succeeded. Those results precede this repair.
+
+On that head a second connection committed a receipt and claimed the worker
+during inspection. Replay incorrectly returned `ORPHAN`. After the external
+read, a short transaction now verifies that the worker is still absent. A
+concurrent receipt yields `UNKNOWN` without retrying dispatch or changing the
+claim. The lead approved 2,450 net Python lines for these controls. The
+comparison with `083fda7` uses 2,445.
+
+The isolated wheel procedure above ran offline with CPython 3.14.7 and systemd
+257. Test tree `6b5a266d9d1dc41522c6ac4380cafa694f51504a` exercised wheel
+SHA-256 `625d187fe338554e6c5053938303630a1059db6cd4b02ae097fd28a979eda25b`.
+Invocation `f33a1cc0037440cc82a6028d04ca5bd0` remained active after observer
+exit by signal 15. Finalizer event `95f97cdd4bfa4641b08dcaa959d8b9de` recorded
+success and exit zero. The service was collected.
+
+After confirming absence of both service and timer names, the test created a
+transient four-second timer for a three-second sleep under the exact service
+name. Replay returned `ORPHAN` for the pending service with an empty manager
+identity and again for active invocation `9fbe2475547e44809244e8f47cd9a12d`.
+The original receipt survived unchanged. Both units expired without signals and
+the witness verified their absence. No other unit was modified.
+
+The 82 focused tests passed, including the formerly failing receipt race. Ruff,
+ty, Pylint and the DF12 checks passed on the four edited Python files.
+
+The combined installed lingering warning with PR 78 remains outstanding. Keep
+the roadmap checkbox open pending that evidence and fresh gates.
+
+Nose identified duplicate replay assertions in the installed witness. A shared
+assertion now calls replay afresh for each observation. The final comparison
+uses 2,450 net Python lines. Nose, both observer tests, Ruff and ty passed. The
+same installed wheel repeated both real identity checks with test tree
+`6ac0eca521ff5f9aa92ea767843bcd6b79184876`. Invocation
+`3b8eb12abae74b49abd970e7373f56e6` survived observer termination. Event
+`501019a6cc904ade8f2b66e3278947e2` recorded successful exit zero. The pending
+service and replacement `8ecf8b918eec4ebcbb07ed5bd6c59fd2` were both classified
+as orphans. The service and timer were collected.
+
+### Assessment 8127939914 and the existing-intent race
+
+The local gate record for `ec267138171ec6289b67ea2b526b05c17bfb27f4` reports
+nine successful gates, 821 tests and five snapshots. The audit excluded the
+unpublished local project. Hosted
+[CI](https://github.com/leynos/khufu/actions/runs/52155076821) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52155076819) both
+succeeded on that head. These results precede this repair.
+
+Run the paired control with the following command.
+
+```sh
+uv run --locked pytest -q tests/test_supervision_replay.py -k receipt_during_inspection
+```
+
+At the assessed head the missing-record case passed. The existing intent
+returned `ORPHAN` after a competing connection had committed the matching
+receipt and claim. The manager read still occurs outside the transaction.
+Classification now follows the transactional worker and job-state recheck. Both
+interleavings return `UNKNOWN`, preserve the winning receipt and single running
+transition, and issue no further start.
+
+Tree `0ba73e5f0fd78fce88898c79a4c9dcb18544328a` passed 83 focused SlipCover
+tests. The isolated wheel had SHA-256
+`9e9e456759f4a28224fc8a93a447cd6859b00937b519b094a6ba0132f9c2aa60`. All 22
+installed replay and worker cases passed. The user-service witness kept
+invocation `a2f1a2fd6ef946d9afebcf7ceda998ce` active after observer termination
+and recorded successful exit zero with event
+`ac960f8bed5a41778f8aaa377545625a`. The service was collected. The separate
+replacement service `71eceb7c08bf4bc7bb69e711e2349d94` exercised rejection of
+empty and conflicting identities. Combined lingering-warning verification and
+fresh full gates remain outstanding.
+
+### Integrating the updated submission and command base
+
+The lead approved raising the 2,450 net Python line ceiling to 2,455 to retain
+the paired orphan race controls for missing and existing worker intents. The
+staged comparison against `63a4e8ec25a415046165f6ca6c14970b695571ec` uses 2,455
+net Python lines. The first run exposed a missing artefact index import. The
+next run caught a version 2 expectation on failed creation. The rollback
+control now requires the exact version 4 error and an empty database. Versions
+1 through 4 require the original event index. The version 2 history and later
+worker migrations remain additive.
+
+Tree `0c5f3ae9bd2a36422701b6168bf84dbd79a10259` passed focused Ruff and ty
+checks, 191 tests and both consumer snapshots with the following test command.
+
+```sh
+uv run --locked pytest -q -x tests/test_supervision*.py tests/test_worker_supervision.py \
+  tests/test_systemd_commands.py tests/test_ledger*.py tests/test_job_migration.py tests/test_submission*.py
+```
+
+The offline installed witness above used `build/supervision-63a4e8e`, CPython
+3.14.7 and wheel SHA-256
+`6945d60d3f4d1ebb48a2403e87e19b87beb185ba3e2b492c562d07909131d68f`. Invocation
+`453e57da1f3d40f598b86b90fcf8ea19` survived observer exit by signal
+15. Finalizer event `a03adbc5c5bc400598393e2cc8f1d82f` recorded success and
+exit zero. The service was collected. The replacement probe rejected empty and
+conflicting identities for invocation `a09501e29e0c4386a773890ba333d86f`. The
+scratch directory was removed. All 22 replay and worker tests passed against
+the isolated installation. Full gates and the combined PR 78 warning witness
+remain outstanding.
+
+### CodeScene review and combined doctor witness
+
+The lead recorded nine successful local gates with 1,003 tests for
+`637cff5ff71b86beda9d0afa8b65681339e363b3`. CodeScene compared that head with
+`63a4e8e`. It identified two nested blocks in `_migrate` and complexity nine in
+`verify`. The lead approved a revised ceiling of 2,485 net Python lines for
+extracting the initial schema creation and the expected declarations for a
+recorded version. Keep transaction ownership and the exact schema comparison at
+the existing boundaries.
+
+A separate private integration applied the doctor changes from
+`bd5da77ce7f3f788e38a00f6818fffbfadae385f` to the staged PR 76 tree
+`543152fa1b11071e86d926e95d4335511d047fd1`. The first combined catalogue exposed
+`systemd-run` to the doctor project. The installed probe test rejected the
+extra authority. Keeping that command in the supervision project and sharing
+only the existing `systemctl` binding preserved both allowlists. The combined
+guides and locked dependencies yielded tree
+`4666484886f18a5c2b0b30314eacd6bfb9da48a4`. Its lock SHA-256 was
+`8ba0c4abcdd325940dcbaf4c96265c10af4b1e45bf572407e38d342d4ee4954f`. The
+isolated CPython 3.14.7 wheel SHA-256 was
+`e20f41d4a7bbf6ec90f5f67eb071b6518f0854f0e2ac241a3428bbefc67e0d0a`. The
+installed doctor, replay, worker and systemd suites passed 90 tests and one
+snapshot.
+
+With closed stdin, `khufu doctor --json` returned 43 findings and empty stdout.
+The real manager was reachable. Lingering remained enabled before and after the
+run. Redirecting only the marker directory inside the installed process produced
+`LINGERING_DISABLED` for absence and `LINGERING_UNAVAILABLE` for inaccessible
+metadata, both warnings. A regular marker and the real host produced
+`LINGERING_OK`. Every run exited 3 because forwarding was disabled and four
+kernel modules were unloaded. No logout or host policy change took place. The
+installed service retained invocation `b32ad068eb3446a3ab48b25d0a035f95` after
+observer termination. Finalizer `15b0164a98414ab79edd69ad479b8fee` recorded
+success and exit zero. The service was collected. Replacement invocation
+`ffc582628fa844bcb33a06dcafad18ad` was rejected. This private combination is
+separate from the published branches. Repeat against the eventual integrated
+candidate before qualification.
+
+The private integration used Git 2.52.0 with the recursive common base of
+`4f0f1c61` and `23f94bdd`. The marathon lease retains the combined patch, probe
+scripts and receipts under `wit7678-543152fa`. In an unused alternate Git
+index, read the staged tree above with `git read-tree`, apply `combined.patch`
+with `git apply --cached` and compare `git write-tree` with the recorded
+combined tree. This reproduction matched. Run `uv lock --check` and
+`uv build --wheel --out-dir ../b` in the archived source, then run
+`bash repeat.sh` from its parent with fresh fixture directories.
+
+The focused refactor adds 14 net Python lines for 2,469 against `63a4e8e`. The
+two helpers remain private to SQLite initialization and verification. Tree
+`13d8ed9c036fa1e321dffda717a73cb0e4f15ca0` passed the 191 focused tests above
+and both snapshots. Ruff formatting, Ruff checks, ty and
+`cs delta --staged --error-on-warnings` passed. Direct `cs review` scored both
+ledger modules 10.0 without findings. The earlier full gates and combined wheel
+predate this refactor.

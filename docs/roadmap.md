@@ -74,7 +74,7 @@ Its outcome seeds the platform lock and the golden-path assertions, so later
 extraction can be judged by parity rather than memory. See khufu-design.md §3,
 §7.1, and §16.
 
-- [ ] 1.2.1. Capture Episodic's working local validation path as a baseline
+- [x] 1.2.1. Capture Episodic's working local validation path as a baseline
   record under `tests/fixtures/baseline/episodic/`.
   - Requires 1.1.2.
   - Record host prerequisites, tool, image, and chart versions, the kind
@@ -85,6 +85,10 @@ extraction can be judged by parity rather than memory. See khufu-design.md §3,
   - Success: the record lists every command and version needed to reproduce
     the demonstrated run, and each divergence from the inspected source is
     annotated.
+  - Live replay is manual. The
+    [run record](../tests/fixtures/baseline/episodic/preview.toml)
+    identifies the owned, deleted cluster `khufu-dasc6r6c`. Ordinary tests
+    verify that record without provisioning a cluster.
 - [ ] 1.2.2. Capture Corbusier's operator-hosting model as a baseline record
   under `tests/fixtures/baseline/corbusier/`.
   - Requires 1.1.2.
@@ -172,7 +176,7 @@ is the headless contract every later command inherits. See khufu-design.md
   - See khufu-design.md §§10.2-10.4.
   - Success: Hypothesis-generated malformed argv always yields a
     schema-valid error envelope with an exit code from the taxonomy.
-- [x] 1.4.3. Implement bounded responses: list pagination, log line and byte
+- [ ] 1.4.3. Implement bounded responses: list pagination, log line and byte
   limits, and the 64 KiB structural summary cap with cursors.
   - Requires 1.4.2.
   - Success: no response exceeds its bound, and no truncation produces
@@ -182,6 +186,9 @@ is the headless contract every later command inherits. See khufu-design.md
   - Default to a bounded index; expand with `--command`, `--application`,
     and `--detail`.
   - Validate packaged `SKILL.md` examples against the generated surface.
+  - Private reporting of `skill-path` filesystem faults depends on 1.3.3
+    and a configured private handler. Keep diagnostics off machine streams.
+    Verify redaction and shutdown before claiming operational visibility.
   - See khufu-design.md §10.5.
   - Success: a skill example that names an unknown flag fails CI.
 - [x] 1.4.5. Implement profiles with documented precedence and value
@@ -199,7 +206,7 @@ This step answers whether application contracts can express each consumer's
 needs while rejecting infrastructure selection. Its outcome is the schema set
 that discovery and planning consume. See khufu-design.md §6 and §13.1.
 
-- [ ] 1.5.1. Implement the `.khufu.toml` application contract schema and
+- [x] 1.5.1. Implement the `.khufu.toml` application contract schema and
   read-only discovery.
   - Requires 1.4.2.
   - Reject unknown fields and versions with JSON Pointer locations and the
@@ -282,21 +289,21 @@ This step answers whether submission, supervision, and reconciliation are safe
 enough to own multi-minute cluster work. Its outcome lets every later mutation
 run as a job. See khufu-design.md §11.
 
-- [ ] 2.2.1. Implement the SQLite ledger under `$XDG_STATE_HOME/khufu`.
+- [x] 2.2.1. Implement the SQLite ledger under `$XDG_STATE_HOME/khufu`.
   - Requires 1.5.1.
   - Use transactions, foreign keys, and WAL; store environments, plans, jobs,
     steps, inventories, idempotency keys, events, and artefact references.
   - Refuse network filesystems and repository paths.
   - See khufu-design.md §11.1.
   - Success: a schema check proves no column can hold secret values.
-- [ ] 2.2.2. Implement the job and step state machines in the pure domain.
+- [x] 2.2.2. Implement the job and step state machines in the pure domain.
   - Requires 2.2.1.
   - Record intent before effect and observed outcome afterwards for every
     step, with a retry and recovery classification.
   - See khufu-design.md §11.4.
   - Success: a Hypothesis `RuleBasedStateMachine` shows no sequence of
     events reaches an illegal transition or loses a recorded intent.
-- [ ] 2.2.3. Implement submission with scope-qualified idempotency keys.
+- [x] 2.2.3. Implement submission with scope-qualified idempotency keys.
   - Requires 2.2.2.
   - Success: resubmitting a key with the same plan hash returns the same
     job, and a different plan hash returns a conflict with exit code `5`.
