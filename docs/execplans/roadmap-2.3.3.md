@@ -450,3 +450,23 @@ reached the manifest refusal. See `/tmp/85-consumer-final.out` and
 `/tmp/85-focus2.out`. No cluster was contacted. The preview does not authorize
 an upgrade. M2 ordering, live observation and compatibility checks, durable
 ownership and M3–M5 acceptance remain outstanding.
+
+### Direct Secret comparison after CodeScene review
+
+The prior nine local gates passed with 1,400 tests and eight snapshots. Logs are
+`/tmp/<target>-khufu-roadmap-2.3.3-staged-2047c1b.out`. Hosted Act validation
+52452435624 passed at `2b1594d034bce2dada9bca3ef6852a518f906207`.
+
+CodeScene reported complexity 9 in `_binding` against `b98fd12`. The direct key
+comparison now owns the checks against imported Secrets and the exact required
+reference, including the literal boolean. The whole-Secret path still rejects
+shadowing. CodeScene scored the module 10.0. Comparing the staged code tree
+`6022fa6d15cc89cddcec2985c22f6c92806835d3` against `b98fd12` in an isolated
+index reported no findings. The 52 Helm, binding and ownership tests passed, as
+did Ruff, ty, Pylint and Nose.
+
+Rebuilt and installed the wheel as above. SHA-256 was
+`f166370c0d193a693ada2d067a2dd5192e3eceaa506f070cf36925219f206b43`. The
+isolated installed probe reproduced the two local and two nondefault render
+hashes and all four refusals byte for byte. See `/tmp/85-refactor-probe.out`.
+This remains client-only evidence.

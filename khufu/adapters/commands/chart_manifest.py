@@ -86,13 +86,30 @@ def _binding(
     values = [
         item for item in container.get("env", []) if item["name"] == expected.variable
     ]
-    imports = [item for item in container.get("envFrom", []) if "secretRef" in item]
     if not expected.variable:
         return False
     if expected.key is None:
         return not values and container.get("envFrom") == [
             {"secretRef": {"name": reference}}
         ]
+    return _direct_binding(container, values, reference, expected)
+
+
+def _direct_binding(
+    container: dict[str, typ.Any],
+    values: list[dict[str, typ.Any]],
+    reference: str,
+    expected: Projection,
+) -> bool:
+    """Check one required key without whole-Secret imports.
+
+    Returns
+    -------
+    bool
+        Whether exactly one variable uses the named key and literal false
+        optional flag. Numeric zero compares equal but is not a YAML boolean.
+    """
+    imports = [item for item in container.get("envFrom", []) if "secretRef" in item]
     if imports or not expected.key:
         return False
     source = {"name": reference, "key": expected.key, "optional": False}
