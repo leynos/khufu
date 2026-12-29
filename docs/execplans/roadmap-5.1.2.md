@@ -904,3 +904,79 @@ retention cases on the real user manager. The two observers exited 9 and 130
 while the same worker remained active. Both test services were collected and
 the temporary state removed. This run does not qualify manager absence. The
 task uses 699 net Python lines against `d90ec59`.
+
+### Integrate the supervised worker and image predecessor
+
+Merged predecessor `ae6c9108` (tree `3aefc48c`) into `54fdac5` for local
+verification. Kept the version 6 image receipts and the version 7 execution
+mode migration. Both supervision entry points now share the same receipt and
+observation method, including the private diagnostic sink. A rejected local
+launch retains its failure transition. A reserved start without an invocation
+stays pending on cancellation even after an absent unit observation. The
+managed mode guard precedes inspection, recovery, cancellation and retention
+decisions. A restored manager cannot claim foreground work.
+
+The integrated Python changes total 693 net lines against `ae6c9108`. Scoped
+Ruff and ty passed. Pylint caught excessive locals in a migration test. Using
+the service module for typed observations cleared that finding. Focused Pylint
+and DF12 checks passed. Running `.venv/bin/pytest -q --tb=short` over the
+changed tests and the job, supervision, worker, cancellation, submission and
+stale finalizer test families passed 338 tests and two snapshots. This source
+run leaves the full gates and installed qualification outstanding.
+
+### Next independent repair for review 8178003819
+
+A mount namespace can hide the canonical runtime directory while the host
+manager remains active. First demonstrate that a missing directory with no
+session variables currently admits exact replay. Then require corroboration of
+manager absence before treating this case as confirmed. Without independent
+evidence return unknown and verify no dispatch, inspection or ledger change.
+Retain the positive control for a confirmed absent session and the reachable
+manager control. Repeat the installed probe on a provisioned host with
+independent absence evidence. Keep foreground admission disabled throughout.
+
+### Corroborate manager absence on the local system bus
+
+On `dced3ab`, two controls failed. An unavailable system manager left the
+session classified as absent. Hiding the runtime directory also admitted replay
+while the matching user service was active. The adapter now requires a bounded
+read through the existing command catalogue. It never starts a manager. The
+supported observation assumes the local system manager controls this UID. A
+runner without a readable system manager cannot supply this evidence.
+
+```sh
+systemctl --system show "user@$(id -u).service" --property=Id,LoadState,ActiveState,SubState,MainPID,Job,Result --all
+.venv/bin/pytest -q --tb=short tests/test_{foreground_selection,foreground_migration,systemd_commands}.py \
+  tests/test_{supervision_replay,worker_supervision,submission*}.py
+```
+
+CmdMox verifies the exact command and inactive service case. A conflicting
+state, missing or duplicate property, pending job, system bus override, failed
+command or diagnostic output leaves the session unverified. The focused run
+passed 153 cases and two snapshots. Scoped Ruff, ty, Pylint, DF12 and pinned
+Nose passed. The Python delta against `ae6c9108` is 813 net lines, including
+543 test lines.
+
+The offline wheel procedure above on tree `270ec4e2` produced SHA-256
+`41a93dd1b33ec2ffbe28e5a9a2e0a3605f3d591044da9ca96460490eb76e1a56`. CPython
+3.14.7 loaded the installation in isolation. All 79 modules matched. The real
+managed replay recovered
+`job_88c4f21aee1e342a54fb089ed513db5cdf4926cf9ff870968bfd4d84994fe7ca` with
+`created=false`. With session variables cleared and only the directory
+observation simulated as missing, the real system manager reported an active
+user service. Replay returned `USER_MANAGER_UNAVAILABLE`. The logical ledger
+snapshot and supervised mode were unchanged. The process trace showed only
+status and property reads and no launch. The private state was removed.
+
+Fresh foreground work remains disabled. Repeat on a provisioned account with a
+genuinely inactive user service before qualifying absent-session replay. The
+managed control cannot discharge this acceptance condition.
+
+### Coverage integration on 29 December 2026
+
+At `974916f`, 1786 tests passed locally. Hosted run 52482430558 exercised the
+newer parent and failed four worker-loss cases before their assertions.
+SlipCover could not load resources in the multiprocessing bootstrap. Parent
+`2002737` reproduced the failure under SlipCover 1.1.0 and repaired the startup
+path. All four cases passed and the ownership mutation still failed. Integrate
+that repair here. It does not change foreground eligibility.

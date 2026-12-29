@@ -1,7 +1,9 @@
 """Run only with the installed wheel and finite verification task."""
 
 import asyncio
+import json
 import os
+import secrets
 import signal
 import sys
 import tempfile
@@ -13,6 +15,7 @@ from unittest import mock
 import khufu
 from khufu.adapters.commands import _systemctl, service_argv
 from khufu.adapters.commands import supervision as adapter
+from khufu.adapters.commands.service_argv import unit_name
 from khufu.adapters.ledger import ledger
 from khufu.adapters.ledger_schema import restore_digest
 from khufu.application.jobs import recover
@@ -57,7 +60,7 @@ def _observe(directory: Path, attempt: Attempt) -> None:
 def _properties(attempt: Attempt) -> None:
     """Prove manager-side service type and cgroup before the observer exits."""
     query = _systemctl(
-        "--user", "show", attempt.unit, "--property=Type,ControlGroup,CollectMode"
+        "--user", "show", unit_name(attempt), "--property=Type,ControlGroup,CollectMode"
     )
     reply = asyncio.run(adapter._run(query, 5))
     assert reply, "No property response"
@@ -66,7 +69,7 @@ def _properties(attempt: Attempt) -> None:
     assert "Type=exec" in values, "Unexpected service type"
     assert "CollectMode=inactive-or-failed" in values, "Collection disabled"
     group = next(line for line in values if line.startswith("ControlGroup="))
-    assert group.endswith("/" + attempt.unit), "Wrong service cgroup"
+    assert group.endswith("/" + unit_name(attempt)), "Wrong service cgroup"
 
 
 async def _disconnect(directory: Path, attempt: Attempt) -> int:
@@ -126,7 +129,7 @@ def _detach(host: adapter.UserServices, attempt: Attempt) -> None:
         assert worker, "Missing attempt after termination"
         state = worker.classify(host.inspect(attempt))
         assert state is Verdict.LIVE, "Worker lost on disconnect"
-        print(attempt.unit, worker.invocation, status, "active")
+        print(unit_name(attempt), worker.invocation, status, "active")
 
 
 def witness(directory: Path) -> None:
@@ -136,7 +139,9 @@ def witness(directory: Path) -> None:
     uid = os.getuid()
     group = Path(f"/sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service")
     _delegation(group)
-    _exercise(adapter.UserServices(directory), uid)
+    host = adapter.UserServices(directory)
+    worker = _exercise(host, uid)
+    _stale_finalizer(host, worker)
 
 
 def _delegation(group: Path) -> None:
@@ -146,8 +151,14 @@ def _delegation(group: Path) -> None:
     ), "Missing user delegation"
 
 
-def _exercise(host: adapter.UserServices, uid: int) -> None:
-    """Run the same independent observer sequence against a selected host."""
+def _exercise(host: adapter.UserServices, uid: int) -> Worker:
+    """Run the same independent observer sequence against a selected host.
+
+    Returns
+    -------
+    Worker
+        The collected worker retained for the installed finalizer control.
+    """
     directory = host.directory
     env = Digest(b"episodic")
     owner = Manager(env, uid)
@@ -164,7 +175,7 @@ def _exercise(host: adapter.UserServices, uid: int) -> None:
         attempt = Attempt(key.job)
         print(
             sys.executable,
-            attempt.unit,
+            unit_name(attempt),
             repr(result),
             host.inspect(attempt),
             flush=True,
@@ -188,6 +199,60 @@ def _exercise(host: adapter.UserServices, uid: int) -> None:
         print(worker.stop, "collected")
         _foreign_unit(host, worker, lambda: supervise(reader, host, req, owner))
         assert reader.worker(attempt.job) == worker, "Adopted replacement service"
+        return worker
+
+
+def _stale_finalizer(host: adapter.UserServices, worker: Worker) -> None:
+    """Execute the installed private module in a distinct test-owned service."""
+    attempt = Attempt(worker.attempt.job, 2)
+    before = host.inspect(attempt)
+    assert before, "Missing test unit observation"
+    assert before.load == "not-found", "Test unit unavailable"
+    canary = secrets.token_hex(16)
+    command = adapter._systemd_run(
+        "--user",
+        "--collect",
+        "--wait",
+        "--pipe",
+        "--quiet",
+        f"--unit={unit_name(attempt)}",
+        "--property=RuntimeMaxSec=10s",
+        "--expand-environment=yes",
+        "--",
+        "/usr/bin/env",
+        "-i",
+        "INVOCATION_ID=${INVOCATION_ID}",
+        f"SERVICE_RESULT={canary}",
+        "EXIT_STATUS=0",
+        sys.executable,
+        "-I",
+        "-m",
+        "khufu.worker",
+        "finalize",
+        str(host.directory),
+        attempt.job.value.hex(),
+        str(attempt.number),
+    )
+    reply = asyncio.run(adapter._run(command, adapter.START_SECONDS))
+    _wait(lambda: getattr(host.inspect(attempt), "load", None) == "not-found")
+    assert reply, "No test service response"
+    assert reply.exit_code == 7, "Stale finalizer exit changed"
+    assert not reply.stdout, "Unexpected machine output"
+    output = reply.stderr or ""
+    assert canary not in output, "Environment leak"
+    assert str(host.directory) not in output, "Private path leak"
+    assert "FINALIZER_STALE" in output, "No private stale diagnostic"
+    message = json.loads(output[output.index("{") :])
+    expected = {
+        "operation": "finalize",
+        "state": "rejected",
+        "attempt": 2,
+        "reason": "FINALIZER_STALE",
+    }
+    assert message == {"message": "supervision", "fields": expected}, "Unsafe event"
+    with ledger(host.directory) as reader:
+        assert reader.worker(attempt.job) == worker, "Stale finalizer changed worker"
+    print(unit_name(attempt), "FINALIZER_STALE exit 7 collected")
 
 
 def _timer_absent(timer: str) -> bool:
@@ -217,7 +282,7 @@ def _foreign_unit(
 ) -> None:
     """Observe the collected name under an unrelated, self-expiring invocation."""
     attempt = worker.attempt
-    timer = attempt.unit.removesuffix(".service") + ".timer"
+    timer = unit_name(attempt).removesuffix(".service") + ".timer"
     assert _timer_absent(timer), "Timer name unavailable"
     before = host.inspect(attempt)
     assert before, "No before evidence"
@@ -225,7 +290,7 @@ def _foreign_unit(
     command = adapter._systemd_run(
         "--user",
         "--collect",
-        f"--unit={attempt.unit}",
+        f"--unit={unit_name(attempt)}",
         "--on-active=4s",
         "--timer-property=AccuracySec=100ms",
         "--timer-property=RemainAfterElapse=no",

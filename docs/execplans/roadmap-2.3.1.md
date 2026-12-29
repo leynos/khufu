@@ -100,7 +100,7 @@ build qualification. Reuse those boundaries and keep archive handling out of
 scope.
 
 - Files: review the revised scope below before adding unrelated files.
-- Code: stop above the revised 2,900 net Python lines.
+- Code: stop above the revised 3,030 net Python lines.
 - Configuration: stop above 100 net lines.
 - Documentation: stop above 160 net lines, excluding ExecPlans.
 - Interface: stop if a second build engine or production extension point is
@@ -151,7 +151,8 @@ scope.
 - [x] Repeat full gates, project coverage and hosted review on `46b9e81`.
 - [x] Repair the receipt and builder findings in assessment 8127784989.
 - [x] Repeat installed consumer and builder evidence after these repairs.
-- [ ] Repeat full gates, coverage and hosted review on the repaired tree.
+- [x] Repeat full gates, coverage and hosted assessment at `d90ec59`.
+- [x] Repeat warm qualification after the ignore-rule repairs at `2ebc4d9`.
 
 ## Surprises & discoveries
 
@@ -1406,5 +1407,255 @@ uv run --locked --offline --with slipcover==1.1.0 python -m slipcover --branch -
 ```
 
 All seven instrumented cases passed in 31.96 seconds, with a maximum case
-duration of 10.96 seconds. SlipCover emitted one assertion rewrite warning.
-Full gates and hosted qualification of this integration remain outstanding.
+duration of 10.96 seconds. SlipCover emitted one assertion rewrite warning. For
+`d90ec59`, the nine local gates passed with 1,571 tests and ten snapshots.
+Separately, hosted jobs `162308845495` and `162308845706` succeeded. The latter
+included coverage. Assessment 8177201537 identified the normalization issue
+below. Neither result qualifies the subsequent repair.
+
+## Refuse ambiguous padding in ignore rules
+
+The lead approved 2,920 net Python lines for the additional normalization guard
+and controls. The measured delta against `4733714` is 2,914.
+
+Repeat the preceding rootless Podman probe with the rule `" /foo"` (one leading
+space). Before repair, direct image
+`5e166b6cc669f96de11c27d99ff180d6ec338d88d0d33b5bde5bcd839e36c698` contained
+all three probes, while staged image
+`f88a0dfbeb207fe8cdc0a2ff71242fc5ada29f96e4f0b3d1459d13056edec55f` omitted
+`foo`. The stage had stripped whitespace before stripping slashes.
+
+Refuse padded slash rules and whitespace left at pattern boundaries after
+removing negation and slashes. Preserve CRLF. All seven refusal cases failed
+before repair. The original probe now fails before building. Repeat with `/foo`
+followed by CRLF, `foo` followed by a separate `!/foo` rule and `foo` padded
+with a space on each side. The first and last pairs of direct and staged
+exports contained `bar` and `keep` only. Both negated exports contained all
+three names. Each tag matched its ID file before cleanup. Containers and tags
+were removed and tag absence checked.
+
+All 159 focused cases passed. After extracting the padding predicate, all 35
+recovery cases passed along with Ruff, ty, Pylint, Nose and staged CodeScene
+checks. Repeat full gates, hosted checks and installed qualification before
+completion.
+
+## Constrain ignore-file normalization
+
+Assessment 8177532787 on `6eecf60` identified two different selection failures.
+The lead approved 3,030 net Python lines for the parser and differential
+controls. The measured delta against `4733714` is 2,937 lines.
+
+Use the preceding rootless Podman probe with the four files `foo`, `#foo`,
+`bar` and `keep`. With a UTF-8 byte-order mark before `/foo`, direct image
+`09e8f44ebed942f4307016c11ba8c2f8f38fbeaf612364f05c6b08dc0998c47e` included all
+four. The previously staged image
+`a72da89a7f09205b870277d05a58110296c182c54cf2616235c6f8928a82ff0f` omitted
+`foo`. With a space before `#foo`, both exports omitted `#foo` but the old
+stage included it. Comparing only the exports would miss the incorrect
+fingerprint. Compare stage membership separately for every accepted case.
+
+Accept only column-one comments, unpadded patterns, one optional root marker
+and one optional trailing slash. Split at LF after translating CRLF. Keep the
+existing `!./cache/keep.txt` exception. Refuse the byte-order mark, padded
+comments, repeated separators and other dot segments. Never trim a line into a
+different instruction.
+
+The 30 direct builds covered marks before ordinary, absolute, comment and
+negated rules, space and tab padding, slash and dot variants, CRLF, embedded
+CR, duplicate exclusions and mixed exception ordering. The revised parser
+refused 17 inputs. In all 13 accepted cases, the selected files matched both
+the direct and staged exports. Each tag matched its ID file before removal. The
+probe removed its containers and tags and checked tag absence. The leased
+`race77f` directory records the rules, membership and image IDs. The SHA-256
+values for `live`, `final.txt` and `final-live` respectively are
+
+- `b78e7a669deae84b02d9b37e5907354ae9c0ab435a3faa33a6ff9f7e7db1e3cd`
+- `b2d7c21e5936c7d204b09b735dc1bb58921d810e2f892beef48ca2a8d5495c75`
+- `8be3943d91d961956b0fcabf9e4e82a02d290c263d8a2cfc99def7b5b9c214de`
+
+The parser accepted all 25 effective Episodic rules at `93d0a3b`. Neither
+Ghillie `bbdfa61` nor `fcd348b` supplied an effective ignore file. This checks
+rule compatibility only. The first refusal controls exposed 16 failures. The
+broader tests then caught a rejected leading `./` exception. After restoring
+that form all 188 focused tests passed. Ruff, ty, Pylint, Nose and staged
+CodeScene checks passed. The integrated results follow.
+
+### Warm qualification after normalization repairs
+
+Revision `2ebc4d9` on `4733714` passed the nine gates with 1,607 tests. Hosted
+jobs 162322564604 and 162322564924 passed, including coverage. Assessment
+8177881631 confirmed both parser repairs. The Podman matrix compared 13
+accepted rules against direct exports and refused 17 ambiguous rules. The
+installed CPython 3.14.7 wheel matched all 74 package modules at tree
+`49d9150ad4c04ab62e0be22edc18986551b8adec`. Its SHA-256 was
+`0b7ed07d8a22eec11353d3ca6217ad0a5f3c98bf35549284f631c0a07b0f821f`. The lock
+SHA-256 was `8ba0c4abcdd325940dcbaf4c96265c10af4b1e45bf572407e38d342d4ee4954f`.
+
+The same installed harness built Episodic `93d0a3b` with image ID
+`5f07476edf87cc59d68c461389ff03194e3bbea0f09d1205e95dfa4312deef83`. Pristine
+Ghillie `bbdfa61` failed with builder exit 1 and harness exit 7. No image was
+recorded. Ghillie `fcd348b` built image
+`ed5490fd060f30550243285a201f9ade356f5ed71e51c9fcd2985058583eec8c`. The process
+ran as UID 1000 with no build tools and served HTTP 200. The asynchronous
+driver remained absent. All three ledgers reopened, changed arguments were
+rejected, the controlled tags and container were absent after cleanup and all
+four base digests remained unchanged. The lease retains
+`wheel77-4eb244df/qualification.txt`. Cold builds and installed report-domain
+acceptance remain unqualified.
+
+### Integrate typed supervision from PR 82
+
+The merge of `3d67127402446cae9fe1cde3ec6ae874e9437976` into `eb46b66` produced
+tree `4a317cfdd2ccb7e0157d80ca809a654d6c7bea92`. Nine type errors identified
+raw manager strings in three image test observations. The worker could no
+longer claim its job, causing 17 failures and 24 setup errors with 1,686 tests
+passing. Pylint also reported 401 lines in job controls and 404 in the worker
+tests.
+
+Reuse `tests.service_fixture.active_service` for the actual invocation under
+test, including the null identity rejection. Use `ABSENT_SERVICE` for a
+collected unit with absent load state, idle activity, successful result and
+empty invocation. Keep all migration, claim and recovery assertions. The
+production change here only shortens docstrings. An installed probe must
+likewise translate manager fields to the typed observation before claiming a
+worker. Never infer absence from an unrecognized state.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_image*.py tests/test_frozen_images.py \
+    tests/test_worker_supervision.py tests/test_job_controls.py tests/test_job_migration.py --tb=short
+cs delta --staged 3d67127 --error-on-warnings --output-format json --include-metadata
+```
+
+All 188 focused tests passed. After consolidating imports, all 17 worker tests
+passed again. Job controls now occupy 399 lines and the worker tests
+394. The net Python delta against `3d67127` is 2,926 lines. Focused Ruff, ty,
+Pylint and Nose passed. Repeat the full gates and installed qualification on
+the repaired merge.
+
+## EP-M1 amendment for interrupted partial staging
+
+On 29 December 2026 assessment 8179169359 identified a process-loss gap in
+`freeze`. Its exception handler cannot run after abrupt exit. A reservation
+name or an old `pending` directory in a shared workspace proves neither
+ownership nor death. There is no image receipt before staging returns.
+
+### Integrated evidence before this amendment
+
+Candidate `ae6c9108`, tree `3aefc48c31188a70da898b5604db7545aaccb4a8`, passed
+the nine local gates with 1,752 tests and ten snapshots. Both hosted checks
+passed with 97.16% coverage. The leased `wheel77-3aefc48c/qualification.txt`
+records 79 matched package members on CPython 3.14.7. The wheel SHA-256 was
+`55fcc5a4b33e0c37bf8a3efd7a86b397b74b85237c34cc7cea603833f110521b`. The
+dependency lock SHA-256 was
+`8ba0c4abcdd325940dcbaf4c96265c10af4b1e45bf572407e38d342d4ee4954f`. Warm
+Episodic `93d0a3b` and corrected Ghillie `fcd348b` succeeded. Pristine Ghillie
+`bbdfa61` failed as expected. The corrected image returned HTTP 200 but still
+lacked `asyncpg`. The two tags and probe container were absent after cleanup.
+Cold builds and application parity remain unqualified.
+
+### Reviewed recovery boundary
+
+Document and test a caller-owned recovery procedure for one live supervisor and
+one staging child. Keep the existing adapter and allocation seam. Before
+launch, the supervisor exclusively creates a fresh private workspace outside
+the context, pins its directory descriptor, allocates a fresh UUID and gives
+that workspace and UUID to exactly one child. Keep the workspace private until
+exit. Never use a shared stage root for this procedure. The supervisor owns
+this whole disposable workspace from creation. A path alone cannot reconstruct
+that authority.
+
+Wait for the exact child and all writers to exit within a finite deadline. On
+timeout or uncertain ownership retain the stage. Recheck the open root against
+its original entry, owner and private mode. In that root require exactly the
+allocated reservation and only its unfinished `pending` child. Use
+descriptor-relative checks without following symlinks. Refuse completed
+fingerprint directories, unexpected siblings, replacement roots, active writers
+and any missing evidence. Remove only the owned partial subtree through the
+pinned directory with symlink-safe `shutil.rmtree`. Never delete the root by a
+rediscovered pathname. Confirm absence before reporting success. Limit work to
+this reservation and a bounded fixture. Preserve uncertainty on I/O failure.
+Loss of the supervisor, legacy unidentified stages and the interval after final
+rename require separate evidence and remain untouched. Do not add a scanner,
+new public command, ledger migration or build retry.
+
+### Verification and rollback
+
+Use a real child process to call `freeze` with the allocated UUID. Stop it
+abruptly after copying at least one entry and before digest publication.
+Require a non-zero child status and actual partial bytes before recovery. Keep
+a second reservation in a separate workspace under the same parent. Prove its
+inode, content and verification survive recovery. Test refusal while the writer
+is live and after root replacement. Remove the identity check in a disposable
+copy and require the replacement control to fail.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_stage_recovery.py tests/test_frozen_images.py tests/test_image_recovery.py
+for gate in fmt check-fmt typecheck lint test test-workflow-contracts audit markdownlint nixie; do
+    make "$gate" || exit 1
+done
+```
+
+Measure against `2c287af`. Current growth is 2,926 Python lines and 156
+documentation lines excluding plans. Keep the one new test module within 104
+additional lines. Reuse existing guide space or revise the documentation
+ceiling before exceeding 160 lines. On failed controls withdraw the procedure
+and retain unverified reservations. No production data migration applies.
+
+The reviewed caller procedure is limited to one known non-forking child with no
+other writers or writable handles. Require a parent-observed barrier after
+copying known bytes. Verify the child PID and expected termination signal, then
+verify the bytes via the pinned root. Replace the root with an equally private
+same-user decoy with identical reservation layout. Both trees must survive.
+Include symlink substitution and post-rename refusal controls. Ordinary
+shared-root stages remain unrecoverable after supervisor loss.
+
+The lead revises the guide ceiling to 190 lines for these operating limits.
+Keep the existing Python ceiling. If the controls require additional room,
+reassess their scope before expanding it.
+
+### EP-M1 supervised loss evidence
+
+The lead approved 145 additional Python lines, raising the ceiling to 3,071 for
+the four process controls and teardown. The initial 114-line draft still needed
+separate barrier handling and explicit pipe and process closure. The final test
+uses 143 lines, bringing growth against `2c287af` to 3,069. The developer guide
+records the caller procedure. No runtime API changed.
+
+The focused command above passed 104 tests. Each process reached its copy
+barrier, reported its PID and refused live cleanup before the controlled
+termination. Recovery checked the signal and staged bytes. Only the unfinished
+case permitted removal. A same-user replacement, a substituted link and a
+published directory each prevented removal. A neighbouring reservation kept its
+inode and passed verification. In an isolated checkout removing the root
+identity comparison caused the replacement test to fail because recovery
+accepted the decoy. Scoped Ruff, ty, Pylint and CodeScene checks passed. The
+prior installed evidence covers the unchanged package. Repeat the nine standard
+gates for the amended candidate.
+
+### EP-M1 repair for instrumented process startup
+
+Hosted run `52482364975` failed all four loss cases on `8659692`. A separate
+locked CPython 3.14 environment with SlipCover 1.1.0 reproduced the four
+failures. The multiprocessing spawn path imported frozen `runpy` under the
+coverage loader, which raised an attribute error for `get_resource_reader`
+before launching the staging child.
+
+Use the same interpreter to run the test module as a fresh process through
+`asyncio.create_subprocess_exec`. Its stdout pipe carries the PID only after
+the copier closes its output. Retain the live refusal, exact PID comparison,
+bounded wait for the expected termination signal, byte and inode checks and all
+four recovery controls. No coverage exclusions or skips were added.
+
+With `python` from the isolated environment and the checkout as the working
+directory, run the following command.
+
+```sh
+python -m slipcover --branch --xml --out build/stage.xml -m pytest -v -n 1 tests/test_stage_recovery.py
+```
+
+All four cases passed under instrumentation. Removing the root identity
+comparison in an isolated copy failed the replacement case under the same
+instrumentation. The ordinary focused command passed 104 tests. Scoped Ruff, ty
+and CodeScene checks passed. The test module occupies 144 lines and the net
+Python delta against `2c287af` is 3,070. Repeat the nine gates and hosted
+coverage before treating this repair as qualified.

@@ -260,9 +260,13 @@ design.
 ```plaintext
 khufu/
   domain/          # Contract, Plan, Step, Check, Result, ownership rules
-  application/     # plan, submit, reconcile, collect, delete
+  application/     # plan, submit, reconcile, collect, delete, publish diagnostics
+    diagnostics.py # redact and serialize Event objects before sink dispatch
+    publication.py # publish_diagnostic returns the original outcome and sink acceptance
   ports/           # typed Protocol boundaries
+    diagnostics.py # DiagnosticSink for serialized, redacted observations
   adapters/
+    diagnostics.py # explicitly owned femtologging worker
     commands/      # cuprum catalogue and typed command builders
     cluster/       # the fixed kind/rootless Podman implementation
     helm/          # lock-aware direct Helm execution
@@ -999,9 +1003,11 @@ Cancellation and resume must verify supervised ownership before using a systemd
 service observation. Neither a worker receipt nor a missing unit can supply an
 absent mode. Confirmed session absence permits identity replay without dispatch
 or inspection. A manager probe that times out or uses an untrusted address
-cannot establish session absence. Foreground selection remains internal until
-the shared worker can hold the environment lock and record cancellation and
-recovery.
+cannot establish session absence. A missing runtime directory also requires an
+independent observation of the matching inactive user service from the local
+system manager. If this evidence is unavailable, the session remains
+unverified. Foreground selection remains internal until the shared worker can
+hold the environment lock and record cancellation and recovery.
 
 ### 11.4. Job state machine
 
