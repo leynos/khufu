@@ -672,3 +672,8 @@ Merge #71 at `a4722ef` into `86f5769`. The zero-context patch for `khufu` and
 merge. Repeat the nine gates including the generated transitions and
 interrupted-step cases. Keep 2.2.2 open until the landed ledger has passed
 qualification.
+
+All nine local gates passed for the integration published as `fc477fc`,
+including 976 tests and five snapshots. Both hosted workflows passed and
+CodeScene reported no issues in the delta. These results cover the open
+predecessor at `a4722ef`. Repeat qualification on its landed revision.
