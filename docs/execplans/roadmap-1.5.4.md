@@ -814,12 +814,15 @@ before checkout access and filters `app get` before opening a checkout. The
 console uses the shared dispatcher and projection. Public details and expanded
 context include declared container paths; summaries omit them. The installed
 test compares both fixture projections and checks response bounds, unrelated
-checkout access, escape refusal, and installed-file restoration. The previously
-recorded 812-test run is tied to source tree
-`42ffa47ac9c25cd59ff2a915073b0a71d4c3a761`; its installed wheel SHA-256 is
-`e9eed592580f7de140c2cf67a085d72134c21ca37fb9463c48a0ab922b64e8f2`. That local
-candidate passed the recorded pinned consumer and restoration controls. It
-remains unpublished and does not qualify a later restacked candidate.
+checkout access, escape refusal, and installed-file restoration. The 812 tests
+belong to the earlier writable-path repair at `70e12cf`. The installed
+comparison used a later source tree,
+`42ffa47ac9c25cd59ff2a915073b0a71d4c3a761`, after integrating the discovery
+changes. Its unpublished wheel has SHA-256
+`e9eed592580f7de140c2cf67a085d72134c21ca37fb9463c48a0ab922b64e8f2`. Comparing
+that tree with `723c1142` shows changes only to the developer guide and this
+plan. The 864-test run below therefore exercised the same runtime and tests as
+the installed comparison. Neither result qualifies a future restack.
 
 The exact nine-gate local run used source tree
 `723c1142221c418310c94ffb3af2d72806757dc6`. Its pytest gate command was
@@ -852,6 +855,6 @@ mode, but supplied no details; its freshness is unknown. Refresh the pre-merge
 result and inspect the current warning before merge.
 
 Revision note: this addendum records the assessment, exact current PR head and
-checks, the 812-test installed qualification, and the exact-tree 864-test
+checks, the earlier 812 tests, the installed comparison, and the 864-test
 nine-gate run. Remaining work is final restack, integrated qualification,
 installed qualification, and refreshed review.
