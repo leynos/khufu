@@ -247,26 +247,26 @@ def test_all_channels(classification: Exit) -> None:
     assert status == int(classification), "Exit changed"
     selected, quiet = (out, err) if success else (err, out)
     assert not quiet.getvalue(), "Unexpected other stream"
-    assert selected.getvalue().count("\n") == 1, "Extra document"
-    assert json.loads(selected.getvalue())["status"] == (
-        "succeeded" if success else "error"
-    ), "Wrong status"
+    document = selected.getvalue()
+    assert document.count("\n") == 1, "Extra document"
+    expected = "succeeded" if success else "error"
+    assert json.loads(document)["status"] == expected, "Wrong status"
 
 
 @pytest.mark.parametrize("observer_fault", [None, RuntimeError("private")])
 def test_observe_internal(observer_fault: Exception | None) -> None:
     """Only public command vocabulary and fixed categories reach diagnostics."""
-    reporter = mock.Mock(side_effect=observer_fault)
+    sink = mock.Mock(side_effect=observer_fault)
     operation = mock.Mock(side_effect=RuntimeError("private"))
     out, err = io.StringIO(), io.StringIO()
-    context = Invocation(operation, report_error=reporter)
+    context = Invocation(operation, lambda: "req_test", sink)
     status = invoke(["app", "get", "private"], context, stdout=out, stderr=err)
     operation.assert_called_once()
-    reporter.assert_called_once_with("INTERNAL_ERROR", "app.get", "operation")
+    sink.assert_called_once_with("INTERNAL_ERROR", "app.get", "operation", "req_test")
     assert status == 70, "Wrong failure status"
     assert not out.getvalue(), "Partial result"
-    assert err.getvalue().count("\n") == 1, "Additional diagnostics"
     diagnostic = err.getvalue()
+    assert diagnostic.count("\n") == 1, "Additional diagnostics"
     assert "private" not in diagnostic, "Exposed internal input"
     error = json.loads(diagnostic)["error"]
     assert error["code"] == "INTERNAL_ERROR", "Wrong code"

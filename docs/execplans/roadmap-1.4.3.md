@@ -710,3 +710,46 @@ the three-argument call in an isolated export and require the observer
 assertion to fail. Check the installed probe, both fixed bindings, mixed-case
 help, all nine gates and hosted checks. On failure retain the original branch
 as the recovery point. Do not remove the byte ceiling or relax a deadline.
+
+#### Integration evidence for the observer amendment
+
+Merge `a94d5fa` into the planning checkpoint `9fbad53`. Keep the parent factory
+validation before parsing. The renderer reports the final classified overflow
+with the same identity used by the selector. A factory result with invalid
+characters fails before dispatch, even if its width fits the page. A valid
+identifier of the wrong encoded width for pagination still fails at selection.
+The public error contains neither identifier nor private details.
+
+The three overflow assertions failed with the earlier observer signature. After
+integration the following focused suite passed 232 cases and four snapshots,
+including replay, exact 65,536-byte framing with the final LF, generated help
+and observer failure.
+
+```sh
+uv run --locked pytest -q tests/test_bounds*.py tests/test_page_identity.py tests/test_protocol*.py
+```
+
+In isolated exports restoring the three-argument call failed all three observer
+assertions. Accepting a space in an otherwise fitting ID caused the operation
+trap to fail. Substituting a fixed ID during sizing failed two replay cases.
+Scoped Ruff, ty, DF12, Vulture, duplication and the CodeScene comparison passed.
+
+The developer guide wheel probe ran against an index export of tree
+`120a73b2cf93a07ac277bca47e5ce91aa742e302` with package tree
+`26cafe52502c3e5603f67b230d4bbf0524f0a60b`. CPython 3.14.7 loaded the installed
+wheel with SHA-256
+`6370b067f3896aa9d75b250a0f98728afff8d449c627848d7f27af48a337450e`. The probe
+verified both Episodic and Ghillie smoke bindings, paging, wire bounds, invalid
+input and help. Additional isolated children with closed standard input
+returned canonical help for `ApP GET episodic`, `PLAN Create --app GhIllie` and
+`DOCTOR`, without dispatch or diagnostics. These checks do not run the consumer
+workloads.
+
+Against `a94d5fa`, the integrated increment uses 1,292 net code and fixture
+lines and 97 net guide lines. Full and hosted gates remain pending.
+
+At `9d928419`, Pylint rejected the merged channel tests at 402 lines. Naming
+the private sink directly and reading each stream once keeps the module at 400
+lines with all assertions intact. The 57 channel tests and scoped Pylint, Ruff
+and ty passed. This leaves 1,290 net code and fixture lines against `a94d5fa`.
+Repeat the full gates.

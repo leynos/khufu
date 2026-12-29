@@ -15,6 +15,7 @@ import contextlib
 import dataclasses as dc
 import io
 import itertools
+import re
 import secrets
 import typing as typ
 
@@ -26,8 +27,8 @@ from khufu.cli.registry import (
     NoOperationError,
     Request,
     build_app,
+    help_command,
     parse_request,
-    valid_help_arguments,
 )
 from khufu.schemas.bounds import TOO_LARGE, WIRE_LIMIT, Page, wire_size
 from khufu.schemas.envelope import Exit, Failure, Success, encode
@@ -35,6 +36,7 @@ from khufu.schemas.envelope import Exit, Failure, Success, encode
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
+type _Reporter = cabc.Callable[[str, str, str, str], object]
 type Operation = cabc.Callable[[Request], Success | Failure | Page]
 
 _INVALID = Failure(
@@ -66,11 +68,20 @@ class Invocation:
 
     For example, Invocation(check, request_id_factory=lambda: "req_sample") fixes
     request IDs for a protocol witness. The parser always uses COMMANDS.
+
+    Parameters
+    ----------
+    operation : Operation
+        CLI callback translating a parsed request into a public response.
+    request_id_factory : Callable[[], str]
+        Supply an opaque request identifier.
+    report_error : Callable, optional
+        Receive the fixed code, canonical command, stage and request ID.
     """
 
     operation: Operation
     request_id_factory: cabc.Callable[[], str] = _request_id
-    report_error: cabc.Callable[[str, str, str], object] | None = None
+    report_error: _Reporter | None = None
     app: cyclopts.App = dc.field(default_factory=build_app, init=False)
 
 
@@ -140,7 +151,7 @@ def _help_position(argv: tuple[str, ...]) -> int | None:
     return position
 
 
-def _help_path(argv: tuple[str, ...]) -> tuple[str, ...] | None:
+def _help_path(app: cyclopts.App, argv: tuple[str, ...]) -> tuple[str, ...] | None:
     """Resolve the registered prefix and check supplied help arguments.
 
     Returns
@@ -153,14 +164,14 @@ def _help_path(argv: tuple[str, ...]) -> tuple[str, ...] | None:
     if position is None:
         return None
     tokens = argv[:position]
-    for item in COMMANDS:
-        size = len(item.path)
-        if tokens[:size] == item.path:
-            arguments = tokens[size:]
-            if arguments and not valid_help_arguments(item, arguments):
-                return None
-            return item.path
-    return tuple(arg for arg in tokens if not _help_control(arg))
+    _, chain, arguments = app.parse_commands(tokens)
+    if chain[-1].default_command is None and arguments:
+        # Group and root help also accept global controls before the path.
+        bare = tuple(arg for arg in tokens if not _help_control(arg))
+        _, chain, arguments = app.parse_commands(bare)
+        if arguments:
+            return None
+    return help_command(chain, tuple(arguments))
 
 
 def _help(app: cyclopts.App, argv: tuple[str, ...]) -> Success | Failure:
@@ -171,7 +182,7 @@ def _help(app: cyclopts.App, argv: tuple[str, ...]) -> Success | Failure:
     Success | Failure
         Public command vocabulary or a fixed input error.
     """
-    path = _help_path(argv)
+    path = _help_path(app, argv)
     if path is None:
         return _INVALID
     names = [" ".join(item.path) for item in COMMANDS if item.path[: len(path)] == path]
@@ -204,11 +215,13 @@ def _dispatch(app: cyclopts.App, argv: tuple[str, ...]) -> Request | Success | F
         return _INVALID
 
 
-def _observe(context: Invocation | None, code: str, command: str, stage: str) -> None:
-    """Report only fixed classifications and canonical names on the private sink."""
-    if context is not None and context.report_error is not None:
+def _observe(
+    observer: _Reporter | None, code: str, identity: _Identity, stage: str
+) -> None:
+    """Correlate a classified fault without exposing arguments or exception text."""
+    if observer is not None:
         with contextlib.suppress(Exception):
-            context.report_error(code, command, stage)
+            observer(code, identity.command, stage, identity.request_id)
 
 
 def _overflow(outcome: Success | Failure) -> Failure:
@@ -240,13 +253,14 @@ def _render(
     outcome: Success | Failure,
     *,
     machine: bool,
-) -> tuple[Exit, str, str]:
+    observer: _Reporter | None = None,
+) -> tuple[Exit, str]:
     """Serialize before selecting the destination so errors cannot mix channels.
 
     Returns
     -------
-    tuple[Exit, str, str]
-        Exit, complete message and final failure code (empty on success).
+    tuple[Exit, str]
+        Exit and complete message after size checks.
     """
     command, request_id = identity
     document = encode(outcome, command=command, request_id=request_id)
@@ -254,9 +268,14 @@ def _render(
         outcome = _overflow(outcome)
         document = encode(outcome, command=command, request_id=request_id)
     if isinstance(outcome, Failure):
-        return outcome.exit, document if machine else outcome.message, outcome.code
+        if outcome.exit == Exit.INTERNAL and outcome.code in {
+            TOO_LARGE.code,
+            "CONTINUATION_UNAVAILABLE",
+        }:
+            _observe(observer, outcome.code, identity, "render")
+        return outcome.exit, document if machine else outcome.message
     summary = outcome.summary or f"{command} {outcome.status}"
-    return Exit.SUCCESS, document if machine else summary, ""
+    return Exit.SUCCESS, document if machine else summary
 
 
 def _response(
@@ -274,11 +293,19 @@ def _response(
     """
     command = ""
     stage = "parse"
-    context = None
+    observer = None
+    request_id = ""
     with contextlib.suppress(Exception):
         context = (
             operation if isinstance(operation, Invocation) else Invocation(operation)
         )
+        candidate = context.request_id_factory()
+        if type(candidate) is not str or not re.fullmatch(
+            r"[a-zA-Z0-9._~-]{1,128}", candidate
+        ):
+            return _render(_Identity(), _INTERNAL, machine=machine)
+        request_id = candidate
+        observer = context.report_error
         parsed = _dispatch(context.app, tokens)
         if isinstance(parsed, Request):
             command = ".".join(parsed.command.path)
@@ -288,25 +315,16 @@ def _response(
             command = "help"
             outcome = parsed
         stage = "render"
-        request_id = (
-            context.request_id_factory() if isinstance(outcome, Success | Page) else ""
-        )
         response = (
             resolve_response(parsed, command, outcome, request_id)
             if isinstance(parsed, Request)
             else parsed
         )
-        status, message, code = _render(
-            _Identity(command, request_id), response, machine=machine
+        return _render(
+            _Identity(command, request_id), response, machine=machine, observer=observer
         )
-        if status == Exit.INTERNAL and code in {
-            TOO_LARGE.code,
-            "CONTINUATION_UNAVAILABLE",
-        }:
-            _observe(context, code, command, stage)
-        return status, message
-    _observe(context, _INTERNAL.code, command, stage)
-    return _render(_Identity(), _INTERNAL, machine=machine)[:2]
+    _observe(observer, _INTERNAL.code, _Identity(command, request_id), stage)
+    return _render(_Identity(), _INTERNAL, machine=machine)
 
 
 def _write(destination: typ.TextIO, message: str, *, machine: bool) -> None:
@@ -336,6 +354,17 @@ def invoke(
     zero if check returns Success. Operations supply public data only and
     never write to either stream.
 
+    Parameters
+    ----------
+    argv : Sequence[str]
+        Command and arguments excluding the executable name.
+    operation : Operation or Invocation
+        CLI callback or a reusable parser with its caller-supplied effects.
+    stdout : TextIO
+        Success destination. Redirected output always uses JSON.
+    stderr : TextIO
+        Destination for the single diagnostic on failure.
+
     Returns
     -------
     int
@@ -347,7 +376,7 @@ def invoke(
     try:
         status, message = _response(tokens, operation, machine=machine)
     except KeyboardInterrupt:
-        status, message, _ = _render(_Identity(), _INTERRUPTED, machine=machine)
+        status, message = _render(_Identity(), _INTERRUPTED, machine=machine)
     destination = stdout if status == Exit.SUCCESS else stderr
     _write(destination, message, machine=machine)
     return int(status)
