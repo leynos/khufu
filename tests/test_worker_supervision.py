@@ -11,6 +11,7 @@ from khufu.adapters.ledger import ledger
 from khufu.application.jobs import recover
 from khufu.application.ledger import append
 from khufu.application.supervision import claim, finalize, supervise
+from khufu.domain import supervision as svc
 from khufu.domain.jobs import State
 from khufu.domain.ledger import Digest, Environment, Plan
 from khufu.domain.submission import Manager, Refusal, Request
@@ -21,6 +22,7 @@ from khufu.domain.supervision import (
     Start,
     Stop,
     Verdict,
+    Worker,
 )
 
 if typ.TYPE_CHECKING:
@@ -32,8 +34,8 @@ _ID = "a" * 32
 _ENV = Digest(b"episodic")
 _OWNER = Manager(_ENV, 1001)
 _REQUEST = Request(Plan(Digest(b"image"), _ENV), ("run", "create"), Digest(b"key"))
-_ACTIVE = Observation("loaded", "active", "success", _ID)
-_ABSENT = Observation("not-found", "inactive", "success", "")
+_ACTIVE = Observation(svc.Load.PRESENT, svc.Activity.RUNNING, svc.Outcome.SUCCESS, _ID)
+_ABSENT = Observation(svc.Load.ABSENT, svc.Activity.IDLE, svc.Outcome.SUCCESS, "")
 
 
 class ManagerFixture:
@@ -234,8 +236,6 @@ def test_late_reply_cannot_overwrite_worker(
         """
         host.calls.append(attempt)
         with ledger(host.path) as worker:
-            from khufu.domain.supervision import Worker
-
             with worker.transaction():
                 worker.save_worker(Worker(attempt, _ID))
             assert claim(worker, attempt, _ID, _ACTIVE), "Start not durable"
@@ -297,7 +297,9 @@ def test_failed_service_without_finalizer(
     host: ManagerFixture, claimed: Attempt
 ) -> None:
     """A failed unit owned by the worker must not leave the job running."""
-    host.seen = Observation("loaded", "failed", "signal", _ID)
+    host.seen = Observation(
+        svc.Load.PRESENT, svc.Activity.FAILED, svc.Outcome.SIGNAL, _ID
+    )
     with ledger(host.path) as store:
         assert _launch(store, host) is Verdict.UNKNOWN, "Invented a service result"
         assert recover(store, claimed.job).state is State.INTERRUPTED, "Lost failure"
@@ -308,8 +310,6 @@ def test_failed_service_without_finalizer(
 
 def test_replacement_during_inspection(host: ManagerFixture, claimed: Attempt) -> None:
     """An old absence observation cannot interrupt the replacement attempt."""
-    from khufu.domain.supervision import Worker
-
     replacement = Worker(Attempt(claimed.job, 2), "f" * 32)
     host.seen = _ABSENT
     with ledger(host.path) as store:
@@ -338,8 +338,6 @@ def test_replacement_during_inspection(host: ManagerFixture, claimed: Attempt) -
 @pytest.mark.parametrize("recorded", [False, True])
 def test_claim_during_absence(host: ManagerFixture, *, recorded: bool) -> None:
     """A claim between inspection and reconciliation invalidates prior absence."""
-    from khufu.domain.supervision import Worker
-
     host.reply = Accepted(_ID) if recorded else Start.UNCERTAIN
     host.seen = _ACTIVE if recorded else _ABSENT
     with ledger(host.path) as store:
@@ -383,3 +381,17 @@ def test_denial_without_inspection(host: ManagerFixture) -> None:
         assert _launch(reader, host) is Verdict.DENIED, "Definite denial lost"
         assert recover(reader, attempt.job).state is State.FAILED, "Denial unresolved"
         assert len(host.calls) == 1, "Denied start retried"
+
+
+def test_null_claim(host: ManagerFixture) -> None:
+    """Even matching zero-valued receipts must leave the queued job untouched."""
+    null = "0" * 32
+    host.reply = Accepted(null)
+    host.seen = Observation(
+        svc.Load.PRESENT, svc.Activity.RUNNING, svc.Outcome.SUCCESS, null
+    )
+    with ledger(host.path) as store:
+        _launch(store, host)
+        (attempt,) = host.calls
+        assert claim(store, attempt, null, host.seen) is False, "Claimed null identity"
+        assert not store.history(attempt.job), "Null identity persisted a transition"

@@ -9,7 +9,14 @@ from khufu.application.submission import submit
 from khufu.domain.job_transitions import transition
 from khufu.domain.jobs import State
 from khufu.domain.submission import Refusal
-from khufu.domain.supervision import Accepted, Attempt, Start, Verdict, Worker
+from khufu.domain.supervision import (
+    Accepted,
+    Attempt,
+    Start,
+    Verdict,
+    Worker,
+    valid_invocation,
+)
 
 if typ.TYPE_CHECKING:
     from khufu.domain.jobs import Run
@@ -23,12 +30,16 @@ def claim(
 ) -> bool:
     """Bind the worker once before effects, for example claim(db, task, uid, seen).
 
+    The caller obtains the manager snapshot outside the writer transaction.
+    Recheck the stored attempt, invocation and queued state inside the
+    transaction so a stale snapshot cannot revive a replaced worker.
+
     Returns
     -------
     bool
         True only for the process winning this invocation.
     """
-    if not seen or (seen.active, seen.result) != ("active", "success"):
+    if not seen or not seen.running:
         return False
     if not seen.matches(identity):
         return False
@@ -57,7 +68,7 @@ def finalize(store: WorkerStore, attempt: Attempt, identity: str, stop: Stop) ->
         current = store.worker(attempt.job)
         if not current or current.attempt != attempt:
             return False
-        if not identity or current.invocation != identity:
+        if not valid_invocation(identity) or current.invocation != identity:
             return False
         if current.stop is not None:
             return current.stop == stop
@@ -72,7 +83,9 @@ def _dispatch(store: WorkerStore, host: Supervisor, attempt: Attempt) -> None:
     with store.transaction():
         store.save_worker(intent)
     reply = host.start(attempt)
-    if reply is Start.UNCERTAIN:
+    if reply is Start.UNCERTAIN or reply is Start.INVALID:
+        return
+    if isinstance(reply, Accepted) and not valid_invocation(reply.invocation):
         return
     receipt = (
         Worker(attempt, reply.invocation)

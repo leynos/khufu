@@ -9,16 +9,24 @@ from khufu.adapters.ledger import ledger
 from khufu.application.jobs import recover
 from khufu.application.submission import submit
 from khufu.application.supervision import claim, supervise
+from khufu.domain import supervision as svc
 from khufu.domain.jobs import State
 from khufu.domain.submission import Receipt
-from khufu.domain.supervision import Attempt, Observation, Verdict, Worker
+from khufu.domain.supervision import (
+    Attempt,
+    Observation,
+    Verdict,
+    Worker,
+)
 from tests.submission_fixture import MANAGER, REQUEST, seed, snapshot
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
 
-_ACTIVE = Observation("loaded", "active", "success", "b" * 32)
-_ABSENT = Observation("not-found", "inactive", "success", "")
+_ACTIVE = Observation(
+    svc.Load.PRESENT, svc.Activity.RUNNING, svc.Outcome.SUCCESS, "b" * 32
+)
+_ABSENT = Observation(svc.Load.ABSENT, svc.Activity.IDLE, svc.Outcome.SUCCESS, "")
 
 
 def _observer(inspect: mock.Mock) -> mock.Mock:
