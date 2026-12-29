@@ -15,17 +15,10 @@ from khufu.domain import supervision as svc
 from khufu.domain.jobs import State
 from khufu.domain.ledger import Digest, Environment, Plan
 from khufu.domain.submission import Mode, Refusal, Request
-from khufu.domain.supervision import (
-    Accepted,
-    Attempt,
-    Observation,
-    Start,
-    Stop,
-    Verdict,
-    Worker,
-)
+from khufu.domain.supervision import Accepted, Attempt, Start, Stop, Verdict, Worker
 from tests.ledger_refusal import remove_mode_extensions, remove_worker_extensions
 from tests.manager_fixture import ABSENT, ENV, OWNER, ManagerFixture
+from tests.service_fixture import active_service
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
@@ -34,7 +27,7 @@ if typ.TYPE_CHECKING:
 
 _ID = "a" * 32
 _REQUEST = Request(Plan(Digest(b"image"), ENV), ("run", "create"), Digest(b"key"))
-_ACTIVE = Observation(svc.Load.PRESENT, svc.Activity.RUNNING, svc.Outcome.SUCCESS, _ID)
+_ACTIVE = active_service(_ID)
 
 
 @pytest.fixture
@@ -247,7 +240,7 @@ def test_failed_service_without_finalizer(
     host: ManagerFixture, claimed: Attempt
 ) -> None:
     """A failed unit owned by the worker must not leave the job running."""
-    host.seen = Observation(
+    host.seen = svc.Observation(
         svc.Load.PRESENT, svc.Activity.FAILED, svc.Outcome.SIGNAL, _ID
     )
     with ledger(host.path) as store:
@@ -294,12 +287,12 @@ def test_claim_during_absence(host: ManagerFixture, *, recorded: bool) -> None:
         assert _launch(store, host) is Verdict.UNKNOWN, "Unexpected initial claim"
         (attempt,) = host.calls
 
-        def delayed_absence(task: Attempt) -> Observation:
+        def delayed_absence(task: Attempt) -> svc.Observation:
             """Return the earlier observation only after a competing claim.
 
             Returns
             -------
-            Observation
+            svc.Observation
                 Absence before dispatch or claim.
             """
             with ledger(host.path) as worker:
@@ -348,9 +341,7 @@ def test_null_claim(host: ManagerFixture) -> None:
     """Even matching zero-valued receipts must leave the queued job untouched."""
     null = "0" * 32
     host.reply = Accepted(null)
-    host.seen = Observation(
-        svc.Load.PRESENT, svc.Activity.RUNNING, svc.Outcome.SUCCESS, null
-    )
+    host.seen = active_service(null)
     with ledger(host.path) as store:
         _launch(store, host)
         (attempt,) = host.calls

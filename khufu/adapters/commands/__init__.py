@@ -8,6 +8,7 @@ commands.host reconstructs these fixed probes before launching a child.
 
 import dataclasses as dc
 import re
+import sys
 from pathlib import PurePosixPath
 
 import cuprum
@@ -27,6 +28,7 @@ _LOGINCTL = cuprum.Program("loginctl")
 _BUSCTL = cuprum.Program("busctl")
 _JOURNAL = cuprum.Program("journalctl")
 _RUN = cuprum.Program("systemd-run")
+_PYTHON = cuprum.Program(sys.executable)
 _SESSION = cuprum.ProjectSettings(
     name="khufu-session",
     programs=(_SYSTEMCTL, _LOGINCTL, _BUSCTL),
@@ -35,7 +37,7 @@ _SESSION = cuprum.ProjectSettings(
 )
 _SUPERVISION = cuprum.ProjectSettings(
     name="khufu-supervision",
-    programs=(_SYSTEMCTL, _RUN, _JOURNAL),
+    programs=(_SYSTEMCTL, _RUN, _JOURNAL, _PYTHON),
     documentation_locations=(),
     noise_rules=(),
 )
@@ -268,3 +270,23 @@ def probes(uid: int) -> tuple[cuprum.SafeCmd, ...]:
             "UserStopDelayUSec",
         ),
     )
+
+
+def stage_child(token: str) -> cuprum.SafeCmd:
+    """Invoke only the isolated staging module with its rendezvous name.
+
+    Returns
+    -------
+    cuprum.SafeCmd
+        The current interpreter with fixed module and isolation flags.
+
+    Raises
+    ------
+    ValueError
+        A non-canonical rendezvous name was supplied.
+    """
+    if not re.fullmatch(r"[a-f0-9]{32}", token):
+        msg = "Invalid rendezvous"
+        raise ValueError(msg)
+    interpreter = cuprum.sh.make(_PYTHON, catalogue=_MANAGER)
+    return interpreter("-I", "-m", "khufu.adapters._stage_child", token)

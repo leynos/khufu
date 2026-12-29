@@ -25,11 +25,12 @@ from khufu.application.archive_cleanup import (
 from khufu.application.archive_cleanup import managed as supervised
 from khufu.application.images import ImageWorker
 from khufu.application.job_controls import Observers
-from khufu.application.jobs import recover
+from khufu.application.jobs import advance, recover
+from khufu.application.lifecycle import resume
 from khufu.domain import jobs
 from khufu.domain.image_receipts import ImageReceipt, Phase
 from khufu.domain.images import ImagePlan
-from khufu.domain.ledger import Digest
+from khufu.domain.ledger import Digest, Job
 
 if typ.TYPE_CHECKING:
     from khufu.ports.ledger import LedgerReader
@@ -43,8 +44,7 @@ from tests.service_fixture import ABSENT_SERVICE
 _GONE = Observers(inspect=lambda _: ABSENT_SERVICE)
 
 
-@pytest.fixture
-def prepared(tmp_path: Path) -> Archive:
+def prepare_archive(tmp_path: Path) -> Archive:
     """Build a real committed image receipt with a controlled Podman response.
 
     Returns
@@ -68,6 +68,9 @@ def prepared(tmp_path: Path) -> Archive:
     return Archive(graph.JOB, context, build)
 
 
+prepared = pytest.fixture(prepare_archive, name="prepared")
+
+
 def _worker(directory: Path) -> ImageWorker:
     """Use a fresh lock descriptor after restart.
 
@@ -87,14 +90,13 @@ def _die(*_args: object, **_kwargs: object) -> typ.Never:
 def _transfer(directory: Path, archive: Archive, boundary: str) -> None:
     """Reach a designated crash point in a separate interpreter."""
     with ledger(directory) as store, contextlib.ExitStack() as stack:
-        if boundary in {"reserve", "link", "complete"}:
-            target = os if boundary == "link" else ArchiveJournal
-            stack.enter_context(mock.patch.object(target, boundary, _die))
+        if boundary in {"reserve", "complete"}:
+            stack.enter_context(mock.patch.object(ArchiveJournal, boundary, _die))
         stack.enter_context(supervised(store, _worker(directory), graph.STEP, archive))
-        if boundary in {"reserve", "link"}:
-            pytest.fail("missed publication boundary")
+        if boundary == "opened":
+            _die()
         if boundary in {"write", "complete"}:
-            archive.frozen.archive.write_bytes(b"partial")
+            os.write(archive._owned().fileno(), b"partial")
         else:
             _export_fixture(archive)
         if boundary in {"export", "write"}:
@@ -102,14 +104,19 @@ def _transfer(directory: Path, archive: Archive, boundary: str) -> None:
 
 
 def _export_fixture(archive: Archive) -> None:
+    """Export on a fresh event loop for synchronous witnesses."""
+    asyncio.run(_export_async(archive))
+
+
+async def _export_async(archive: Archive) -> None:
     """Supply real OCI bytes while intercepting the two engine commands."""
     data, _ = image_tar(archive.build.name)
-    archive.frozen.archive.write_bytes(data)
+    os.write(archive._owned().fileno(), data)
     with (
         mock.patch.object(image_transfer, "inspect"),
         mock.patch.object(image_transfer, "save"),
     ):
-        asyncio.run(archive.export())
+        await archive.export()
 
 
 def _restart(directory: Path, nonce: str, boundary: str) -> None:
@@ -134,8 +141,7 @@ def _restart(directory: Path, nonce: str, boundary: str) -> None:
 
 def _crash(directory: Path, archive: Archive, boundary: str) -> None:
     """Require the child to reach the intended boundary."""
-    # A fresh exec avoids the frozen runpy import in multiprocessing.spawn
-    # inside SlipCover's instrumented pytest worker.
+    # A fresh exec avoids the frozen runpy import under SlipCover.
     child = capture(
         sys.executable,
         "-m",
@@ -148,25 +154,25 @@ def _crash(directory: Path, archive: Archive, boundary: str) -> None:
     assert status == os.EX_TEMPFAIL, "Missed process loss boundary"
 
 
-@pytest.mark.parametrize("boundary", ["reserve", "link", "write", "export", "complete"])
+@pytest.mark.parametrize(
+    "boundary", ["reserve", "opened", "write", "export", "complete"]
+)
 def test_worker_death(tmp_path: Path, prepared: Archive, boundary: str) -> None:
-    """Repeated recovery closes only committed intent after verified loss."""
+    """Repeated recovery cannot infer closure from worker loss."""
     directory = tmp_path / "db"
     path = prepared.frozen.archive
     _crash(directory, prepared, boundary)
-    assert path.exists() == (boundary in {"write", "export"}), (
-        "Unexpected publication state"
-    )
-    expected = boundary != "reserve"
+    assert not path.exists(), "Unexpected publication state"
+    lost = LostWorker(_worker(directory), _GONE)
     for _ in range(2):
         with ledger(directory) as store:
-            status = recover_cleanup(
-                store, LostWorker(_worker(directory), _GONE), graph.STEP, prepared
-            )
-            assert status is expected, "Wrong cleanup status"
+            status = recover_cleanup(store, lost, graph.STEP, prepared)
+            assert not status, "False acknowledgement"
             history = recover(store, graph.JOB)
             assert len(history.attempts) == 1 + (boundary != "reserve"), "Replay"
-            assert history.attempts[-1].outcome, "Missing outcome"
+            assert bool(history.attempts[-1].outcome) == (boundary == "reserve"), (
+                "Outcome"
+            )
             assert not path.exists(), "Leaked archive"
             if boundary == "export":
                 data, _ = image_tar(prepared.build.name)
@@ -181,12 +187,11 @@ def test_conflict(tmp_path: Path, prepared: Archive, replacement: str) -> None:
     _crash(directory, prepared, "write")
     match replacement:
         case "marker":
+            path.write_bytes(b"foreign")
             os.setxattr(path, "user.khufu.archive", b"changed")
         case "symlink":
-            path.unlink()
             path.symlink_to(tmp_path / "foreign")
         case "inode":
-            path.unlink()
             path.write_bytes(b"foreign")
     checks = Observers() if replacement == "live" else _GONE
     with ledger(directory) as store:
@@ -195,16 +200,15 @@ def test_conflict(tmp_path: Path, prepared: Archive, replacement: str) -> None:
         )
         assert not status, "Conflict ignored"
         assert not recover(store, graph.JOB).attempts[-1].outcome, "False completion"
-        assert path.is_symlink() or path.exists(), "Foreign entry removed"
+        if replacement == "live":
+            assert not path.exists(), "Published file"
+        else:
+            assert path.is_symlink() or path.exists(), "Foreign entry removed"
 
 
 @pytest.mark.parametrize("resume_first", [False, True])
 def test_interrupted(tmp_path: Path, prepared: Archive, *, resume_first: bool) -> None:
     """A pending archive must survive ordinary reconciliation for targeted cleanup."""
-    from khufu.application.jobs import advance
-    from khufu.application.lifecycle import resume
-    from khufu.domain.ledger import Job
-
     directory = tmp_path / "db"
     _crash(directory, prepared, "write")
     with ledger(directory) as store:
@@ -215,39 +219,35 @@ def test_interrupted(tmp_path: Path, prepared: Archive, *, resume_first: bool) -
             state = resume(store, job, observers=_GONE)
             assert state is jobs.State.RECONCILING, "Lost cleanup opportunity"
         lost = LostWorker(_worker(directory), _GONE)
-        assert recover_cleanup(store, lost, graph.STEP, prepared), "Retained archive"
+        assert not recover_cleanup(store, lost, graph.STEP, prepared), "False close"
         assert recover(store, graph.JOB).state is jobs.State.RECONCILING, "Replay"
         assert not prepared.frozen.archive.exists(), "Leaked partial export"
 
 
 def test_primary_failure(tmp_path: Path, prepared: Archive) -> None:
-    """A refused removal records independent evidence without hiding cancellation.
-
-    Raises
-    ------
-    asyncio.CancelledError
-        Injected in the transfer window and asserted by the test.
-    """
+    """Record independent evidence without hiding cancellation."""
     directory = tmp_path / "db"
     with ledger(directory) as store:
         with (
             pytest.raises(asyncio.CancelledError),
-            mock.patch.object(os, "unlink", side_effect=PermissionError),
             supervised(store, _worker(directory), graph.STEP, prepared),
+            mock.MagicMock(__exit__=mock.Mock(side_effect=asyncio.CancelledError)),
         ):
-            raise asyncio.CancelledError
+            prepared.frozen.archive.write_bytes(b"other")
         pending = recover(store, graph.JOB).attempts[-1]
         event = jobs.effect_event(graph.JOB, pending.intent)
         assert not pending.outcome, "Cleanup failed but was recorded as complete"
         assert store.artefacts(event.event), "Missing independent conflict receipt"
         lost = LostWorker(_worker(directory), _GONE)
-        assert recover_cleanup(store, lost, graph.STEP, prepared), "Failed retry"
+        prepared.frozen.archive.unlink()
+        assert not recover_cleanup(store, lost, graph.STEP, prepared), "False retry"
 
 
 def test_stale_worker(tmp_path: Path, prepared: Archive) -> None:
     """A mismatched invocation never removes a previously owned path."""
     directory = tmp_path / "db"
     _crash(directory, prepared, "write")
+    prepared.frozen.archive.write_bytes(b"other")
     stale = dc.replace(_worker(directory), owner=dc.replace(OWNER, invocation="b" * 32))
     with ledger(directory) as store, pytest.raises(jobs.TransitionError):
         recover_cleanup(store, LostWorker(stale, _GONE), graph.STEP, prepared)
@@ -262,10 +262,9 @@ def test_foreign_invocation(tmp_path: Path, prepared: Archive) -> None:
         assert OWNER.invocation, "Missing worker claim"
         with Archive.publish(prepared, journal, OWNER.invocation):
             intent = recover(store, graph.JOB).attempts[-1].intent
-            assert not Archive.resolve(prepared, journal, "other", intent), (
-                "Foreign worker acknowledged cleanup"
-            )
-            assert prepared.frozen.archive.exists(), "Foreign worker removed archive"
+            for claimant in ("other", OWNER.invocation):
+                assert not prepared.resolve(journal, claimant, intent), "Early close"
+            assert os.fstat(prepared._owned().fileno()).st_nlink == 0, "Lost inode"
             assert not recover(store, graph.JOB).attempts[-1].outcome, "Lost intent"
         assert not prepared.frozen.archive.exists(), "Owner did not remove archive"
         assert recover(store, graph.JOB).attempts[-1].outcome, "Missing outcome"
@@ -280,6 +279,9 @@ def test_worker_return(tmp_path: Path, prepared: Archive) -> None:
         history = recover(store, graph.JOB)
         assert len(history.attempts) == 2, "Unexpected dispatch"
         cleanup = history.attempts[-1]
+        lost = LostWorker(_worker(directory), _GONE)
+        assert recover_cleanup(store, lost, graph.STEP, prepared), "Lost replay"
+        assert recover(store, graph.JOB) == history, "Replay changed history"
         assert cleanup.outcome is not None, "Missing cleanup"
         assert cleanup.outcome.result is jobs.Result.SUCCESS, "Failed cleanup"
         data, _ = image_tar(prepared.build.name)
@@ -295,7 +297,9 @@ def _assert_receipt(store: LedgerReader, attempt: jobs.Attempt, data: bytes) -> 
     assert receipts[0].digest == expected, "Wrong evidence"
 
 
-@pytest.mark.parametrize("boundary", ["reserve", "link", "write", "export", "complete"])
+@pytest.mark.parametrize(
+    "boundary", ["reserve", "opened", "write", "export", "complete"]
+)
 def test_worker_unwind(tmp_path: Path, prepared: Archive, boundary: str) -> None:
     """Exception unwinding cleans up earlier than abrupt process death."""
     directory = tmp_path / "db"
@@ -349,26 +353,45 @@ def test_open_directory_permissions(prepared: Archive) -> None:
 def test_recreated_during_cleanup(tmp_path: Path, prepared: Archive) -> None:
     """A recreated file must survive repeated recovery with one conflict record."""
     path = prepared.frozen.archive
-    unlink = os.unlink
-
-    def replace(name: str, *, dir_fd: int) -> None:
-        """Simulate a foreign writer immediately after the authorized removal."""
-        unlink(name, dir_fd=dir_fd)
-        path.write_bytes(b"foreign")
-
     worker = _worker(tmp_path / "db")
     with ledger(tmp_path / "db") as store:
         with (
-            mock.patch.object(os, "unlink", replace),
+            mock.patch.object(os, "unlink", wraps=os.unlink) as unlink,
             supervised(store, worker, graph.STEP, prepared),
         ):
-            assert path.exists(), "Reservation not published"
+            assert not path.exists(), "Published an anonymous reservation"
+            path.write_bytes(b"foreign")
+        unlink.assert_not_called()
         lost = LostWorker(worker, _GONE)
         assert not recover_cleanup(store, lost, graph.STEP, prepared), "False recovery"
         assert path.read_bytes() == b"foreign", "Deleted replacement"
-        attempt = recover(store, graph.JOB).attempts[-1]
-        assert not attempt.outcome, "Lost cleanup conflict"
-        _assert_receipt(store, attempt, b"archive-conflict")
+        _assert_conflict(store)
+
+
+def _assert_conflict(store: LedgerReader) -> None:
+    """One durable conflict leaves the cleanup intent pending."""
+    attempt = recover(store, graph.JOB).attempts[-1]
+    assert not attempt.outcome, "Acknowledged a cleanup conflict"
+    _assert_receipt(store, attempt, b"archive-conflict")
+
+
+def test_replaced_parent(tmp_path: Path, prepared: Archive) -> None:
+    """A new parent cannot authorize cleanup even before another file appears."""
+    directory = tmp_path / "db"
+    path = prepared.frozen.archive
+    _crash(directory, prepared, "write")
+    path.write_bytes(b"foreign")
+    original = path.stat()
+    displaced = path.parent.rename(tmp_path / "displaced")
+    path.parent.mkdir(mode=0o700)
+    lost = LostWorker(_worker(directory), _GONE)
+    with ledger(directory) as store:
+        assert not recover_cleanup(store, lost, graph.STEP, prepared), "No entry"
+        (displaced / path.name).rename(path)
+        assert not recover_cleanup(store, lost, graph.STEP, prepared), "Removed"
+        assert path.stat().st_ino == original.st_ino, "Replaced foreign archive"
+        assert path.read_bytes() == b"foreign", "Mutated foreign archive"
+        _assert_conflict(store)
 
 
 if __name__ == "__main__":

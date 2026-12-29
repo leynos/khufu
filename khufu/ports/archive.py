@@ -9,6 +9,7 @@ import typing as typ
 if typ.TYPE_CHECKING:
     import contextlib
 
+    from khufu.domain.image_export import TransferStatus
     from khufu.domain.image_receipts import ImageReceipt
     from khufu.domain.jobs import Intent
     from khufu.domain.ledger import Digest
@@ -44,13 +45,13 @@ class Transfer(typ.Protocol):
 
     def publish(
         self, journal: Journal, invocation: str
-    ) -> contextlib.AbstractContextManager[None]:
+    ) -> contextlib.AbstractContextManager[TransferStatus]:
         """Reserve and publish the archive under the environment lock.
 
         Returns
         -------
-        contextlib.AbstractContextManager[None]
-            The private export and load window.
+        contextlib.AbstractContextManager[TransferStatus]
+            The first failure observed in this private transfer window.
         """
         ...
 

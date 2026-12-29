@@ -15,7 +15,9 @@ from khufu.domain.supervision import (
     Accepted,
     Attempt,
     Load,
+    Observation,
     Start,
+    Stop,
     Verdict,
     Worker,
     valid_invocation,
@@ -24,7 +26,6 @@ from khufu.domain.supervision import (
 if typ.TYPE_CHECKING:
     from khufu.domain.jobs import Run
     from khufu.domain.submission import Request
-    from khufu.domain.supervision import Observation, Stop
     from khufu.ports.diagnostics import DiagnosticSink
     from khufu.ports.supervision import Supervisor, WorkerStore
 

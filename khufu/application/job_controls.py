@@ -8,7 +8,7 @@ import contextlib
 import dataclasses as dc
 import typing as typ
 
-from khufu.application import readiness
+from khufu.application import image_diagnostics, readiness
 from khufu.application.job_observation import SYSTEM_CLOCK, Clock, Reading, poll
 from khufu.application.jobs import record_change, recover
 from khufu.domain.job_transitions import transition
@@ -21,7 +21,7 @@ from khufu.domain.jobs import (
     pending_archive,
 )
 from khufu.domain.ledger import Job
-from khufu.domain.supervision import valid_invocation
+from khufu.domain.supervision import Outcome, valid_invocation
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -215,7 +215,7 @@ def reconcile(
     run = recover(store, job)
     if pending_archive(run):
         return run.state
-    changes, held = _observations(store, job, run, observers)
+    changes, held, pending = _observations(store, job, run, observers)
     with store.transaction():
         current = recover(store, job)
         if current != run or store.worker(job) != owner:
@@ -223,6 +223,7 @@ def reconcile(
         state = _settle(store, job, owner, _record_outcomes(store, job, run, changes))
     if held and state is State.INDETERMINATE:
         readiness.report_hold(observers.sink)
+    image_diagnostics.recovered(observers.sink, owner, state, pending=pending)
     return state
 
 
@@ -231,16 +232,17 @@ type _Evidence = tuple[jobs.Observation, ImageReceipt | None]
 
 def _observations(
     store: ControlStore, job: Digest, run: jobs.Run, observers: Observers
-) -> tuple[list[_Evidence], bool]:
+) -> tuple[list[_Evidence], bool, bool]:
     """Collect typed observations without holding a SQLite writer reservation.
 
     Returns
     -------
-    tuple[list[_Evidence], bool]
-        Ordered evidence and whether a creation still requires readiness.
+    tuple[list[_Evidence], bool, bool]
+        Ordered evidence, a creation hold and an unresolved image flag.
     """
     changes: list[_Evidence] = []
     held = False
+    pending = False
     for attempt in run.attempts:
         if attempt.phase is not Phase.NEEDS_RECONCILIATION:
             continue
@@ -251,10 +253,12 @@ def _observations(
         prior = _pending_image(store, job, intent)
         # Discard receipts committed after the history read.
         if prior is not None and _history_changed(store, job, run):
-            return [], False
+            return [], False, False
         if evidence := _evidence(observers, intent, prior):
             changes.append(evidence)
-    return changes, held
+        elif prior is not None:
+            pending = True
+    return changes, held, pending
 
 
 def _history_changed(store: ControlStore, job: Digest, run: jobs.Run) -> bool:
@@ -356,7 +360,13 @@ def _settle(
     if run.state is State.INDETERMINATE:
         return run.state
     stop = owner.stop if owner else None
-    outcome = interrupted_outcome(run, stop.result if stop else None)
+    result = Outcome(stop.result) if stop and stop.result else None
+    failed = result in {
+        Outcome.SIGNAL,
+        Outcome.EXIT_CODE,
+        Outcome.TIMEOUT,
+    }
+    outcome = interrupted_outcome(run, worker_failed=failed)
     target = transition(run, outcome).state
     store.record(job, target, None)
     return target

@@ -1,5 +1,10 @@
-"""Typed rootless Podman build and identity queries in the existing catalogue."""
+"""Typed rootless Podman build and identity queries in the existing catalogue.
 
+Keep the local engine checks beside the command builders. A completed build
+still needs independent inspection before its result can become evidence.
+"""
+
+import dataclasses as dc
 import os
 import re
 import typing as typ
@@ -7,6 +12,7 @@ import typing as typ
 from khufu.adapters.commands import _podman
 from khufu.adapters.image_declaration import local_tag
 from khufu.adapters.image_snapshot import read_file
+from khufu.domain.images import IdentityMismatchError, IdentityUnavailableError
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
@@ -16,19 +22,49 @@ if typ.TYPE_CHECKING:
     from khufu.domain.images import ImagePlan
 
 
-def require_local() -> None:
-    """Read the process identity and environment just before dispatch.
+@dc.dataclass(frozen=True, slots=True)
+class LocalEngine:
+    """Represent one live process observation, never reusable authorization."""
+
+    uid: int
+    _: dc.KW_ONLY
+    remote: bool
+
+
+def _validate_local(process: LocalEngine) -> None:
+    """Reject a remote connection or a rootful process.
 
     Raises
     ------
     ValueError
-        No remote connection or rootful fallback is permitted.
+        For example, UID zero cannot build even with no connection override.
     """
-    if not os.geteuid() or any(
-        os.environ.get(k) for k in ("CONTAINER_HOST", "CONTAINER_CONNECTION")
-    ):
+    if process.uid == 0 or process.remote:
         msg = "Local rootless Podman required"
         raise ValueError(msg)
+
+
+def sample_local_engine() -> LocalEngine:
+    """Read fresh process settings without retaining any connection strings.
+
+    Returns
+    -------
+    LocalEngine
+        The effective UID and whether either remote setting is non-empty.
+    """
+    remote = any(os.environ.get(k) for k in ("CONTAINER_HOST", "CONTAINER_CONNECTION"))
+    return LocalEngine(os.geteuid(), remote=remote)
+
+
+def require_local() -> None:
+    """Check current identity at each process boundary, including inspection.
+
+    Raises (from _validate_local)
+    ------
+    ValueError
+        No remote connection or rootful fallback is permitted.
+    """
+    _validate_local(sample_local_engine())
 
 
 def _check(plan: ImagePlan) -> None:
@@ -105,16 +141,18 @@ def verify_identity(plan: ImagePlan, iid: Path) -> str:
 
     Raises
     ------
-    RuntimeError
-        The local tag does not resolve to the ID that Podman produced.
+    IdentityUnavailableError
+        The build ID or independent inspection is unavailable.
+    IdentityMismatchError
+        The local tag resolves to another image.
     """
     identity = read_file(iid).decode("ascii").strip().removeprefix("sha256:")
     require_local()
     check = inspect_image(plan).run_sync()
     if not re.fullmatch(r"[0-9a-f]{64}", identity) or check.exit_code:
         msg = "Unconfirmed build identity"
-        raise RuntimeError(msg)
+        raise IdentityUnavailableError(msg)
     if identity != (check.stdout or "").strip().removeprefix("sha256:"):
         msg = "Image identity mismatch"
-        raise RuntimeError(msg)
+        raise IdentityMismatchError(msg)
     return "sha256:" + identity

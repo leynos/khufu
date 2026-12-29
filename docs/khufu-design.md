@@ -706,6 +706,19 @@ the resulting image ID or Open Container Initiative (OCI) digest separately. An
 asynchronous job builds from a frozen build context or detects changes before
 execution; a Git SHA alone is not provenance for a dirty worktree.
 
+The private supervised staging adapter reuses the ordinary copier and
+fingerprint verifier. Only a live supervisor can discard an interrupted partial
+copy. Authority binds the acknowledged process, its confirmed loss before
+publication and the pinned private directory identities. No pathname or
+caller-supplied status can authorize removal after supervisor loss.
+
+The owning application boundary publishes private image diagnostics after
+leaving the ledger writer. Typed failures select fixed reasons. A supervisor
+callback carries no command or filesystem data. The transport task can extend
+the same reason table at its own command boundary without repeating a build
+signal. Any later metrics integration belongs at these closed outcomes. No
+metrics provider or public output channel is added.
+
 The adapter owns local tag formatting and the canonical digest of public
 arguments. The domain owns the reserved, dispatching and terminal build
 transitions. The worker commits dispatch before the command. Only a verified
@@ -714,10 +727,12 @@ drift after dispatch leaves the outcome unconfirmed. Read the receipt and its
 matching step history in one database snapshot to avoid combining observations
 from different commits.
 
-Podman builds and exports an archive to a unique temporary path; kind imports
-it into every scheduled node. The chart references exactly that qualified name
-and tag. Khufu removes temporary archives on success, failure, and
-cancellation, and records import results. Pull policy is `Never` for proven
+Podman builds and streams the export into an anonymous per-attempt temporary
+file. Kind receives the held descriptor through a process-local procfs path
+while importing it into every scheduled node. The chart references exactly that
+qualified name and tag. Khufu closes the archive descriptor on success,
+failure, and cancellation, and records import results. This does not establish
+cleanup of Podman's internal temporary files. Pull policy is `Never` for proven
 imported images where the chart allows it, otherwise an explicitly verified
 non-stale policy. A failed import never falls back to pulling a different image.
 
@@ -1548,6 +1563,16 @@ process again. Both the initial termination signal and bounded escalation
 target that descriptor. A missing or changed identity prevents signalling.
 Settlement requires a durable service result or verified loss of the same
 attempt. An unresolved effect still requires reconciliation after process exit.
+
+Ledger schema version 6 adds image receipts to the version 5 controls. Each
+receipt belongs to one job, step and attempt. The reserved phase fixes the
+build inputs before dispatch. Dispatching records the possibility of a real
+effect. Only a succeeded or failed receipt can supply a terminal observation.
+The writer commits the receipt and corresponding history together. Existing
+jobs retain their events and cancellation markers. The migration does not
+invent receipts for legacy attempts. A missing receipt cannot establish that a
+build never ran. Pruning removes receipts with their completed steps while
+retaining the job tombstone.
 
 ### Explicit retention and recovery selection
 

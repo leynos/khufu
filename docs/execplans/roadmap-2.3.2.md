@@ -1,24 +1,11 @@
 # 2.3.2. Export and import the qualified image into kind
 
-Status — PR #83 head `b98fd1263fb8d3d7037049408491a8f0dcc986c6` passed the nine
-local gates and hosted CI. Review confirms the archive identity checks and
-reservation controls, but the whole task remains incomplete. No authenticated
-live target, node runtime mapping, Pod image-ID check, durable cleanup
-recovery, asyncpg-backed Ghillie smoke, or live cluster teardown is qualified.
-
-This amendment addresses durable cleanup recovery after worker loss, including
-assessment `8175052728`. Reconcile the #77 integration receipt `958489e` and
-the exact candidate base before implementation; it is an evidence pointer, not
-an assumed parent. CodeGraph on the staged integration confirms that
-`Archive.reserve` creates a named file and retains only a process-local
-receipt. The integrated 2.2.4 worker claim and 2.2.5
-`application.job_controls.reconcile` already recheck the worker and history
-inside the writer transaction. Reuse that ownership boundary. Do not treat an
-observation callback as permission to delete files. The staged integration tree
-observed for this amendment is `d6cbfb7731159a03c4d16de1e1efcd072d666128` on
-worktree HEAD `8caeb0285169c016c865d6d6760a54ecb873e16d`. Parent review
-identifies `Archive.reserve` as in-memory only; durable intent and cleanup
-recovery remain unimplemented until the exact job-receipt fit is established.
+Status: In progress. PR #83 at `815a8ea` records durable cleanup intent and
+acknowledges release only in the original publishing frame. The adapter uses an
+anonymous file. A lost publisher cannot prove all descendants have exited. The
+unresolved intent blocks further effects. Earlier named-file observations below
+describe intermediate revisions only. The live target, node runtime mapping,
+Pod identity, Ghillie operation and teardown remain open.
 
 ## Conformance basis and dependency state
 
@@ -952,3 +939,804 @@ warning. Across `archive_file.py`, `image_archive.py`, `archive_cleanup.py` and
 `test_archive_recovery.py`, missed lines fell from 66 of 523 to 26 of 601. This
 measurement omits unrelated modules. The full coverage gate remains pending.
 The recovery test file occupies 375 of 400 lines.
+
+### Review follow-up for replaced archive parents
+
+On `a32ea41`, moving the intact marked inode into another private directory at
+the original path left cleanup pending without recording the conflict. The
+following control failed with zero receipts before the repair and passed
+afterwards.
+
+```sh
+uv run --locked python -m pytest -q tests/test_archive_recovery.py -k replaced_parent --tb=short
+```
+
+The archive adapter now checks the open directory's scope before removal and
+routes a mismatch through the existing conflict handler. Two successive
+recovery attempts must preserve the inode and contents, retain the pending
+intent and produce exactly one conflict digest bound to that intent. The
+focused SlipCover command above passed 100 tests with the existing rewrite
+warning. Ruff, ty, Pylint, DF12, Nose and CodeScene passed scoped checks. The
+recovery test module now occupies 399 lines.
+
+The earlier installed wheel for `a32ea41` had SHA-256
+`7a7c904a67b25d1d40758a8823e9bb44370dd0812e20a038182861f2ab040155`. All 84
+package files matched the checkout and installation. Both restricted warm
+exports and reopened cleanup checks passed on that wheel. The repair changes
+the package and requires fresh installed evidence.
+
+### M4 amendment for descriptor-owned export
+
+PR 83 review 8177937055 identified a check-to-unlink race. A lock cannot
+exclude an uncooperative process under the same UID. Preserve the replacement
+invariant. Remove the named output entry from new exports so that closing the
+owned descriptor cannot remove a replacement. Keep pending historical named
+reservations conservative. Report a conflict without deleting an existing
+entry. Do not silently convert a legacy reservation into a successful import.
+
+The installed wheel for tree `cd477be1` had SHA-256
+`3dc1c0e9a693245c6f544ce9929f3bb87f7d4922f8bf9439ba42180b7cb90d09`. All 84
+package files matched and 100 installed cases passed. Both warm exports
+(Episodic `93d0a3b`, Ghillie `fcd348b`) reopened with cleanup evidence and
+unchanged base images. Repeat after changing the adapter.
+
+On 29 December 2026 rootless Podman 5.8.2 refused a procfs output path with
+status 125. Streaming stdout to an anonymous private file instead produced a
+verified 2,362,368-byte OCI archive. Cancellation closed the output but left
+Podman's internal scratch files in a dedicated temporary directory. The lease
+holds the probe under `anon83`. This is a separate cleanup obligation. Never
+scan or delete guessed entries in a shared temporary directory.
+
+1. Reproduce the replacement at the final unlink boundary in a private fixture.
+   Assert that the foreign bytes and inode survive. Include the same control
+   for recovery. Keep intent, outcome and conflict semantics for historical
+   records. An interrupted dispatch remains unknown after descriptor loss.
+2. Keep the existing private directory, lock and Cuprum boundary. Use an
+   unlinked read-write temporary inode. Stream binary stdout to it without
+   storing output in memory or passing it through textual observers. Refuse
+   observation hooks. Discard stderr privately. Latch short writes and errors,
+   drain to completion under the deadline and refuse partial output. Verify the
+   archive and rewind before use. Validate unsupported filesystems, full disks,
+   cancellation, worker death, competing names and closure on every exit.
+3. For the controlled import, hold the descriptor through the child's lifetime
+   and verify its process-specific procfs path against the open file before and
+   after dispatch. Never resolve to a filename or retry by pathname. Block live
+   qualification on actual kind, private Podman scratch containment and proof
+   of child lifetime across worker loss. No public API or schema change.
+
+Run the four focused suites before and after the amendment, then the nine
+standard gates and the installed witnesses above.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_archive_recovery.py tests/test_image_archive.py \
+  tests/test_image_receipts.py tests/test_job_recovery.py
+```
+
+If streaming cannot preserve bounded private output, stop before import and
+retain the unresolved intent. Roll back the adapter and its tests together with
+dispatch disabled. Do not re-enable deletion of uncertain entries.
+
+Review requires `O_TMPFILE | O_EXCL | O_RDWR` and zero links on both reserve
+and export. Disallow publication via procfs and named fallbacks. Distinguish
+anonymous inputs from legacy `archive-v1` in the intent digest while retaining
+the step and idempotency key. Close all writer duplicates and the original
+before completing cleanup. Test death before and after close. Neither a missing
+pathname nor a dead worker proves descendant exit. Record containment of Podman
+scratch separately on each installed run, including cancellations.
+
+### M4 descriptor qualification
+
+On 29 December 2026 the private late replacement control failed against the old
+removal path. A second control caught acknowledgement while the original
+descriptor was still open. Keep the pending intent through a rejected nested
+reservation and acknowledge only after close. The focused command above plus
+`tests/test_archive_stream.py` passed 105 cases. Staged CodeScene delta passed.
+
+The CPython 3.14.7 installed wheel for package tree
+`dd8e170a05c875e7739abde53d9a129979422d1e` matched all 84 files. Its SHA-256 was
+`0a9c19d3bba74cba3ef1d50a6faac97a5f71f065beeb7b9d74b0b7b10bbbd58b`. The lock
+digest was `8ba0c4abcdd325940dcbaf4c96265c10af4b1e45bf572407e38d342d4ee4954f`.
+The leased receipt `wheel83-guard.jBB0mL5V/RECEIPT` records both supervised
+warm exports and all seven independently verified layers per image.
+
+- Ghillie `fcd348b` produced 66,342,912 bytes with archive SHA-256
+  `4682bf2e9254b79015cd07475702ddcc0e5ebe1f6fd424eb9f4d253709ad7ebd`.
+- Episodic `93d0a3b` produced 116,431,360 bytes with archive SHA-256
+  `85928a2c12735cba5bad287ad994109cef514824932e08e3830505caa4dfb448`.
+
+Both held mode 0600 with zero links. Both refused premature resolution and
+nested publication, then reopened durable cleanup after descriptor closure.
+Private temporary directories were empty. No controlled tag, stage or service
+remained. Four base digests matched. Live kind import, child lifetime and
+interrupted Podman scratch containment remain unqualified.
+
+### M4 integration with supervised start and image recovery
+
+On 29 December 2026 the merge of `dcf2f6c` with PR 77 at `ae6c9108`, tree
+`3aefc48c31188a70da898b5604db7545aaccb4a8`, included PR 82 at `a64abae` and PR
+76 at `06b588a`. Preserve the owner-aware cancellation guard and typed service
+loss predicate. Check pending archive cleanup before image observations and
+retain the transaction's owner and history recheck. Preserve the domain
+decision on interruption and the explicit local start failure path.
+
+The opened-descriptor death case initially refused recovery because its fixture
+still supplied untyped service fields. Reuse `ABSENT_SERVICE` from the image
+tests. In an isolated copy, removing the archive guard made
+`test_interrupted[True]` return indeterminate before cleanup. The corrected
+candidate passed 205 focused cases, scoped Ruff formatting and lint, ty and
+Pylint.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_{archive_recovery,image_recovery,job_controls,job_recovery}.py \
+  tests/test_{job_recovery_sequences,supervision_replay,worker_supervision,stale_finalizer_witness}.py \
+  tests/test_{image_archive,archive_stream}.py --tb=short
+```
+
+Repeat the standard gates and installed qualification. Earlier wheel receipts
+cannot qualify this integrated package. Live kind import, child lifetime and
+Podman scratch containment remain open.
+
+### Installed archive qualification on 29 December 2026
+
+At `12b083fa07942eac173bcbeece312ac016151f75`, the local suite passed 1861
+tests and ten snapshots. Hosted
+[lint-test](https://github.com/leynos/khufu/actions/runs/52480194520) and
+[Act](https://github.com/leynos/khufu/actions/runs/52480194407) passed. The
+installed wheel had SHA-256
+`5fc0ab4d719093ba2f540a990e09a0eefb26622eec80d627cd45edd8c5962d43`. All 89
+package files matched. The lease receipt `wheel83-12b083f/RECEIPT` records
+seven layers per consumer, successful supervised exits and reopened cleanup
+records for both Episodic and Ghillie. Both units, owned tags and stages were
+absent. Private temporary storage was empty and four base digests were
+unchanged.
+
+Parent `2002737` adds partial stage recovery tests and corrects their SlipCover
+startup path. The integrated package tree remains
+`bf5fefd5e36d838c47a1145a7711a2f73e411f1d`. The successful exits above do not
+demonstrate descendant exit after worker loss or prove live kind import.
+
+### M4 descendant lifetime amendment on 29 December 2026
+
+The lead accepts the independent review finding. Even after the worker exits, a
+reader that opened the archive can retain the inode. Absence of the service or
+pathname cannot prove that the last reader exited. The joined candidate passed
+all nine gates with 1865 tests before this amendment.
+
+- Model each reservation by job, invocation and cleanup intent. A successful
+  outcome may replay without another effect. For an open intent, recheck
+  ownership under the environment lock. Refuse acknowledgement when closure of
+  all holders cannot be established. Keep the intent unresolved and block
+  pruning. Do not equate an inactive manager observation with complete drain.
+- First reproduce the defect with a real independent reader that opens the
+  anonymous descriptor through the worker path and signals readiness. Stop only
+  the test-owned worker. Confirm bytes remain readable after worker loss, and
+  assert two recovery attempts leave cleanup pending. Release and reap the
+  reader in a finally block. Cover absent and inactive observations. Removing
+  the new guard must fail the surviving reader control.
+- Preserve successful committed replay and normal supervised closure. Where
+  no independent containment witness exists even after the reader exits,
+  recovery must still refuse. Keep automatic dispatch disabled. Do not add a
+  caller assertion of drain, new public port, guessed cgroup path or new ledger
+  schema. Review any impact on cancellation and process cleanup.
+- Run the existing focused command above with the reader tests, then all nine
+  gates. Allow up to 300 additional test and implementation lines for this
+  control and repair. Revert the increment together if the ownership checks
+  regress, retaining the prohibition on unverified dispatch.
+
+A positive lost-worker receipt still requires independent evidence for the
+exact invocation, a closed admission boundary and every possible descendant.
+Podman scratch containment remains a separate obligation.
+
+### M4 reader evidence
+
+Both surviving-reader controls failed before the repair. With the worker gone,
+the independent reader still read the original bytes. Removing the publishing
+frame check reproduced both false acknowledgements. With the guard, 102 focused
+cases passed. A restarted observer cannot synthesize the original publishing
+frame. It can replay a committed receipt but must leave an open intent
+unresolved.
+
+The load cancellation control separately failed when the local descriptor
+closed without evidence that the external reader exited. Mark the handoff
+pending until the command returns. Clear it on pre-launch selector refusal.
+Keep it pending on cancellation or uncertain failure. The first version also
+retained invalid pre-launch targets. The two command cases caught this and
+passed after the correction. The four focused modules passed 54 cases.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_{image_archive,archive_recovery,archive_holders,archive_stream}.py
+```
+
+The lease holds the red and green logs under `desc83`. This is a conservative
+refusal. It does not supply independent proof of drain after restart.
+
+### Reader refusal coverage
+
+The nine gates passed on `035c8e7` with 1867 tests. Hosted run 52488069834 then
+measured 96.94% against a 97.99% baseline. The isolated SlipCover 1.1.0 run
+measured 97.01% and exposed missing reader and journal refusal paths. The lead
+approves up to 160 further test lines for these controls. Exercise retry after
+cancellation, changed identity and stale receipt handling. Remove guards in
+disposable copies to prove detection. Keep coverage policy unchanged and repeat
+both the local gates and hosted coverage. The earlier reference to successful
+recovery after service loss is superseded by the publisher rule.
+
+### Review follow-up on 29 December 2026
+
+Integrate PR #77 at `e22770b` and retain the publisher rule. The lead raises
+the additional test allowance to 185 lines for nine settlement cases covering
+cancellation, journal ownership and terminal recovery. All nine passed in 182
+lines. Four disposable mutations failed as intended. The lease records the runs
+under `cancel82/83controls`.
+
+The architecture review of comment 8127328660 identified further work.
+Reconcile the following in separate changes, keeping live dispatch disabled.
+
+- Separate descriptor ownership from archive transfer. Require explicit close
+  success before settlement. Never infer closure on a failed close. Preserve
+  the Linux adapter, original journal, single-use guard and current intent.
+- Move stop classification to the typed application boundary. Keep the
+  existing persisted values, unresolved-effect precedence and exit taxonomy.
+- Exercise generated sequences of interruption, reconciliation and repeated
+  recovery in the real ledger. Reopening must preserve an unresolved intent
+  after publisher loss. An existing committed outcome must remain unique.
+- Route bounded failure reasons through the existing diagnostics boundary.
+  Never emit raw process output, paths, digests or unbounded identifiers.
+  Rejecting diagnostics must leave the result and public streams unchanged.
+
+Allow 550 net additional lines across the four changes. Gate each with the
+focused tests, mutation controls and nine standard gates. Roll back each
+independently on a regression. Keep the previous prohibitions on retry,
+automatic adoption and unverified release.
+
+### M4 descriptor ownership amendment
+
+On `7585d6a`, review 8181258262 identified a late close failure that could
+replace the primary error. The three new close controls failed against that
+revision. A close error alone left an ambiguous local receipt. With a timeout
+or cancellation already propagating, the close error masked that failure.
+
+Use the private `archive_file.Handle` only for the lifetime of one anonymous
+inode. It binds the original job, build, reservation path and inode, checks
+private access and invalidates the stream before its single close attempt. Only
+a successful close sets the positive release flag. On failed close retain the
+cleanup obligation, propagate the original timeout or cancellation if present
+and never retry the descriptor number. The archive transfer still owns the
+publication frame, matching intent, reader barrier and journal. A reopened
+observer cannot manufacture the original close observation.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_archive_settlement.py -k unconfirmed_close --tb=short
+.venv/bin/python -m pytest -q tests/test_{image_archive,archive_recovery,archive_holders,archive_settlement}.py \
+  tests/test_{archive_stream,oci_archive,image_identity,image_receipts,job_recovery,import_boundaries}.py --tb=short
+```
+
+The focused run passed 255 cases before adding the separate timeout case. All
+twelve settlement cases then passed, including all three late close controls.
+In a disposable copy moving the positive flag before `os.close` made all three
+fail. Each observed a forbidden journal completion call. Scoped Ruff, ty,
+Pylint, DF12, Skylos, Nose and CodeScene checks passed. This amendment uses 96
+net Python lines of the 550-line allowance. Repeat the nine gates and installed
+qualification before advancing.
+
+### M4 worker stop amendment
+
+On `82b4551`, twelve characterization cases passed before refactoring. The
+application settlement boundary now converts both persisted strings and typed
+stop results to `supervision.Outcome`. It passes only the keyword argument
+`worker_failed` alongside the run to `interrupted_outcome`. Signal, exit code
+and timeout retain their previous meaning. Unresolved effects take precedence
+over worker failure. The stored stop format is unchanged.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_{job_controls,job_recovery,job_recovery_sequences}.py \
+  tests/test_{archive_recovery,archive_settlement,worker_supervision}.py --tb=short
+```
+
+All 112 focused cases passed. In a disposable copy removing signal
+classification failed both signal cases. Giving worker failure priority over
+unresolved effects failed both pending timeout cases. Scoped Ruff, ty, Pylint,
+DF12, Nose and CodeScene checks passed. This uses 53 net Python lines, bringing
+the running total to 149 of 550. Full gates remain due.
+
+### M4 recovery sequence amendment
+
+On `1851f1b`, reuse the committed build fixture through a factory so each
+Hypothesis example gets a fresh ledger. Exercise normal publication and a
+publisher dying while an independent reader holds its anonymous descriptor.
+Wait for the reader to prove the bytes remain accessible and then exit before
+recording interruption. Permute a read, ordinary resume and two targeted
+recovery calls. Reopen after every action and compare durable attempts. Require
+the original successful outcome and exactly one bound evidence digest on the
+committed path. On publisher loss require the pending cleanup intent with no
+outcome throughout.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_archive_{recovery,settlement,holders}.py --tb=short
+```
+
+All 40 cases passed. In a disposable copy, acknowledging the missing
+publisher's close during reconciliation and rejecting committed replay each
+failed the corresponding generated case. Scoped Ruff, ty, Pylint, DF12, Nose
+and CodeScene checks passed. This amendment uses 58 net Python lines for a
+total of 207 of 550. Full gates remain due.
+
+### M4 archive diagnostic amendment
+
+On `d4f1d0f`, reuse the image diagnostic sink from task 2.3.1. Observe the
+first failed export, load or release inside the adapter. Publish its closed
+reason after leaving the supervised scope. Keep the primary exception and the
+ledger outcome independent of the sink. For targeted recovery, distinguish a
+verified but unresolved attempt from an early refusal or a successful replay.
+Offer the recovery reason through the observer sink after unlocking.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_archive_settlement.py -k 'signal or quiet' --tb=short
+.venv/bin/python -m pytest -q tests/test_{image_archive,archive_recovery,archive_holders,archive_settlement}.py \
+  tests/test_{archive_stream,oci_archive,image_identity,image_receipts,job_recovery,import_boundaries}.py \
+  tests/test_image_diagnostics.py --tb=short
+```
+
+Five cases failed on missing diagnostics before implementation. The silent
+replay control passed. All six then passed, followed by 279 focused cases and
+an 18-case settlement recheck. Removing the failed-load report in a disposable
+copy failed the false return case. Allowing a later release fault to replace
+the first reason failed both timeout and cancellation cases. A rejecting or
+broken sink acquired an independent writer before recording each private offer.
+Scoped Ruff, ty, Pylint, DF12, Nose and CodeScene checks passed.
+
+This amendment uses 198 net Python lines for a cumulative 405 of 550. Repeat
+the full gates and installed qualification before advancing.
+
+### Installed archive qualification after the diagnostic amendment
+
+At `3d4bf25` all nine gates passed with 1,930 tests and ten snapshots. The
+staged tree `26ee599c76b04cf22ca912fad7a8882fcaae4ac7` supplied package
+`152eec1dda5148ab7a899e3f64ddf2952a2c2965`. The installed wheel SHA-256 was
+`4699e0e5c9c5083f6ca3954d4ece62b7053f78106dbdbd0b792a3402065eeb0d`. All 94
+files matched. Repeat the supervised warm export procedure above. The three
+probes verified anonymous archives with seven layers, nested guards, inode
+identity and durable cleanup on reopen.
+
+| Consumer revision                                   | Local image SHA-256                                                | Archive SHA-256                                                    |
+| --------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| Episodic `93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c` | `5f07476edf87cc59d68c461389ff03194e3bbea0f09d1205e95dfa4312deef83` | `5fa7499e845c3beeb2756caa6dcf82810d62f7c0f40016ace400bec75f1c3209` |
+| Ghillie `fcd348bb52c7dd934aeca7973ce43e4a443657ae`  | `fde08ed59b535ea7f5782df759f2173db50a40567b6abe33429a94631d475bf6` | `1338d896dafda8bc443c1002ccc8d3b0beba4886a5c0c2cbd3ba3ac1b137c6b6` |
+| Episodic `341e56ad06451a4de0db609b59e72045fc82ee04` | `c9158c0ca30b90a66d85790be737c8c961c5491d6f366b94e68245eba13e5051` | `69c23abb34139d65bf083f1bbb860421d8f1d386414f50701af76849011f69ba` |
+
+All three units exited zero. The first wrapper exited one at the final scratch
+check. A zero-byte uv lock remained. After verifying private ownership, inode
+and exclusive access, removing it left the directory empty. The later wrapper
+exited zero. Verified tags, stages and units were absent and base identities
+unchanged. These runs did not exercise kind, cold builds or release adoption.
+The bounded receipt SHA-256 is
+`f3fef6d084cf8a78d216bd8a6c67c6409cf46e6a1c4d76a25623bb3c85761bcb`.
+
+### Coverage repair after integrating the image diagnostics
+
+The integrated `19c0789` passed 1,934 tests and all nine local gates. Hosted
+run 52509621881 reported 96.96% coverage against a 96.99% floor. The repair
+exercises reader EOF, child timeout and reap, absence of unlink attempts and
+reopening a committed result after losing the reply. The six-module SlipCover
+run passed 93 cases with 4,248 of 6,117 lines reached, compared with 90 cases
+and 4,172 of 6,060 previously. This focused comparison has 19 fewer missed
+statements. It cannot establish the hosted percentage. The three affected tests
+failed on deliberate unlink or replay mutations. The change adds 91 net Python
+lines for a cumulative 496 of 550.
+
+The repaired candidate `2b103cf` passed the nine local gates with 1,937 tests
+and ten snapshots.
+[CI](https://github.com/leynos/khufu/actions/runs/52512564084) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52512564121)
+passed against the comparison base `f4525d8`. This clears the hosted coverage
+gate. Live kind loading and worker-death recovery remain outstanding.
+
+### Directory release correction
+
+The review of `9627a53` found that a failed close on the pinned parent can
+replace a timeout or cancellation and leave a false archive release receipt.
+Expand the 550-line allowance to at most 650 net Python lines for this
+correction and its controls. Extend the existing close test across both
+descriptors. Close the real descriptor before injecting the error. Require one
+attempt, an unchanged primary exception, bounded secondary reporting and
+unresolved cleanup after reopening. Run
+`uv run --locked pytest -q tests/test_archive_settlement.py -k unconfirmed_close`
+before and after the fix, then repeat the archive suites and ordinary gates.
+Keep the change local to the archive adapter. Revert the correction and tests
+together if ownership or replay behaviour changes outside this failure path.
+
+The three new parent cases failed before the correction while all three archive
+cases passed. Afterwards all six passed. The wider command
+`uv run --locked pytest -q tests/test_archive*.py tests/test_image_archive.py tests/test_oci_archive.py`
+passed 96 tests. A late parent error invalidates the handle's settlement flag.
+It propagates on normal return and adds a fixed note to an existing failure
+without leaking the path or operating system message. The tests confirm that no
+acknowledgement is attempted and that recovery still refuses to settle the
+intent. The correction uses 43 net Python lines for a total of 539, so retain
+the original limit of 550 and release the extra allowance.
+
+### Directory release verification
+
+Both `1806d16` and `815a8ea` passed the nine local gates with 1,940 tests and
+ten snapshots. The first version raised the complexity of the close test to
+nine. Separating fault selection retained all 22 settlement cases, restored the
+file score to 10 and left the total at 540 net Python lines against the
+reviewed parent. [CI](https://github.com/leynos/khufu/actions/runs/52517551053)
+and [Act Validation](https://github.com/leynos/khufu/actions/runs/52517550978)
+passed on `815a8ea`. This evidence covers directory release under controlled
+faults. The live kind and worker-loss cases remain open.
+
+### M4 approved correction for normal load returns
+
+[Review](https://github.com/leynos/khufu/pull/83#issuecomment-8185330210)
+identifies a gap at `eaf0cb8`. The current reader guard survives cancellation,
+but both normal return paths clear it. A command exit status says nothing about
+the last independent reader. The earlier worker-loss control never exercised
+that return. The lead approved this repair after expert review. It does not
+establish that kind leaves a reader behind.
+
+#### Settlement rule
+
+For one publishing frame and its exact intent, an external handoff without
+independent closure evidence prevents acknowledgement. Set the guard before the
+possible handoff and keep it through either command result, descriptor
+revalidation, release and recovery. Only a proven refusal before launch can
+leave the reservation clear. Narrow the current broad mismatch exception path
+to a distinct internal pre-launch refusal or validate selectors before arming.
+A failure after launch must never masquerade as that refusal.
+
+Keep the command result available as a command result only. Exit zero cannot
+authorize another load, a Pod operation or a successful cleanup receipt.
+Preserve the first failure on a nonzero result, timeout or cancellation.
+Otherwise report the existing release failure after the lock is released. Close
+the publisher's descriptors once. Keep cleanup retained, leave the durable
+intent open and refuse further effects, pruning and unproved replay. Keep
+no-load publication, proven pre-launch refusal and already committed replay
+working. Never infer closure from a vanished pathname, an inactive unit or a
+test reader's later exit. Keep automatic dispatch disabled.
+
+ADR 0003 rules out adding another service for this repair. Use the existing
+worker and adapter. Do not introduce a new provider, caller-supplied closure
+flag, process inspection, host changes or a new journal schema. Proving a
+bounded drain within the approved supervision model remains separate work.
+
+#### Red controls and implementation checks
+
+- Extend `tests/test_archive_holders.py` using its bounded child and pipe
+  helpers. Inside the supervised load test, let a test-owned reader open the
+  actual anonymous archive and acknowledge readiness before a controlled
+  command exits with 0 or 1. Wait for the command exit and leave the publisher
+  scope before asking the reader to return known bytes. Require exact bytes and
+  status in both cases. Keep both children under test ownership with bounded
+  waits and unconditional release and reap. An independent reader models the
+  outstanding reference only. Do not claim real kind ancestry.
+- On both paths require a blocked second handoff, zero journal completions,
+  retained cleanup and a reopened pending intent. Repeat recovery before and
+  after reader teardown. Require both cases to fail on the original code and on
+  a mutant which clears the guard on normal return. Check the bytes and exit
+  status before the decisive settlement assertion.
+- In `tests/test_image_archive.py`, split the selector, platform and byte
+  checks from the post-dispatch portion of `test_commands` so reader refusal
+  cannot mask those assertions. Preserve exact CmdMox argv and status checks.
+  Require a pre-launch rejection to permit an otherwise clean close.
+- In `tests/test_archive_settlement.py`, update `test_transfer_signal` for
+  the pending failed load. Verify first-failure priority, changed descriptors,
+  timeout, cancellation, quiet replay and both close faults. Retain the
+  existing worker-loss and committed-replay cases in the recovery suites. Split
+  new cases into a focused module if needed for the 400-line limit.
+
+Run the following checks, then the nine sequential gates listed above.
+
+```sh
+uv run --locked pytest -q tests/test_archive_holders.py -k returned_reader --tb=short
+uv run --locked pytest -q tests/test_archive*.py tests/test_image_archive.py tests/test_oci_archive.py
+cs delta --staged --error-on-warnings f4525d8
+```
+
+The lead approves up to 160 additional net Python lines for the two controls
+and guard repair, raising the current 550 ceiling to 710 against `f4525d8`.
+Recount before publication. If the repair breaks legitimate no-load closure,
+keep dispatch disabled and revise the handoff boundary before landing. Live
+loading, containment, runtime identity and completion remain open.
+
+### M4 normal return evidence
+
+The two new controls first reported false absence on `eaf0cb8` after the reader
+returned the expected SHA-256 digest. The reader opens the archive before the
+controlled command child starts. Both children are test-owned. Only the command
+child exits before publication ends. The independent reader then measures the
+archive and remains alive through the first recovery check. The control uses a
+sibling to model a retained reference. It does not show that kind creates such
+a descendant.
+
+On staged tree `4b644fb61088866153b745f074455d20bf05dbf9`, the four focused
+controls passed. Invalid selectors leave the descriptor unshared. A late
+mismatch and both normal returns keep the intent open. The nonzero return
+retains the load diagnostic. Exit zero reports unresolved release. In an
+isolated export, clearing the guard immediately before descriptor revalidation
+made both return cases call the completion method once and fail the zero-call
+assertion. Both tests verify the status and reader digest before that assertion.
+
+All 100 archive cases passed. Ruff, ty, Python 3.14 Pylint and the staged
+CodeScene delta passed. Each changed Python file scored 10. The initial
+unqualified Pylint interpreter rejected existing Python 3.14 syntax and its
+result was discarded. This increment uses 134 net Python lines for a cumulative
+674 of 710. No production containment witness exists yet. Even exit zero
+therefore blocks a second node handoff and durable cleanup acknowledgement.
+
+The full lint gate then identified repeated deadline handling in the reader
+controls. Share the 20-second bound across both controls and replay. Running
+`nose query tests/test_archive_holders.py all` reproduced one family before the
+extraction and zero afterwards. The additional four lines bring the total to
+678 of 710.
+
+### M4 export after handoff
+
+The nine local gates passed at `0829223` with 1,944 tests and ten snapshots.
+Both hosted checks passed.
+[Review](https://github.com/leynos/khufu/pull/83#issuecomment-8186045639) found
+a second route to the same bytes. Repeating export during or after load can
+inspect the tag and write the archive again. Require the same reader guard
+before inspection and before saving. Keep the existing first failure and the
+open cleanup intent. Exercise an active load and both normal returns with
+inspect and save intercepted. Run the new tests before and after the repair,
+then the focused archive suites and all nine gates. The lead approved a ceiling
+of 740 net Python lines for a separate test module because the existing reader
+module already occupies 390 lines.
+
+Running `uv run --locked pytest -q tests/test_archive_reexport.py --tb=short`
+on the original implementation produced three missing-refusal failures.
+Repeating the final tests in an isolated export of `0829223` confirmed all
+three failures. The shared reader check now runs before inspection, again after
+inspection yields control and before save, and before any further load. On tree
+`029765ef2a4d766b49e6dd9e435f11d260a7f355` all 103 focused archive cases
+passed. Each new case checks the refusal and zero inspect and save calls. Ruff,
+ty, Python 3.14 Pylint, scoped Nose and CodeScene passed. The increment uses 61
+net Python lines for a cumulative 739 of 740. The command boundary remains
+controlled. Live reader containment is still open.
+
+The nine local gates on `e2b76da5` required a test retry. The explicit profile
+history example took 438 ms against its 200 ms deadline. Both retry logs show
+the complete suite ran, each with 1,947 passes and ten snapshots. The retries
+used private temporary and Hypothesis directories, one worker and unchanged
+deadlines. No profile implementation changed.
+
+### Review amendment for concurrent writers
+
+Review 8186731883 and independent inspection found the reverse interleaving on
+`bda2a9b`. A second save can yield before writing while an earlier export still
+admits a reader. A reader check after inspection cannot serialize two writers
+either.
+
+Each reservation represents one archive. Claim the export once, after checking
+scope and outstanding readers but before the first await. Do not reuse a
+cancelled or failed writer. Make the measured export available only after
+successful journal evidence. Keep load target validation and the outstanding
+reader barrier. Rejecting a second export before inspection prevents an overlap
+without queuing a transfer or introducing another lock.
+
+Pause a second save before writing on the original code and demonstrate reader
+entry with the earlier export. Require the repaired path to refuse that second
+export before inspect or save. Also pause the first save, try a second export
+and verify one writer. Cover cancellation and failed evidence. Prove no
+uncommitted export can load, count command calls and journal records and check
+the original bytes. Retain the reader-first cases. Run the focused archive
+selection and nine gates above. Revert the isolated patch if the existing
+supervised path depends on re-export. Keep the candidate blocked until both
+directions are safe.
+
+Allow 900 net Python lines for the two controlled interleavings, persistence
+failure and cancellation. This supersedes 740 after the additional finding.
+Keep the single-use rule local to this private reservation. Multi-node runtime
+observation and independent closure evidence remain separate.
+
+### Concurrent writer evidence
+
+Run `uv run --locked pytest -q tests/test_archive_reexport.py --tb=short`. The
+original implementation failed five controls. Repeating the final tests against
+an isolated export of `cea7844` reproduced all five failures. The first
+inspection and first save each admitted a second writer. Pausing the second
+save before writing admitted the reader with the first export. A cancelled save
+ran again on retry. Failed journal evidence left a measured export usable for
+load.
+
+Claim the writer synchronously after the scope and reader checks. Preserve the
+claim through cancellation and failures. Only publish the measured export after
+the evidence call returns. The eight re-export cases now pass, including the
+earlier reader-first controls. The successful cases compare the original bytes
+and require a single digest receipt in the ledger. The two failure cases supply
+an independently reconstructed export, require zero reader calls and check no
+digest receipt exists.
+
+Scoped Ruff, ty and Python 3.14 Pylint passed. The staged CodeScene comparison
+against `f4525d8` exited zero and both changed modules scored 10. The repair
+uses 126 net Python lines for a cumulative 865 of 900. These are controlled
+interleavings within one reservation. They establish neither live reader
+containment nor multi-node acceptance.
+
+The focused archive selection above passed all 108 cases on staged tree
+`31770e2a9e12966f84ee93b8b7d75126a9aad1fa` before recording this receipt.
+
+The nine local gates passed on `a661f877`, including 1,952 tests and ten
+snapshots with one worker. Formatting changed only this plan.
+
+### Review amendment for writer lifetime
+
+Review 8187315560 exposed an independent lifetime gap at `d20c23d`. The
+original stream may close while a detached export still holds a duplicate
+descriptor. A permanent export claim prevents overlap but cannot prove the
+writer has finished.
+
+Track the active writer separately from the one-shot claim. Apply one release
+condition at both reservation exit and journal settlement. Require confirmed
+original and duplicate closure, no active transfer and no unresolved reader.
+Give the duplicate exactly one owner even if the Python wrapper fails to
+initialize. Preserve the primary exception. Never retry a failed close by
+number or infer release from a wrapper flag after an error. A later exit cannot
+recreate publisher authority.
+
+Use the real duplicate with a paused command and exit the scope before
+releasing it. Require no completion calls, reopen the ledger and check the
+unresolved intent. Exercise cancellation, construction failure, failure before
+and after descriptor close, and simultaneous primary and cleanup failures.
+Include normal closure and independent evidence failure. First prove false
+acknowledgement on the parent. Run the focused transfer and archive cases and
+all nine gates. If ownership cannot be proved, retain the reservation for
+explicit reconciliation. Do not retry the transfer.
+
+Allow up to 1,180 net Python lines for this lifetime repair and its failure
+controls. Recheck the file limit and keep binary sink behaviour unchanged. This
+allowance supersedes 900. External reader containment and automatic
+reconstruction after worker loss remain open.
+
+### Writer lifetime evidence
+
+Run `uv run --locked pytest -q tests/test_archive_writer.py --tb=short`. On
+`4025888`, both detached cases observed a completion call while the duplicate
+still named the same inode as the original archive. The three constructor cases
+observed zero close attempts. A separate diagnostic sink control reproduced
+cancellation being replaced by a close error.
+
+The archive adapter now owns one writer lifetime per reservation. Its active
+interval starts before inspection. The transfer owns the duplicate before
+constructing the binary writer. The wrapper borrows it with `closefd=False`.
+Only a successful explicit close proves release. A failed close leaves the
+duplicate unconfirmed whether or not its number has become invalid. Preserve
+the primary exception and add only a bounded note about a secondary failure. An
+exit after the publishing scope ends cannot acknowledge the lost intent.
+
+The first focused run exposed missing conflict evidence for a replaced parent
+after restart. Deferring the entire check until after directory inspection then
+broke all three parent close controls. A local owner now checks release before
+opening the directory again. A reconstructed observer still checks scope for
+conflict evidence and cannot complete without the original pending reservation.
+
+In separate exports of the repair, omitting only the active writer check failed
+the paused inspection control. Removing the duplicate release check failed six
+cases covering errors before and after the kernel close, with and without a
+primary timeout or cancellation. The tests release only controlled descriptors
+that the simulated pre-close failure left open. No supervisor state, external
+process or live cluster is involved in these ownership tests.
+
+The focused archive selection passed 124 cases on staged tree
+`a8d37eb9795dc10300dc00044f011467473059b3`, including all 16 writer controls
+and the existing evidence failure and binary stream tests. Scoped Ruff, ty,
+Python 3.14 Pylint and Nose passed. The staged CodeScene comparison against
+`f4525d8` exited zero. All three Python files scored 10 and remain within 400
+lines. This increment adds 315 net Python lines for a cumulative 1,180 of
+1,180. Run the nine local gates before publishing the repair.
+
+Skylos reported the duplicate context manager as unused on the first lint run.
+An explicit local type annotation did not resolve the finding. Moving the two
+descriptor operations to private module functions with an explicit lifetime
+parameter passed the Skylos scan without an exception. The 44 writer,
+settlement, binary stream and replaced-parent cases passed on the revision with
+the simplified command double. The revised increment uses 312 net Python lines
+for a cumulative 1,177 of 1,180.
+
+The duplication gate then identified overlapping release helpers. Register the
+duplicate owner first on the existing sink stack. Its single `finally` runs
+after the borrowers close. The stack already preserves the command failure if
+cleanup raises. All 44 focused cases passed again. Scoped Nose reported zero
+families, Ruff and ty passed and both revised files scored 10. The final
+increment uses 302 net Python lines for a cumulative 1,167 of 1,180.
+
+### Integrate the refreshed build and recovery base
+
+All nine gates passed on `f11f3df` with 1,968 tests and ten snapshots. The
+earlier profile history run exceeded its 200 ms deadline at 298.76 ms.
+Replaying the focused property with its retained examples passed before the
+full successful run. No deadline or health check changed.
+
+Integrate #77 at `93e80e5`. The zero-context code and test additions and
+removals matched the earlier comparison before switching the archive recovery
+test to the parent's shared `tests.protocol_child.capture` helper. Rerun the
+integrated gates. Earlier installed archive receipts remain specific to their
+recorded package trees.
+
+The integrated run on staged tree `fdfcbee7` passed 2,092 cases but the
+installed protocol child exceeded the 20-second limit in
+`tests/test_protocol_wheel.py`. The timeout occurred during the isolated
+interpreter invocation after installation. Keep the deadline unchanged and
+require a focused replay and a fresh complete test run.
+
+The focused installed protocol case passed with the original 20-second timeout.
+All nine gates then passed on tree `841b0726` with 2,093 tests and ten
+snapshots. The failure and replay establish timing sensitivity. They do not
+determine its cause or qualify a live kind transfer.
+
+### M4. Retain every directory close failure
+
+At `080130d`, the parent opened during journal reservation can fail to close
+after the cleanup intent is committed. A later successful file close can
+overwrite the earlier failure. The empty-directory inspection during release
+can also fail before a later retry appears to succeed. Neither sequence proves
+all descriptors settled.
+
+The file close and every directory close are separate obligations. Make a
+directory failure sticky for the lifetime of the handle. Associate each
+publishing, finishing and scope-check directory with the same handle. A later
+successful file or directory close cannot repair missing evidence. Preserve
+primary exceptions and cancellation. Never retry a descriptor number or allow a
+reconstructed publisher to complete a pending intent.
+
+Run `uv run --locked pytest -q tests/test_archive_directory.py`. Inject a
+one-shot failure before and after the kernel close, independently for each
+stage. Confirm reservation first and check the exact intent after reopening.
+Require retained status, no successful outcome, no double close, no primary
+error replacement and no leaked test descriptors. Require fault-free success.
+In isolated exports remove the sticky state and individual handle bindings.
+Require the corresponding controls to fail before repeating all nine gates,
+installed archive tests and hosted checks.
+
+Allow 260 additional Python lines and 20 guide lines against `080130d`. Keep
+the schema, command surface and reader guard unchanged. On failure withhold the
+repair and leave unresolved intents pending. No new cluster operations or
+production dispatch are authorized by this increment.
+
+### M4 directory close evidence
+
+The handle now retains a directory failure independently of its anonymous file
+close result. The reservation owner, publishing frame, final inspection and
+scope check share that handle. A failed close keeps release unconfirmed without
+retrying a descriptor number or replacing a primary failure.
+
+The initial controls failed ten cases. Applying all 21 final tests to an
+isolated export of `0432a1a` reproduced 14 failures. The tests capture the
+actual cleanup intent returned by the journal, inject one error on either side
+of the real close and verify the same pending intent after replay. The probe
+closes only an intercepted descriptor still owned by the test. It verifies the
+kernel rejected access after close. Successful publication without a fault
+confirms all four directory lifetimes and one outcome.
+
+Run the directory command above in separate staged exports. Replace the
+assignment to `handle.directory_failed` with `handle.closed = False` in
+`_close_directory`. This loses both publication failures when the file closes.
+In fresh exports remove just the handle argument from `directory` in each of
+`publish`, `hold_archive`, `_finish_reservation` and `_check_scope`. The four
+mutations failed two, six, six and six cases respectively. The scope mutation
+lost failure state even though the initial error still stopped acknowledgement.
+Each mutant exited 1. The unmodified suite passed all 21.
+
+The increment uses 203 net Python lines and six net guide lines against
+`080130d`. Scoped Ruff, ty, Python 3.14 Pylint and Nose passed. CodeScene
+reported no new issues against `93e80e5`. All three Python files scored 10.
+
+The focused archive selection passed 145 cases on staged tree
+`403b47be0ebc01a2cc395d30dfb5d6612c9f50bb` before this receipt. Installed and
+hosted qualification remain separate.
+
+### Installed directory release evidence
+
+Staged tree `2084b12f` produced wheel SHA-256
+`ddadb4430cc73c7ddc760079e43c35fbaac02bb202c18511d9980f41ab725aad`. All 95
+package members matched package tree
+`a040edd5c2436145abb293c9e6f1b4781dc1a623`. The installed archive selection
+passed 145 cases. This controlled run did not import an image into live kind.
+
+The first lint run flagged two close-function assignments under DF12 C9105.
+Direct imports preserve the original functions during fault injection. The
+package tree remains identical. The full DF12 rule selection on all three
+changed Python files, Ruff, ty and scoped Nose passed. The directory,
+settlement and writer selection passed 59 cases. Formatting left the guide
+increment at five net lines.

@@ -141,8 +141,19 @@ def entries(
         yield _entry(root, path.as_posix())
 
 
-def copy_entries(stage: Path, entries: cabc.Iterable[Entry]) -> None:
-    """Finish the copy and restore directory modes before fingerprinting."""
+def copy_entries(
+    stage: Path,
+    entries: cabc.Iterable[Entry],
+    *,
+    release_after_first_copy: cabc.Callable[[], None] | None = None,
+) -> None:
+    """Finish the copy and restore directory modes before fingerprinting.
+
+    Raises (from release_after_first_copy)
+    ------
+    ValueError
+        The supervisor did not release the first closed file.
+    """
     directories = []
     for item in entries:
         target = stage / item.path
@@ -155,6 +166,9 @@ def copy_entries(stage: Path, entries: cabc.Iterable[Entry]) -> None:
             case "file":
                 target.write_bytes(item.payload)
                 target.chmod(item.mode)
+                if release_after_first_copy is not None:
+                    release_after_first_copy()
+                    release_after_first_copy = None
     for directory, mode in reversed(directories):
         directory.chmod(mode)
 
