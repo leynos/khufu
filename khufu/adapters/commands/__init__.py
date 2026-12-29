@@ -2,6 +2,8 @@
 
 Callers choose operations, never arbitrary subcommands. The adapter retains
 the resulting cuprum commands. No process runs during construction.
+
+commands.host reconstructs these fixed probes before launching a child.
 """
 
 import dataclasses as dc
@@ -20,16 +22,30 @@ _PROJECT = cuprum.ProjectSettings(
     noise_rules=(),
 )
 _SYSTEMCTL = cuprum.Program("systemctl")
+_LOGINCTL = cuprum.Program("loginctl")
+_BUSCTL = cuprum.Program("busctl")
+_JOURNAL = cuprum.Program("journalctl")
 _RUN = cuprum.Program("systemd-run")
-_SUPERVISION = cuprum.ProjectSettings(
-    name="khufu-supervision",
-    programs=(_SYSTEMCTL, _RUN),
+_SESSION = cuprum.ProjectSettings(
+    name="khufu-session",
+    programs=(_SYSTEMCTL, _LOGINCTL, _BUSCTL),
     documentation_locations=(),
     noise_rules=(),
 )
-_CATALOGUE = cuprum.ProgramCatalogue(projects=(_PROJECT, _SUPERVISION))
-_systemctl = cuprum.sh.make(_SYSTEMCTL, catalogue=_CATALOGUE)
-_systemd_run = cuprum.sh.make(_RUN, catalogue=_CATALOGUE)
+_SUPERVISION = cuprum.ProjectSettings(
+    name="khufu-supervision",
+    programs=(_SYSTEMCTL, _RUN, _JOURNAL),
+    documentation_locations=(),
+    noise_rules=(),
+)
+_CATALOGUE = cuprum.ProgramCatalogue(projects=(_PROJECT, _SESSION))
+_MANAGER = cuprum.ProgramCatalogue(projects=(_SUPERVISION,))
+_session_systemctl = cuprum.sh.make(_SYSTEMCTL, catalogue=_CATALOGUE)
+_systemctl = cuprum.sh.make(_SYSTEMCTL, catalogue=_MANAGER)
+_loginctl = cuprum.sh.make(_LOGINCTL, catalogue=_CATALOGUE)
+_busctl = cuprum.sh.make(_BUSCTL, catalogue=_CATALOGUE)
+_journalctl = cuprum.sh.make(_JOURNAL, catalogue=_MANAGER)
+_systemd_run = cuprum.sh.make(_RUN, catalogue=_MANAGER)
 _podman = cuprum.sh.make(_PODMAN, catalogue=_CATALOGUE)
 _kind = cuprum.sh.make(_KIND, catalogue=_CATALOGUE)
 _kubectl = cuprum.sh.make(_KUBECTL, catalogue=_CATALOGUE)
@@ -208,4 +224,39 @@ def release_status(
         target.kubeconfig,
         "--kube-context",
         target.context,
+    )
+
+
+def probes(uid: int) -> tuple[cuprum.SafeCmd, ...]:
+    """Build the complete host-only inspection set without selecting a cluster.
+
+    Returns
+    -------
+    tuple[cuprum.SafeCmd, ...]
+        Fixed commands for the tools and the invoking user's manager.
+
+    Raises
+    ------
+    ValueError
+        If the user identifier is not an unsigned integer.
+    """
+    if type(uid) is not int or uid < 0:
+        msg = "Expected a numeric user identifier"
+        raise ValueError(msg)
+    return (
+        _podman("--version"),
+        kind_version(),
+        _kubectl("version", "--client"),
+        _helm("version", "--short"),
+        _session_systemctl("--user", "show", "--property=SystemState"),
+        _loginctl("show-user", str(uid), "-p", "Linger"),
+        _busctl(
+            "--system",
+            "--auto-start=no",
+            "get-property",
+            "org.freedesktop.login1",
+            "/org/freedesktop/login1",
+            "org.freedesktop.login1.Manager",
+            "UserStopDelayUSec",
+        ),
     )

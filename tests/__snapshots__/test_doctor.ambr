@@ -1,0 +1,12 @@
+# serializer version: 1
+# name: test_success
+  list([
+    dict({
+      'code': 'LINGERING_DISABLED',
+      'observed': 'False',
+      'remedy': 'Keep a session open or ask about lingering.',
+      'status': 'warning',
+      'supported': 'enabled for logout survival',
+    }),
+  ])
+# ---

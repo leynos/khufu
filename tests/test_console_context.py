@@ -117,7 +117,7 @@ def _assert_selection_error(err: str) -> None:
 
 def test_unimplemented(capsys: pytest.CaptureFixture[str]) -> None:
     """A parsed operation without a handler cannot announce success."""
-    err = _invoke(capsys, 4, "doctor")
+    err = _invoke(capsys, 4, "app", "list")
     assert json.loads(err)["error"]["code"] == "COMMAND_UNAVAILABLE", "Wrong failure"
 
 

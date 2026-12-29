@@ -29,7 +29,7 @@ below.
 
 ## Project guides
 
-- [User guide](users-guide.md) explains the planned Khufu workflow, contracts,
+- [User guide](users-guide.md) explains the host check, workflow, contracts,
   jobs, reports, and constraints, and documents the repository's public build
   and test commands.
 - [Developer guide](developers-guide.md) explains the contributor workflow and

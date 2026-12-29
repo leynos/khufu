@@ -5,6 +5,8 @@ khufu.schemas.bounds.Page and resolves the skill through khufu.skills.workflow.
 The entry point delegates parsing, rendering and stream selection to
 khufu.cli.protocol.invoke so both inspections use the same wire contract.
 The profile_host boundary binds profile operations to private storage.
+Doctor delegates host collection and diagnosis to the shared preflight service.
+Job commands use job_console for supervised operations and independent reads.
 """
 
 import collections
@@ -15,7 +17,10 @@ import typing as typ
 from pathlib import Path
 
 from khufu import job_console, profile_host
+from khufu.adapters.doctor import collect, inspect_host
+from khufu.application.doctor import diagnose
 from khufu.cli.context_page import context_page as _context
+from khufu.cli.doctor import response
 from khufu.cli.protocol import invoke
 from khufu.domain import profiles as model
 from khufu.ports.profiles import UnsafeStorageError
@@ -46,6 +51,28 @@ def _skill(locator: cabc.Callable[[], Path]) -> Success | Failure:
     return Success({"path": path}, summary=path)
 
 
+def _jobs(request: Request, env: cabc.Mapping[str, str]) -> Success | Failure | Page:
+    """Resolve profiles only for job commands that need them.
+
+    Returns
+    -------
+    Success | Failure | Page
+        A job response or a fixed refusal for an unavailable profile.
+    """
+    try:
+        return job_console.handle(request, lambda: profile_host.effective(request, env))
+    except (
+        model.InvalidProfileError,
+        model.MissingProfileError,
+        UnsafeStorageError,
+    ):
+        return Failure(
+            Exit.INVALID_INPUT,
+            "INVALID_JOB_PROFILE",
+            "Cannot resolve job profile.",
+        )
+
+
 def dispatch(
     request: Request,
     *,
@@ -62,24 +89,13 @@ def dispatch(
         The operation outcome for the shared renderer.
     """
     match request.command.path:
+        case ("doctor",):
+            return response(diagnose(inspect_host(collect(os.geteuid(), env))))
         case ("agent-context",):
             public = profile_host.inventory(env)
             return public if isinstance(public, Failure) else _context(request, public)
         case ("jobs", _):
-            try:
-                return job_console.handle(
-                    request, lambda: profile_host.effective(request, env)
-                )
-            except (
-                model.InvalidProfileError,
-                model.MissingProfileError,
-                UnsafeStorageError,
-            ):
-                return Failure(
-                    Exit.INVALID_INPUT,
-                    "INVALID_JOB_PROFILE",
-                    "Cannot resolve job profile.",
-                )
+            return _jobs(request, env)
         case ("profile", _):
             return profile_host.profiles(request, env)
         case ("skill-path",):

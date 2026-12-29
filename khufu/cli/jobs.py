@@ -45,10 +45,11 @@ def _environment(value: object) -> bytes | Failure | None:
     bytes | Failure | None
         A binary lookup key, an input diagnostic or an unrestricted query.
     """
-    if value is None:
-        return None
-    if isinstance(value, str) and re.fullmatch(r"env_[0-9a-f]{64}", value):
-        return bytes.fromhex(value[4:])
+    match value:
+        case None:
+            return None
+        case str() if re.fullmatch(r"env_[0-9a-f]{64}", value):
+            return bytes.fromhex(value[4:])
     return Failure(
         Exit.INVALID_INPUT,
         "INVALID_ENVIRONMENT_ID",
