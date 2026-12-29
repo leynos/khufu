@@ -364,3 +364,20 @@ passed on merge `3a4f2804e7eb476409445f2befe5a75cd3ef4f53` into
 tests. Assessment 8127421773 found no remaining implementation defect in EP-M1
 or EP-M2. GitHub listed no submitted reviews for PR #59 at this check. Refresh
 the pre-merge checks and confirm formal review before merging.
+
+### Formal review on 29 December 2026
+
+Review 6541746704 on `ef0259f` requested five changes. Use structural matching
+for the optional Secret reference, construct the values path with `Path` and
+scope the standard input substitution with `unittest.mock.patch`. Three
+additional controls reject a null source, an empty mapping and a ConfigMap
+reference. All 29 focused cases passed with the following command.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_corbusier*.py --tb=short
+```
+
+Applying both docstring requests caused the pinned Ruff 0.17.8 check to report
+five missing return sections, one for each helper. Retain the five sections and
+the existing lint policy. Focused Ruff, ty and Pylint passed after restoring
+them. Repeat the real pinned chart render and standard gates before publication.

@@ -170,7 +170,7 @@ def test_reach_helm_with_pinned_tree(
         "--namespace",
         "corbusier",
         "--values",
-        f"{chart}/values.local.yaml",
+        str(Path(chart) / "values.local.yaml"),
     ], "Wrong local values or namespace"
     assert arguments[7:] == [
         "--set",

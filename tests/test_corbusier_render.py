@@ -5,6 +5,7 @@ from the pinned chart. The real Helm gate remains mandatory.
 """
 
 import io
+from unittest import mock
 
 import pytest
 import yaml
@@ -57,15 +58,15 @@ def _render(
     )
 
 
-def _compare(monkeypatch: pytest.MonkeyPatch, document: str) -> None:
+def _compare(document: str) -> None:
     """Supply the same standard input read by the explicit Helm gate."""
-    monkeypatch.setattr("sys.stdin", io.StringIO(document))
-    corbusier_render.test_rendered_hosting_contract()
+    with mock.patch("sys.stdin", io.StringIO(document)):
+        corbusier_render.test_rendered_hosting_contract()
 
 
-def test_accept_minimal_render(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_accept_minimal_render() -> None:
     """The pinned inventory and both probe references must reach acceptance."""
-    _compare(monkeypatch, _render())
+    _compare(_render())
 
 
 @pytest.mark.parametrize("count", [0, 2])
@@ -77,12 +78,10 @@ def test_accept_minimal_render(monkeypatch: pytest.MonkeyPatch) -> None:
         ("services", "Corbusier rendered resource inventory changed"),
     ],
 )
-def test_reject_wrong_count(
-    monkeypatch: pytest.MonkeyPatch, resource: str, diagnostic: str, count: int
-) -> None:
+def test_reject_wrong_count(resource: str, diagnostic: str, count: int) -> None:
     """Distinguish a missing or duplicated workload, container or service."""
     with pytest.raises(pytest.fail.Exception, match=diagnostic):
-        _compare(monkeypatch, _render(counts={resource: count}))
+        _compare(_render(counts={resource: count}))
 
 
 @pytest.mark.parametrize("variable", _VARIABLES)
@@ -91,21 +90,32 @@ def test_reject_wrong_count(
     [{"name": "different"}, {"key": "wrong"}, {"optional": False}],
 )
 def test_reject_redirected_reference(
-    monkeypatch: pytest.MonkeyPatch, variable: str, replacement: dict[str, str | bool]
+    variable: str, replacement: dict[str, str | bool]
 ) -> None:
     """Change one property of one reference without disturbing its neighbour."""
     document = _render(change=(variable, replacement))
     with pytest.raises(
         pytest.fail.Exception, match=f"Wrong rendered Secret binding for {variable}"
     ):
-        _compare(monkeypatch, document)
+        _compare(document)
 
 
 @pytest.mark.parametrize("variable", _VARIABLES)
-def test_reject_missing_binding(monkeypatch: pytest.MonkeyPatch, variable: str) -> None:
+def test_reject_missing_binding(variable: str) -> None:
     """Both variable names must occur in the application environment."""
     document = _render(change=(variable, None))
     with pytest.raises(
         pytest.fail.Exception, match=f"Expected one binding for {variable}"
     ):
-        _compare(monkeypatch, document)
+        _compare(document)
+
+
+@pytest.mark.parametrize("source", [None, {}, {"configMapKeyRef": {}}])
+def test_reject_missing_secret_reference(source: object) -> None:
+    """An existing variable without a Secret reference cannot pass comparison."""
+    with pytest.raises(
+        pytest.fail.Exception, match="Wrong rendered Secret binding for DATABASE_URL"
+    ):
+        corbusier_render._check_bindings(
+            [{"name": "DATABASE_URL", "valueFrom": source}], {"DATABASE_URL": {}}
+        )

@@ -44,7 +44,10 @@ def _check_bindings(
         matches = [item for item in variables if item["name"] == name]
         if len(matches) != 1:
             pytest.fail(f"Expected one binding for {name}")
-        source = matches[0].get("valueFrom")
-        reference = source.get("secretKeyRef") if isinstance(source, dict) else None
+        match matches[0].get("valueFrom"):
+            case {"secretKeyRef": reference}:
+                pass
+            case _:
+                reference = None
         if reference != {**bindings[name], "name": "probe-name"}:
             pytest.fail(f"Wrong rendered Secret binding for {name}")
