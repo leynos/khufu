@@ -1,0 +1,150 @@
+# 2.1.3. Preserve a supervised target refusal across observers
+
+## Purpose and status
+
+This is the durable part of M3 in [the target plan](roadmap-2.1.3.md). A worker
+that detects a changed target before dispatch must leave enough evidence for a
+later waiter to report exit 6. Today the guard can refuse a controlled command
+but its caller cannot distinguish that refusal from another job failure after
+restart.
+
+The governing requirements are [roadmap 2.1.3](../roadmap.md), design §8.2, the
+job state diagram, the waiting contract in §9 and table 4 in
+[the design](../khufu-design.md). The first implementation depends on the
+target worker in PR 81 and the version 9 store in PR 89. Combining their source
+is an integration step. Live creation, private client qualification and the
+real consumer matrix remain required by the parent plan.
+
+## Model and boundaries
+
+A running supervised job has an immutable job identity, an attempt, a current
+worker invocation and a control slot. A refusal is a closed reason attached to
+one such attempt. The only new durable fact is a refusal alongside the ordinary
+running to failed transition. Keep all earlier history, inventory and effects
+unchanged. This clarifies the parent plan's ledger preservation rule for
+admitted jobs. A pure guard or an unadmitted request still writes nothing.
+
+Only the guard can identify a target mismatch. A matching numeric exit from an
+observer or command proves nothing about dispatch. The application owns the
+decision, the store owns atomic persistence and the CLI projects the result.
+Use existing ports and failure codes. Store no command, observations, caller
+strings, credentials, paths or certificate material in the reason.
+
+The linearization point is the commit under the environment lock. Recheck the
+same job, execution mode, complete claim, invocation, control row and absence
+of pending effects inside the reserved writer. An absent control row is
+different from a present row with no requested control. No observer or child
+runs inside the transaction. Cancellation or lost ownership takes precedence
+over a stale sample, including when observation raises. The same transaction
+appends the terminal edge and its matching receipt. A failure at either insert
+restores the entire prior snapshot. After commit a competing finalizer cannot
+insert a second transition. Pruning must remove the receipt before its parent
+and only where ordinary pruning permits it.
+
+## Milestones
+
+1. Reproduce the missing durable classification. Add schema v10 with a strict
+   keyed refusal record referencing the matching worker attempt. Validate the
+   complete schema and migrate each supported prior version inside the existing
+   writer path. Preserve v8 plans and v9 creation records. A reader refuses old
+   or future versions without writing. Check malformed schemas, missing
+   controls and inconsistent job, attempt and invocation fields. Document the
+   representation and reuse boundary in the developers' guide.
+2. Connect the supervised target entry under its existing lock, including
+   mismatches before observation and at either sample. Exercise real SQLite and
+   independent readers. Change one identity field per generated case and
+   require zero command calls, no new intent, observation or inventory entry,
+   exactly one failed edge and one receipt across reopen. Test takeover,
+   control races, pending effects, SQL aborts at both writes and replay. Remove
+   each claim and dispatch guard in disposable copies and require its test to
+   fail at the intended assertion.
+3. Read terminal state and classification in one snapshot, including after
+   worker finalization. Plain retrieval succeeds for failed jobs. A waiter
+   returns 6 for the recorded refusal and 7 for an ordinary failed job. A
+   missing receipt alone cannot establish that an ordinary failed job was a
+   refusal. Reject inconsistent retained evidence. Verify concurrent pruning,
+   timeouts, command and observer failures with identical codes, bounded JSON
+   without decoration, canary absence and unchanged schemas. Document behaviour
+   in the users' guide and qualify the installed wheel.
+
+## Verification and rollback
+
+Run these commands sequentially with CPython 3.14 and private test directories
+on a supported local filesystem. Retain gate statuses and bounded logs. For
+each milestone run the applicable focused tests before the repository gates.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_target_worker.py tests/test_target_dispatch.py
+.venv/bin/python -m pytest -q tests/test_ledger_schema.py tests/test_jobs_commands.py
+.venv/bin/python -m pytest -q tests/test_target_refusal*.py
+make fmt
+make check-fmt
+make typecheck
+make lint
+make test PYTEST_XDIST_WORKERS=1
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+uv build --wheel --python 3.14 --out-dir "$lease/dist"
+sha256sum "$lease"/dist/*.whl uv.lock
+```
+
+Use a fresh locked environment outside the checkout for the wheel. Verify its
+installed files and import origin, then repeat the database and CLI cases from
+a copied test tree. Record exact commands and consumer revisions before
+claiming qualification. Do not equate fixture jobs with real cluster evidence.
+
+If a migration fails, roll back the transaction and retain the original
+database. Revert the code before any upgrade or restore a verified pre-upgrade
+copy with workers stopped and no later work to lose. Never downgrade a live
+ledger, infer a refusal from an exit alone or retry an uncertain effect.
+
+## Progress and decision log
+
+On 29 December 2026 the planning review identified a shared claim check and a
+conflict between the renamed public verifier and updated storage guards. Retain
+the public verifier over the stricter claim check. The storage review
+identified the need to distinguish missing control rows and to read terminal
+classification atomically. No live dispatch, command registration, new job
+state, general metrics backend or change to accepted ADRs is included.
+
+### Review amendments on 29 December 2026
+
+The proposed integration combines PR 89 `2e7c784` and PR 81 `29aa479`. Check
+the repaired storage head's hosted results before starting schema changes. Keep
+creation DDL at version 9 while raising the current version to 10. Exercise
+migrations from versions 1 through 9, including partially populated and
+mislabelled schemas, v8 execution modes and plans, and populated v9 requests
+and readiness. Verify that upgrading v9 never replays creation DDL.
+
+Require supervised mode and a present empty control slot even for a matching
+target. Delete the slot between matching samples and require zero commands.
+Recheck ownership after exceptions. Replaying a refused attempt is idempotent.
+A refusal for a prior attempt cannot classify another. Preserve readiness
+checks before pruning. Bound a read snapshot to a single poll so a waiter
+started before commit can observe the terminal edge. Racing pruning may give
+the whole outcome or the existing unavailable response. Ordinary observer
+timeouts remain exit 9. Preserve command and observer failure classification
+even when their numeric values coincide with policy refusal.
+
+Keep a private wheel receipt with the source tree, lock and wheel digests,
+installed member comparison, isolated import location and copied pytest node
+IDs and results. Compare the installed CLI's exit and bounded output to the
+source assertions. Record only sanitized evidence in this document.
+
+### Integration checkpoint
+
+The comparison branch `roadmap-2.1.3-refusal-base` at
+`b13bb4277fed881be19bebebead8452f1f036b9e` joins those two revisions. CodeGraph
+comparison with their common ancestor identified a verifier rename and its two
+callers. The integrated verifier delegates to the current transactional claim
+check. Grouping bootstrap references by module resolved a duplication finding
+without a rule exception. All nine local gates passed on tree `7e57fcb4`
+including 2,579 tests and eleven snapshots.
+
+PR 89's hosted run 52494292288 passed all 2,459 tests but measured 96.98%
+coverage against a 96.99% floor. Integrate the test correction and verify the
+new base before implementing the migration. Keep the comparison branch out of
+release evidence. The decision to implement the refusal receipt is approved
+within the existing roadmap. No owner action is required to proceed.
