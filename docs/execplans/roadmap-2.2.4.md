@@ -1,10 +1,9 @@
 # 2.2.4. Supervise durable workers with systemd user services
 
-Status: INTEGRATION PENDING. Review assessment `8176525130` identifies five
-open findings across testing, unit architecture, domain boundaries, developer
-documentation, and observability. The testing correction is in progress; none
-of the five findings is closed by the earlier gate or installed-witness
-receipts.
+Status: INTEGRATION PENDING. The five corrections for assessment `8176525130`
+are implemented. M6f addresses the two remaining findings on `e29949c`. Repeat
+all gates on the repaired head and qualify the combined doctor and supervision
+candidate after the parents land.
 
 This task lets a committed job continue when its invoking process exits.
 Success is observable when an isolated installed Khufu worker runs in a
@@ -1094,3 +1093,50 @@ replay tests, pinned Vulture, both Pylint configurations, Ruff, ty, Nose and
 the staged CodeScene check passed. The complete M6 correction uses 15 non-plan
 files, 951 net Python lines and 99 guide lines, excluding the diagnostic
 prerequisite.
+
+### M6f definite local refusal and private finalizer diagnostics
+
+On 29 December 2026 the lead authorized up to 260 additional net Python lines
+and four additional non-plan files for the two findings on `e29949c`. These
+cover the transactional guard, process composition, restart and competing
+writer controls, and a real installed rejection test. The changed Python files
+add 214 net lines. Across M6 the 15 non-plan files and 1,165 net Python lines
+fit the revised ceilings of 26 and 1,260. The guide ceiling remains 220.
+
+The unsupported-path replay test initially reopened an empty history. A ledger
+directory may contain spaces even when systemd command construction rejects
+them. The diagnostic remains `LOCAL_ARGUMENT`. The writer records `INTERRUPTED`,
+`RECONCILING` and `FAILED` together only while the original intent and queued
+state still match. No earlier preflight would cover all command construction
+failures. No marker occupies a stop field that an older writer could replace. A
+concurrent receipt or interruption wins. Unavailable inspection stays uncertain
+and a foreign unit still cannot establish ownership. A crash before committing
+the rejection still leaves uncertain intent. Do not retry dispatch on that
+basis.
+
+The M6e wheel returned 7 without the required stale diagnostic. The new
+installed witness uses a separate, bounded second-attempt service to invoke the
+private finalizer. Only that process mode owns the existing diagnostics
+adapter. Machine streams remain separate. A throwing handler still closes and
+preserves exit 7. The witness captured empty standard output and one
+`FINALIZER_STALE` event without the generated environment value or private
+path. The original worker record survived unchanged.
+
+Python tree `2716e868d37fd249afaddd96f212619a45e262e5` supplied package
+`239f00f324c2d032f041ea5a392452b87498a801`. The M6e build and witness commands
+on CPython 3.14.7 yielded wheel SHA-256
+`0c166ffb8316d7fb38def7078f7a4f500535387770ffa30c04f4b1d1fbf83317`. All 48
+installed modules matched. Invocation `ea7508ad5a9e4062b973e75d1113dd94`
+survived observer exit `-15`. Finalizer event
+`c9132c8b2a204ba18273584852b126eb` recorded success and zero. Replacement
+`07e09d3573524d1387e7925da4d70f03` was rejected. Both services and the timer
+were absent and inactive afterwards. The fixture was removed. No logout or
+lingering policy change occurred.
+
+Against the real manager the installed wheel and a fresh process both returned
+`STOPPED` for the same unsupported-path job. Between those reads the M6e wheel
+observed `UNKNOWN` for the service and the same failed job history. All three
+retained the same intent without an invocation. The later test and guide
+changes preserve the package and installed witness. The M6d focused command
+passed 310 cases. Pinned Vulture, both Pylint configurations, Ruff, ty, Nose
+and staged CodeScene checks passed.

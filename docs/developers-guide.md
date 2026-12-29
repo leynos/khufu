@@ -907,8 +907,12 @@ The command adapter maps manager properties to `Load`, `Activity` and `Outcome`
 before classification. Controlled supervisors use the same bounded values.
 Unknown properties leave ownership uncertain. A local command construction
 error gives `Start.INVALID`. Only explicit manager refusal gives
-`Start.DENIED`. An invalid or uncertain start leaves the intent in place
-without redispatch.
+`Start.DENIED`. If construction fails before dispatch, a writer rechecks the
+unchanged intent and queued state, then records interruption, reconciliation
+and failure together. With confirmed absence the replay verdict is `STOPPED`.
+The failed job history is durable. The reason is diagnostic only. No denial,
+invocation or finalizer is invented. A transport failure leaves an uncertain
+intent. Neither case permits redispatch.
 
 Read the manager before opening the writer transaction. The claim then checks
 the stored attempt, invocation and queued state inside that transaction. A
@@ -925,10 +929,13 @@ Existing version 3 stop records remain readable without invented event IDs.
 
 Call `Supervision(sink).supervise` and `Supervision(sink).finalize` from
 `khufu.application.supervision`, or pass the same kind of caller-owned sink to
-`khufu.worker.main(sink=sink)`. The ordinary module functions and process entry
-remain silent. The application publishes through the existing serializer after
-releasing the ledger writer. A failed enqueue leaves the verdict, exit status
-and ledger unchanged. Inspect the ledger for the authoritative outcome.
+`khufu.worker.main(sink=sink)`. Only the installed
+`python -m khufu.worker finalize` process opens and closes its own private
+standard error handler. The run process, ordinary module functions and machine
+output stay silent by default. The application publishes through the existing
+serializer after releasing the ledger writer. A failed enqueue leaves the
+verdict, exit status and ledger unchanged. Inspect the ledger for the
+authoritative outcome.
 
 The fixed message `supervision` carries only `operation`, `state`, `reason` and
 `attempt`. The attempt number (1 to 9,999) relates observations within a known
@@ -988,7 +995,11 @@ even on a failed assertion. The barrier expires after 30 seconds. After
 collection a test timer starts a three-second replacement under the same name
 to challenge ownership. The witness waits up to ten seconds per observation and
 checks collection of both service and timer. It removes its private fixture
-directory. Do not stop a unit based on its name alone.
+directory. A separate service for attempt two runs the installed finalizer with
+a ten-second runtime limit. The witness checks exit 7, empty standard output,
+one bounded `FINALIZER_STALE` diagnostic and an unchanged worker. Check that
+service separately using its printed name. Do not stop a unit based on its name
+alone.
 
 Set `unit` to the recorded service name. Expect `LoadState=not-found` and
 `ActiveState=inactive` for both units after teardown. Count recent journal

@@ -4,6 +4,7 @@ The process edge supplies cgroup evidence, the private ledger and user manager.
 An accepted claim is not a successful application operation.
 """
 
+import contextlib
 import dataclasses as dc
 import os
 import sys
@@ -18,6 +19,7 @@ from khufu.adapters.commands.supervision import (
     UserServices,
     service_stop,
 )
+from khufu.adapters.diagnostics import Diagnostics
 from khufu.adapters.ledger import ledger
 from khufu.adapters.ledger_schema import restore_digest
 from khufu.application.supervision import Supervision, claim
@@ -173,5 +175,19 @@ def main(*, sink: DiagnosticSink | None = None) -> int:
     return 0 if enter(sink=sink) and sys.argv[1] == "finalize" else 7
 
 
+def _process_exit() -> int:
+    """Own a private diagnostic stream only at the installed finalizer edge.
+
+    Returns
+    -------
+    int
+        The worker status, independent of diagnostic acceptance or delivery.
+    """
+    if sys.argv[1:2] != ["finalize"]:
+        return main()
+    with contextlib.closing(Diagnostics()) as sink:
+        return main(sink=sink)
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(_process_exit())

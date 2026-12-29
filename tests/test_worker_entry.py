@@ -254,3 +254,30 @@ def test_private_worker_refusal(tmp_path: Path, action: str, reason: str) -> Non
         check_event(sink, reason, "worker", "refused")
     else:
         check_event(sink, reason, "finalize", "rejected")
+
+
+def test_private_finalizer_failure(tmp_path: Path) -> None:
+    """A broken private handler cannot change process status or retain a sink."""
+    attempt = reserve(tmp_path, _ID)
+    stale = Attempt(attempt.job, 2)
+    sink = mock.Mock(emit=mock.Mock(side_effect=OSError("private failure")))
+    with (
+        worker_process(worker_argv(tmp_path, stale, "finalize"), _ID) as group,
+        mock.patch.object(worker, "Diagnostics", return_value=sink),
+    ):
+        group.return_value = f"0::/app/{service_argv.unit_name(stale)}"
+        status = worker._process_exit()
+    assert status == 7, "Handler changed finalizer status"
+    check_event(sink, "FINALIZER_STALE", "finalize", "rejected")
+    sink.close.assert_called_once_with()
+
+
+def test_run_does_not_open_sink(tmp_path: Path) -> None:
+    """The ordinary worker process has no private finalizer stream."""
+    attempt = reserve(tmp_path, _ID)
+    with (
+        worker_process(worker_argv(tmp_path, attempt, "run"), _ID),
+        mock.patch.object(worker, "Diagnostics") as diagnostics,
+    ):
+        assert worker._process_exit() == 7, "Refusal exit changed"
+    diagnostics.assert_not_called()

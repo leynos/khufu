@@ -13,6 +13,7 @@ from khufu.domain.submission import Refusal
 from khufu.domain.supervision import (
     Accepted,
     Attempt,
+    Load,
     Start,
     Verdict,
     Worker,
@@ -174,7 +175,12 @@ def _dispatch(
     intent = Worker(attempt)
     with store.transaction():
         store.save_worker(intent)
-    receipt = _launch_receipt(attempt, host.start(attempt), sink)
+    reply = host.start(attempt)
+    if reply is Start.INVALID:
+        _reject_local(store, intent)
+        report(sink, attempt, Reason.LOCAL_ARGUMENT)
+        return
+    receipt = _launch_receipt(attempt, reply, sink)
     if receipt is None:
         return
     with store.transaction():
@@ -241,13 +247,28 @@ def _unreserved(
         return Worker(attempt).classify(observed)
 
 
+def _reject_local(store: WorkerStore, intent: Worker) -> None:
+    """Fail only an untouched reservation when no manager call was possible."""
+    job = intent.attempt.job
+    with store.transaction():
+        if store.worker(job) == intent:
+            _fail_start(store, intent, recover(store, job))
+
+
+def _fail_start(store: WorkerStore, current: Worker, run: Run) -> None:
+    """Commit a definite start failure through the legal queued transitions."""
+    if run.state is not State.QUEUED:
+        return
+    for target in (State.INTERRUPTED, State.RECONCILING, State.FAILED):
+        run = transition(run, target)
+        store.record(current.attempt.job, target, None)
+
+
 def _interrupt(store: WorkerStore, current: Worker, run: Run) -> None:
     """Preserve unresolved effects, for example _interrupt(db, owner, run)."""
     job = current.attempt.job
     if current.denied and run.state is State.QUEUED:
-        for target in (State.INTERRUPTED, State.RECONCILING, State.FAILED):
-            run = transition(run, target)
-            store.record(job, target, None)
+        _fail_start(store, current, run)
     elif run.state in {State.QUEUED, State.RUNNING}:
         store.record(job, transition(run, State.INTERRUPTED).state, None)
 
@@ -268,9 +289,27 @@ def _reconcile(
         if store.worker(job) != current or run.state is not prior:
             return None
         # A receipt may have arrived while the manager read was in flight.
+        if _failed_without_launch(run, current, seen):
+            return Verdict.STOPPED
         verdict = current.classify(seen)
         if verdict is Verdict.LIVE and run.state is not State.RUNNING:
             return Verdict.UNKNOWN
         if current.confirmed_loss(seen):
             _interrupt(store, current, run)
     return verdict
+
+
+def _failed_without_launch(run: Run, current: Worker, seen: Observation | None) -> bool:
+    """Recognize terminal failure without inferring the cause or unit ownership.
+
+    Returns
+    -------
+    bool
+        True only with confirmed absence and the unchanged intent.
+    """
+    return (
+        run.state is State.FAILED
+        and current == Worker(current.attempt)
+        and seen is not None
+        and seen.load is Load.ABSENT
+    )

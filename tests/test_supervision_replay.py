@@ -9,7 +9,7 @@ import pytest
 
 from khufu.adapters.commands import supervision as adapter
 from khufu.adapters.ledger import ledger
-from khufu.application.jobs import recover
+from khufu.application.jobs import advance, recover
 from khufu.application.submission import submit
 from khufu.application.supervision import Supervision, claim, supervise
 from khufu.domain import supervision as svc
@@ -169,7 +169,10 @@ def test_launch_observation(
     sink = mock.Mock(emit=mock.Mock(side_effect=failure))
     host = _observer(mock.Mock(return_value=_ABSENT))
     host.start.return_value = reply
-    expected = Verdict.DENIED if reply is svc.Start.DENIED else Verdict.UNKNOWN
+    expected = {
+        svc.Start.DENIED: Verdict.DENIED,
+        svc.Start.INVALID: Verdict.STOPPED,
+    }.get(reply, Verdict.UNKNOWN)
     with ledger(tmp_path) as store:
         seed(store)
         result = Supervision(sink).supervise(store, host, REQUEST, MANAGER)
@@ -215,3 +218,68 @@ def test_noisy_launch(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Non
     output = capsys.readouterr()
     assert not output.out, "Diagnostic reached machine stdout"
     assert not output.err, "Diagnostic reached machine stderr"
+
+
+def test_unsupported_path_replay(tmp_path: Path) -> None:
+    """A rejected local path cannot strand a job or dispatch a service."""
+    directory = tmp_path / "private state"
+    directory.mkdir(mode=0o700)
+    directory.chmod(0o700)
+    services = adapter.UserServices(directory)
+    host = _observer(mock.Mock(return_value=_ABSENT))
+    sink = mock.Mock()
+    with (
+        mock.patch.object(host, "start", wraps=services.start) as start,
+        mock.patch.object(adapter, "_run") as invoke,
+    ):
+        with ledger(directory) as store:
+            seed(store)
+            first = Supervision(sink).supervise(store, host, REQUEST, MANAGER)
+        with ledger(directory) as reader:
+            replay = supervise(reader, host, REQUEST, MANAGER)
+            (attempt,) = start.call_args.args
+            assert reader.history(attempt.job) == (
+                State.INTERRUPTED,
+                State.RECONCILING,
+                State.FAILED,
+            ), "Local refusal stranded the job"
+            assert reader.worker(attempt.job) == Worker(attempt), "Invented ownership"
+    check_event(sink, "LOCAL_ARGUMENT", "start", "invalid")
+    assert first is replay is Verdict.STOPPED, "Refusal not durable"
+    start.assert_called_once()
+    invoke.assert_not_awaited()
+
+
+@pytest.mark.parametrize("change", ["receipt", "state"])
+def test_obsolete_local_failure(tmp_path: Path, change: str) -> None:
+    """A competing writer wins if either job state or receipt has changed."""
+    host = _observer(mock.Mock(return_value=None))
+
+    def reject(attempt: Attempt) -> svc.Start:
+        """Interleave a committed change before the local refusal returns.
+
+        Returns
+        -------
+        svc.Start
+            Definite failure of this launch only.
+        """
+        with ledger(tmp_path) as writer:
+            if change == "receipt":
+                with writer.transaction():
+                    writer.save_worker(Worker(attempt, _ACTIVE.invocation))
+            else:
+                advance(writer, attempt.job, State.INTERRUPTED)
+        return svc.Start.INVALID
+
+    with (
+        ledger(tmp_path) as store,
+        mock.patch.object(host, "start", side_effect=reject) as start,
+    ):
+        seed(store)
+        result = supervise(store, host, REQUEST, MANAGER)
+        assert result is Verdict.UNKNOWN, "Unavailable inspection trusted"
+        (attempt,) = start.call_args.args
+        expected = () if change == "receipt" else (State.INTERRUPTED,)
+        assert store.history(attempt.job) == expected, "Stale failure changed job"
+        identity = _ACTIVE.invocation if change == "receipt" else None
+        assert store.worker(attempt.job) == Worker(attempt, identity), "Lost receipt"
