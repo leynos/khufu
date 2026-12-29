@@ -136,7 +136,7 @@ scope.
   caller-side controls at `8659692`.
 - [x] Implement the reviewed `a3ad3d7` repair and qualify the installed
   supervisor with real process exits.
-- [ ] Repeat all nine gates and hosted checks on the production repair.
+- [x] Repeat all nine gates and hosted checks on the production repair.
 - [x] Reproduce the SlipCover loader failure and verify the four repaired cases
   and the ownership mutation at `2002737`.
 - [ ] Requalify after the final predecessor lands.
@@ -1807,3 +1807,38 @@ Ghillie ran as UID 1000 and returned HTTP 200 without build tools. Its image
 still lacks asyncpg. The probe removed both tags, the container, ledgers,
 stages and private installation. Four base digests remained unchanged. Cold
 build, report behaviour and cluster parity remain separate obligations.
+
+### Review of the supervised copier
+
+All nine gates passed on the production repair in `e22770b`, as did hosted
+[lint-test](https://github.com/leynos/khufu/actions/runs/52490024295) and
+[Act](https://github.com/leynos/khufu/actions/runs/52490024299). The pristine
+Ghillie control at `bbdfa61` failed with Podman exit 1 and harness exit 7. A
+separate restricted diagnostic confirmed missing Git during installation after
+eight cache hits. Neither tag remained. The lease receipt is
+`wheel77-e22770b-pristine/qualification.txt`.
+
+The lead accepts the substantive findings in comment 8124605310 after the
+architecture review. Allow 650 further Python lines and 80 documentation lines
+for the following controls and corrections, preserving the existing substrate.
+
+- Exercise a legal reserved to dispatching observation without a terminal
+  result. Verify the observer receives the prior receipt once. Require refusal
+  before the outcome writer and prove the reopened receipt remains unchanged.
+  Removing the nonterminal guard must fail this test.
+- Separate descriptor pinning and peer transport from process ownership.
+  Keep a single coordinator and one acknowledgement after the first closed
+  copy. Preserve the fixed interpreter and production-only local guard.
+  Separate pure local validation from fresh identity and environment sampling
+  on every build and inspection. Reject a changed environment between calls.
+- Emit bounded failure reasons through the existing diagnostics service at
+  the owning command boundary after writer exit. Preserve the primary outcome
+  even if a sink refuses or raises. Test private canaries and unchanged public
+  output. No metrics provider is introduced.
+
+Gate each change with its focused controls and the nine standard gates. Revert
+a failed change independently. Do not retry an uncertain build or delete
+unverified data. Repeat installed controls after integration. The existing user
+upgrade instructions apply to these unreleased schema changes. There is no
+published previous Khufu release or ratified next release number for a
+release-to-release migration guide.

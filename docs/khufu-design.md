@@ -1473,6 +1473,16 @@ target that descriptor. A missing or changed identity prevents signalling.
 Settlement requires a durable service result or verified loss of the same
 attempt. An unresolved effect still requires reconciliation after process exit.
 
+Ledger schema version 6 adds image receipts to the version 5 controls. Each
+receipt belongs to one job, step and attempt. The reserved phase fixes the
+build inputs before dispatch. Dispatching records the possibility of a real
+effect. Only a succeeded or failed receipt can supply a terminal observation.
+The writer commits the receipt and corresponding history together. Existing
+jobs retain their events and cancellation markers. The migration does not
+invent receipts for legacy attempts. A missing receipt cannot establish that a
+build never ran. Pruning removes receipts with their completed steps while
+retaining the job tombstone.
+
 ### Explicit retention and recovery selection
 
 A prune operation requires one complete stored job identifier. The absence of a
