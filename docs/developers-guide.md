@@ -51,9 +51,10 @@ Python dependencies, and Rust-enabled projects also run `cargo audit` from the
 
 ## Khufu architecture and toolchain
 
-Khufu is designed but not yet implemented. Its developer-facing architecture
-lives in the [Khufu design](khufu-design.md); this section records the
-conventions a contributor must know before implementation begins.
+Khufu implements the command registry and the protocol for rendering operation
+outcomes. The [Khufu design](khufu-design.md) describes the complete system.
+Check the [roadmap](roadmap.md) and the operation's application service before
+relying on a command listed in generated help.
 
 ### Runtime and dependencies
 
@@ -67,11 +68,13 @@ distribution hashes; minimum-version metadata does not establish compatibility
 or logging facade; drift between those seams is the problem Khufu exists to
 remove.
 
-The distribution is named `khufu-cli`; the planned package installs the `khufu`
-import package and the `khufu` command, as
-[ADR 0001](adrs/adr-0001-implementation-home.md) records. The current package
-contains the template stub, and the command arrives with the roadmap 2.x
-implementation.
+The `khufu-cli` distribution provides the `khufu` import package.
+[ADR 0001](adrs/adr-0001-implementation-home.md) specifies the public command
+name. To test the protocol independently of the installed entry point, bind an
+operation to `khufu.cli.protocol.invoke` as described in
+[Rendering operation outcomes](#rendering-operation-outcomes). Keep command
+parsing and wire formatting at this boundary. Application services own the
+operation and return its result without writing to either public stream.
 
 ### Package boundaries
 
@@ -303,6 +306,37 @@ bump, never as a local copy of the rules. The command exits 0 when every clause
 holds, 1 with one `clause: message` line per violation, and 2 when the tree or
 the configuration cannot be read.
 
+## Manually recheck the Episodic preview
+
+The [preview record](../tests/fixtures/baseline/episodic/preview.toml) pins one
+run on Rocky Linux 10.2 x86_64, kernel 6.12.0-211.62.1.el10_2.x86_64, systemd
+257, rootless Podman 5.8.2, kind 0.32.0, kubectl 1.36.2, Helm 4.1.1, CPython
+3.14.7 and uv 0.13.2. Live replay requires cgroup v2, user scope delegation,
+loopback forwards and registry access.
+
+Start at the Khufu repository root. Set `MIGRATION` to the clean Episodic
+checkout at `deployment.migration_revision` with its locked Python environment.
+Use fresh exports of `application` as `SOURCE` and `comparison` as `LEGACY`.
+Follow the
+[manual checks](execplans/roadmap-1.2.1.md#formal-review-6522002321-and-6522002727)
+to verify five inputs and run the real pricing catalogue. Missing inputs block
+verification. Ordinary CI checks the record and runs creation guards against
+isolated stubs. It never needs an Episodic checkout or cluster.
+
+For live replay follow the plan and the record's ordered instructions. Create a
+fresh private target, verify its authenticated identity before each mutation
+and use the
+[read-only observation](execplans/roadmap-1.2.1.md#live-observation) after
+profile creation and again after migration. Keep only the observed status codes
+and equality results. Never save tokens or response bodies. Record teardown
+separately. The temporary file check proved a successful write only. The
+profile list demonstrated readback and persistence across migration.
+
+For a replay, require the temporary file to close successfully. A buffered
+write can report success before a flush fails. The record tests use the
+development dependency tomli-w to write altered witnesses and pass them to
+`verify_preview(path)`. Keep this helper confined to evidence tests.
+
 ## Qualifying runtime wheels
 
 Use a fresh environment and empty uv cache to check the locked runtime on Linux
@@ -353,9 +387,10 @@ uv run --locked pytest -q tests/test_import_boundaries.py tests/test_import_boun
 All nine packages in [the design](khufu-design.md#52-package-layout) need an
 initializer. Keep the domain independent of the surrounding Khufu layers,
 command execution, logging, Kubernetes clients and terminal rendering. Use
-application services to coordinate effects through ports. Keep espresso imports
-inside `khufu/tui`. A machine-mode entry point importing `khufu.tui` would load
-terminal code even when no inspector was requested.
+application services to coordinate effects through ports. Keep imports of
+`espresso`, `curses`, `prompt_toolkit`, `pty`, `rich`, `termios`, `textual` and
+`tty` inside `khufu/tui`. A machine-mode entry point importing `khufu.tui`
+would load terminal code even when no inspector was requested.
 
 The test helper `tests/import_boundaries.py` parses Python syntax without
 loading the modules. It resolves relative imports from the containing package
@@ -373,9 +408,16 @@ separate review. The helper is for repository checks only.
 Application services depend on ports, never on adapters or clients. Ports
 cannot depend on their callers or implementations. Adapters cannot depend on
 application services or clients. Keep the two clients separate and wire
-concrete adapters outside them. The domain check includes explicit imports of
-asynchronous subprocess APIs. Importing an unrelated asyncio primitive is
-allowed. The check does not analyse attribute access at runtime.
+concrete adapters outside them. The domain excludes `multiprocessing`,
+`subprocess` and `pty`. It also rejects explicit imports of
+`asyncio.subprocess`, `asyncio.create_subprocess_exec`,
+`asyncio.create_subprocess_shell`, `concurrent.futures.process` and
+`concurrent.futures.ProcessPoolExecutor`. For `os` and `posix`, the blocked
+names are `fork`, `forkpty`, `popen`, `system`, `posix_spawn`, `posix_spawnp`
+and the `exec` and `spawn` families with suffixes `l`, `le`, `lp`, `lpe`, `v`,
+`ve`, `vp` and `vpe`. Wildcard imports from those two modules, `asyncio`,
+`concurrent.futures` and `pty` are also forbidden. Other asyncio primitives
+remain available. The check does not analyse attribute access at runtime.
 
 ## Constructing infrastructure probes
 
@@ -502,6 +544,15 @@ is retained. An observer failure cannot replace the public outcome. Never send
 tracebacks, exception names or argument contents to the observer or write
 diagnostics to the result streams.
 
+Profile failures use the same observer at stage `storage` with the canonical
+command. The fixed categories are `PROFILE_UNSAFE` for a policy or validation
+failure, `PROFILE_IO` for an operating system error and `PROFILE_UNCERTAIN` for
+a failed directory sync after publication. The internal `StorageFault` enum
+classifies these failures. `StorageFailure` carries the classification outside
+the serialized envelope. Keep the public `PROFILE_STORAGE` and
+`CONTEXT_INVENTORY_UNAVAILABLE` diagnostics independent of these categories. No
+observer is installed by default.
+
 After protocol changes run the focused suite.
 
 ```sh
@@ -512,6 +563,12 @@ Review the stable snapshots and the independent classifications in those tests.
 The isolated wheel probe in `tests/protocol_wheel.py` checks both consumer
 bindings, two-page listing and report reconstruction, terminal cursors,
 generated help and rejection of invalid input without running a job.
+
+Paging classifies an invalid limit or cursor as `INVALID_PAGE` (exit 2), a
+changed source revision as `STALE_PAGE` (exit 5), an indivisible oversized
+response as `RESPONSE_TOO_LARGE` (exit 70), and an unavailable continuation as
+`CONTINUATION_UNAVAILABLE` (exit 70). The revision remains producer-owned; a
+cursor checksum detects accidental changes but does not authorize a read.
 
 The pytest case in `tests/test_protocol_wheel.py` runs this probe as part of
 `make test`. It builds a wheel in a temporary directory under `build`, installs
@@ -576,19 +633,38 @@ hidden records cannot appear in the summary.
 
 ## Reusing host profiles
 
-Compose `application.profiles.Profiles` with the `ProfileStore` port in the
-console. Resolve the host configuration root there and pass it to the file
-adapter. The adapter serializes cooperating editors using an exclusive lock on
-the private directory. Each change starts from a fresh bounded snapshot and
-replaces it atomically. Readers get detached values. Keep the versioned storage
-codec private to the adapter. The list revision covers sorted names because no
-other content appears in a page.
+Use `khufu.profile_host` to compose `application.profiles.Profiles` with the
+`ProfileStore` port. Its `profile_root` selects the absolute XDG root or the
+supplied absolute home plus `.config`. The console entry point binds the
+environment once per invocation. When the process has no absolute XDG root and
+`HOME` is unset, it supplies the standard account home if available. Call
+`dispatch(request, env=mapping)` to use only an injected mapping. An injected
+environment never consults ambient account information. The adapter serializes
+cooperating editors using an exclusive lock on the private directory. Each
+change starts from a fresh bounded snapshot and replaces it atomically. Readers
+get detached values. Keep the versioned storage codec private to the adapter.
+The list revision covers sorted names because no other content appears in a
+page.
+
+The `FileProfiles` constructor accepts a byte source for staging identities.
+Production uses `secrets.token_bytes` for 16 random bytes. The adapter owns the
+prefix and hexadecimal encoding. Use deterministic bytes in collision tests
+only. Never let a contract supply staging filenames or identities.
+
+The exclusive staging descriptor stays open throughout publication and cleanup.
+If the initial descriptor stat fails, the adapter attempts to identify that
+same open inode through Linux `/proc/self/fd`. It removes an unpublished name
+only if the directory entry still matches. If both identity checks fail, the
+adapter closes the descriptor and leaves the unverified entry alone.
+Investigate it before any manual cleanup.
 
 The console passes its environment explicitly to separate inspection and
 profile handlers. Inspection reads names only and maps unsafe storage to an
 inventory failure. Only creation can initialize the directory. Update and
 delete pass `create=False` to the store and check the target under the same
-writer lock as the edit.
+writer lock as the edit. Keep inventory and get in the query path of
+`cli.profiles` and edits in the command path. Only the terminal presenter
+builds the list summary after pagination.
 
 Use `cli.profiles.effective` to interpret a parsed profile inspection or a
 future plan or run request. The service accepts sparse typed workspace and
@@ -596,6 +672,28 @@ application settings as separate layers for future readers. Always reuse
 `domain.profiles.resolve`. It validates even shadowed values before returning
 each winning value with its source. Unset budgets stay absent. The platform
 lock remains outside this map. Avoid storing secrets in names or settings.
+
+Keep diagnostic pointers at the CLI boundary. In `khufu.cli.registry`,
+`argument_pointer` identifies an allowlisted field after a parser error and
+`setting_pointer` maps a recognized setting to its public location. For
+example, a failed `--cpu` conversion points to `/cpu`. Omit the pointer for an
+unknown setting so rejected text cannot enter a diagnostic.
+
+Keep collection-specific pagination in `khufu.cli.context_page`. Each entry
+names its destination array. Both byte accounting and rendering use that name
+so an application and a profile can share an identifier. Reuse the shared page
+selector for limits and cursors. The console binds
+`khufu.skills.workflow.skill_path` as its locator. Tests can pass a callable to
+`main` or `dispatch` and use `workflow.require_skill` with an isolated path to
+exercise real file metadata errors without altering module globals.
+
+The installed inspector has no configured private diagnostic destination. Keep
+the optional observer unset until the roadmap 1.3.3 femtologging adapter can
+route redacted fields to a private handler and flush it on shutdown. A standard
+logger can fall back to stderr and corrupt the error envelope. For
+`skill-path`, missing files yield `SKILL_UNAVAILABLE`. Other filesystem
+exceptions remain internal errors because they do not prove absence and may
+contain private paths.
 
 ## Selecting bounded records
 

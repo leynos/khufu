@@ -1,24 +1,43 @@
-"""Verify the actual console boundary before installation."""
+"""Exercise metadata commands through khufu.console before installation.
 
+Check that khufu.cli.protocol routes success and failure to separate streams.
+Verify selector errors and missing khufu.skills.workflow resources without
+executing operations that this build does not provide.
+"""
+
+import builtins
+import errno
+import functools
+import io
 import json
+import os
+import socket
 import sys
+import tempfile
+import time
 import typing as typ
+from unittest import mock
 
 import pytest
 
 from khufu import console
+from khufu.cli.protocol import Invocation, invoke
+from khufu.cli.registry import build_app, parse_request
+from khufu.schemas.bounds import Page
+from khufu.schemas.envelope import Success
+from khufu.skills import workflow
 
 if typ.TYPE_CHECKING:
+    import collections.abc as cabc
     from pathlib import Path
 
 
-@pytest.fixture(autouse=True)
-def isolate_profiles(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Read only the test inventory when inspecting installed commands."""
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
-
-
-def _invoke(capsys: pytest.CaptureFixture[str], expected: int, *args: str) -> str:
+def _invoke(
+    capsys: pytest.CaptureFixture[str],
+    expected: int,
+    *args: str,
+    locator: cabc.Callable[[], Path] = workflow.skill_path,
+) -> str:
     """Require the expected exit and a single output channel.
 
     Returns
@@ -26,9 +45,11 @@ def _invoke(capsys: pytest.CaptureFixture[str], expected: int, *args: str) -> st
     str
         The complete response on the expected stream.
     """
-    with pytest.MonkeyPatch.context() as patch:
+    with pytest.MonkeyPatch.context() as patch, tempfile.TemporaryDirectory() as root:
         patch.setattr(sys, "argv", ["khufu", *args])
-        assert console.main() == expected, "Unexpected console exit"
+        assert (
+            console.main(env={"XDG_CONFIG_HOME": root}, locator=locator) == expected
+        ), "Unexpected console exit"
     out, err = capsys.readouterr()
     if expected:
         assert not out, "Failure produced stdout"
@@ -100,12 +121,18 @@ def test_unimplemented(capsys: pytest.CaptureFixture[str]) -> None:
     assert json.loads(err)["error"]["code"] == "COMMAND_UNAVAILABLE", "Wrong failure"
 
 
+@pytest.mark.parametrize("directory", [True, False])
 def test_missing_resource(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    *,
+    directory: bool,
 ) -> None:
     """A missing packaged file yields a stable failure without a filesystem path."""
-    monkeypatch.setattr(console.workflow, "__file__", str(tmp_path / "workflow.py"))
-    err = _invoke(capsys, 4, "skill-path")
+    if directory:
+        (tmp_path / "SKILL.md").mkdir()
+    locator = functools.partial(workflow.require_skill, tmp_path / "SKILL.md")
+    err = _invoke(capsys, 4, "skill-path", locator=locator)
     assert str(tmp_path) not in err, "Private directory exposed"
     assert json.loads(err)["error"]["code"] == "SKILL_UNAVAILABLE", "Wrong failure"
 
@@ -148,3 +175,77 @@ def test_skill_location(capsys: pytest.CaptureFixture[str]) -> None:
     assert json.loads(out)["result"]["path"] == str(path), "Unexpected resource"
     assert path.is_file(), "Missing skill"
     assert path.name == "SKILL.md", "Wrong file"
+
+
+@pytest.mark.parametrize("loop", [True, False], ids=["symlink-loop", "permission"])
+def test_private_skill_fault(
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+    tmp_path: Path,
+    *,
+    loop: bool,
+) -> None:
+    """Compare unconfigured console output with an explicitly observed dispatch."""
+    skill = tmp_path / "SKILL.md"
+    if loop:
+        skill.symlink_to(skill)
+        with pytest.raises(OSError, check=lambda error: error.errno == errno.ELOOP):
+            skill.stat()
+        lookup = mock.Mock(wraps=functools.partial(workflow.require_skill, skill))
+    else:
+        lookup = mock.Mock(side_effect=PermissionError(errno.EACCES, str(skill)))
+    public = _invoke(capsys, 70, "skill-path", "--json", locator=lookup)
+    lookup.assert_called_once_with()
+    assert public.count("\n") == 1, "Additional diagnostics"
+    assert str(tmp_path) not in public, "Leaked filesystem error"
+    error = json.loads(public)["error"]
+    assert (error["code"], error["message"]) == (
+        "INTERNAL_ERROR",
+        "Could not produce a response.",
+    ), "Filesystem failures require the fixed internal error"
+    reporter = mock.Mock()
+    operation = functools.partial(console.dispatch, env={}, locator=lookup)
+    binding = Invocation(operation, report_error=reporter)
+    out, err = io.StringIO(), io.StringIO()
+    status = invoke(["skill-path", "--json"], binding, stdout=out, stderr=err)
+    assert lookup.call_args_list == [mock.call(), mock.call()], "Observer missed lookup"
+    reporter.assert_called_once_with("INTERNAL_ERROR", "skill-path", "operation")
+    assert status == 70, "Observer changed status"
+    assert not out.getvalue(), "Partial response"
+    assert err.getvalue() == public, "Observer changed the public diagnostic"
+    assert not caplog.records, "Private failure reached a standard logging handler"
+
+
+@pytest.mark.parametrize("command", ["agent-context", "skill-path"])
+def test_read_only_inspection(command: str, tmp_path: Path) -> None:
+    """Reject file writes, network access and clock reads during query dispatch."""
+    request = parse_request(build_app(), [command])
+    lookup = mock.Mock(wraps=workflow.skill_path)
+    forbidden = mock.Mock(side_effect=AssertionError("Inspection attempted an effect"))
+    opens = mock.Mock(wraps=os.open)
+    with pytest.MonkeyPatch.context() as guard:
+        guard.setattr(os, "open", opens)
+        for module, names in (
+            (builtins, ("open",)),
+            (io, ("open",)),
+            (os, ("write", "mkdir", "remove", "unlink", "rename", "replace")),
+            (socket, ("socket", "getaddrinfo", "create_connection")),
+            (time, ("time", "time_ns", "monotonic", "monotonic_ns", "perf_counter")),
+        ):
+            for name in names:
+                guard.setattr(module, name, forbidden)
+        outcome = console.dispatch(
+            request, env={"XDG_CONFIG_HOME": str(tmp_path)}, locator=lookup
+        )
+    forbidden.assert_not_called()
+    mutations = os.O_ACCMODE | os.O_CREAT | os.O_TRUNC | os.O_APPEND
+    for call in opens.call_args_list:
+        assert not call.args[1] & mutations, "Opened profile storage for writing"
+    if command == "agent-context":
+        lookup.assert_not_called()
+        assert isinstance(outcome, Page), "Wrong response"
+        assert outcome.records, "Missing index"
+    else:
+        lookup.assert_called_once_with()
+        assert isinstance(outcome, Success), "Missing skill"
+        assert outcome.result["path"] == str(workflow.skill_path()), "Unexpected path"
