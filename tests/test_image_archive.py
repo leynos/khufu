@@ -175,8 +175,6 @@ def test_commands(archive: Archive, exit_code: int) -> None:
         assert calls == [expected, save], "Unexpected engine calls"
         assert export.archive == Digest.of(data), "Missing archive measurement"
         assert export.selected.config == identity, "Incorrect config"
-        result = asyncio.run(archive.load(export, "demo", node))
-        assert result == (exit_code == 0), "Lost load failure"
         with pytest.raises(ImageMismatchError, match="Invalid image target"):
             asyncio.run(archive.load(export, "other", node))
         with pytest.raises(ImageMismatchError, match="Mismatched import"):
@@ -186,7 +184,12 @@ def test_commands(archive: Archive, exit_code: int) -> None:
         path.write_bytes(data + b"x")
         with pytest.raises(ImageMismatchError, match="archive changed"):
             asyncio.run(archive.load(export, "demo", node))
-    assert archive.cleanup is Cleanup.ABSENT, "Unconfirmed cleanup"
+        path.write_bytes(data)
+        result = asyncio.run(archive.load(export, "demo", node))
+        assert result == (exit_code == 0), "Lost load failure"
+        with pytest.raises(ImageMismatchError, match="Unresolved archive reader"):
+            asyncio.run(archive.load(export, "demo", node))
+    assert archive.cleanup is Cleanup.RETAINED, "Unproved reader closure"
     assert not path.exists(), "Retained export"
 
 
@@ -241,7 +244,8 @@ def test_cancel(archive: Archive, phase: str) -> None:
 
     with mock.patch.object(cuprum.SafeCmd, "run", command):
         asyncio.run(cancel())
-    assert archive.cleanup is Cleanup.ABSENT, "Unconfirmed cleanup"
+    expected = Cleanup.RETAINED if phase in {"load", "after"} else Cleanup.ABSENT
+    assert archive.cleanup is expected, "Unconfirmed cleanup"
     assert not path.exists(), "Cancellation leak"
 
 
@@ -377,19 +381,13 @@ def test_last_moment_replacement(archive: Archive) -> None:
     foreign = path.with_suffix(".foreign")
     foreign.write_bytes(b"other job")
     identity = foreign.stat()
-    unlink = type(path).unlink
-
-    def replace_before_delete(item: Path) -> None:
-        """Switch the directory entry after the last ownership check."""
-        foreign.replace(item)
-        unlink(item)
-
     with (
-        mock.patch.object(type(path), "unlink", replace_before_delete),
+        mock.patch.object(type(path), "unlink", autospec=True) as unlink,
         archive.reserve(),
     ):
-        if not path.exists():
-            foreign.replace(path)
+        assert not path.exists(), "Exposed a named reservation"
+        foreign.replace(path)
+    unlink.assert_not_called()
     assert path.exists(), "Deleted a replacement"
     assert os.path.samestat(identity, path.stat()), "Changed inode"
     assert path.read_bytes() == b"other job", "Changed contents"

@@ -110,6 +110,10 @@ async def save(plan: ImagePlan, stream: io.BufferedReader) -> None:
         raise ImageMismatchError(msg)
 
 
+class InvalidTargetError(ImageMismatchError):
+    """Reject an invalid selector before handing an archive to kind."""
+
+
 async def load(plan: ImagePlan, path: Path, cluster: str, node: Node) -> bool:
     """Load one node only. Never retry a failed load through a registry.
 
@@ -120,7 +124,7 @@ async def load(plan: ImagePlan, path: Path, cluster: str, node: Node) -> bool:
 
     Raises
     ------
-    ImageMismatchError
+    InvalidTargetError
         An unsafe selector cannot reach kind.
     """
     images._check(plan)
@@ -130,7 +134,7 @@ async def load(plan: ImagePlan, path: Path, cluster: str, node: Node) -> bool:
         node.name.startswith(cluster + "-"),
     )):
         msg = "Invalid image target"
-        raise ImageMismatchError(msg)
+        raise InvalidTargetError(msg)
     command = _kind(
         "load",
         "image-archive",

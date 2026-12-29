@@ -9,9 +9,11 @@ import contextlib
 import dataclasses as dc
 import typing as typ
 
-from khufu.application import job_controls
+from khufu.application import image_diagnostics, job_controls
+from khufu.application.image_diagnostics import Reason
 from khufu.application.jobs import record_change, recover
 from khufu.domain import jobs
+from khufu.domain.image_export import TransferFailure
 from khufu.domain.ledger import Artefact, Digest, Job, Step
 
 if typ.TYPE_CHECKING:
@@ -146,6 +148,13 @@ def _journal(
     return ArchiveJournal(store, worker.owner, step, archive.build)
 
 
+_REASONS = {
+    TransferFailure.EXPORT: Reason.EXPORT,
+    TransferFailure.LOAD: Reason.LOAD,
+    TransferFailure.RELEASE: Reason.RELEASE,
+}
+
+
 @contextlib.contextmanager
 def managed(
     store: ControlStore, worker: ImageWorker, step: Digest, archive: Transfer
@@ -158,13 +167,18 @@ def managed(
         For example, the caller can export once inside this scope.
     """
     journal = _journal(store, worker, step, archive)
-    with (
-        job_controls.mutation(
-            store, worker.locks, worker.owner, timeout=worker.timeout
-        ),
-        archive.publish(journal, worker.owner.invocation or ""),
-    ):
-        yield
+    status = None
+    try:
+        with (
+            job_controls.mutation(
+                store, worker.locks, worker.owner, timeout=worker.timeout
+            ),
+            archive.publish(journal, worker.owner.invocation or "") as status,
+        ):
+            yield
+    finally:
+        if status and (failure := status.first):
+            image_diagnostics.report(worker.sink, _REASONS[failure], worker.owner)
 
 
 @dc.dataclass(frozen=True, slots=True)
@@ -197,16 +211,21 @@ def recover_cleanup(
     if not lost.checks.gone(owner):
         return False
     with worker.locks.hold(job.environment, worker.timeout):
-        return _locked_recovery(journal, archive, owner)
+        resolved = _locked_recovery(journal, archive, owner)
+    if resolved is Reason.CLEANUP_UNRESOLVED:
+        image_diagnostics.report(lost.checks.sink, Reason.CLEANUP_UNRESOLVED, owner)
+    return resolved is True
 
 
-def _locked_recovery(journal: ArchiveJournal, archive: Transfer, owner: Worker) -> bool:
+def _locked_recovery(
+    journal: ArchiveJournal, archive: Transfer, owner: Worker
+) -> bool | Reason:
     """Resolve the same intent while holding the environment mutation lock.
 
     Returns
     -------
-    bool
-        False if the invocation was replaced between inspection and lock.
+    bool | Reason
+        A reason only when a verified pending attempt failed to settle.
     """
     store = journal.store
     with store.transaction():
@@ -214,12 +233,15 @@ def _locked_recovery(journal: ArchiveJournal, archive: Transfer, owner: Worker) 
         if store.worker(archive.job) != owner:
             return False
         attempt = run.latest(journal.step)
-        if attempt and run.state is jobs.State.INTERRUPTED:
+        if attempt is None:
+            return False
+        if run.state is jobs.State.INTERRUPTED:
             run = record_change(store, archive.job, run, jobs.State.RECONCILING)
-    if attempt is None:
-        return False
     if attempt.outcome:
         return attempt.outcome.result is jobs.Result.SUCCESS
     if run.state not in {jobs.State.RUNNING, jobs.State.RECONCILING}:
         return False
-    return archive.resolve(journal, owner.invocation or "", attempt.intent)
+    return (
+        archive.resolve(journal, owner.invocation or "", attempt.intent)
+        or Reason.CLEANUP_UNRESOLVED
+    )

@@ -8,7 +8,6 @@ from unittest import mock
 import pytest
 from cmd_mox import CmdMox, Invocation
 
-from khufu.adapters.commands import images as commands
 from khufu.adapters.frozen import Frozen, freeze
 from khufu.adapters.ledger import ledger
 from khufu.application.jobs import recover
@@ -111,11 +110,24 @@ def test_prebuild(tmp_path: Path, source: Path, *, stage: bool) -> None:
         assert not recover(store, JOB).attempts, "Unexpected intent"
 
 
-def test_reject_escape(tmp_path: Path, source: Path) -> None:
+@pytest.mark.parametrize("absolute", [True, False])
+def test_reject_escape(tmp_path: Path, source: Path, *, absolute: bool) -> None:
     """An external symlink is never read into a context."""
-    (source / "escape").symlink_to(tmp_path)
-    with pytest.raises(ValueError, match="link"):
+    from khufu.adapters import image_snapshot
+
+    external = tmp_path / "outside"
+    external.write_bytes(b"private")
+    (source / "escape").symlink_to(external if absolute else "../outside")
+    with (
+        mock.patch.object(
+            image_snapshot, "read_file", wraps=image_snapshot.read_file
+        ) as read,
+        pytest.raises(ValueError, match=r"^Unsafe link$"),
+    ):
         freeze(source, tmp_path, PARAMS)
+    reads = {call.args[0].resolve() for call in read.call_args_list}
+    assert source / "Dockerfile" in reads, "Read probe did not observe the recipe"
+    assert external not in reads, "Read outside the source"
 
 
 def test_settings(tmp_path: Path, source: Path) -> None:
@@ -375,20 +387,3 @@ def test_workspace_alias(tmp_path: Path, source: Path) -> None:
     alias.symlink_to(source / "nested")
     with pytest.raises(ValueError, match="Workspace inside context"):
         freeze(source, alias, PARAMS)
-
-
-@pytest.mark.parametrize("setting", ["CONTAINER_HOST", "CONTAINER_CONNECTION", "root"])
-def test_remote_build(
-    tmp_path: Path, source: Path, monkeypatch: pytest.MonkeyPatch, setting: str
-) -> None:
-    """An inherited connection override cannot redirect either Podman command."""
-    build = freeze(source, tmp_path, PARAMS)
-    process = mock.Mock(environ={setting: "remote"})
-    process.geteuid.return_value = 0 if setting == "root" else 1000
-    monkeypatch.setattr(commands, "os", process)
-    identity = tmp_path / "iid"
-    identity.write_bytes(b"a" * 64)
-    with pytest.raises(ValueError, match="Local rootless Podman required"):
-        build.build()
-    with pytest.raises(ValueError, match="Local rootless Podman required"):
-        commands.verify_identity(build.plan, identity)

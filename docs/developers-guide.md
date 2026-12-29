@@ -1130,13 +1130,13 @@ Existing version 3 stop records remain readable without invented event IDs.
 
 Call `Supervision(sink).supervise` and `Supervision(sink).finalize` from
 `khufu.application.supervision`, or pass the same kind of caller-owned sink to
-`khufu.worker.main(sink=sink)`. Only the installed
-`python -m khufu.worker finalize` process opens and closes its own private
-standard error handler. The run process, ordinary module functions and machine
-output stay silent by default. The application publishes through the existing
-serializer after releasing the ledger writer. A failed enqueue leaves the
-verdict, exit status and ledger unchanged. Inspect the ledger for the
-authoritative outcome.
+`khufu.worker.main(sink=sink)`. The installed private
+`python -m khufu.worker run` and `python -m khufu.worker finalize` processes
+each open and close their own standard error handler. Ordinary module calls
+remain silent by default. Keep these private streams separate from machine
+responses. The application publishes through the existing serializer after
+releasing the ledger writer. A failed enqueue leaves the verdict, exit status
+and ledger unchanged. Inspect the ledger for the authoritative outcome.
 
 The fixed message `supervision` carries only `operation`, `state`, `reason` and
 `attempt`. The attempt number (1 to 9,999) relates observations within a known
@@ -1188,6 +1188,16 @@ uv pip install --no-deps --python "$b/.venv/bin/python" "$b"/*.whl
 sha256sum "$b"/*.whl
 cp tests/test_supervision_barrier.py "$b"/.venv/lib/python3.14/site-packages/
 "$b/.venv/bin/python" -I tests/test_supervision_wheel.py "$scratch"
+```
+
+Also run the following manual control against the same installation. It creates
+four short-lived user services without a finalizer, reads their private streams
+directly and checks collection. Only the matching receipt may record a running
+job. The missing receipt waits up to 16 seconds, within a 25-second unit
+lifetime and a 30-second client deadline.
+
+```sh
+"$b/.venv/bin/python" -I tests/test_worker_refusals.py "$scratch"
 ```
 
 Record the wheel digest and the generated unit name. The observer reads the
@@ -1316,6 +1326,49 @@ part of a machine contract.
 
 ## Freezing image inputs
 
+For a private, bounded context use the internal
+`khufu.adapters.supervised_stage.supervise` adapter when the caller must
+observe staging loss. The interpreter must have Khufu installed. For example,
+the following helper waits for publication and returns a verified reservation.
+
+```python
+from khufu.adapters.supervised_stage import supervise
+
+
+async def prepare_supervised(source, parent, settings):
+    async with supervise(source, parent, settings) as ticket:
+        return await ticket.publish_stage()
+```
+
+The supervisor creates one private workspace and controls one non-forking
+child. The Cuprum catalogue fixes the isolated interpreter and module. A
+private Unix socket checks peer credentials against the Cuprum launch. The
+child receives a bounded request of at most 8 KiB. After closing the first
+copied file it acknowledges the reservation and waits. The supervisor pins the
+workspace, reservation and pending directory before releasing the child. Allow
+ten seconds for the initial handshake and thirty seconds for the child to
+receive release and for each wait. No asynchronous job uses this path yet.
+
+Keep child ownership in `supervised_stage`. The `stage_peer` adapter checks
+peer credentials and implements the one-shot acknowledgement. The copier
+invokes its release callback only after the first regular file closes.
+`stage_handles` pins the three directories and verifies their lineage. Keep the
+launch identifiers and deadlines private to the supervisor. They grant no
+independent authority to remove files.
+
+If the acknowledged child dies before release, await `ticket.wait_for_stager()`
+inside the context. Only an observed exit by `SIGKILL` permits an explicit
+one-shot `ticket.discard_partial()`. This checks the process result, all three
+inode identities, effective ownership, private modes and pending-only layout.
+It removes the partial tree relative to the pinned reservation and confirms
+absence. Leave both parent directories intact. A published ticket cannot
+authorize cleanup. Context exit revokes the ticket without deleting files.
+
+This assumes cooperating writers and an exclusive workspace. On timeout,
+supervisor loss, uncertain writer lifetime or changed ownership, retain the
+workspace. Never infer ownership from a name or scan for abandoned stages. The
+ordinary adapter below supplies no process-loss recovery on its own.
+
 Use `khufu.adapters.frozen.freeze(source, workspace, settings)` before handoff
 to an asynchronous worker. Supply an existing private local workspace outside
 the context, a normalized recipe path and public build arguments. Never pass
@@ -1399,6 +1452,42 @@ execution immediately before each command. A build returns a verified ID or
 raises `BuildFailedError` on definite process failure. Other exceptions leave
 the outcome unconfirmed. Keep deterministic controls at these boundaries.
 
+The build and image inspection each call `require_local()` immediately before
+running Podman. `sample_local_engine()` reads the current effective UID and
+whether a connection override is present. The immutable observation checks
+these values without retaining connection strings. Never cache a successful
+check or allow callers to substitute process identity. Tests can isolate the
+sampler without replacing the operating system module.
+
+### Private image diagnostics
+
+Pass the existing private diagnostic sink to `ImageWorker` and `Observers` using
+`sink=`. Bind `supervise(on_refusal=stage_refusal(sink))` using
+`khufu.application.image_diagnostics`. The stage callback accepts no data.
+Omitting the sink keeps these internal services silent.
+
+An `image` event contains only operation, phase, reason, worker attempt when
+known and a build exit code from 1 to 255 when applicable. Interpret the reason
+alongside the durable receipt.
+
+- `PREFLIGHT_DRIFT` means verification refused an input before the command.
+  Review the plan before starting a fresh build.
+- `COMMAND_DRIFT` means the process ran and inputs changed. Preserve the
+  pending reservation for reconciliation.
+- `BUILD_EXIT` means the failed receipt was committed. Investigate the
+  bounded Podman exit before planning a new attempt.
+- `IDENTITY_UNAVAILABLE` means the ID was malformed or inspection failed.
+  `IDENTITY_MISMATCH` means the inspected ID differed. Neither proves success.
+  Preserve both the reservation and local evidence.
+- `UNRESOLVED` means recovery committed an indeterminate decision with
+  missing image evidence. Supply an authoritative observer before retrying.
+- `STAGE_REFUSED` records a failed staging operation. Only the live owning
+  supervisor may discard an interrupted copy after proving writer loss.
+
+Sink refusal and exceptions never authorize a retry. The ledger remains
+authoritative even when no event arrives. File access and decoding failures
+retain their original exceptions. The events do not cover every I/O error.
+
 ### Recovering image builds
 
 For interrupted builds, supply `Observers(image=...)` with a check that returns
@@ -1439,6 +1528,19 @@ existing job history records transitions. A drift refusal raises
 `StaleBuildError`, invalid configuration raises `ValueError` and unreadable
 input propagates `OSError`. A preflight refusal records no intent. A later
 interruption or identity mismatch leaves the dispatch unconfirmed.
+
+### Verify the installed image worker
+
+Run `uv run --locked pytest -q tests/manual/installed_image_build.py` on a
+rootless Podman host with a functioning user manager. The explicit test uses a
+minimal offline context and checks the installed worker, image identity and
+teardown twice. Missing host support is a failure. Keep the separately recorded
+Episodic and Ghillie builds for application evidence.
+
+A busy operation lock produces the private `LOCK_BUSY` reason and preserves the
+original exception even when the diagnostic sink refuses the event. The sink
+does not publish metrics or traces. Reopening stored evidence needs no process
+or ledger write.
 
 ### Check imported image identity
 
@@ -1536,11 +1638,15 @@ The private directory must support anonymous temporary files and user extended
 attributes. Missing support refuses the operation before export. The ledger
 stores commitments to ownership and content, never the private path or marker.
 Anonymous reservations use a distinct scope from historical named archives.
-After verified service and child loss, supply the same frozen reservation and
-build receipt to `recover_cleanup`. A generic resume leaves an interrupted
-archive in reconciliation until the dedicated operation records descriptor
-release. A conflict retains evidence and the unresolved intent. Do not retry by
-deleting a pathname directly.
+Only the original publisher can acknowledge a newly completed cleanup. The
+local descriptor must close and any tracked load must have returned or been
+refused before launch. Interrupted loads retain the intent. After worker loss,
+`recover_cleanup` can replay an existing success. It cannot infer release from
+a missing path, a stopped unit or reconstructed inputs. A new success would
+require proof that the exact invocation admits no more readers and all its
+descendants have exited. The current adapter has no such proof. Leave the
+intent unresolved, blocking dispatch and pruning. Never delete a rediscovered
+pathname.
 
 Keep the pending archive check before generic image and effect observation. An
 interrupted job must remain in reconciliation while descriptor cleanup is
@@ -1548,6 +1654,24 @@ unresolved. Use the same typed service observations for build and archive
 recovery. An absent unit during a reserved start cannot establish worker loss
 until the manager resolves the attempt. Cancellation stays pending across a
 late receipt and prevents that worker from claiming the job.
+
+### Observing supervised archive failures
+
+Bind the existing private diagnostic sink on `ImageWorker` for publication and
+on `Observers` for targeted recovery. Within one anonymous reservation,
+`Transfer.publish` yields a `TransferStatus` that remembers the first transport
+failure. Reuse this record only for that supervised transfer. A refused export
+records `EXPORT`. A failed load records `LOAD` even when the command simply
+returns false. An unconfirmed release records `RELEASE` only if no earlier
+transport failure was recorded.
+
+After leaving the mutation lock, `managed` offers the first reason through
+`application.image_diagnostics.report`. Targeted recovery offers
+`CLEANUP_UNRESOLVED` only after a verified pending attempt fails to settle.
+Successful replay and missing attempts stay silent. The private image event
+contains the archive operation, phase, reason and attempt number. Keep paths,
+selectors, command output and exceptions out of the event. Sink failure never
+changes the original result or authorizes cleanup.
 
 ## Comparing direct Helm ownership
 
