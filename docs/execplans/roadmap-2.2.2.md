@@ -719,3 +719,44 @@ Formatting affected only documentation. The published tree was
 [Act Validation](https://github.com/leynos/khufu/actions/runs/52563822469)
 passed on that commit. The audit excludes the unpublished project itself.
 Repeat qualification on the landed stack.
+
+### Review follow-up on schema and writer races
+
+[Review 6548494491](https://github.com/leynos/khufu/pull/74#pullrequestreview-6548494491)
+identified a race between reading the schema version and its declarations.
+With autocommit, migration can commit between the two statements. Both writer
+preflight and read-only verification need one committed snapshot. Preserve the
+recheck inside the existing immediate writer transaction. Acquire and release
+only a locally owned read snapshot. Never commit or roll back a caller's
+transaction. In rollback journal mode a conflicting commit may return busy.
+Document that outcome and preserve the existing diagnostic contract. Do not
+change the schema, migration policy or job API.
+
+- [ ] Force a second connection to migrate between reads in WAL mode.
+  Demonstrate the old erroneous refusal before fixing verification. Exercise
+  reader and writer paths, busy handling and transaction cleanup.
+- [ ] Seed an independent version 1 job with step, event and artefact. Check
+  their original references after migration, unavailable job history and the
+  queued control. Verify that dropping evidence breaks the test.
+- [ ] Interleave two writers so the competing transition commits before
+  writer reservation. Require fresh validation inside the transaction,
+  rejection of the stale transition and exact reopened history. Move recovery
+  outside the transaction in an isolated control and require this test to fail.
+  Replace the maximum identity assertion on cleared model state with an
+  observation of persisted job behaviour.
+- [ ] Run targeted tests, restore controls and repeat all nine gates above.
+  Refresh the PR evidence and request reassessment. Revert this increment if it
+  alters migration data or caller transaction ownership.
+
+```sh
+uv run --locked pytest -q tests/test_job_migration.py tests/test_job_state_machine_hypothesis.py
+uv run --locked pytest -q -k 'ledger or job or migration'
+```
+
+Review requires a deterministic schedule, with no sleeps. Prove the competing
+migration actually commits during verification. A reader retaining version 1
+must report unsupported settings and succeed on a fresh open. A mixed schema
+diagnostic is incorrect. Release the local read transaction before changing
+journal mode. Check uncommitted sentinel data after both successful and failed
+verification inside a borrowed transaction. Distinguish the existing file
+creation collision tests from the new two-writer history test in PR evidence.
