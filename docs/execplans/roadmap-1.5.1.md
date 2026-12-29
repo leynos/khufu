@@ -1,8 +1,7 @@
 # 1.5.1. Discover versioned application contracts without executing code
 
-Status: PR #66. All nine local gates passed at `1d16546` with 605 tests. Both
-hosted checks passed on merge `f1aafcf` with 760 tests. Formal review remains
-open.
+Status: PR #66 integrated #64 at `1afad43`. Local and hosted gates passed on
+`ec9b875`. Formal review and qualification after landing remain open.
 
 ## Purpose / big picture
 
@@ -750,3 +749,11 @@ tests retain their existing content. Run all nine gates against the combined
 registry, protocol and discovery implementation. Check the real predecessor
 after it lands and keep 1.5.1 open until then. A failure during integration
 must leave the published head intact until the repair passes.
+
+Tree `58ce6c848ff3a110307597200a9a764cb7394f2d` passed the nine local gates
+with 836 tests and five snapshots. Lint included 145 boundary cases. Logs use
+`/tmp/<gate>-khufu-roadmap-1.5.1-58ce6c84.out`.
+[CI](https://github.com/leynos/khufu/actions/runs/52518350588) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52518350550)
+passed on `ec9b875`. The installed consumer evidence above concerns earlier
+wheel builds.
