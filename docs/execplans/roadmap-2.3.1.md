@@ -7,12 +7,13 @@ current.
 
 Status: IN PROGRESS. The installed supervised adapter reproduced the warm
 Episodic build, the pristine Ghillie failure and the repaired Ghillie build.
-All nine gates passed with 1,787 tests and ten snapshots. At `846934e`,
-[hosted lint and tests](https://github.com/leynos/khufu/actions/runs/52502139480)
+All nine gates passed with 1,791 tests and ten snapshots. At `f4525d8`,
+[hosted lint and tests](https://github.com/leynos/khufu/actions/runs/52508348240)
 and
-[workflow validation](https://github.com/leynos/khufu/actions/runs/52502139514)
-passed. Cold builds, automated installed workflow coverage and qualification
-after the predecessor lands remain open.
+[workflow validation](https://github.com/leynos/khufu/actions/runs/52508348123)
+passed. The explicit isolated wheel test built two minimal offline contexts
+using the direct freeze path. Separate tests cover supervised staging. Cold
+builds and qualification after the predecessor lands remain open.
 
 Branch: `roadmap-2.3.1`
 
@@ -105,13 +106,12 @@ build qualification. Reuse those boundaries and keep archive handling out of
 scope.
 
 - Files: review the revised scope below before adding unrelated files.
-- Code: the original 3,500 net Python lines plus 650 for supervised staging
-  and diagnostics and 175 for child protocol tests give a ceiling of 4,325. The
-  delta from `105b004` to `846934e` is 4,305.
+- Code: the cumulative approved ceiling is 5,125 net Python lines, including
+  the installed and contention amendment. The delta from `105b004` to `f4525d8`
+  is 4,793.
 - Configuration: stop above 100 net lines.
-- Documentation: the original 225 lines plus 80 for supervised staging and
-  diagnostics give a ceiling of 305 net lines outside ExecPlans. The same
-  comparison adds 258.
+- Documentation: the cumulative approved ceiling is 345 net lines outside
+  ExecPlans. The same comparison adds 271.
 - Interface: stop if a second build engine or production extension point is
   required.
 - Dependencies: stop if a new dependency is required.
@@ -2082,3 +2082,16 @@ share a phase. All 19 diagnostic tests and the duplication check passed. Tree
 tag removal covered both inspected image IDs
 `43e06e00ad401c0222dae9630eeca036ffad3df09b5376f8ec042b53d6a0ec69` and
 `2c90e3b83a0f57fa276562196d699daf74cc1b64bebf33ceeb4fe283269b7277`.
+
+### Ignore rule review amendment
+
+The lead allocates 100 of the remaining 332 Python lines to one property
+module. Exercise arbitrary UTF-8 rules, accepted literal rules and ordered
+parent and child exceptions. Check rejection messages without echoing input. An
+independent literal-path model must catch reversing precedence and matching
+siblings by prefix. Mutate the rejection and precedence guards in isolated
+copies. Run `uv run --locked pytest -q tests/test_image_ignore_properties.py`
+and all nine gates. If a counterexample exposes different selection semantics,
+record it before revising the shared subset. Keep engine verification inside
+the command adapter. A caller-selectable guard could skip the fresh local check
+and is outside the approved extension surface.
