@@ -5,7 +5,7 @@ the production regular expressions nor the reverse search for a winning rule.
 """
 
 import pytest
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 
 from khufu.adapters import image_ignore
@@ -14,6 +14,8 @@ _NAME = st.text(alphabet="abc012_-", min_size=1, max_size=12)
 
 
 @given(st.text())
+@example("a")
+@example("a/../b")
 def test_text_rules(text: str) -> None:
     """Every Unicode input yields usable patterns or a bounded rejection."""
     try:

@@ -2100,3 +2100,17 @@ All three properties passed in the checkout and an isolated staged export.
 Searching forward instead of taking the last match failed the literal-order
 assertion. Omitting unsupported-rule rejection failed the ambiguous-path
 assertion. Both mutations ran separately and exited one.
+
+### Read-only witness control
+
+Hosted coverage at `df18e04` fell to 96.98% against the 96.99% floor. A
+corrected isolated run passed 1,794 cases and ten snapshots with 18,519 of
+19,093 lines reached. The original scratch path triggered ledger refusal, so
+that run was discarded. Use a short private temporary directory.
+
+Use the remaining review allowance for explicit matching and rejected rule
+examples and an independent SQLite writer. A rollback must pass the read-only
+witness. A committed insert must trip it and remain visible afterwards. Run
+`uv run --locked pytest -q tests/test_image_{observer,ignore_properties}.py`
+and all nine gates. All four focused cases passed. Keep the hosted threshold
+unchanged. Roll back both test changes together if the control is unreliable.
