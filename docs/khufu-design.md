@@ -302,6 +302,25 @@ the generated surface. Khufu adapts Cyclopts parsing exceptions before Cyclopts
 prints its default presentation or exits, so malformed invocations honour the
 machine protocol (§10).
 
+A descriptor classifies the potential effect before any dry run or
+argument-specific policy applies. The four classes are read-only observation
+(`READ`), a local change (`LOCAL`), a cluster change (`CLUSTER`) and
+destructive action (`DESTRUCTIVE`). A classification does not authorize an
+operation. Application services enforce the policy for the selected arguments.
+
+Submission is a separate decision. For example, `jobs cancel` records a local
+cancellation request. The supervisor handles the resulting stop (§11.5).
+Resuming a job and changing an endpoint's lifecycle are supervised submissions.
+Pruning job history and deleting resources are destructive regardless of
+whether they require submission.
+
+The catalogue is independent of Cyclopts. Construction tokenizes paths and
+examples, rejecting malformed quoting before registration. Each descriptor uses
+the same read-only parameter vocabulary. Preflight checks the descriptors and
+checks for path collisions before creating any Cyclopts application. The
+generated parser then checks the published examples against independently
+declared bindings.
+
 **cuprum** is the sole external-command execution boundary.[^21] Khufu uses its
 approved-program catalogue, argument-vector builders, structured results,
 asynchronous runtime, and bounded concurrency. There is no public arbitrary
