@@ -1087,3 +1087,38 @@ installed handover used the earlier export `19b4865`. Its package tree
 verified 91 package members on CPython 3.14.7 and removed the private witness.
 This closes the storage milestone only. The command milestone still requires
 qualified 2.3.3 and 1.5.3 revisions and separate consumer evidence.
+
+### Refresh the integrated planning prerequisites
+
+The comparison branch at `6424043` includes the revised #86 at `9352a1c`, #85 at
+`72935ce` and #68 at `b2cf6d6`. Its nine gates passed, with 2,275 tests and
+eleven snapshots. Resolve the worker migration test conflict by retaining the
+newer worker assertions and removing the plan tables before simulating either
+previous schema. Retain the image fixture import ordering. The increment
+remains 1,235 net Python lines and 20 non-plan files. Repeat the installed v7
+to v8 handover and all nine gates. Integration does not establish landed
+prerequisites, a platform lock or live chart acceptance.
+
+The v7 wheel for `6424043` had SHA-256
+`b0e138c0bc63f09217579a01e0f3eb01ab3a031fc081182a2e5f54dd98d421b0`. The v8
+candidate staged at `7c0c33e5` had package tree
+`44ec76e1c4b6fe242a5b5010e505cc32b2590b6e` and wheel SHA-256
+`adf0a029aa00759303e73b286ecdd191bf0fa3ce7919986c736d11ba8818553f`. Both used
+CPython 3.14.7 and the same locked dependencies. The first fixture correctly
+refused an inherited set-group-ID directory. With the private fixture at mode
+0700, all 45 installed tests passed with no skips. Both wheels matched their
+exports. The schema grew from 18 to 19 declarations while retaining the
+environment, sole job identity and supervised mode. The receipt in
+`evidence/khufu-88-7c0c33e5-wheel` records the teardown and payload checks.
+
+In the integrated run 2,321 tests passed and the digest policy property
+exceeded its 200 ms deadline at 266.25 ms. Preserve the generated examples and
+replay the property before repeating the gates without relaxing its deadline.
+The formatter reordered one fixture import and wrapped this plan.
+
+The focused digest property passed with the prior examples. All nine gates then
+passed on staged tree `5e2ce2e7`, including 2,322 tests and eleven snapshots
+with the original deadline. Its package tree is identical to the installed v8
+witness. The integrated comparison qualifies storage only. The separate
+projection increment must bind ordered checks to their reviewed declarations
+and source evidence.

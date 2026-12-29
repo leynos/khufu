@@ -19,9 +19,10 @@ from khufu.application.supervision import claim, finalize
 from khufu.domain.jobs import State, TransitionError
 from khufu.domain.ledger import LedgerError
 from khufu.domain.submission import Receipt
-from khufu.domain.supervision import Attempt, Observation, Stop, Worker
+from khufu.domain.supervision import Attempt, Stop, Worker
 from khufu.ports.mutation_lock import LockBusyError
 from tests.rejected_effect import assert_rejected
+from tests.service_fixture import active_service
 from tests.submission_fixture import ENV, MANAGER, REQUEST, pending_job, seed, snapshot
 
 if typ.TYPE_CHECKING:
@@ -56,7 +57,7 @@ def running(tmp_path: Path, queued: Attempt) -> Worker:
     """
     with ledger(tmp_path) as store:
         attempt = queued
-        seen = Observation("loaded", "active", "success", _UID)
+        seen = active_service(_UID)
         with store.transaction():
             store.save_worker(Worker(attempt, _UID))
         assert claim(store, attempt, _UID, seen), "claim failed"
@@ -226,7 +227,7 @@ def test_cancel_before_claim(
             assert result is State.QUEUED, "unconfirmed start ignored"
             with store.transaction():
                 store.save_worker(Worker(attempt, _UID))
-            seen = Observation("loaded", "active", "success", _UID)
+            seen = active_service(_UID)
             assert not claim(store, attempt, _UID, seen), "late effects allowed"
         assert observe(store, job) is State.CANCELLED, "late claim escaped cancel"
 

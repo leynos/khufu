@@ -8,6 +8,7 @@ import pytest
 
 from khufu.adapters.frozen import Frozen, freeze
 from khufu.adapters.ledger import ledger, read_ledger
+from khufu.application import job_controls
 from khufu.application.job_controls import Observers
 from khufu.application.jobs import advance, record_change, recover
 from khufu.application.lifecycle import resume
@@ -15,9 +16,9 @@ from khufu.domain.image_receipts import ImageReceipt, Phase
 from khufu.domain.images import Inputs, StaleBuildError
 from khufu.domain.jobs import State, TransitionError
 from khufu.domain.ledger import Job
-from khufu.domain.supervision import Observation
 from tests import job_fixture as graph
 from tests.image_fixture import run_build, start_worker
+from tests.service_fixture import ABSENT_SERVICE
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
@@ -177,6 +178,10 @@ def test_missing_identity_after_success(tmp_path: Path, stage: Frozen) -> None:
 @pytest.mark.parametrize(
     "rule",
     ["foo+", "(foo)", "foo|bar", "foo{2}", "a**b"]
+    + [" /foo", "\t/foo", "/ foo", "foo /", "foo/ ", "! /foo", " !/foo"]
+    + ["\ufeff/foo", "\ufefffoo", "\ufeff#foo", "\ufeff!/foo", "foo\n\ufeff/bar"]
+    + [" #foo", "\t#foo", "foo\n !foo", "foo\n! foo", "foo ", " foo"]
+    + ["//foo", "foo//", "././foo", "foo/.", "foo\n.", "foo\n!././foo", "foo\n!//foo"]
     + [f"foo{sep}bar\n" for sep in "\r\v\f\x1c\x1d\x1e\x85\u2028\u2029"],
 )
 def test_unsupported_matcher(tmp_path: Path, context: Path, rule: str) -> None:
@@ -209,7 +214,7 @@ def test_image_resume(tmp_path: Path, stage: Frozen, result: str) -> None:
             else pending.advance(Phase.SUCCEEDED, identity="sha256:" + "a" * 64)
         )
         checks = Observers(
-            inspect=lambda _: Observation("not-found", "inactive", "success", ""),
+            inspect=lambda _: ABSENT_SERVICE,
             observe=lambda intent: terminal.observation(intent.step),
         )
         if result != "digest":
@@ -260,7 +265,7 @@ def test_concurrent_recovery(tmp_path: Path, stage: Frozen) -> None:
         key = graph.JOB, graph.STEP, stage.plan.attempt
         original = store.image_receipt
         checks = Observers(
-            inspect=lambda _: Observation("not-found", "inactive", "success", ""),
+            inspect=lambda _: ABSENT_SERVICE,
             image=lambda prior: prior.advance(Phase.FAILED, exit_code=125),
         )
 
@@ -285,11 +290,69 @@ def test_concurrent_recovery(tmp_path: Path, stage: Frozen) -> None:
         assert receipt.phase is Phase.FAILED, "Lost rival outcome"
 
 
-def test_crlf_rules(tmp_path: Path, context: Path) -> None:
-    """Recognize LF and CRLF delimiters even in the same ignore file."""
-    (context / ".containerignore").write_bytes(b"foo\r\nbar\n")
-    for name in ("foo", "bar", "keep"):
+@pytest.mark.parametrize(
+    ("rules", "include_foo"),
+    [
+        (b"#foo\n", True),
+        (b"/foo\r\n", False),
+        (b"./foo\n", False),
+        (b"foo\n!./foo\n", True),
+        (b"foo/\n", False),
+        (b"foo\n!/foo\n", True),
+        (b"foo\r\n!foo\n", True),
+        (b"foo\n!/foo\nfoo\n", False),
+        (b"foo\n#foo\n!foo\n", True),
+        (b"foo\n!foo\n/foo\n", False),
+        (b"foo\nfoo\n!foo\n", True),
+        (b"foo\n!foo\nfoo\n", False),
+    ],
+)
+def test_builder_selection(
+    tmp_path: Path, context: Path, rules: bytes, *, include_foo: bool
+) -> None:
+    """Compare frozen membership with the observed rootless builder exports."""
+    (context / ".containerignore").write_bytes(rules)
+    probes = {"foo", "#foo", "bar", "keep"}
+    for name in probes:
         (context / name).touch()
     copied = freeze(context, tmp_path, _SETTINGS).stage
-    probes = {"foo", "bar", "keep"}.intersection(p.name for p in copied.iterdir())
-    assert probes == {"keep"}, "Line endings changed the selected inputs"
+    actual = probes.intersection(p.name for p in copied.iterdir())
+    expected = probes if include_foo else probes - {"foo"}
+    assert actual == expected, "Frozen inputs diverged from builder selection"
+
+
+def test_resume_requires_terminal_image(tmp_path: Path, stage: Frozen) -> None:
+    """A legal successor without an outcome must never reach the history writer."""
+    directory = tmp_path / "db"
+    prior = ImageReceipt.reserve(stage.plan)
+    pending = prior.advance(Phase.DISPATCHING)
+    assert pending.observation(graph.STEP) is None, "Unexpected terminal evidence"
+    observer = mock.Mock(return_value=pending)
+    checks = Observers(inspect=lambda _: ABSENT_SERVICE, image=observer)
+    with ledger(directory) as store:
+        start_worker(store)
+        job = store.lookup(Job, graph.JOB)
+        assert job, "Missing worker job"
+        intent = prior.intent(graph.STEP)
+        with store.transaction():
+            record_change(store, graph.JOB, recover(store, graph.JOB), intent)
+            store.save_image(graph.JOB, graph.STEP, prior)
+        advance(store, graph.JOB, State.INTERRUPTED)
+        # A late rejection would raise the same error. Distinguish it by call count.
+        with (
+            mock.patch.object(
+                job_controls, "_record_outcomes", side_effect=TransitionError
+            ) as writer,
+            pytest.raises(TransitionError),
+        ):
+            resume(store, job, observers=checks)
+        observer.assert_called_once_with(prior)
+        writer.assert_not_called()
+    with read_ledger(directory) as reader:
+        assert reader.image_receipt(graph.JOB, graph.STEP, prior.attempt) == prior, (
+            "Nonterminal observation replaced the reservation"
+        )
+        latest = recover(reader, graph.JOB).latest(graph.STEP)
+        assert latest, "Missing intent"
+        assert latest.intent == intent, "Attempt changed"
+        assert latest.outcome is None, "Recorded an unconfirmed outcome"

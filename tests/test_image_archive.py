@@ -5,6 +5,7 @@ import contextlib
 import dataclasses as dc
 import os
 import typing as typ
+from pathlib import Path
 from unittest import mock
 
 import cuprum
@@ -12,6 +13,7 @@ import pytest
 from cmd_mox import CmdMox, Invocation
 from image_archive_fixture import image_tar
 
+from khufu.adapters import archive_file
 from khufu.adapters.commands import image_transfer
 from khufu.adapters.frozen import freeze
 from khufu.adapters.image_archive import Archive, Cleanup
@@ -21,8 +23,16 @@ from khufu.domain.image_receipts import ImageReceipt, Phase
 from khufu.domain.images import Inputs
 from khufu.domain.ledger import Digest
 
-if typ.TYPE_CHECKING:
-    from pathlib import Path
+
+def _descriptor(archive: Archive) -> Path:
+    """Locate a live test reservation.
+
+    Returns
+    -------
+    Path
+        Process-local archive descriptor.
+    """
+    return Path(f"/proc/{os.getpid()}/fd/{archive._owned().fileno()}")
 
 
 @pytest.fixture
@@ -46,7 +56,7 @@ def archive(tmp_path: Path) -> Archive:
     return Archive(Digest.of(b"job"), frozen, build)
 
 
-@pytest.mark.parametrize("change", ["partial", "empty", "absent"])
+@pytest.mark.parametrize("change", ["partial", "empty", "link"])
 def test_interrupt(archive: Archive, change: str) -> None:
     """Keep cancellation primary and remove only the owned partial output."""
 
@@ -59,12 +69,19 @@ def test_interrupt(archive: Archive, change: str) -> None:
             Expected primary failure.
         """
         with archive.reserve():
-            path = archive.frozen.archive
+            path = _descriptor(archive)
+            assert not archive.frozen.archive.exists(), "Published archive"
+            assert path.stat().st_nlink == 0, "Named inode"
             assert path.stat().st_mode & 0o777 == 0o600, "Public archive"
             if change == "partial":
                 path.write_bytes(b"partial")
-            if change == "absent":
-                path.unlink()
+            if change == "link":
+                target = archive.frozen.archive
+                with (
+                    archive_file.directory(target) as root,
+                    pytest.raises(FileNotFoundError),
+                ):
+                    os.link(path, target.name, dst_dir_fd=root)
             raise asyncio.CancelledError
 
     with pytest.raises(asyncio.CancelledError):
@@ -87,7 +104,6 @@ def test_replacement(archive: Archive, change: str) -> None:
             Expected primary failure.
         """
         with archive.reserve():
-            path.unlink()
             match change:
                 case "foreign":
                     path.write_bytes(b"other job")
@@ -115,6 +131,7 @@ def test_commands(archive: Archive, exit_code: int) -> None:
     archive.build = dc.replace(archive.build, identity=identity)
     node = Node("demo-worker", "a" * 64, "linux/amd64")
     with CmdMox() as mox, archive.reserve():
+        path = _descriptor(archive)
         expected = ("--remote=false", "image", "inspect", "--format", "{{.Id}}", name)
         save = (
             "--remote=false",
@@ -122,8 +139,6 @@ def test_commands(archive: Archive, exit_code: int) -> None:
             "--quiet",
             "--format",
             "oci-archive",
-            "--output",
-            str(path),
             name,
         )
         calls = []
@@ -160,8 +175,6 @@ def test_commands(archive: Archive, exit_code: int) -> None:
         assert calls == [expected, save], "Unexpected engine calls"
         assert export.archive == Digest.of(data), "Missing archive measurement"
         assert export.selected.config == identity, "Incorrect config"
-        result = asyncio.run(archive.load(export, "demo", node))
-        assert result == (exit_code == 0), "Lost load failure"
         with pytest.raises(ImageMismatchError, match="Invalid image target"):
             asyncio.run(archive.load(export, "other", node))
         with pytest.raises(ImageMismatchError, match="Mismatched import"):
@@ -171,7 +184,12 @@ def test_commands(archive: Archive, exit_code: int) -> None:
         path.write_bytes(data + b"x")
         with pytest.raises(ImageMismatchError, match="archive changed"):
             asyncio.run(archive.load(export, "demo", node))
-    assert archive.cleanup is Cleanup.ABSENT, "Unconfirmed cleanup"
+        path.write_bytes(data)
+        result = asyncio.run(archive.load(export, "demo", node))
+        assert result == (exit_code == 0), "Lost load failure"
+        with pytest.raises(ImageMismatchError, match="Unresolved archive reader"):
+            asyncio.run(archive.load(export, "demo", node))
+    assert archive.cleanup is Cleanup.RETAINED, "Unproved reader closure"
     assert not path.exists(), "Retained export"
 
 
@@ -200,7 +218,7 @@ def test_cancel(archive: Archive, phase: str) -> None:
         )
         seen.append(current)
         if current == "save":
-            path.write_bytes(data[:50] if phase == "save" else data)
+            _descriptor(archive).write_bytes(data[:50] if phase == "save" else data)
         if current == phase:
             await asyncio.Event().wait()
         return mock.Mock(exit_code=0, stdout=identity)
@@ -226,7 +244,8 @@ def test_cancel(archive: Archive, phase: str) -> None:
 
     with mock.patch.object(cuprum.SafeCmd, "run", command):
         asyncio.run(cancel())
-    assert archive.cleanup is Cleanup.ABSENT, "Unconfirmed cleanup"
+    expected = Cleanup.RETAINED if phase in {"load", "after"} else Cleanup.ABSENT
+    assert archive.cleanup is expected, "Unconfirmed cleanup"
     assert not path.exists(), "Cancellation leak"
 
 
@@ -235,17 +254,20 @@ def test_collision(archive: Archive) -> None:
     competitor = dc.replace(archive, job=Digest.of(b"other"))
     with pytest.raises(ImageMismatchError, match="Inactive"):
         asyncio.run(archive.export())
-    with archive.reserve():
-        with contextlib.ExitStack() as stack, pytest.raises(FileExistsError):
-            stack.enter_context(competitor.reserve())
-        assert competitor.owner is None, "Inherited an existing inode"
+    path = archive.frozen.archive
+    path.write_bytes(b"other")
+    with contextlib.ExitStack() as stack, pytest.raises(FileExistsError):
+        stack.enter_context(archive.reserve())
+    assert path.read_bytes() == b"other", "Overwrote previous entry"
+    path.unlink()
+    with archive.reserve(), competitor.reserve():
+        assert not _descriptor(archive).samefile(_descriptor(competitor)), "Shared"
+        assert competitor.owner != archive.owner, "Reused job identity"
     with (
         contextlib.ExitStack() as stack,
         pytest.raises(ImageMismatchError, match="Spent"),
     ):
         stack.enter_context(archive.reserve())
-    with competitor.reserve():
-        assert competitor.owner != archive.owner, "Reused job identity"
 
 
 @pytest.mark.parametrize("operation", ["save", "inspect", "tag"])
@@ -263,15 +285,15 @@ def test_failed_dispatch(archive: Archive, operation: str) -> None:
 
 
 def test_cleanup_failure(archive: Archive) -> None:
-    """A refused unlink preserves the primary exception and the pending file."""
+    """An unknown directory state preserves the primary failure."""
     path = archive.frozen.archive
     primary = TimeoutError()
     with (
-        mock.patch.object(type(path), "unlink", side_effect=PermissionError),
         pytest.raises(TimeoutError) as caught,
         archive.reserve(),
+        mock.MagicMock(__exit__=mock.Mock(side_effect=primary)),
     ):
-        mock.Mock(side_effect=primary)()
+        path.write_bytes(b"other")
     assert caught.value is primary, "Lost primary failure"
     actual = archive.cleanup, path.is_file()
     assert actual == (Cleanup.RETAINED, True), "Reported false absence"
@@ -315,22 +337,6 @@ def test_setup_error(archive: Archive) -> None:
         os.fstat(opened[0])
 
 
-def test_recreated_after_unlink(archive: Archive) -> None:
-    """Do not claim absence or unlink twice when a second owner arrives."""
-    path = archive.frozen.archive
-    unlink = type(path).unlink
-
-    def replace(item: Path) -> None:
-        """Publish a new private file immediately after cleanup."""
-        unlink(item)
-        item.write_bytes(b"next")
-
-    with mock.patch.object(type(path), "unlink", replace), archive.reserve():
-        path.write_bytes(b"current")
-    assert path.read_bytes() == b"next", "Removed another export"
-    assert archive.cleanup is Cleanup.RETAINED, "Claimed absence"
-
-
 def test_simultaneous(archive: Archive, tmp_path: Path) -> None:
     """Two active attempts for the same source must have disjoint ownership."""
     other = freeze(archive.frozen.source, tmp_path, archive.frozen.plan.parameters)
@@ -342,11 +348,12 @@ def test_simultaneous(archive: Archive, tmp_path: Path) -> None:
     )
     first_path = archive.frozen.archive
     with archive.reserve():
+        first_path = _descriptor(archive)
         first_path.write_bytes(b"first")
         with second.reserve():
             assert first_path != other.archive, "Shared path"
             assert archive.owner != second.owner, "Shared receipt"
-            other.archive.write_bytes(b"second")
+            _descriptor(second).write_bytes(b"second")
         assert not other.archive.exists(), "Retained second"
         assert first_path.read_bytes() == b"first", "Damaged first"
     assert not first_path.exists(), "Retained first"
@@ -361,8 +368,27 @@ def test_local_only(archive: Archive, monkeypatch: pytest.MonkeyPatch) -> None:
     with mock.patch.object(cuprum.SafeCmd, "run") as run:
         with pytest.raises(ValueError, match="rootless"):
             asyncio.run(image_transfer.inspect(plan, "unused"))
-        with pytest.raises(ValueError, match="rootless"):
-            asyncio.run(image_transfer.save(plan, path))
+        with pytest.raises(ValueError, match="rootless"), archive.reserve():
+            asyncio.run(image_transfer.save(plan, archive._owned()))
         with pytest.raises(ValueError, match="rootless"):
             asyncio.run(image_transfer.load(plan, path, "demo", node))
         run.assert_not_called()
+
+
+def test_last_moment_replacement(archive: Archive) -> None:
+    """Closing the reservation must never remove an independently created file."""
+    path = archive.frozen.archive
+    foreign = path.with_suffix(".foreign")
+    foreign.write_bytes(b"other job")
+    identity = foreign.stat()
+    with (
+        mock.patch.object(type(path), "unlink", autospec=True) as unlink,
+        archive.reserve(),
+    ):
+        assert not path.exists(), "Exposed a named reservation"
+        foreign.replace(path)
+    unlink.assert_not_called()
+    assert path.exists(), "Deleted a replacement"
+    assert os.path.samestat(identity, path.stat()), "Changed inode"
+    assert path.read_bytes() == b"other job", "Changed contents"
+    assert archive.cleanup is Cleanup.RETAINED, "Claimed absence"

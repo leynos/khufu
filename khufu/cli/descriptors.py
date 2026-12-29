@@ -1,13 +1,15 @@
-"""Share ordered command signatures between parsing and agent context.
+"""Share ordered Command signatures between parsing and khufu.cli.agent_context.
 
-Examples omit the executable. Schema references name logical contracts.
-Capability flags describe possible effects independently of dry-run mode.
+khufu.cli.examples supplies tokenized examples. Capability flags are independent
+of dry-run mode. Construction and preflight share the same frozen parameters.
+Unbalanced quotes raise ValueError before validation or parser allocation.
 """
 
 import dataclasses as dc
 import enum
 import re
 import shlex
+from types import MappingProxyType
 
 from khufu.cli import examples as samples
 from khufu.cli.examples import SMOKE_PLANS, Bindings, Example, aligned, example
@@ -90,7 +92,7 @@ _PARAMETERS = (
     Parameter("delivery", "--delivery", choices=DELIVERIES),
     Parameter("suite", "--suite", choices=("contract", "smoke", "integration")),
 )
-VOCABULARY = {item.name: item for item in _PARAMETERS}
+VOCABULARY = MappingProxyType({item.name: item for item in _PARAMETERS})
 COMMON = ("json", "no_input")
 _OBSERVE = ("wait", "wait_timeout")
 SUBMISSION = (*_OBSERVE, "timeout", "idempotency_key", "dry_run")

@@ -1,4 +1,11 @@
-"""Resolve a closed vocabulary of host preferences without inspecting the host."""
+"""Resolve a closed vocabulary of host preferences without inspecting the host.
+
+Profile services supply named layers of settings. This module validates public
+profile names, positive resource budgets and enumerated preferences, including
+values hidden by higher-priority layers. Resolution retains the first value
+and its source for each key so the CLI can explain the effective settings.
+Storage and host inspection remain outside the domain.
+"""
 
 import re
 import typing as typ

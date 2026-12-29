@@ -1,4 +1,8 @@
-"""Image effects required by a durable build step."""
+"""Image effects required by a durable build step.
+
+Give the worker access to a frozen plan, verification and execution without
+exposing private staging paths or the lifetime of the copier.
+"""
 
 import typing as typ
 

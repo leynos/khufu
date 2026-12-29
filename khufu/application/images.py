@@ -1,8 +1,14 @@
-"""Apply the shared durable step protocol to a single image build."""
+"""Apply the shared durable step protocol to a single image build.
+
+Coordinate exclusive worker access with the frozen build adapter. Record
+intent before the external effect and publish diagnostics only after the
+mutation scope unwinds, preserving uncertainty for later recovery.
+"""
 
 import dataclasses as dc
 import typing as typ
 
+from khufu.application import image_diagnostics
 from khufu.application.job_controls import mutation
 from khufu.application.jobs import record_change, recover
 from khufu.domain.image_receipts import ImageReceipt, Phase
@@ -21,6 +27,7 @@ class ImageWorker:
     owner: Worker
     locks: mutation_lock.MutationLocks
     timeout: float
+    sink: image_diagnostics.DiagnosticSink | None = None
 
 
 def execute(
@@ -35,20 +42,41 @@ def execute(
     -------
     str | None
         A confirmed ID or definite failure, for example a non-zero Podman exit.
+
+    Raises
+    ------
+    BUILD_ERRORS
+        Propagate LockBusyError on contention, StaleBuildError on drift,
+        IdentityUnavailableError on failed inspection or IdentityMismatchError
+        when inspection disagrees with the build receipt.
     """
-    with mutation(store, worker.locks, worker.owner, timeout=worker.timeout) as job:
-        return _dispatch(store, job.job, step, frozen)
+    try:
+        with mutation(store, worker.locks, worker.owner, timeout=worker.timeout) as job:
+            result = _dispatch(store, job.job, step, frozen)
+    except image_diagnostics.BUILD_ERRORS as error:
+        image_diagnostics.report(
+            worker.sink, image_diagnostics.build_reason(error), worker.owner
+        )
+        raise
+    if result.phase is Phase.FAILED:
+        image_diagnostics.report(
+            worker.sink,
+            image_diagnostics.Reason.BUILD_EXIT,
+            worker.owner,
+            exit_code=result.exit_code,
+        )
+    return result.identity
 
 
 def _dispatch(
     store: ledger.Ledger, job: Digest, step: Digest, frozen: images.FrozenBuild
-) -> str | None:
+) -> ImageReceipt:
     """Record intent, then the actual image ID reference or definite failure.
 
     Returns
     -------
-    str | None
-        A confirmed ID on success. An interrupted attempt retains its intent.
+    ImageReceipt
+        The committed receipt. Interrupted attempts retain their intent.
     """
     frozen.verify()
     reserved = ImageReceipt.reserve(frozen.plan)
@@ -69,4 +97,4 @@ def _dispatch(
         with store.transaction():
             record_change(store, job, recover(store, job), outcome)
             store.save_image(job, step, completed)
-    return completed.identity
+    return completed

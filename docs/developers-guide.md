@@ -51,9 +51,10 @@ Python dependencies, and Rust-enabled projects also run `cargo audit` from the
 
 ## Khufu architecture and toolchain
 
-Khufu is designed but not yet implemented. Its developer-facing architecture
-lives in the [Khufu design](khufu-design.md); this section records the
-conventions a contributor must know before implementation begins.
+Khufu implements the command registry and the protocol for rendering operation
+outcomes. The [Khufu design](khufu-design.md) describes the complete system.
+Check the [roadmap](roadmap.md) and the operation's application service before
+relying on a command listed in generated help.
 
 ### Runtime and dependencies
 
@@ -67,11 +68,13 @@ distribution hashes; minimum-version metadata does not establish compatibility
 or logging facade; drift between those seams is the problem Khufu exists to
 remove.
 
-The distribution is named `khufu-cli`; the planned package installs the `khufu`
-import package and the `khufu` command, as
-[ADR 0001](adrs/adr-0001-implementation-home.md) records. The current package
-contains the template stub, and the command arrives with the roadmap 2.x
-implementation.
+The `khufu-cli` distribution provides the `khufu` import package.
+[ADR 0001](adrs/adr-0001-implementation-home.md) specifies the public command
+name. To test the protocol independently of the installed entry point, bind an
+operation to `khufu.cli.protocol.invoke` as described in
+[Rendering operation outcomes](#rendering-operation-outcomes). Keep command
+parsing and wire formatting at this boundary. Application services own the
+operation and return its result without writing to either public stream.
 
 ### Package boundaries
 
@@ -384,9 +387,10 @@ uv run --locked pytest -q tests/test_import_boundaries.py tests/test_import_boun
 All nine packages in [the design](khufu-design.md#52-package-layout) need an
 initializer. Keep the domain independent of the surrounding Khufu layers,
 command execution, logging, Kubernetes clients and terminal rendering. Use
-application services to coordinate effects through ports. Keep espresso imports
-inside `khufu/tui`. A machine-mode entry point importing `khufu.tui` would load
-terminal code even when no inspector was requested.
+application services to coordinate effects through ports. Keep imports of
+`espresso`, `curses`, `prompt_toolkit`, `pty`, `rich`, `termios`, `textual` and
+`tty` inside `khufu/tui`. A machine-mode entry point importing `khufu.tui`
+would load terminal code even when no inspector was requested.
 
 The test helper `tests/import_boundaries.py` parses Python syntax without
 loading the modules. It resolves relative imports from the containing package
@@ -404,9 +408,16 @@ separate review. The helper is for repository checks only.
 Application services depend on ports, never on adapters or clients. Ports
 cannot depend on their callers or implementations. Adapters cannot depend on
 application services or clients. Keep the two clients separate and wire
-concrete adapters outside them. The domain check includes explicit imports of
-asynchronous subprocess APIs. Importing an unrelated asyncio primitive is
-allowed. The check does not analyse attribute access at runtime.
+concrete adapters outside them. The domain excludes `multiprocessing`,
+`subprocess` and `pty`. It also rejects explicit imports of
+`asyncio.subprocess`, `asyncio.create_subprocess_exec`,
+`asyncio.create_subprocess_shell`, `concurrent.futures.process` and
+`concurrent.futures.ProcessPoolExecutor`. For `os` and `posix`, the blocked
+names are `fork`, `forkpty`, `popen`, `system`, `posix_spawn`, `posix_spawnp`
+and the `exec` and `spawn` families with suffixes `l`, `le`, `lp`, `lpe`, `v`,
+`ve`, `vp` and `vpe`. Wildcard imports from those two modules, `asyncio`,
+`concurrent.futures` and `pty` are also forbidden. Other asyncio primitives
+remain available. The check does not analyse attribute access at runtime.
 
 ## Constructing infrastructure probes
 
@@ -737,28 +748,34 @@ The immutable values in `khufu.domain.contract` preserve overlay order and sort
 environment bindings by name. Do not treat successful discovery as a durable
 authorization to use a path.
 
-Use the domain constructors for in-memory requirements. They enforce the v1
-version, service references, codec pairings, instance counts, paired ingress
-fields and lexical path rules. The decoder shares these predicates and
-vocabularies so it can locate an invalid leaf before construction. Direct
-construction raises a fixed ValueError without the rejected value. Preserve the
-distinction between the static types `CheckoutPath` and `ContainerPath` when
-passing requirements to adapters. Their string representations retain the
-original spelling. Only the checkout adapter verifies physical containment.
-Chart bindings describe application requirements and carry no Helm execution
-behaviour. Discovery uses the same pure decoder as in-memory validation.
+Use the domain constructors for in-memory requirements. Supply the typed nested
+records even when no variable references a declared service. The constructors
+enforce the v1 version, service references, codec pairings, instance counts,
+paired ingress fields and lexical path rules. The decoder shares these
+predicates and vocabularies so it can locate an invalid leaf before
+construction. Direct construction raises a fixed ValueError without the
+rejected value. Preserve the distinction between the static types
+`CheckoutPath` and `ContainerPath` when passing requirements to adapters. Their
+string representations retain the original spelling. Only the checkout adapter
+verifies physical containment. Chart bindings describe application requirements
+and carry no Helm execution behaviour. Discovery uses the same pure decoder as
+in-memory validation.
 
 The filesystem adapter checks containment and translates access failures to
 `SourceError` at the `ContractSource` port. Discovery reports an
 `UnavailableInputError` with field components, for example
 `("chart", "values", "0")` for the first overlay. An empty tuple identifies the
 application declaration. Keep host paths and underlying diagnostics out of
-these components. The public `discover(source)` boundary passes that error to
-`khufu.schemas.contract_fields.reject_input`. Only the schema builds the JSON
-Pointer and `ContractError.failure`. Existing workspace consumers can handle
-checkout and decoding failures identically. Reuse this translation for
-application discovery only. Workspace identity errors retain their own
-diagnostics.
+these components. The private `khufu.application._discovery` module takes a
+decoder callable. The public `discover(source)` facade binds only
+`khufu.schemas.contract.decode_requirements`. This schema adapter translates
+malformed declarations into `InvalidDeclarationError` with field components and
+sorted alternatives before returning control to discovery. The facade passes
+either refusal to `khufu.schemas.contract_fields.reject_input`. Only the schema
+builds the JSON Pointer and `ContractError.failure`. Existing workspace
+consumers can handle checkout and decoding failures identically. Reuse this
+translation for application discovery only. Workspace identity errors retain
+their own diagnostics.
 
 Reuse `khufu.schemas.contract.decode` for in-memory application contracts. The
 local table reader in `khufu.schemas.contract_fields` tracks escaped pointers
@@ -768,6 +785,40 @@ input-error taxonomy. Pass that failure to the existing renderer without
 including raw parser exceptions or rejected values. Exercise the installed
 witness in the [ExecPlan](execplans/roadmap-1.5.1.md) separately from live
 application qualification.
+
+### Planning trusted checks
+
+Reuse `khufu.schemas.contract.decode` for check declarations. Its
+`khufu.schemas.checks` helper preserves the category arrays and produces a
+deterministic topological order. Missing dependencies and cycles report the
+offending edge. Each reference has exactly one matching declaration. Reuse
+`khufu.schemas.check_limits` for field-specific schema checks before
+constructing the typed declarations.
+
+Reuse the application and variable grammars in `khufu.domain.contract`. Use
+`khufu.domain.checks` for check names, collection limits, pinned images and the
+shared `prioritize` function. Both decoding and direct construction select the
+earliest ready reference after each choice. At construction and before planning,
+`Checks.consistent()` verifies that each reference matches one declaration in
+the right category and that the order is canonical. Reuse
+`khufu.domain.check_validation.valid_checks` for direct domain input. The
+application returns a typed `CheckRefusal`. Only `khufu.cli.checks.failure`
+maps its reason to a diagnostic and exit code.
+
+Pass the decoded contract, verified full application commit ID and explicit
+`HostApproval` values to `khufu.application.checks.plan_checks`. Each value is
+a trusted caller assertion, not reviewer authentication. The caller must issue
+it only from review of the downstream plan and bind that plan to the exact
+application revision and complete declaration. Approval equality includes
+application, revision and every immutable declaration field. Validate reviewed
+fields with `khufu.domain.check_validation.valid_review_fields` before
+comparing them. The deadline must be an integer and the required flag a
+Boolean. Numeric aliases such as `180.0` or `1` respectively yield
+`INVALID_APPROVAL` (exit 2) even when Python equality succeeds. The planning
+service revalidates direct domain values and dependency order, then retains
+only consumed approvals in `PlannedChecks`. Never derive approvals from the
+input contract. Treat `HOST_TRUST_REQUIRED` as a policy refusal (exit 6).
+Planning has no execution port.
 
 ## Local ledger storage
 
@@ -1125,21 +1176,26 @@ and preserves earlier evidence. Readers never migrate storage. The superseded
 development version 4 mode table is incompatible. Keep a backup and the
 matching reader for rollback. Never change a version marker by hand.
 
-`UserServices.session` classifies local evidence before a start attempt. With
-no session environment or overrides, a missing canonical runtime directory
-provides evidence of absence. A directory that exists but cannot be inspected,
-an unexpected address or a failed manager probe cannot authorize foreground
-work. The detached adapter returns a manager for reachability, an explicit
-session for verified absence and no evidence for unsafe or ambiguous
-observations. New submissions require supervised ownership. An explicit
-`Session` with confirmed absence and matching user and environment can replay
-an existing key through `submit`. It cannot create a job. A missing probe
-result alone does not establish absence. Read the stored mode through
-`LedgerReader`. Supervision returns uncertainty before service inspection when
-a legacy job lacks that mode, even if an old worker record survives.
-Cancellation and resume do not consult systemd without a persisted supervised
-mode. Verified absence allows exact replay through the supervisor without
-dispatch or inspection.
+`UserServices.session` classifies local evidence before a start attempt. A
+mount namespace can hide the canonical runtime directory. With no session
+variables or bus overrides, a missing directory prompts a bounded read of
+`user@UID.service` through the existing `systemctl --system show` adapter. Only
+trust this observation on a host where the local system manager owns the
+matching user service. Require the exact unit, loaded and inactive with a dead
+substate, a successful result, no main process and no pending job. An
+inaccessible directory, bus override, failed probe or ambiguous response cannot
+authorize replay through the absence path.
+
+The detached adapter returns a manager for reachability, an explicit session
+for verified absence and no evidence for unsafe or ambiguous observations. New
+submissions require supervised ownership. An explicit `Session` with confirmed
+absence and matching user and environment can replay an existing key through
+`submit`. It cannot create a job. A missing probe result alone does not
+establish absence. Read the stored mode through `LedgerReader`. Supervision
+returns uncertainty before service inspection when a legacy job lacks that
+mode, even if an old worker record survives. Cancellation and resume do not
+consult systemd without a persisted supervised mode. Verified absence allows
+exact replay through the supervisor without dispatch or inspection.
 
 Pruning requires a persisted supervised mode before service inspection and
 again inside the deletion transaction. The first check prevents a service query
@@ -1153,6 +1209,10 @@ Pass the receipt to `acknowledgement` for the client response. An exact replay
 can return the original job ID and `created=false` even when the verdict is
 `UNKNOWN`. This acknowledges admission only. Existing observers can continue
 using `supervise` for the verdict or refusal. Neither path retries dispatch.
+Both delegate to `Supervision.supervise_with_receipt` so a caller with a
+private diagnostic sink can retain the same admission and observation rules. A
+local argument rejection follows the supervised failure path even when the
+manager is reachable. It does not justify switching execution modes.
 
 Use the same private directory for `ledger(directory)` and
 `UserServices(directory)`. The adapter uses the installed interpreter and the
@@ -1176,12 +1236,138 @@ receipt arrives. It waits up to 16 seconds and checks the recorded invocation
 against both its environment and the live manager before claiming the job. A
 missing receipt cannot be reconstructed from a unit name.
 
+Use `khufu.adapters.commands.service_argv.unit_name(attempt)` when constructing
+a manager command or checking the cgroup suffix. The name only locates a unit.
+The command adapter maps manager properties to `Load`, `Activity` and `Outcome`
+before classification. Controlled supervisors use the same bounded values.
+Unknown properties leave ownership uncertain. A local command construction
+error gives `Start.INVALID`. Only explicit manager refusal gives
+`Start.DENIED`. If construction fails before dispatch, a writer rechecks the
+unchanged intent and queued state, then records interruption, reconciliation
+and failure together. With confirmed absence the replay verdict is `STOPPED`.
+The failed job history is durable. The reason is diagnostic only. No denial,
+invocation or finalizer is invented. A transport failure leaves an uncertain
+intent. Neither case permits redispatch.
+
+Read the manager before opening the writer transaction. The claim then checks
+the stored attempt, invocation and queued state inside that transaction. A
+collected unit with a stop record still needs a valid stored invocation for
+completion. The adapter bounds finalizer fields before writing the existing
+string values. Unknown results and statuses cannot prove success.
+
 Schema version 4 adds `worker_events` alongside the version 3 service rows.
 Preserve the finalizer event ID when retrying the same write. An independently
 invoked finalizer generates a new ID and cannot replace a committed event.
 Existing version 3 stop records remain readable without invented event IDs.
 
+### Private supervision diagnostics
+
+Call `Supervision(sink).supervise` and `Supervision(sink).finalize` from
+`khufu.application.supervision`, or pass the same kind of caller-owned sink to
+`khufu.worker.main(sink=sink)`. The installed private
+`python -m khufu.worker run` and `python -m khufu.worker finalize` processes
+each open and close their own standard error handler. Ordinary module calls
+remain silent by default. Keep these private streams separate from machine
+responses. The application publishes through the existing serializer after
+releasing the ledger writer. A failed enqueue leaves the verdict, exit status
+and ledger unchanged. Inspect the ledger for the authoritative outcome.
+
+The fixed message `supervision` carries only `operation`, `state`, `reason` and
+`attempt`. The attempt number (1 to 9,999) relates observations within a known
+job. It cannot correlate unrelated jobs. Neither job nor invocation identity is
+emitted. The following codes describe observations, with no delivery or
+transition guarantee.
+
+- For `start`, `LOCAL_ARGUMENT` means invalid input and `ACCESS_DENIED` means
+  explicit denial. `NO_REPLY` covers timeout or unavailable transport.
+  `MANAGER_EXIT` covers other non-zero exits. `INVALID_RECEIPT` covers a bad
+  successful reply. These last three leave the launch uncertain.
+- For `worker`, `CGROUP_MISMATCH`, `INVALID_IDENTITY`, `RECEIPT_DEADLINE` and
+  `CLAIM_REFUSED` each mean refusal and exit 7. A successful claim alone also
+  exits 7 until application work is connected.
+- For `finalize`, `FINALIZER_STALE` means the attempt is missing or replaced,
+  `IDENTITY_MISMATCH` means a different or invalid invocation, and
+  `FINALIZER_REJECTED` means an invalid or conflicting event. All exit 7.
+  Accepted finalization and exact replay exit zero.
+- For `inspect`, `ORPHAN` means a unit without matching ownership. `UNKNOWN`
+  means insufficient evidence. `STALE_INSPECTION` returns the same unknown
+  verdict when a concurrent commit supersedes the read.
+
+A lingering warning from `doctor` is separate from user-manager availability.
+Use the combined installed witness to check both. It does not simulate logout.
+
+### Installed user-service witness
+
+`make test` exercises the process observer with a real child and a controlled
+manager boundary. Run `tests/test_supervision_wheel.py` separately to test an
+installed wheel against the real user manager. Require locked CPython 3.14, a
+reachable local systemd user manager, delegated memory and process controllers,
+and a private directory inside the current scratch lease. A missing
+prerequisite blocks this gate.
+
+Start from a fresh source copy. Reserve a new build directory for this run
+because `uv venv --clear` resets it. Replace the example scratch assignment
+with the private directory in your lease. Only the isolated verification
+environment receives the finite barrier module. The claim and finalizer run
+from the wheel.
+
+```sh
+set -eo pipefail
+b=build/supervision
+scratch="$(git rev-parse --git-common-dir).scratch/experiments/khufu-224-probes"
+uv build --wheel --out-dir "$b"
+uv venv --clear --python 3.14 "$b/.venv"
+UV_PROJECT_ENVIRONMENT="$b/.venv" uv sync --locked --no-dev --no-build --no-install-project
+uv pip install --no-deps --python "$b/.venv/bin/python" "$b"/*.whl
+sha256sum "$b"/*.whl
+cp tests/test_supervision_barrier.py "$b"/.venv/lib/python3.14/site-packages/
+"$b/.venv/bin/python" -I tests/test_supervision_wheel.py "$scratch"
+```
+
+Also run the following manual control against the same installation. It creates
+four short-lived user services without a finalizer, reads their private streams
+directly and checks collection. Only the matching receipt may record a running
+job. The missing receipt waits up to 16 seconds, within a 25-second unit
+lifetime and a 30-second client deadline.
+
+```sh
+"$b/.venv/bin/python" -I tests/test_worker_refusals.py "$scratch"
+```
+
+Record the wheel digest and the generated unit name. The observer reads the
+running job independently before termination. The fixture releases its worker
+even on a failed assertion. The barrier expires after 30 seconds. After
+collection a test timer starts a three-second replacement under the same name
+to challenge ownership. The witness waits up to ten seconds per observation and
+checks collection of both service and timer. It removes its private fixture
+directory. A separate service for attempt two runs the installed finalizer with
+a ten-second runtime limit. The witness checks exit 7, empty standard output,
+one bounded `FINALIZER_STALE` diagnostic and an unchanged worker. Check that
+service separately using its printed name. Do not stop a unit based on its name
+alone.
+
+Set `unit` to the recorded service name. Expect `LoadState=not-found` and
+`ActiveState=inactive` for both units after teardown. Count recent journal
+records without printing messages, paths or credentials.
+
+```sh
+systemctl --user show "$unit" --property=LoadState,ActiveState
+systemctl --user show "${unit%.service}.timer" --property=LoadState,ActiveState
+journalctl --user -u "$unit" --no-pager -n 10 -o json --output-fields=PRIORITY | wc -l
+```
+
+The earlier combined doctor and jobs candidate passed 83 focused cases and one
+snapshot. Its worker survived observer termination and was collected. It
+neither simulated logout nor changed lingering policy. Repeat these checks on
+the landed parents before claiming integration.
+
 ### Job control service boundaries
+
+Reuse `tests.service_fixture` for controlled live and absent service samples.
+Only command adapter tests should supply raw manager properties. Cancellation
+may close an unclaimed queued intent after confirmed absence. An interrupted or
+running worker requires a verified invocation for loss or stop evidence. Keep
+an unverified stop record for investigation. It cannot authorize pruning.
 
 Use `application.job_controls.mutation` around the worker's effect window.
 Supply `EnvironmentLocks` rooted at the same private directory as the ledger.
@@ -1205,11 +1391,22 @@ opens a separate reader for optional waiting. Use `lifecycle.inspect_ownership`
 for pruning. An unavailable inspection and an observed orphan both prevent
 deletion, with different retry advice.
 
+Use `application.lifecycle.fail_start` inside the writer transaction to record
+a definite failure after the attempt check. It shares the legal transition
+sequence for local command refusal and confirmed denial. An unverified intent
+still prevents pruning, even when the job has failed.
+
 Use `application.lifecycle` for explicit control requests. Cancellation records
-the request before calling the stop adapter. Resume checks the saved job and
-enters reconciliation only once the old worker is known to have stopped.
-Callers must still establish the outcome of uncertain effects. Prune accepts
-one terminal job at a time and preserves its submission key.
+the request before calling the stop adapter. A reserved worker can be waiting
+for a start reply even while the unit is absent. Use `Observers.gone` to
+evaluate loss outside the writer transaction. Recheck the attempt and state
+inside the transaction before settlement. An unconfirmed launch stays queued
+with cancellation recorded until the start resolves.
+
+Resume checks the saved job and enters reconciliation only once the old worker
+is known to have stopped. Callers must still establish the outcome of uncertain
+effects. Prune accepts one terminal job at a time and preserves its submission
+key.
 
 ### Job command integration
 
@@ -1236,7 +1433,75 @@ before sending SIGINT. It checks the original invocation again after each
 observer exit. See the [job control ExecPlan](execplans/roadmap-2.2.5.md) for
 the installed-wheel qualification commands.
 
+## Application diagnostics
+
+Construct `khufu.adapters.diagnostics.Diagnostics()` at the composition
+boundary. The caller owns that instance and passes it through the
+`khufu.ports.diagnostics.DiagnosticSink` port. Call
+`khufu.application.publication.publish_diagnostic` with the original command
+outcome, a `khufu.application.diagnostics.Event` and the sink. Publication calls
+`khufu.application.diagnostics.serialize` before invoking the sink. Unpack the
+result as `outcome, accepted`. The first item preserves the original object.
+The second reports sink acceptance and is false for invalid events, rejected
+writes and ordinary diagnostic exceptions. Pass known credentials separately
+for removal from text and keys. The serializer removes sensitive subtrees, URLs
+and known literal, percent-encoded and base64 forms before dispatch. It ignores
+empty registrations, deduplicates spellings and masks longer spellings first to
+avoid leaving a visible suffix. Percent escape hex digits can use either case.
+Credential fields include access keys, private keys, passphrases and password
+hashes. Never include raw process output or unregistered secrets in free text.
+Unsupported values invalidate the observation.
+
+Serialize access and call `close()` in a finally block. The adapter flushes,
+detaches and closes its own stderr handler. A successful enqueue cannot prove
+delivery. Ordinary diagnostic exceptions cannot replace command outcomes.
+Interrupts still reach the caller. Keep the adapter disabled when stderr forms
+part of a machine contract.
+
 ## Freezing image inputs
+
+For a private, bounded context use the internal
+`khufu.adapters.supervised_stage.supervise` adapter when the caller must
+observe staging loss. The interpreter must have Khufu installed. For example,
+the following helper waits for publication and returns a verified reservation.
+
+```python
+from khufu.adapters.supervised_stage import supervise
+
+
+async def prepare_supervised(source, parent, settings):
+    async with supervise(source, parent, settings) as ticket:
+        return await ticket.publish_stage()
+```
+
+The supervisor creates one private workspace and controls one non-forking
+child. The Cuprum catalogue fixes the isolated interpreter and module. A
+private Unix socket checks peer credentials against the Cuprum launch. The
+child receives a bounded request of at most 8 KiB. After closing the first
+copied file it acknowledges the reservation and waits. The supervisor pins the
+workspace, reservation and pending directory before releasing the child. Allow
+ten seconds for the initial handshake and thirty seconds for the child to
+receive release and for each wait. No asynchronous job uses this path yet.
+
+Keep child ownership in `supervised_stage`. The `stage_peer` adapter checks
+peer credentials and implements the one-shot acknowledgement. The copier
+invokes its release callback only after the first regular file closes.
+`stage_handles` pins the three directories and verifies their lineage. Keep the
+launch identifiers and deadlines private to the supervisor. They grant no
+independent authority to remove files.
+
+If the acknowledged child dies before release, await `ticket.wait_for_stager()`
+inside the context. Only an observed exit by `SIGKILL` permits an explicit
+one-shot `ticket.discard_partial()`. This checks the process result, all three
+inode identities, effective ownership, private modes and pending-only layout.
+It removes the partial tree relative to the pinned reservation and confirms
+absence. Leave both parent directories intact. A published ticket cannot
+authorize cleanup. Context exit revokes the ticket without deleting files.
+
+This assumes cooperating writers and an exclusive workspace. On timeout,
+supervisor loss, uncertain writer lifetime or changed ownership, retain the
+workspace. Never infer ownership from a name or scan for abandoned stages. The
+ordinary adapter below supplies no process-loss recovery on its own.
 
 Use `khufu.adapters.frozen.freeze(source, workspace, settings)` before handoff
 to an asynchronous worker. Supply an existing private local workspace outside
@@ -1272,19 +1537,21 @@ then root `.containerignore` and `.dockerignore`, in that order. Use the first
 existing file. Root-relative slash patterns support shell globs, recursive
 double stars and ordered exceptions. An excluded directory is traversed when an
 exception names it as a literal parent. For example, after `cache/`,
-`!cache/keep.txt` and `!./cache/keep.txt` restore the file and its parent.
-Normalize dot segments before deciding to descend. The pattern `!**/keep.txt`
-alone does not reopen `cache/`. Backslash escapes and parent traversal are
-unsupported. Use word characters, spaces, dots, hyphens, slashes, `?`, `*` and
-simple bracket lists of ASCII letters, digits and underscores. Use `**` as a
-whole path component. Reject ambiguous expressions such as `foo+` and `[!a]`
-before staging because Buildah and Python disagree on their meaning. Nested
-ignore files are ordinary inputs. Explicitly exclude `.git` and nested caches
-when appropriate. Always stage the recipe, effective ignore file and their
-ancestors, even beneath excluded paths. Keep the rules unchanged for the
-builder to apply to `COPY` and `ADD`. Finish writing the private copy before
-hashing it. Verify the source against that fingerprint before handing the
-reservation to the worker.
+`!cache/keep.txt` and `!./cache/keep.txt` restore the file and its parent. Use
+UTF-8 without a byte-order mark and LF or CRLF endings. Start comments with `#`
+in column one. Leave rules unpadded. After an optional `!`, allow one leading
+`/` or `./` and one trailing slash. Refuse repeated separators and all other
+dot segments before staging. The pattern `!**/keep.txt` alone does not reopen
+`cache/`. Backslash escapes and parent traversal are unsupported. Use word
+characters, spaces, dots, hyphens, slashes, `?`, `*` and simple bracket lists
+of ASCII letters, digits and underscores. Use `**` as a whole path component.
+Reject ambiguous expressions such as `foo+` and `[!a]` before staging because
+Buildah and Python disagree on their meaning. Nested ignore files are ordinary
+inputs. Explicitly exclude `.git` and nested caches when appropriate. Always
+stage the recipe, effective ignore file and their ancestors, even beneath
+excluded paths. Keep the rules unchanged for the builder to apply to `COPY` and
+`ADD`. Finish writing the private copy before hashing it. Verify the source
+against that fingerprint before handing the reservation to the worker.
 
 Use `khufu.application.images.ImageWorker(owner, locks, timeout)` to bind the
 claimed worker, the ledger directory's `EnvironmentLocks` and the lock wait in
@@ -1318,6 +1585,42 @@ validate inputs without reading host state. The adapter checks local rootless
 execution immediately before each command. A build returns a verified ID or
 raises `BuildFailedError` on definite process failure. Other exceptions leave
 the outcome unconfirmed. Keep deterministic controls at these boundaries.
+
+The build and image inspection each call `require_local()` immediately before
+running Podman. `sample_local_engine()` reads the current effective UID and
+whether a connection override is present. The immutable observation checks
+these values without retaining connection strings. Never cache a successful
+check or allow callers to substitute process identity. Tests can isolate the
+sampler without replacing the operating system module.
+
+### Private image diagnostics
+
+Pass the existing private diagnostic sink to `ImageWorker` and `Observers` using
+`sink=`. Bind `supervise(on_refusal=stage_refusal(sink))` using
+`khufu.application.image_diagnostics`. The stage callback accepts no data.
+Omitting the sink keeps these internal services silent.
+
+An `image` event contains only operation, phase, reason, worker attempt when
+known and a build exit code from 1 to 255 when applicable. Interpret the reason
+alongside the durable receipt.
+
+- `PREFLIGHT_DRIFT` means verification refused an input before the command.
+  Review the plan before starting a fresh build.
+- `COMMAND_DRIFT` means the process ran and inputs changed. Preserve the
+  pending reservation for reconciliation.
+- `BUILD_EXIT` means the failed receipt was committed. Investigate the
+  bounded Podman exit before planning a new attempt.
+- `IDENTITY_UNAVAILABLE` means the ID was malformed or inspection failed.
+  `IDENTITY_MISMATCH` means the inspected ID differed. Neither proves success.
+  Preserve both the reservation and local evidence.
+- `UNRESOLVED` means recovery committed an indeterminate decision with
+  missing image evidence. Supply an authoritative observer before retrying.
+- `STAGE_REFUSED` records a failed staging operation. Only the live owning
+  supervisor may discard an interrupted copy after proving writer loss.
+
+Sink refusal and exceptions never authorize a retry. The ledger remains
+authoritative even when no event arrives. File access and decoding failures
+retain their original exceptions. The events do not cover every I/O error.
 
 ### Recovering image builds
 
@@ -1359,6 +1662,19 @@ existing job history records transitions. A drift refusal raises
 `StaleBuildError`, invalid configuration raises `ValueError` and unreadable
 input propagates `OSError`. A preflight refusal records no intent. A later
 interruption or identity mismatch leaves the dispatch unconfirmed.
+
+### Verify the installed image worker
+
+Run `uv run --locked pytest -q tests/manual/installed_image_build.py` on a
+rootless Podman host with a functioning user manager. The explicit test uses a
+minimal offline context and checks the installed worker, image identity and
+teardown twice. Missing host support is a failure. Keep the separately recorded
+Episodic and Ghillie builds for application evidence.
+
+A busy operation lock produces the private `LOCK_BUSY` reason and preserves the
+original exception even when the diagnostic sink refuses the event. The sink
+does not publish metrics or traces. Reopening stored evidence needs no process
+or ledger write.
 
 ### Check imported image identity
 
@@ -1403,20 +1719,24 @@ separate obligations. No image transport command is exposed yet.
 Within a supervised mutation, use the concrete
 `khufu.adapters.image_archive.Archive(job, frozen, build)` for the successful
 build receipt and its private stage. Enter `with archive.reserve()` before
-awaiting `archive.export()`. Each attempt owns its own `image.tar`. The open
-descriptor pins its inode until cleanup. Keep the receipt private. Its path,
-job, attempt, immutable image ID, device and inode authorize removal of a
-partial file even after its bytes change. A replacement, public file or
-additional hard link requires investigation. Read `archive.cleanup` separately
-after leaving the context, including on cancellation. A retained file must not
-be silently treated as a successful cleanup.
+awaiting `archive.export()`. Each attempt owns an anonymous temporary inode
+inside its private staging directory. The archive path remains unoccupied and
+the descriptor stays open through export and import. `O_TMPFILE | O_EXCL` and
+the zero-link check prevent publishing the inode through a procfs link. A
+pre-existing archive path refuses the reservation. A conflicting entry during
+use or cleanup remains untouched. Read `archive.cleanup` after leaving the
+context, including on cancellation. Descriptor closure confirms release of the
+archive inode. It does not prove Podman's scratch files were removed.
 
-The Cuprum adapter checks the local tag and writes an OCI image archive.
-`oci_archive.decode` accepts a single named manifest, hashes every blob, checks
-descriptor lengths and reads the platform from the config. It never extracts
-archive paths. The index need not provide platform metadata. Whole-archive
-hashes apply to that export only. Independent exports of the same image can
-have different tar bytes.
+The Cuprum adapter checks the local tag and streams an OCI image archive to a
+duplicate of the reserved descriptor. It disables capture and rejects
+observation hooks, which would interpret binary output as text. Short writes
+and storage errors are latched while the child output is drained. Any such
+error makes the export fail. Stderr goes to `/dev/null`. `oci_archive.decode`
+accepts a single named manifest, hashes every blob, checks descriptor lengths
+and reads the platform from the config. It never extracts archive paths. The
+index need not provide platform metadata. Whole-archive hashes apply to that
+export only. Independent exports of the same image can have different tar bytes.
 
 Before import, compare every manifest layer with the corresponding ordered
 `rootfs.diff_ids` entry in the verified config. Require the same number of
@@ -1426,13 +1746,17 @@ streams. Rewriting the manifest to match a substituted blob cannot change the
 filesystem declared by the built config.
 
 `archive.load(export, cluster, node)` measures the file again before targeting
-one named node through kind with the Podman provider. A true result means only
-that kind exited successfully. Require the independent inventory and Pod checks
-above. Do not retry by pulling from a registry. Each actual dispatch still
-requires fresh target verification. Production dispatch remains unwired until
-that guard and supervised recovery are integrated. The in-memory receipt does
-not survive process loss. Path checks assume exclusive control of the private
-staging directory while external tools open the file by name.
+one named node through kind with the Podman provider. It passes a process-local
+`/proc/<pid>/fd/<n>` path while retaining the descriptor, and checks that the
+path still identifies the open inode after the command. A true result means
+only that kind exited successfully. Require the independent inventory and Pod
+checks above. Do not retry by pulling from a registry. Each actual dispatch
+still requires fresh target verification. Production dispatch remains unwired
+until that guard and supervised recovery are integrated. The in-memory receipt
+does not survive process loss. Real kind descriptor access and child lifetime
+after worker loss still need qualification. A Podman cancellation probe left
+internal scratch files in a private test directory. Installed runs must
+separately verify their containment and cleanup.
 
 ### Recovering a worker-owned image archive
 
@@ -1444,14 +1768,44 @@ connect this application service to the existing ledger and filesystem. Reuse
 them only for the single-use image archive. The adapter owns descriptors and
 names. The service owns job history, lock admission and worker checks.
 
-The private directory must support unnamed temporary files, user extended
-attributes and descriptor-relative hard links. Missing support refuses the
-operation before export. The ledger stores commitments to ownership and
-content, never the private path or marker. After verified service loss, supply
-the same frozen reservation and build receipt to `recover_cleanup`. A generic
-resume leaves an interrupted archive in reconciliation until the dedicated
-operation records absence. A conflict retains evidence and the unresolved
-intent. Do not retry by deleting a pathname directly.
+The private directory must support anonymous temporary files and user extended
+attributes. Missing support refuses the operation before export. The ledger
+stores commitments to ownership and content, never the private path or marker.
+Anonymous reservations use a distinct scope from historical named archives.
+Only the original publisher can acknowledge a newly completed cleanup. The
+local descriptor must close and any tracked load must have returned or been
+refused before launch. Interrupted loads retain the intent. After worker loss,
+`recover_cleanup` can replay an existing success. It cannot infer release from
+a missing path, a stopped unit or reconstructed inputs. A new success would
+require proof that the exact invocation admits no more readers and all its
+descendants have exited. The current adapter has no such proof. Leave the
+intent unresolved, blocking dispatch and pruning. Never delete a rediscovered
+pathname.
+
+Keep the pending archive check before generic image and effect observation. An
+interrupted job must remain in reconciliation while descriptor cleanup is
+unresolved. Use the same typed service observations for build and archive
+recovery. An absent unit during a reserved start cannot establish worker loss
+until the manager resolves the attempt. Cancellation stays pending across a
+late receipt and prevents that worker from claiming the job.
+
+### Observing supervised archive failures
+
+Bind the existing private diagnostic sink on `ImageWorker` for publication and
+on `Observers` for targeted recovery. Within one anonymous reservation,
+`Transfer.publish` yields a `TransferStatus` that remembers the first transport
+failure. Reuse this record only for that supervised transfer. A refused export
+records `EXPORT`. A failed load records `LOAD` even when the command simply
+returns false. An unconfirmed release records `RELEASE` only if no earlier
+transport failure was recorded.
+
+After leaving the mutation lock, `managed` offers the first reason through
+`application.image_diagnostics.report`. Targeted recovery offers
+`CLEANUP_UNRESOLVED` only after a verified pending attempt fails to settle.
+Successful replay and missing attempts stay silent. The private image event
+contains the archive operation, phase, reason and attempt number. Keep paths,
+selectors, command output and exceptions out of the event. Sink failure never
+changes the original result or authorizes cleanup.
 
 ## Comparing direct Helm ownership
 

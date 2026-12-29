@@ -36,3 +36,22 @@ functional = ["series-profile-create-read"]
 [storage]
 writable_paths = ["/tmp"]
 persistence_required = false
+
+[checks.declarations.alembic-upgrade]
+category = "migrations"
+dependencies = []
+executor = "host"
+entrypoint = "alembic-upgrade"
+deadline_seconds = 180
+required = true
+result_schema = "exit-v1"
+artefacts = []
+
+[checks.declarations.series-profile-create-read]
+category = "functional"
+dependencies = ["alembic-upgrade"]
+executor = "job"
+deadline_seconds = 60
+required = true
+result_schema = "json-v1"
+artefacts = ["profile-result"]

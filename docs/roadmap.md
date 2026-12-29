@@ -134,7 +134,7 @@ from the first live slice. See khufu-design.md §§5.3-5.4.
   - See khufu-design.md §§5.1-5.2.
   - Success: the boundary check runs in `make lint` and fails on a seeded
     violation.
-- [ ] 1.3.3. Implement the femtologging adapter with pre-handler redaction and
+- [x] 1.3.3. Implement the femtologging adapter with pre-handler redaction and
   explicit shutdown.
   - Requires 1.3.2.
   - Serialize application-owned event objects before handing them to
@@ -206,7 +206,7 @@ This step answers whether application contracts can express each consumer's
 needs while rejecting infrastructure selection. Its outcome is the schema set
 that discovery and planning consume. See khufu-design.md §6 and §13.1.
 
-- [x] 1.5.1. Implement the `.khufu.toml` application contract schema and
+- [ ] 1.5.1. Implement the `.khufu.toml` application contract schema and
   read-only discovery.
   - Requires 1.4.2.
   - Reject unknown fields and versions with JSON Pointer locations and the

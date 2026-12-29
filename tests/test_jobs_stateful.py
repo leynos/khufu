@@ -18,7 +18,8 @@ from khufu.application import jobs, submission
 from khufu.domain.jobs import State
 from khufu.domain.ledger import Digest, Job
 from khufu.domain.submission import Receipt
-from khufu.domain.supervision import Attempt, Observation, Stop, Worker
+from khufu.domain.supervision import Attempt, Stop, Worker
+from tests.service_fixture import ABSENT_SERVICE, active_service
 from tests.submission_fixture import MANAGER, REQUEST, seed, snapshot
 from tests.test_jobs_commands import _call, _name
 
@@ -148,7 +149,7 @@ def _prune(path: Path, name: str, state: State) -> set[str]:
     reached = set()
     if state is State.CANCELLED:
         before = snapshot(path)
-        foreign = Observation("loaded", "active", "success", "b" * 32)
+        foreign = active_service("b" * 32)
         for seen, code in ((foreign, 6), (None, 10)):
             with mock.patch.object(UserServices, "inspect", return_value=seen):
                 reached.add(_outcome(code, *args))
@@ -218,7 +219,7 @@ def test_generated_controls(
 ) -> None:
     """Require each generated history to reach every state and outcome category."""
     states = states[offset:] + states[:offset]
-    absent = Observation("not-found", "inactive", "success", "")
+    absent = ABSENT_SERVICE
     with (
         tempfile.TemporaryDirectory() as root,
         mock.patch.object(UserServices, "inspect", return_value=absent),
@@ -250,7 +251,7 @@ def test_generated_controls(
 @given(commands=st.permutations(("get", "resume", "cancel", "list", "cancel")))
 def test_evolving_job(commands: list[str]) -> None:
     """Mix controls on one job and verify every persisted prefix after reopening."""
-    absent = Observation("not-found", "inactive", "success", "")
+    absent = ABSENT_SERVICE
     with (
         tempfile.TemporaryDirectory() as root,
         mock.patch.object(UserServices, "inspect", return_value=absent),

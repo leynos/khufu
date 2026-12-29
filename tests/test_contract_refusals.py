@@ -11,15 +11,17 @@ import typing as typ
 from unittest import mock
 
 import pytest
+from contract_test_data import EXAMPLE
 
 from khufu.adapters.contract import Checkout
 from khufu.application import contract as discovery
+from khufu.application._discovery import check_inputs
 from khufu.domain import contract as model
 from khufu.domain.contract import UnavailableInputError
 from khufu.ports.contract import ContractSource, SourceError
-from khufu.schemas.contract import ContractError, decode
+from khufu.schemas.contract import ContractError, decode, decode_requirements
+from khufu.schemas.contract_fields import reject_input
 from tests import import_boundaries as rules
-from tests.test_application_contract import EXAMPLE
 from tests.test_import_boundaries import PACKAGE
 
 if typ.TYPE_CHECKING:
@@ -94,11 +96,12 @@ def _policy_imports(node: ast.Import | ast.ImportFrom) -> tuple[str, ...]:
     return targets
 
 
-def test_discovery_imports() -> None:
+@pytest.mark.parametrize("filename", ["contract.py", "_discovery.py"])
+def test_discovery_imports(filename: str) -> None:
     """Allow pure schema operations but forbid selecting a protocol failure."""
-    source = (PACKAGE / "application/contract.py").read_text(encoding="utf-8")
+    source = (PACKAGE / "application" / filename).read_text(encoding="utf-8")
     allowed = {
-        "khufu.schemas.contract.decode",
+        "khufu.schemas.contract.decode_requirements",
         "khufu.schemas.contract_fields.reject_input",
     }
     imports = {
@@ -108,7 +111,9 @@ def test_discovery_imports() -> None:
         for target in _policy_imports(node)
         if target.startswith("khufu.schemas")
     }
-    assert imports <= allowed, "Discovery imported a protocol detail"
+    assert imports == (allowed if filename == "contract.py" else set()), (
+        "Discovery imported a protocol detail"
+    )
 
 
 def test_unavailable_overlay(tmp_path: Path) -> None:
@@ -117,7 +122,7 @@ def test_unavailable_overlay(tmp_path: Path) -> None:
     (tmp_path / "Dockerfile").touch()
     (tmp_path / "charts/corbusier").mkdir(parents=True)
     with pytest.raises(UnavailableInputError) as caught:
-        discovery._discover(Checkout(tmp_path))
+        check_inputs(Checkout(tmp_path), decode_requirements)
     assert caught.value.field == ("chart", "values", "0"), "Wrong input role"
     assert not hasattr(caught.value, "failure"), "Premature wire translation"
 
@@ -142,13 +147,44 @@ def test_unavailable_overlay(tmp_path: Path) -> None:
         lambda c: model.Storage(("/data",), persistence_required=1),
         lambda c: model.Storage(("relative",), persistence_required=False),
         lambda c: model.Storage(("/data", "/data"), persistence_required=False),
-        lambda c: model.Checks((), (), ("shell command",)),
+        lambda c: model.Checks((), (), ("shell command",), ()),
         lambda c: dc.replace(c.chart, values=("../outside",)),
         lambda c: dc.replace(c.chart, path="/outside"),
         lambda c: dc.replace(c.chart.bindings, image_tag="invalid..tag"),
         lambda c: dc.replace(c.chart.bindings, ingress_enabled="net.on"),
         lambda c: dc.replace(c, application="A"),
+        lambda c: dc.replace(c, application=42),
+        lambda c: dc.replace(c.image, context=None),
+        lambda c: dc.replace(c.image, dockerfile=b"Dockerfile"),
+        lambda c: dc.replace(c.chart, path=False),
+        lambda c: dc.replace(c.chart, values=([],)),
+        lambda c: dc.replace(c.chart.bindings, image_repository=None),
+        lambda c: dc.replace(c.chart.bindings, ingress_enabled=1, ingress_host="a"),
+        lambda c: dc.replace(c.postgres, owner=[]),
+        lambda c: dc.replace(c.postgres, storage=1),
+        lambda c: dc.replace(c.cache, client_protocol={}),
+        lambda c: dc.replace(c.cache, topology=[]),
+        lambda c: dc.replace(c.environment[0], name=1),
+        lambda c: dc.replace(c.environment[0], source=[]),
+        lambda c: dc.replace(c.environment[0], codec=False),
+        lambda c: dc.replace(c.health, live=1),
+        lambda c: dc.replace(c.checks, migrations=(None,)),
+        lambda c: dc.replace(c.checks, fixtures=({},)),
+        lambda c: dc.replace(c.checks, functional=None),
+        lambda c: dc.replace(c.storage, writable_paths=(False,)),
+        lambda c: dc.replace(c.storage, writable_paths=([],)),
         lambda c: dc.replace(c, schema_version=True),
+        lambda c: dc.replace(c, image=c.chart),
+        lambda c: dc.replace(c, chart=None),
+        lambda c: dc.replace(c.chart, bindings=None),
+        lambda c: dc.replace(c, health=c.storage),
+        lambda c: dc.replace(c, checks=None),
+        lambda c: dc.replace(c, storage=c.health),
+        lambda c: dc.replace(c, postgres=True),
+        lambda c: dc.replace(c, cache=c.postgres),
+        lambda c: dc.replace(c, environment=(), postgres=c.cache),
+        lambda c: dc.replace(c, environment=(), cache=True),
+        lambda c: dc.replace(c, environment=(None,)),
         lambda c: dc.replace(c, postgres=None),
         lambda c: dc.replace(c, environment=c.environment * 2),
     ],
@@ -158,8 +194,20 @@ def test_direct_construction(
 ) -> None:
     """Reject invalid replacements even when the caller bypasses TOML."""
     valid = decode(EXAMPLE)
-    with pytest.raises(ValueError, match="Invalid application requirement"):
+    with pytest.raises(ValueError, match=r"^Invalid application requirement$"):
         construct(valid)
+
+
+def test_direct_environment_order() -> None:
+    """The same bindings must compare equal regardless of construction order."""
+    decoded = decode(EXAMPLE)
+    reversed_bindings = decoded.environment[::-1]
+    assert [v.name for v in reversed_bindings] == ["VALKEY_URL", "DATABASE_URL"], (
+        "Expected two distinct out-of-order bindings"
+    )
+    direct = dc.replace(decoded, environment=reversed_bindings)
+    assert direct == decoded, "Direct bindings diverged from decoded requirements"
+    assert direct.environment[0].name == "DATABASE_URL", "Wrong canonical order"
 
 
 def test_path_roles() -> None:
@@ -179,8 +227,68 @@ def test_unavailable_source() -> None:
     source = mock.create_autospec(ContractSource, instance=True, spec_set=True)
     source.read.configure_mock(side_effect=SourceError())
     with pytest.raises(UnavailableInputError) as caught:
-        discovery._discover(source)
+        check_inputs(source, decode_requirements)
     source.read.assert_called_once_with()
     source.require.assert_not_called()
     assert caught.value.field == (), "Wrong declaration location"
     assert not hasattr(caught.value, "failure"), "Premature wire translation"
+
+
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        (b"\xff", ()),
+        (
+            EXAMPLE.replace(b"postgresql-uri", b"redis-uri"),
+            ("environment", "DATABASE_URL", "codec"),
+        ),
+    ],
+    ids=["encoding", "codec"],
+)
+def test_invalid_discovery(data: bytes, expected: tuple[str, ...]) -> None:
+    """Reject before checking references and retain the original public failure."""
+    source = mock.create_autospec(ContractSource, instance=True, spec_set=True)
+    source.read.configure_mock(return_value=data)
+    with pytest.raises(model.InvalidDeclarationError) as caught:
+        check_inputs(source, decode_requirements)
+    source.read.assert_called_once_with()
+    source.require.assert_not_called()
+    assert not hasattr(caught.value, "failure"), "Premature wire translation"
+    assert caught.value.__context__ is None, "Leaked decoder context"
+    assert caught.value.field == expected, "Wrong domain field location"
+    with pytest.raises(ContractError) as public:
+        discovery.discover(source)
+    assert public.value.failure.code == "INVALID_CONTRACT", "Changed classification"
+    assert public.value.failure.field == "".join("/" + part for part in expected), (
+        "Lost location"
+    )
+    alternatives = ("postgresql-asyncpg-uri", "postgresql-uri") if expected else ()
+    assert public.value.failure.allowed == alternatives, "Changed local alternatives"
+    source.require.assert_not_called()
+
+
+def test_discovery_field_escaping() -> None:
+    """Preserve empty keys and literal escape sequences across the schema edge."""
+    error = ContractError("/a~01b//~1", ("beta", "alpha"))
+    assert error.reason.field == ("a~1b", "", "/"), "Incorrect pointer decoding"
+    assert error.reason.allowed == ("alpha", "beta"), "Alternatives lost ordering"
+    with pytest.raises(ContractError) as mapped:
+        reject_input(error.reason)
+    assert mapped.value.failure == error.failure, "Changed wire diagnostic"
+
+
+def test_discovery_checks_decoded_inputs() -> None:
+    """Check only the references returned by the supplied decoder."""
+    source = mock.create_autospec(ContractSource, instance=True, spec_set=True)
+    source.read.configure_mock(return_value=b"opaque")
+    contract = decode(EXAMPLE)
+    decoder = mock.Mock(return_value=contract)
+    assert check_inputs(source, decoder) is contract, "Replaced validated contract"
+    decoder.assert_called_once_with(b"opaque")
+    expected = [
+        mock.call(".", directory=True),
+        mock.call("Dockerfile", directory=False),
+        mock.call("charts/corbusier", directory=True),
+        mock.call("charts/corbusier/values.local.yaml", directory=False),
+    ]
+    assert source.require.call_args_list == expected, "Skipped or reordered references"

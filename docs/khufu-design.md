@@ -260,9 +260,13 @@ design.
 ```plaintext
 khufu/
   domain/          # Contract, Plan, Step, Check, Result, ownership rules
-  application/     # plan, submit, reconcile, collect, delete
+  application/     # plan, submit, reconcile, collect, delete, publish diagnostics
+    diagnostics.py # redact and serialize Event objects before sink dispatch
+    publication.py # publish_diagnostic returns the original outcome and sink acceptance
   ports/           # typed Protocol boundaries
+    diagnostics.py # DiagnosticSink for serialized, redacted observations
   adapters/
+    diagnostics.py # explicitly owned femtologging worker
     commands/      # cuprum catalogue and typed command builders
     cluster/       # the fixed kind/rootless Podman implementation
     helm/          # lock-aware direct Helm execution
@@ -297,6 +301,25 @@ generated from the same descriptors, and CI validates skill examples against
 the generated surface. Khufu adapts Cyclopts parsing exceptions before Cyclopts
 prints its default presentation or exits, so malformed invocations honour the
 machine protocol (§10).
+
+A descriptor classifies the potential effect before any dry run or
+argument-specific policy applies. The four classes are read-only observation
+(`READ`), a local change (`LOCAL`), a cluster change (`CLUSTER`) and
+destructive action (`DESTRUCTIVE`). A classification does not authorize an
+operation. Application services enforce the policy for the selected arguments.
+
+Submission is a separate decision. For example, `jobs cancel` records a local
+cancellation request. The supervisor handles the resulting stop (§11.5).
+Resuming a job and changing an endpoint's lifecycle are supervised submissions.
+Pruning job history and deleting resources are destructive regardless of
+whether they require submission.
+
+The catalogue is independent of Cyclopts. Construction tokenizes paths and
+examples, rejecting malformed quoting before registration. Each descriptor uses
+the same read-only parameter vocabulary. Preflight checks the descriptors and
+checks for path collisions before creating any Cyclopts application. The
+generated parser then checks the published examples against independently
+declared bindings.
 
 **cuprum** is the sole external-command execution boundary.[^21] Khufu uses its
 approved-program catalogue, argument-vector builders, structured results,
@@ -440,10 +463,13 @@ Khufu never conceals it by installing a host package.
 #### Version 1 decoding rules
 
 The immutable application requirements enforce the same value constraints when
-constructed in memory. The domain owns their lexical rules and closed choices.
-The schema checks those rules at the original document location for
-diagnostics. The domain distinguishes checkout references from container mounts
-without resolving either against the host.
+constructed in memory. Nested values must have their declared requirement
+types, including services without environment references. The domain sorts
+environment bindings by variable name while preserving the order of overlays
+and checks. It also owns lexical rules and closed choices. The schema checks
+those rules at the original document location for diagnostics. The domain
+distinguishes checkout references from container mounts without resolving
+either against the host.
 
 The decoder accepts only the tables and fields described here. The fixed
 forbidden fields from §4.2 are `chart_version`, `cluster_engine`,
@@ -452,12 +478,25 @@ forbidden fields from §4.2 are `chart_version`, `cluster_engine`,
 exact field pointer. Other unknown keys fail at the containing table's JSON
 Pointer with the local alternatives. Never copy untrusted key text into
 diagnostics, even when it resembles a known name. Known fields and validated
-dynamic names retain their locations. Every table is closed except the variable
-names under `environment`. Version 1 requires the integer version, application
-ID, image and chart from the example. Values overlays default to an empty list.
-The four binding paths in the example are required. Each path is a
-dot-separated sequence of chart keys. The optional `ingress_enabled` and
-`ingress_host` binding paths must occur together.
+dynamic names retain their locations. Tables are closed except for variable
+names under `environment` and check IDs under `checks.declarations`.
+
+Each check ID must appear exactly once across the three category lists and have
+one declaration with the matching category. An unreferenced declaration fails at
+`/checks/declarations` without exposing its key or any dynamic alternatives,
+even when its spelling is a valid ID. Within a referenced declaration the
+ordinary closed-table rules apply, including the fixed forbidden fields above.
+
+Resolve dependencies before dependants. Among ready checks, select the earliest
+reference in the concatenated migrations, fixtures and functional lists after
+every selection. This preserves an already valid list order even when a
+prerequisite unlocks a higher priority check.
+
+Version 1 requires the integer version, application ID, image and chart from
+the example. Values overlays default to an empty list. The four binding paths
+in the example are required. Each path is a dot-separated sequence of chart
+keys. The optional `ingress_enabled` and `ingress_host` binding paths must
+occur together.
 
 Application, check, database and owner identifiers start with a lowercase ASCII
 letter or digit and continue with lowercase letters, digits, underscores or
@@ -492,7 +531,12 @@ as Kubernetes Jobs using the application image or a separately pinned test
 image, with credentials supplied through Secret references.
 
 An application-owned host test entrypoint requires explicit trust authorization
-in the reviewed plan and runs through cuprum without a shell. Host entrypoints
+in the reviewed plan and runs through cuprum without a shell. The inert
+application planning boundary accepts that authorization as a typed assertion
+from its trusted caller. The caller must issue it from review of the downstream
+plan and bind that plan to the exact application revision and complete check
+declaration. Khufu matches the assertion and revalidates the declaration and
+dependency order; it does not authenticate the reviewer. Host entrypoints
 perform migrations, fixtures, or assertions only; they never provision or tear
 down infrastructure. Host execution is trusted code, not a sandbox, so
 repository checks and review enforce that boundary. No template expression
@@ -650,6 +694,19 @@ the resulting image ID or Open Container Initiative (OCI) digest separately. An
 asynchronous job builds from a frozen build context or detects changes before
 execution; a Git SHA alone is not provenance for a dirty worktree.
 
+The private supervised staging adapter reuses the ordinary copier and
+fingerprint verifier. Only a live supervisor can discard an interrupted partial
+copy. Authority binds the acknowledged process, its confirmed loss before
+publication and the pinned private directory identities. No pathname or
+caller-supplied status can authorize removal after supervisor loss.
+
+The owning application boundary publishes private image diagnostics after
+leaving the ledger writer. Typed failures select fixed reasons. A supervisor
+callback carries no command or filesystem data. The transport task can extend
+the same reason table at its own command boundary without repeating a build
+signal. Any later metrics integration belongs at these closed outcomes. No
+metrics provider or public output channel is added.
+
 The adapter owns local tag formatting and the canonical digest of public
 arguments. The domain owns the reserved, dispatching and terminal build
 transitions. The worker commits dispatch before the command. Only a verified
@@ -658,10 +715,12 @@ drift after dispatch leaves the outcome unconfirmed. Read the receipt and its
 matching step history in one database snapshot to avoid combining observations
 from different commits.
 
-Podman builds and exports an archive to a unique temporary path; kind imports
-it into every scheduled node. The chart references exactly that qualified name
-and tag. Khufu removes temporary archives on success, failure, and
-cancellation, and records import results. Pull policy is `Never` for proven
+Podman builds and streams the export into an anonymous per-attempt temporary
+file. Kind receives the held descriptor through a process-local procfs path
+while importing it into every scheduled node. The chart references exactly that
+qualified name and tag. Khufu closes the archive descriptor on success,
+failure, and cancellation, and records import results. This does not establish
+cleanup of Podman's internal temporary files. Pull policy is `Never` for proven
 imported images where the chart allows it, otherwise an explicitly verified
 non-stale policy. A failed import never falls back to pulling a different image.
 
@@ -999,9 +1058,11 @@ Cancellation and resume must verify supervised ownership before using a systemd
 service observation. Neither a worker receipt nor a missing unit can supply an
 absent mode. Confirmed session absence permits identity replay without dispatch
 or inspection. A manager probe that times out or uses an untrusted address
-cannot establish session absence. Foreground selection remains internal until
-the shared worker can hold the environment lock and record cancellation and
-recovery.
+cannot establish session absence. A missing runtime directory also requires an
+independent observation of the matching inactive user service from the local
+system manager. If this evidence is unavailable, the session remains
+unverified. Foreground selection remains internal until the shared worker can
+hold the environment lock and record cancellation and recovery.
 
 ### 11.4. Job state machine
 
@@ -1473,6 +1534,16 @@ process again. Both the initial termination signal and bounded escalation
 target that descriptor. A missing or changed identity prevents signalling.
 Settlement requires a durable service result or verified loss of the same
 attempt. An unresolved effect still requires reconciliation after process exit.
+
+Ledger schema version 6 adds image receipts to the version 5 controls. Each
+receipt belongs to one job, step and attempt. The reserved phase fixes the
+build inputs before dispatch. Dispatching records the possibility of a real
+effect. Only a succeeded or failed receipt can supply a terminal observation.
+The writer commits the receipt and corresponding history together. Existing
+jobs retain their events and cancellation markers. The migration does not
+invent receipts for legacy attempts. A missing receipt cannot establish that a
+build never ran. Pruning removes receipts with their completed steps while
+retaining the job tombstone.
 
 ### Explicit retention and recovery selection
 

@@ -1,4 +1,9 @@
-"""Canonical version-one build records and independent image identities."""
+"""Canonical version-one build records and independent image identities.
+
+Fingerprint the selected inputs and bind the planned arguments to an attempt.
+Keep the resulting image identity separate so a matching plan cannot stand in
+for evidence of a successful build.
+"""
 
 import dataclasses as dc
 import hashlib
@@ -35,6 +40,18 @@ class BuildFailedError(RuntimeError):
 
 class StaleBuildError(ValueError):
     """Refuse execution when either source no longer matches the plan."""
+
+
+class PostBuildDriftError(StaleBuildError):
+    """The stage or original inputs changed after Podman dispatch."""
+
+
+class IdentityUnavailableError(RuntimeError):
+    """Independent inspection did not establish the build identity."""
+
+
+class IdentityMismatchError(RuntimeError):
+    """The inspected image differs from the original build result."""
 
 
 @dc.dataclass(frozen=True, slots=True)

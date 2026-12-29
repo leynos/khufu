@@ -182,6 +182,52 @@ Host execution is trusted code, not a sandbox, so the reviewed plan is where
 that trust is granted and the design (§6.3) defines the boundary. No template
 expression evaluates arbitrary Python.
 
+For each ID in the migrations, fixtures or functional lists, supply one
+matching declaration. For example, Ghillie's report assertion uses the
+following shape when its database variable is declared in the environment.
+
+```toml
+[checks]
+functional = ["deterministic-report"]
+
+[checks.declarations.deterministic-report]
+category = "functional"
+dependencies = []
+executor = "job"
+deadline_seconds = 90
+required = true
+result_schema = "json-v1"
+artefacts = ["report"]
+secret_refs = ["GHILLIE_DATABASE_URL"]
+```
+
+Khufu chooses the first ready check in migrations, fixtures, then functional
+list order. It checks this priority again after each prerequisite. If `b`
+requires `a`, the list `a, b, c` keeps its order.
+
+Dependencies name other checks and must form an acyclic graph. Declare both
+dependencies and expected artefact IDs even when empty. Use positive integral
+seconds and a Boolean required flag. Select `exit-v1` or `json-v1`. Job checks
+may specify a test image with a SHA-256 digest and environment Secret
+references. Image repository components must be non-empty and use lowercase
+letters or digits separated by dots, single or double underscores, or runs of
+hyphens. The path limit is 255 ASCII bytes, including namespace separators and
+excluding the registry, optional tag and mandatory digest. Host checks instead
+require an opaque `entrypoint` ID. IDs use lowercase letters, digits,
+underscores and hyphens, start with a letter or digit and contain at most 128
+characters.
+
+Each category list, dependency list, artefact list and Secret reference list
+accepts up to 128 distinct entries. Secret references use environment names of
+at most 128 characters. Registry DNS names accept up to 253 ASCII bytes, with
+63 per label. Optional decimal ports use up to five digits and range from 1 to
+65535. A complete image reference including a 128-byte tag and SHA-256 digest
+can occupy at most 716 ASCII bytes.
+
+The current service validates and plans these declarations only. Changing a
+host declaration or application revision requires fresh approval. A consumer
+cannot grant itself trust in TOML.
+
 ## Workspace and profiles
 
 Two further inputs select how a contract runs:
@@ -256,6 +302,14 @@ uses the working directory as a fallback. Keep the Khufu directory private
 KiB. Invalid input exits with 2, a missing name with 4, a conflict with 5 and
 unsafe storage with 6. After exit 10, inspect the named profile or list before
 retrying. Replacement succeeded but its durability is uncertain.
+
+`PROFILE_STORAGE` (exit 6) can mean that the storage policy refused access or
+that an operating system operation failed. At the selected configuration root,
+check free space, free inodes, ownership and write permissions. Keep the
+private modes above. Try `khufu profile list --json` to check reading. A
+successful read does not prove that Khufu can write a replacement. Only a
+configured private observer receives the `PROFILE_IO` classification. If the
+observer reports `PROFILE_UNCERTAIN`, follow the exit 10 advice above.
 
 Updating or deleting a missing name leaves storage unchanged, even before the
 first profile exists. If the inventory cannot be read safely, `agent-context`
@@ -461,14 +515,17 @@ assuming an operation failed because a client lost its response. An operation
 that cannot be safely replayed may end `indeterminate`. The design (§11)
 defines the state machine.
 
-Cancellation is explicit and is not rollback. For a queued job whose worker has
-not started, `jobs cancel` moves it directly to `cancelled`; if the worker
-start is unconfirmed, recovery reconciles the recorded unit name first and
-stops any worker it finds. For a running job, Khufu records the request
-durably, stops supervised subprocess groups with a bounded grace period, and
-reconciles work Kubernetes has already accepted, stopping owned test Jobs where
-necessary. Whether the environment is retained or deleted afterwards follows
-the job's cleanup policy (§14), not the cancellation itself.
+Cancellation is explicit and does not roll back completed work. A queued job
+with no reserved worker moves directly to `cancelled`. If a start request is in
+flight, a missing unit can still appear later. Khufu keeps the job queued with
+cancellation recorded. A late worker cannot claim it. Khufu only requests a
+stop for a verified invocation.
+
+For a running job, Khufu records the request durably, stops supervised
+subprocess groups with a bounded grace period, and reconciles work Kubernetes
+has already accepted, stopping owned test Jobs where necessary. Whether the
+environment is retained or deleted afterwards follows the job's cleanup policy
+(§14), not the cancellation itself.
 
 Cancelling a job is distinct from an observer timeout. `--wait-timeout` and an
 expired deadline end only the local wait; the durable worker continues unless a
@@ -493,6 +550,11 @@ committing a job; read-only commands still run. A foreground execution mode is
 planned but not yet available (roadmap task 5.1.2). When it ships, it will
 record foreground execution in the job and report, never claim detached
 durability, and mark the job interrupted when its process is lost.
+
+A hidden runtime directory cannot establish that the user manager has stopped.
+For an exact replay without a session, Khufu must also verify the inactive user
+service with the local system manager. If that check is unavailable, restore
+access to the original session before retrying.
 
 ## Reports and evidence
 

@@ -1,4 +1,8 @@
-"""Store image receipts on the same connection as their immutable job events."""
+"""Store image receipts on the same connection as their immutable job events.
+
+Check the receipt against the recorded transition before handing it to a
+reader. The enclosing ledger transaction owns commit and rollback.
+"""
 
 import sqlite3
 

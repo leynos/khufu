@@ -1,8 +1,7 @@
 """Coordinate execution and observation against existing durable job history.
 
-The observer never reserves the environment. The verified worker owns the
-mutation lock for its whole effect window and rechecks its durable identity
-after waiting, before handing control to the operation.
+Only the worker holds the mutation lock. It rechecks its durable identity
+after waiting and keeps the lock throughout the effect.
 """
 
 import contextlib
@@ -11,6 +10,7 @@ import math
 import time
 import typing as typ
 
+from khufu.application import image_diagnostics
 from khufu.application.jobs import record_change, recover
 from khufu.domain.job_transitions import transition
 from khufu.domain.jobs import (
@@ -22,6 +22,7 @@ from khufu.domain.jobs import (
     pending_archive,
 )
 from khufu.domain.ledger import Job
+from khufu.domain.supervision import Outcome, valid_invocation
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -29,7 +30,6 @@ if typ.TYPE_CHECKING:
     from khufu.domain import jobs, supervision
     from khufu.domain.image_receipts import ImageReceipt
     from khufu.domain.ledger import Digest
-    from khufu.domain.supervision import Worker
     from khufu.ports.ledger import LedgerReader
     from khufu.ports.mutation_lock import MutationLocks
     from khufu.ports.supervision import ControlStore
@@ -113,7 +113,7 @@ def _running_job(store: ControlStore, identity: Digest) -> Job:
     return job
 
 
-def _verified(store: ControlStore, owner: Worker) -> Job:
+def _verified(store: ControlStore, owner: supervision.Worker) -> Job:
     """Check the durable attempt, for example _verified(store, worker).
 
     Returns
@@ -128,7 +128,7 @@ def _verified(store: ControlStore, owner: Worker) -> Job:
     """
     identity = owner.attempt.job
     with store.transaction():
-        if not owner.invocation or store.worker(identity) != owner:
+        if not valid_invocation(owner.invocation) or store.worker(identity) != owner:
             raise TransitionError
         if store.cancelling(identity):
             raise TransitionError
@@ -139,7 +139,7 @@ def _verified(store: ControlStore, owner: Worker) -> Job:
 def mutation(
     store: ControlStore,
     locks: MutationLocks,
-    owner: Worker,
+    owner: supervision.Worker,
     *,
     timeout: float,
 ) -> cabc.Generator[Job]:
@@ -172,10 +172,10 @@ class Observers:
         cabc.Callable[[supervision.Attempt], supervision.Observation | None] | None
     ) = None
     observe: cabc.Callable[[jobs.Intent], jobs.Observation | None] | None = None
-
     image: cabc.Callable[[ImageReceipt], ImageReceipt | None] | None = None
+    sink: image_diagnostics.DiagnosticSink | None = None
 
-    def gone(self, owner: Worker) -> bool:
+    def gone(self, owner: supervision.Worker) -> bool:
         """Check for verified loss outside the writer transaction.
 
         Returns
@@ -184,11 +184,11 @@ class Observers:
             Whether this service can no longer run effects.
         """
         if owner.stop or owner.denied:
-            return True
+            return settled(owner)
         seen = self.inspect(owner.attempt) if self.inspect else None
         if seen is None:
             return False
-        return _absent(owner, seen)
+        return owner.confirmed_loss(seen)
 
     def effect(self, intent: jobs.Intent) -> jobs.Observation | None:
         """Check the observation against the exact pending attempt.
@@ -211,23 +211,23 @@ class Observers:
         return change
 
 
-def _absent(owner: Worker, seen: supervision.Observation) -> bool:
-    """Distinguish a missing or inactive service from a replacement.
+def settled(owner: supervision.Worker) -> bool:
+    """Check durable terminal evidence, for example settled(claimed).
 
     Returns
     -------
     bool
-        True for manager collection or an inactive verified invocation.
+        True for explicit denial or a stop with a verified invocation.
     """
-    if seen.load == "not-found":
-        return True
-    return seen.matches(owner.invocation) and seen.active in {"inactive", "failed"}
+    return owner.denied or (
+        owner.stop is not None and valid_invocation(owner.invocation)
+    )
 
 
 def reconcile(
     store: ControlStore,
     job: Digest,
-    owner: Worker | None,
+    owner: supervision.Worker | None,
     observers: Observers,
 ) -> State:
     """Observe uncertain attempts, for example reconcile(db, job, owner, checks).
@@ -240,12 +240,14 @@ def reconcile(
     run = recover(store, job)
     if pending_archive(run):
         return run.state
-    changes = _observations(store, job, run, observers)
+    changes, pending = _observations(store, job, run, observers)
     with store.transaction():
         current = recover(store, job)
         if current != run or store.worker(job) != owner:
             return current.state
-        return _settle(store, job, owner, _record_outcomes(store, job, run, changes))
+        state = _settle(store, job, owner, _record_outcomes(store, job, run, changes))
+    image_diagnostics.recovered(observers.sink, owner, state, pending=pending)
+    return state
 
 
 type _Evidence = tuple[jobs.Observation, ImageReceipt | None]
@@ -253,26 +255,28 @@ type _Evidence = tuple[jobs.Observation, ImageReceipt | None]
 
 def _observations(
     store: ControlStore, job: Digest, run: jobs.Run, observers: Observers
-) -> list[_Evidence]:
+) -> tuple[list[_Evidence], bool]:
     """Collect typed observations without holding a SQLite writer reservation.
 
     Returns
     -------
-    list[_Evidence]
-        Evidence in original attempt order, limited to unresolved intents.
+    tuple[list[_Evidence], bool]
+        Ordered evidence and whether an image still lacks an observation.
     """
     changes: list[_Evidence] = []
+    pending = False
     for attempt in run.attempts:
         if attempt.phase is not Phase.NEEDS_RECONCILIATION:
             continue
         intent = attempt.intent
         prior = _pending_image(store, job, intent)
-        # Discard receipts committed after the history read.
         if prior is not None and _history_changed(store, job, run):
-            return []
+            return [], False
         if evidence := _evidence(observers, intent, prior):
             changes.append(evidence)
-    return changes
+        elif prior is not None:
+            pending = True
+    return changes, pending
 
 
 def _history_changed(store: ControlStore, job: Digest, run: jobs.Run) -> bool:
@@ -310,7 +314,6 @@ def _evidence(
     -------
     _Evidence | None
         One verified pair or no authoritative observation.
-
     """
     if prior is None:
         change = observers.effect(intent)
@@ -364,7 +367,7 @@ def _record_outcomes(
 def _settle(
     store: ControlStore,
     job: Digest,
-    owner: Worker | None,
+    owner: supervision.Worker | None,
     run: jobs.Run,
 ) -> State:
     """Record the final decision in the same reservation as the evidence.
@@ -377,7 +380,13 @@ def _settle(
     if run.state is State.INDETERMINATE:
         return run.state
     stop = owner.stop if owner else None
-    outcome = interrupted_outcome(run, stop.result if stop else None)
+    result = Outcome(stop.result) if stop and stop.result else None
+    failed = result in {
+        Outcome.SIGNAL,
+        Outcome.EXIT_CODE,
+        Outcome.TIMEOUT,
+    }
+    outcome = interrupted_outcome(run, worker_failed=failed)
     target = transition(run, outcome).state
     store.record(job, target, None)
     return target
