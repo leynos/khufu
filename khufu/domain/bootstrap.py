@@ -123,13 +123,11 @@ def _digest(value: str) -> bool:
     return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
 
 
-def _check_origin(origin: Origin) -> None:
-    """Reject ambiguous provenance before comparing post-creation evidence."""
-    engine = origin.backend
-    _require(condition=origin.absent is True and _digest(origin.created_container))
-    _require(condition=engine.local_rootless is True)
-    _require(condition=type(engine.uid) is int and engine.uid > 0)
-    _require(condition=_digest(engine.storage) and _digest(engine.connection))
+def _check_backend(connection: Backend) -> None:
+    """Require a bound local user, connection and storage identity."""
+    _require(condition=connection.local_rootless is True)
+    _require(condition=type(connection.uid) is int and connection.uid > 0)
+    _require(condition=_digest(connection.storage) and _digest(connection.connection))
 
 
 def _check_image(request: Creation, node: Observation) -> None:
@@ -165,7 +163,9 @@ def _check_marker(request: Creation, node: Observation) -> None:
     )
 
 
-def _identity(request: Creation, origin: Origin, node: Observation) -> Identity:
+def _identity(
+    request: Creation, expected: Backend, container: str, node: Observation
+) -> Identity:
     """Check each observation independently.
 
     Returns
@@ -173,9 +173,10 @@ def _identity(request: Creation, origin: Origin, node: Observation) -> Identity:
     Identity
         Stable fields only, excluding repository order and unrelated pins.
     """
-    _require(condition=node.backend.local_rootless is True)
-    _require(condition=type(node.backend.uid) is int and node.backend == origin.backend)
-    _require(condition=node.container == origin.created_container)
+    _check_backend(expected)
+    _check_backend(node.backend)
+    _require(condition=node.backend == expected)
+    _require(condition=_digest(container) and node.container == container)
     _check_image(request, node)
     _check_marker(request, node)
     return Identity(
@@ -207,9 +208,26 @@ def confirm_agreement(
     TargetMismatchError
         If either read contradicts provenance, platform or its independent peer.
     """
-    _check_origin(before)
-    initial = _identity(request, before, first)
-    if initial != _identity(request, before, final):
+    _require(condition=before.absent is True)
+    initial = _identity(request, before.backend, before.created_container, first)
+    if initial != _identity(request, before.backend, before.created_container, final):
         msg = "Cluster identity changed before readiness"
         raise TargetMismatchError(msg)
     return initial
+
+
+def recheck(recorded: Identity, node: Observation) -> None:
+    """Compare a fresh observation with a previously authenticated identity.
+
+    For example, recheck(recorded, node) rejects a replacement namespace
+    even when both independent reads agree on its new UID.
+
+    Raises
+    ------
+    TargetMismatchError
+        If any authenticated identity field differs.
+    """
+    observed = _identity(recorded.request, recorded.backend, recorded.container, node)
+    if observed != recorded:
+        msg = "Cluster identity differs from readiness"
+        raise TargetMismatchError(msg)

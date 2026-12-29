@@ -353,6 +353,7 @@ dependencies = [
     { name = "cyclopts" },
     { name = "espressotui" },
     { name = "femtologging" },
+    { name = "pyyaml" },
 ]
 
 [package.dev-dependencies]
@@ -380,6 +381,7 @@ requires-dist = [
     { name = "cyclopts", specifier = "==4.25.2" },
     { name = "espressotui", specifier = "==1.4.0" },
     { name = "femtologging", specifier = "==0.2.0b1" },
+    { name = "pyyaml", specifier = "==6.0.3" },
 ]
 
 [package.metadata.requires-dev]
