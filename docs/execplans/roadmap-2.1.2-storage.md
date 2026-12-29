@@ -967,3 +967,28 @@ the unpublished local project. The logs use
 [hosted tests](https://github.com/leynos/khufu/actions/runs/52510613234) and
 [workflow validation](https://github.com/leynos/khufu/actions/runs/52510612258)
 passed. The storage qualification remains separate from live ownership.
+
+### Post-observation pending check
+
+The initial pending mutation above only establishes admission. In an isolated
+export of `240c237`, replace the post-observation call at
+`khufu/application/creation_job.py` line 384 with these two statements. Leave
+the initial check and the rest of the transaction unchanged.
+
+```python
+run = job_history.recover(store, job.job)
+effect = readiness.intent(job, work.key)
+```
+
+Run the following command from the export using the candidate interpreter.
+
+```sh
+python -m pytest -q tests/test_creation_readiness.py::test_changed_during_reads --tb=short
+```
+
+The mutant exited 1 with four failures. Changing the observer or deleting the
+event reached a later `LedgerReferenceError`. Changing the control or replacing
+the invocation failed to raise `TransitionError`. Restoring the original file
+(SHA-256 `e4fe1df3675f0df641a3acf253d547821add26674cfd4dade43ea154449eb2b8`)
+passed all four cases with exit 0. The isolated module path was checked before
+running the mutant. These controls exercise the second check after both reads.
