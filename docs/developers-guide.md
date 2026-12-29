@@ -513,11 +513,14 @@ The pytest case in `tests/test_protocol_wheel.py` runs this probe as part of
 `make test`. It builds a wheel in a temporary directory under `build`, installs
 the locked runtime dependencies and checks installed dispatch in fresh child
 processes. It uses the protocol with test operations for paging and the
-installed console for `agent-context` and `skill-path`. The additional
-`tests/test_installed_context.py` check runs outside the checkout with an
-isolated configuration directory. To reproduce the probe from the repository
-root, use a fresh directory, install the locked runtime dependencies and run
-the installed package with isolated imports and closed standard input.
+installed console for `agent-context` and `skill-path`. A separate test in
+`tests/test_installed_context.py` exercises `app list` and `app get` outside
+the checkout with an isolated configuration directory. It verifies that a
+broken sibling blocks listing but leaves the selected application readable.
+
+To reproduce the protocol probe from the repository root, use a fresh
+directory, install the locked runtime dependencies and run the installed
+package with isolated imports and closed standard input.
 
 ```sh
 mkdir -p build
