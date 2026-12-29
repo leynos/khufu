@@ -27,9 +27,23 @@ from khufu.domain.preflight import assess
 from khufu.schemas.envelope import Success
 
 if typ.TYPE_CHECKING:
+    import cuprum
     from syrupy.assertion import SnapshotAssertion
 
     from khufu.domain.preflight import Readings
+
+
+def _query(commands: tuple[cuprum.SafeCmd, ...]) -> Readings:
+    """Run probes with the environment installed by the current test.
+
+    Returns
+    -------
+    Readings
+        Observations from the admitted commands.
+    """
+    return asyncio.run(
+        doctor.query(commands, uid=os.geteuid(), admitted=dict(os.environ))
+    )
 
 
 VECTORS = (
@@ -92,7 +106,7 @@ def test_invocations(exit_code: int, *, malformed: bool) -> None:
                 exit_code=exit_code,
             )
         mox.replay()
-        readings = asyncio.run(doctor.query(probes(os.geteuid()), uid=os.geteuid()))
+        readings = _query(probes(os.geteuid()))
     if exit_code or malformed:
         assert not readings, "Failed or malformed command produced an observation"
     else:
@@ -158,7 +172,7 @@ def test_forbid_context() -> None:
     """A legitimate catalogue query must still be rejected by doctor."""
     other = namespace_query(ClusterTarget("/private/config", "kind-a"), "blocked")
     with pytest.raises(ValueError, match="Unexpected doctor command"):
-        asyncio.run(doctor.query((other,), uid=os.geteuid()))
+        _query((other,))
 
 
 @pytest.mark.parametrize("problem", [TimeoutError, FileNotFoundError, PermissionError])
@@ -168,7 +182,7 @@ def test_probe_failure(problem: type[Exception]) -> None:
     with mock.patch.object(
         type(commands[0]), "run", side_effect=problem("private-canary")
     ) as run:
-        result = asyncio.run(doctor.query(commands, uid=os.geteuid()))
+        result = _query(commands)
     assert not result, "Process error became data"
     assert run.call_count == len(VECTORS), "Skipped subsequent probes"
 
@@ -182,7 +196,7 @@ def test_cancel() -> None:
         ) as run,
         pytest.raises(asyncio.CancelledError),
     ):
-        asyncio.run(doctor.query(commands, uid=os.geteuid()))
+        _query(commands)
     run.assert_awaited_once()
 
 
@@ -246,17 +260,6 @@ def test_capture() -> None:
     text = "p" * 200000
     assert capture.write(text) == len(text), "Partial drain"
     assert capture.tell() == host._MAX_OUTPUT + 1, "Capture bound lost"
-
-
-def test_remote_configuration(tmp_path: Path) -> None:
-    """Configured connections are rejected even without a remote environment."""
-    config = tmp_path / "containers"
-    config.mkdir()
-    (config / "containers.conf").write_text(
-        '[engine]\nactive_service="remote"\n', encoding="utf-8"
-    )
-    remote = doctor.local_engine(tmp_path, {"XDG_CONFIG_HOME": str(tmp_path)}, ())
-    assert remote is False, "Configured remote connection accepted"
 
 
 @pytest.mark.parametrize(
@@ -366,7 +369,8 @@ def test_warm_selection() -> None:
         mox.mock("podman").with_args("--version").returns(stdout=VECTORS[0][2])
         mox.mock("kind").with_args("version").returns(stdout=VECTORS[1][2])
         mox.replay()
-        report = diagnose(doctor.inspect_host(source))
+        with mock.patch.object(doctor, "collect", return_value=source):
+            report = diagnose(doctor.inspect_host(os.geteuid(), os.environ))
     assert not any(tool.invocations for tool in denied), "Unsafe process launched"
     codes = {item.code: item.observed for item in report.findings}
     assert codes["KIND_VERSION_OBSERVED"] == "0.29.0", "Permitted observation lost"

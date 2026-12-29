@@ -6,6 +6,7 @@ Validate commands.probes for doctor and discard private child output.
 import asyncio
 import contextlib
 import io
+import os
 import re
 import typing as typ
 
@@ -14,6 +15,8 @@ import cuprum
 from khufu.adapters.commands import probes
 
 if typ.TYPE_CHECKING:
+    import collections.abc as cabc
+
     from khufu.domain.preflight import Readings
 
 _MAX_OUTPUT = 131072
@@ -134,7 +137,9 @@ async def _observe(command: cuprum.SafeCmd) -> Readings:
     return {}
 
 
-async def query(commands: tuple[cuprum.SafeCmd, ...], *, uid: int) -> Readings:
+async def query(
+    commands: tuple[cuprum.SafeCmd, ...], *, uid: int, admitted: cabc.Mapping[str, str]
+) -> Readings:
     """Execute only host-only vectors reconstructed from the catalogue.
 
     Returns
@@ -154,5 +159,8 @@ async def query(commands: tuple[cuprum.SafeCmd, ...], *, uid: int) -> Readings:
         raise ValueError(msg)
     readings: Readings = {}
     for key in keys:
+        # Cuprum overlays its settings on the live process environment.
+        if os.environ != admitted:
+            return {}
         readings.update(await _observe(allowed[key]))
     return readings

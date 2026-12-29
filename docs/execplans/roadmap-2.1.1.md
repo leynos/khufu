@@ -1095,16 +1095,42 @@ lines, from 154, to explain refusal and the process boundary. Keep the existing
 configuration and dependency limits. Do not mutate the process environment or
 record its contents in evidence.
 
-- [ ] Freeze the caller's mapping before collection. Keep profile defaults
+- [x] Freeze the caller's mapping before collection. Keep profile defaults
   separate. Require the admitted environment to match the effective inherited
   one before each probe. Refuse drift without starting another process. Keep
   environment values out of evidence objects and machine responses.
-- [ ] In `uv run --locked pytest -q tests/test_doctor.py`, use private stubs
-  to assert the intended invocation on agreement and zero unintended launches
-  on conflicting paths, remote and storage settings. Exercise drift between
-  probes and check canaries on both channels. Remove the guard in isolation and
+- [x] Use private stubs in the doctor tests to assert
+  the intended invocation on agreement and zero unintended launches on
+  conflicting paths, remote and storage settings. Exercise drift between probes
+  and check canaries on both channels. Remove the guard in isolation and
   require failure. Document the limit of pre-launch checks for concurrent
   mutation in the embedding process.
 - [ ] Repeat the nine gates, installed controls and accounting. Keep the
   dedicated host requirement open. On regression, withdraw the candidate and
   preserve cold and remote refusal while revising the repair.
+
+The amendment at `4fd3c63` led to a single snapshot inside `inspect_host`
+before metadata collection. The catalogue loop compares it with the process
+environment before every probe. A mismatch discards partial command readings
+and stops the sequence. Profile home fallback remains separate. The developers'
+guide records the interval between comparison and spawn. Embedders must avoid
+concurrent environment mutation.
+
+The new cases live in `tests/test_doctor_environment.py` to keep the original
+module below 400 lines. Before the repair only the aligned case passed. The
+five failures demonstrated conflicting paths, remote and storage selectors,
+drift during collection and drift between commands. In isolated copies,
+removing the guard failed five cases, checking only once failed the second
+launch control, and aliasing the mapping failed both drift cases. All six
+passed on restoration. The lease records these runs under `dr78.bquOkKde`.
+
+```sh
+uv run --locked pytest -q tests/test_doctor.py tests/test_doctor_environment.py --tb=line
+```
+
+The pair passed 44 tests and one snapshot. The broader focused command above
+passed 270 tests and one snapshot including the installed protocol scenario.
+Ruff, ty, both Pylint passes and CodeScene passed on affected modules. The
+pinned duplication check passed after sharing the test query setup. Against
+`ac1f8f1`, the change uses 3,032 net code and fixture lines, 165 documentation
+lines and 28 non-plan files. Renew full gates and host witnesses separately.

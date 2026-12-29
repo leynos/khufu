@@ -804,7 +804,19 @@ For
 modules and installed IPv4 and IPv6 module files. A file on disk does not prove
 loading will succeed. Do not invoke a loader to test it.
 
-The console supplies UID and environment to `khufu.adapters.doctor.collect`.
+The console supplies UID and environment to
+`khufu.adapters.doctor.inspect_host`. It copies the mapping before calling
+`collect`. Profile home defaults apply only to profile and context inspection.
+Cuprum overlays its settings on the inherited process environment, so each
+probe requires the process environment to match the admitted copy. A mismatch
+stops the sequence and discards command observations. Doctor reports
+unavailable versions through its usual failed prerequisite response. Keep
+environment values out of the evidence and report.
+
+Embedding callers must keep the process environment stable during inspection.
+The check cannot prevent another thread changing it between comparison and
+process creation. Use a separate process to inspect a different environment.
+
 The resulting evidence separates metadata and tool availability from the pure
 `permitted` decision. Compose `inspect_host` with
 `khufu.application.doctor.diagnose`. The adapter reads Linux metadata and

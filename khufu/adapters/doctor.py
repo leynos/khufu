@@ -149,7 +149,7 @@ def collect(uid: int, env: cabc.Mapping[str, str]) -> Evidence:
     return Evidence(uid, result, session, active, available)
 
 
-def inspect_host(source: Evidence) -> Readings:
+def inspect_host(uid: int, env: cabc.Mapping[str, str]) -> Readings:
     """Execute only the permitted subset of the fixed host catalogue.
 
     Returns
@@ -157,10 +157,12 @@ def inspect_host(source: Evidence) -> Readings:
     Readings
         For example, a missing tool supplies no version.
     """
+    admitted = dict(env)
+    source = collect(uid, admitted)
     allowed = permitted(source)
     selected = tuple(c for c in probes(source.uid) if c.program in allowed)
     return (
         source.readings
         | {"PODMAN_STORE": source.active_store}
-        | asyncio.run(query(selected, uid=source.uid))
+        | asyncio.run(query(selected, uid=source.uid, admitted=admitted))
     )

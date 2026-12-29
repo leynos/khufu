@@ -297,7 +297,7 @@ def test_explicit_uid() -> None:
     """Reject a different account even when it matches the process owner."""
     uid = os.geteuid()
     with pytest.raises(ValueError, match="Unexpected doctor command"):
-        asyncio.run(host.query(probes(uid), uid=uid + 1))
+        asyncio.run(host.query(probes(uid), uid=uid + 1, admitted=dict(os.environ)))
 
 
 @pytest.mark.parametrize(
