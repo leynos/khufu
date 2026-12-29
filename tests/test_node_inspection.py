@@ -72,7 +72,7 @@ def test_transport(
     """Intercept the exact command pair and require early refusal on uncertainty."""
     clean = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"}
     args = ("inspect", "--format")
-    data = {"overflow": "é" * 9000, "id": _FIRST.replace(_CONTAINER, _CONFIG)}
+    container = _FIRST.replace(_CONTAINER, _CONFIG) if fault == "id" else _FIRST
     with (
         mock.patch.dict(os.environ, clean, clear=True),
         mock.patch.object(node, "current_worker", return_value=_worker()),
@@ -91,12 +91,12 @@ def test_transport(
         ]
         replies = [
             (
-                data.get(fault, _FIRST),
+                container,
                 "private" if fault == "stderr" else "",
                 int(fault == "status"),
             )
         ]
-        if fault == "success":
+        if fault in {"success", "overflow"}:
             expected.append((
                 "--remote=false",
                 "image",
@@ -104,7 +104,9 @@ def test_transport(
                 "{{.Id}} {{.Digest}} {{.Os}}/{{.Architecture}} {{json .RepoDigests}}",
                 _CONFIG,
             ))
-            replies.append((_IMAGE, "", 0))
+            # Keep the JSON valid so only the transport bound rejects it.
+            image = _IMAGE[:-1].ljust(16384) + "\n" if fault == "overflow" else _IMAGE
+            replies.append((image, "", 0))
         podman.times(len(expected)).runs(lambda _: replies.pop(0))
         mox.replay()
         if fault == "success":

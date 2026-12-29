@@ -277,7 +277,7 @@ component. Do not relax the packaged identity check. Document platform lookup
 failure. Correct the misleading 9,000 byte transport case and retain the exact
 16,384 byte boundary test.
 
-- [ ] Add failing examples, then repair the tag derivation. Generate valid
+- [x] Add failing examples, then repair the tag derivation. Generate valid
   registry, port and path components with Hypothesis. Independently check pin
   inclusion at varying positions, omission, duplicates and malformed
   neighbours. Prove a wrong derivation and a weakened comparison fail.
@@ -309,3 +309,36 @@ exact identity decision in the domain. Use a separate property test module to
 respect the 400 line limit. Check generated valid and near-miss names against
 an independent component oracle. Include a valid image with padding over the
 limit, so an overflow cannot pass solely because parsing failed.
+
+### Repository port repair evidence
+
+With the original domain module from `906ab46` in a private export, the
+untagged example and generated component property failed. The tagged control
+passed. Python tree `5ca2e2182aa05b2bd2ef2676297287b868a74ffe` strips a tag
+only within the last component. The generator constructs valid names from
+independent components and introduces invalid separators by construction.
+
+Four separate mutations in that export failed. Removing pin membership or
+uniqueness broke the exact membership property. Bypassing grammar checks
+accepted a malformed neighbour. Raising both sink and acceptance limits to
+32,768 bytes admitted the valid 16,385 byte image in the transport test. After
+restoring the implementation, the following command passed 101 tests.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_node_inspection*.py tests/test_bootstrap.py
+```
+
+The isolated wheel of tree `5ca2e2182aa05b2bd2ef2676297287b868a74ffe` had
+SHA-256 `fe3be29ffb05564470018de30eff02dc82a5f3a2a9de5485c8251c2eccf5aded`. All
+126 members matched. CPython 3.14.7 passed 74 node and 33 regression cases
+without skips. The gated tree adds only plan evidence to this export. Two fresh
+rootless inspections of the stopped container matched all five fields. Removal
+and absence were verified. Looking up the removed ID failed before image
+inspection. Backend identity remained controlled. Receipt SHA-256
+`60337afd253f6784d3721f898f3e7feb0903e35eca6135a0dc4014c7ef84989f`.
+
+On `a8714ed7`, eight gates passed. The first suite run missed the expected
+system manager invocation in the doctor test. Three consecutive isolated runs
+passed all three invocation cases. The full one-worker replay passed 2,788
+tests and 11 snapshots unchanged. The original cause remains unconfirmed.
+Repeat these checks after the separate inspection refactor.
