@@ -1198,19 +1198,21 @@ then root `.containerignore` and `.dockerignore`, in that order. Use the first
 existing file. Root-relative slash patterns support shell globs, recursive
 double stars and ordered exceptions. An excluded directory is traversed when an
 exception names it as a literal parent. For example, after `cache/`,
-`!cache/keep.txt` and `!./cache/keep.txt` restore the file and its parent.
-Normalize dot segments before deciding to descend. The pattern `!**/keep.txt`
-alone does not reopen `cache/`. Backslash escapes and parent traversal are
-unsupported. Use word characters, spaces, dots, hyphens, slashes, `?`, `*` and
-simple bracket lists of ASCII letters, digits and underscores. Use `**` as a
-whole path component. Reject ambiguous expressions such as `foo+` and `[!a]`
-before staging because Buildah and Python disagree on their meaning. Nested
-ignore files are ordinary inputs. Explicitly exclude `.git` and nested caches
-when appropriate. Always stage the recipe, effective ignore file and their
-ancestors, even beneath excluded paths. Keep the rules unchanged for the
-builder to apply to `COPY` and `ADD`. Finish writing the private copy before
-hashing it. Verify the source against that fingerprint before handing the
-reservation to the worker.
+`!cache/keep.txt` and `!./cache/keep.txt` restore the file and its parent. Use
+UTF-8 without a byte-order mark and LF or CRLF endings. Start comments with `#`
+in column one. Leave rules unpadded. After an optional `!`, allow one leading
+`/` or `./` and one trailing slash. Refuse repeated separators and all other
+dot segments before staging. The pattern `!**/keep.txt` alone does not reopen
+`cache/`. Backslash escapes and parent traversal are unsupported. Use word
+characters, spaces, dots, hyphens, slashes, `?`, `*` and simple bracket lists
+of ASCII letters, digits and underscores. Use `**` as a whole path component.
+Reject ambiguous expressions such as `foo+` and `[!a]` before staging because
+Buildah and Python disagree on their meaning. Nested ignore files are ordinary
+inputs. Explicitly exclude `.git` and nested caches when appropriate. Always
+stage the recipe, effective ignore file and their ancestors, even beneath
+excluded paths. Keep the rules unchanged for the builder to apply to `COPY` and
+`ADD`. Finish writing the private copy before hashing it. Verify the source
+against that fingerprint before handing the reservation to the worker.
 
 Use `khufu.application.images.ImageWorker(owner, locks, timeout)` to bind the
 claimed worker, the ledger directory's `EnvironmentLocks` and the lock wait in

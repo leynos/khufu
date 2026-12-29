@@ -100,7 +100,7 @@ build qualification. Reuse those boundaries and keep archive handling out of
 scope.
 
 - Files: review the revised scope below before adding unrelated files.
-- Code: stop above the revised 2,920 net Python lines.
+- Code: stop above the revised 3,030 net Python lines.
 - Configuration: stop above 100 net lines.
 - Documentation: stop above 160 net lines, excluding ExecPlans.
 - Interface: stop if a second build engine or production extension point is
@@ -1438,3 +1438,45 @@ All 159 focused cases passed. After extracting the padding predicate, all 35
 recovery cases passed along with Ruff, ty, Pylint, Nose and staged CodeScene
 checks. Repeat full gates, hosted checks and installed qualification before
 completion.
+
+## Constrain ignore-file normalization
+
+Assessment 8177532787 on `6eecf60` identified two different selection failures.
+The lead approved 3,030 net Python lines for the parser and differential
+controls. The measured delta against `4733714` is 2,937 lines.
+
+Use the preceding rootless Podman probe with the four files `foo`, `#foo`,
+`bar` and `keep`. With a UTF-8 byte-order mark before `/foo`, direct image
+`09e8f44ebed942f4307016c11ba8c2f8f38fbeaf612364f05c6b08dc0998c47e` included all
+four. The previously staged image
+`a72da89a7f09205b870277d05a58110296c182c54cf2616235c6f8928a82ff0f` omitted
+`foo`. With a space before `#foo`, both exports omitted `#foo` but the old
+stage included it. Comparing only the exports would miss the incorrect
+fingerprint. Compare stage membership separately for every accepted case.
+
+Accept only column-one comments, unpadded patterns, one optional root marker
+and one optional trailing slash. Split at LF after translating CRLF. Keep the
+existing `!./cache/keep.txt` exception. Refuse the byte-order mark, padded
+comments, repeated separators and other dot segments. Never trim a line into a
+different instruction.
+
+The 30 direct builds covered marks before ordinary, absolute, comment and
+negated rules, space and tab padding, slash and dot variants, CRLF, embedded
+CR, duplicate exclusions and mixed exception ordering. The revised parser
+refused 17 inputs. In all 13 accepted cases, the selected files matched both
+the direct and staged exports. Each tag matched its ID file before removal. The
+probe removed its containers and tags and checked tag absence. The leased
+`race77f` directory records the rules, membership and image IDs. The SHA-256
+values for `live`, `final.txt` and `final-live` respectively are
+
+- `b78e7a669deae84b02d9b37e5907354ae9c0ab435a3faa33a6ff9f7e7db1e3cd`
+- `b2d7c21e5936c7d204b09b735dc1bb58921d810e2f892beef48ca2a8d5495c75`
+- `8be3943d91d961956b0fcabf9e4e82a02d290c263d8a2cfc99def7b5b9c214de`
+
+The parser accepted all 25 effective Episodic rules at `93d0a3b`. Neither
+Ghillie `bbdfa61` nor `fcd348b` supplied an effective ignore file. This checks
+rule compatibility only. The first refusal controls exposed 16 failures. The
+broader tests then caught a rejected leading `./` exception. After restoring
+that form all 188 focused tests passed. Ruff, ty, Pylint, Nose and staged
+CodeScene checks passed. Repeat full gates, installed consumer qualification
+and hosted checks for this revision.
