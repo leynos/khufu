@@ -948,3 +948,22 @@ failed all three injected parent faults. Removing the final sync failed the
 three retry sequences and the indeterminate outcome assertion. The change
 brings the net Python count against `90e6b98` to 2,571 lines. Full gates and
 hosted qualification remain pending.
+
+### Isolate directory refusal from snapshot refusal
+
+At `9ecdf9b7b71876d501b5f3d38315fdfb7c65112e` the nine gates passed with 974
+tests and seven snapshots. Hosted runs `52549890636` and `52549890562` passed.
+Assessment 8190223342 identified a remaining ambiguity. A foreign snapshot
+owner can mask a missing directory check.
+
+Within the existing 2,690-line limit, extend the storage tests. Start with a
+valid readable snapshot. Change only the private directory to mode 0755.
+Independently substitute a foreign owner only for the pinned directory in the
+metadata observation. Leave the file owner and permissions intact. For each
+defect require reads and writes to raise the storage refusal, verify identical
+snapshot bytes and restore the baseline. Verify the control edit would
+otherwise change the file. Run
+`uv run --locked pytest -q tests/test_profiles_storage_failures.py` and repeat
+in an isolated export with only the directory check removed. Require every new
+refusal case to fail. Restore the check and run all nine gates and hosted
+checks. If the mutant survives, withhold publication and revise the witness.
