@@ -1,6 +1,6 @@
 # 2.3.2. Export and import the qualified image into kind
 
-Status: In progress. PR #83 at `035c8e7` records durable cleanup intent and
+Status: In progress. PR #83 at `3d4bf25` records durable cleanup intent and
 acknowledges release only in the original publishing frame. The adapter uses an
 anonymous file. A lost publisher cannot prove all descendants have exited. The
 unresolved intent blocks further effects. Earlier named-file observations below
@@ -1287,3 +1287,27 @@ Scoped Ruff, ty, Pylint, DF12, Nose and CodeScene checks passed.
 
 This amendment uses 198 net Python lines for a cumulative 405 of 550. Repeat
 the full gates and installed qualification before advancing.
+
+### Installed archive qualification after the diagnostic amendment
+
+At `3d4bf25` all nine gates passed with 1,930 tests and ten snapshots. The
+staged tree `26ee599c76b04cf22ca912fad7a8882fcaae4ac7` supplied package
+`152eec1dda5148ab7a899e3f64ddf2952a2c2965`. The installed wheel SHA-256 was
+`4699e0e5c9c5083f6ca3954d4ece62b7053f78106dbdbd0b792a3402065eeb0d`. All 94
+files matched. Repeat the supervised warm export procedure above. The three
+probes verified anonymous archives with seven layers, nested guards, inode
+identity and durable cleanup on reopen.
+
+| Consumer revision                                   | Local image SHA-256                                                | Archive SHA-256                                                    |
+| --------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| Episodic `93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c` | `5f07476edf87cc59d68c461389ff03194e3bbea0f09d1205e95dfa4312deef83` | `5fa7499e845c3beeb2756caa6dcf82810d62f7c0f40016ace400bec75f1c3209` |
+| Ghillie `fcd348bb52c7dd934aeca7973ce43e4a443657ae`  | `fde08ed59b535ea7f5782df759f2173db50a40567b6abe33429a94631d475bf6` | `1338d896dafda8bc443c1002ccc8d3b0beba4886a5c0c2cbd3ba3ac1b137c6b6` |
+| Episodic `341e56ad06451a4de0db609b59e72045fc82ee04` | `c9158c0ca30b90a66d85790be737c8c961c5491d6f366b94e68245eba13e5051` | `69c23abb34139d65bf083f1bbb860421d8f1d386414f50701af76849011f69ba` |
+
+All three units exited zero. The first wrapper exited one at the final scratch
+check. A zero-byte uv lock remained. After verifying private ownership, inode
+and exclusive access, removing it left the directory empty. The later wrapper
+exited zero. Verified tags, stages and units were absent and base identities
+unchanged. These runs did not exercise kind, cold builds or release adoption.
+The bounded receipt SHA-256 is
+`f3fef6d084cf8a78d216bd8a6c67c6409cf46e6a1c4d76a25623bb3c85761bcb`.
