@@ -9,26 +9,50 @@ if typ.TYPE_CHECKING:
     from khufu.domain.ledger import Digest
 
 _MAX_ATTEMPT = 9999
-_RESULTS = frozenset({
-    "success",
-    "protocol",
-    "timeout",
-    "exit-code",
-    "signal",
-    "core-dump",
-    "watchdog",
-    "start-limit-hit",
-    "resources",
-    "oom-kill",
-    "exec-condition",
-})
+
+
+class Load(enum.StrEnum):
+    """Distinguish a known unit from a confirmed absence."""
+
+    PRESENT = "loaded"
+    ABSENT = "not-found"
+
+
+class Activity(enum.StrEnum):
+    """Only running or settled units have actionable evidence."""
+
+    RUNNING = "active"
+    IDLE = "inactive"
+    FAILED = "failed"
+
+
+class Outcome(enum.StrEnum):
+    """Closed outcome vocabulary retaining the original ledger spelling."""
+
+    SUCCESS = "success"
+    PROTOCOL = "protocol"
+    TIMEOUT = "timeout"
+    EXIT_CODE = "exit-code"
+    SIGNAL = "signal"
+    CORE_DUMP = "core-dump"
+    WATCHDOG = "watchdog"
+    START_LIMIT = "start-limit-hit"
+    RESOURCES = "resources"
+    MEMORY = "oom-kill"
+    CONDITION = "exec-condition"
+
+
+_RESULTS = frozenset(item.value for item in Outcome)
 
 
 class Start(enum.Enum):
     """Transport outcome, distinct from worker ownership."""
 
-    DENIED = enum.auto()
-    UNCERTAIN = enum.auto()
+    INVALID = "LOCAL_ARGUMENT"
+    DENIED = "ACCESS_DENIED"
+    UNCERTAIN = "NO_REPLY"
+    MANAGER_EXIT = "MANAGER_EXIT"
+    INVALID_RECEIPT = "INVALID_RECEIPT"
 
 
 @dc.dataclass(frozen=True, slots=True)
@@ -68,17 +92,6 @@ class Attempt:
             message = "invalid worker attempt"
             raise ValueError(message)
 
-    @property
-    def unit(self) -> str:
-        """Name this attempt, for example attempt.unit.
-
-        Returns
-        -------
-        str
-            Deterministic systemd service name.
-        """
-        return f"khufu-job-{self.job.value.hex()}-a{self.number}.service"
-
 
 @dc.dataclass(frozen=True, slots=True)
 class Stop:
@@ -100,10 +113,21 @@ class Stop:
 class Observation:
     """One manager read, with no authority derived from a name alone."""
 
-    load: str
-    active: str
-    result: str
+    load: Load
+    active: Activity
+    result: Outcome
     invocation: str
+
+    @property
+    def running(self) -> bool:
+        """Check the activity and manager outcome together.
+
+        Returns
+        -------
+        bool
+            True only for healthy running activity, independent of ownership.
+        """
+        return (self.active, self.result) == (Activity.RUNNING, Outcome.SUCCESS)
 
     def matches(self, identity: str | None) -> bool:
         """Check both sources, for example seen.matches(worker.invocation).
@@ -114,7 +138,7 @@ class Observation:
             Whether this observation identifies an owned invocation.
         """
         return (
-            self.load == "loaded"
+            self.load is Load.PRESENT
             and self.invocation == identity
             and valid_invocation(self.invocation)
         )
@@ -139,10 +163,10 @@ class Worker:
         """
         if seen is None:
             return Verdict.UNKNOWN
-        if seen.load != "not-found":
+        if seen.load is not Load.ABSENT:
             if not seen.matches(self.invocation):
                 return Verdict.ORPHAN
-            if (seen.active, seen.result) == ("active", "success") and not self.stop:
+            if seen.running and not self.stop:
                 return Verdict.LIVE
         return self._outcome()
 
@@ -156,11 +180,11 @@ class Worker:
         """
         if seen is None:
             return False
-        if seen.load == "not-found":
-            return self.denied or bool(self.invocation)
+        if seen.load is Load.ABSENT:
+            return self.denied or valid_invocation(self.invocation)
         if not seen.matches(self.invocation):
             return False
-        return self.stop is not None or seen.active in {"inactive", "failed"}
+        return self.stop is not None or seen.active in {Activity.IDLE, Activity.FAILED}
 
     def _outcome(self) -> Verdict:
         """Read terminal evidence independently of manager collection.
@@ -172,21 +196,48 @@ class Worker:
         """
         if self.denied:
             return Verdict.DENIED
+        if not valid_invocation(self.invocation):
+            return Verdict.UNKNOWN
         if self.stop is None or None in {self.stop.result, self.stop.status}:
             return Verdict.UNKNOWN
         return (
             Verdict.COMPLETE
-            if (self.stop.result, self.stop.status) == ("success", "0")
+            if (self.stop.result, self.stop.status) == (Outcome.SUCCESS, "0")
             else Verdict.STOPPED
         )
 
 
-def valid_invocation(identity: str) -> bool:
+@dc.dataclass(frozen=True, slots=True)
+class Invocation:
+    """A validated non-null service identity independent of its source."""
+
+    value: str
+
+    def __post_init__(self) -> None:
+        """Reject placeholders and noncanonical identity encodings.
+
+        Raises
+        ------
+        ValueError
+            The identity cannot authenticate a service.
+        """
+        if self.value == "0" * 32 or not re.fullmatch(r"[0-9a-f]{32}", self.value):
+            message = "invalid service identity"
+            raise ValueError(message)
+
+
+def valid_invocation(identity: object) -> typ.TypeGuard[str]:
     """Validate a manager identity, for example valid_invocation("0"*32) is false.
 
     Returns
     -------
-    bool
+    typ.TypeGuard[str]
         Whether a non-zero systemd identity is present.
     """
-    return identity != "0" * 32 and bool(re.fullmatch(r"[0-9a-f]{32}", identity))
+    if not isinstance(identity, str):
+        return False
+    try:
+        Invocation(identity)
+    except ValueError:
+        return False
+    return True

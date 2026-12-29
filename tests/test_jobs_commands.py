@@ -25,6 +25,7 @@ from khufu.console import main
 from khufu.domain.jobs import State
 from khufu.domain.ledger import Digest, Job
 from khufu.domain.submission import Receipt
+from tests.service_fixture import ABSENT_SERVICE, active_service
 from tests.submission_fixture import MANAGER, REQUEST, pending_job
 
 
@@ -38,10 +39,8 @@ def state(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> pathlib.Pa
         New ledger location with independent profile configuration.
     """
     from khufu.adapters.commands.supervision import UserServices
-    from khufu.domain.supervision import Observation
 
-    absent = Observation("not-found", "inactive", "success", "")
-    monkeypatch.setattr(UserServices, "inspect", mock.Mock(return_value=absent))
+    monkeypatch.setattr(UserServices, "inspect", mock.Mock(return_value=ABSENT_SERVICE))
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     monkeypatch.delenv("KHUFU_PROFILE", raising=False)
@@ -348,13 +347,13 @@ def test_prune_foreign_service(
 ) -> None:
     """Foreign or uninspectable services prevent deletion of terminal history."""
     from khufu.adapters.commands.supervision import UserServices
-    from khufu.domain.supervision import Attempt, Observation
+    from khufu.domain.supervision import Attempt
     from tests.submission_fixture import snapshot
 
     with ledger(state) as store:
         advance(store, job.job, State.CANCELLED)
     before = snapshot(state)
-    seen = Observation("loaded", "active", "success", "c" * 32) if code == 6 else None
+    seen = active_service("c" * 32) if code == 6 else None
     with mock.patch.object(UserServices, "inspect", return_value=seen) as read:
         result = _call(code, "jobs", "prune", "--job", _name(job))
     read.assert_called_once_with(Attempt(job.job))

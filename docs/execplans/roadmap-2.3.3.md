@@ -594,3 +594,20 @@ binary patch relative to the parent. Only the archive test and its plan changed
 between the two integration trees. Repeat the nine gates before publication.
 The ledger adapter files match the indexed v6 image predecessor `8812501`. No
 v7 layout is introduced here.
+
+### Integrating anonymous archive recovery
+
+Hosted lint-test 52470169341 and Act validation 52470169352 passed for
+`cfd31f394e9165b139f20847fe53486cf17511ee` before this integration. Integrated
+pull request 83 at `12b083fa07942eac173bcbeece312ac016151f75`. Kept its
+anonymous archive recovery guidance and appended the existing direct Helm
+ownership and preview sections intact. All parent and child test files matched
+their respective sources. The binary patch excluding docs against the new
+parent had the same SHA-256 as the previous patch against `a32ea41`,
+`e7a55928d343dfd4985bbb4985cdba550d3d5a683e36b7f95f0768a78b84af82`.
+
+On staged tree `6eba25caf8a3047803e1d59026a29dcbc4a103be`, `make duplication`
+passed with Nose 0.20.0. The eight-module command above with
+`tests/test_archive_stream.py tests/test_image_archive.py` appended passed 299
+tests in 28.92 seconds. See `/tmp/r85-12b083f-dup.out` and
+`/tmp/r85-12b083f-focused.out`. Full gates and fresh hosted checks are due.

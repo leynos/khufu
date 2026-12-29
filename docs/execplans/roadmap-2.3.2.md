@@ -952,3 +952,139 @@ warning. Across `archive_file.py`, `image_archive.py`, `archive_cleanup.py` and
 `test_archive_recovery.py`, missed lines fell from 66 of 523 to 26 of 601. This
 measurement omits unrelated modules. The full coverage gate remains pending.
 The recovery test file occupies 375 of 400 lines.
+
+### Review follow-up for replaced archive parents
+
+On `a32ea41`, moving the intact marked inode into another private directory at
+the original path left cleanup pending without recording the conflict. The
+following control failed with zero receipts before the repair and passed
+afterwards.
+
+```sh
+uv run --locked python -m pytest -q tests/test_archive_recovery.py -k replaced_parent --tb=short
+```
+
+The archive adapter now checks the open directory's scope before removal and
+routes a mismatch through the existing conflict handler. Two successive
+recovery attempts must preserve the inode and contents, retain the pending
+intent and produce exactly one conflict digest bound to that intent. The
+focused SlipCover command above passed 100 tests with the existing rewrite
+warning. Ruff, ty, Pylint, DF12, Nose and CodeScene passed scoped checks. The
+recovery test module now occupies 399 lines.
+
+The earlier installed wheel for `a32ea41` had SHA-256
+`7a7c904a67b25d1d40758a8823e9bb44370dd0812e20a038182861f2ab040155`. All 84
+package files matched the checkout and installation. Both restricted warm
+exports and reopened cleanup checks passed on that wheel. The repair changes
+the package and requires fresh installed evidence.
+
+### M4 amendment for descriptor-owned export
+
+PR 83 review 8177937055 identified a check-to-unlink race. A lock cannot
+exclude an uncooperative process under the same UID. Preserve the replacement
+invariant. Remove the named output entry from new exports so that closing the
+owned descriptor cannot remove a replacement. Keep pending historical named
+reservations conservative. Report a conflict without deleting an existing
+entry. Do not silently convert a legacy reservation into a successful import.
+
+The installed wheel for tree `cd477be1` had SHA-256
+`3dc1c0e9a693245c6f544ce9929f3bb87f7d4922f8bf9439ba42180b7cb90d09`. All 84
+package files matched and 100 installed cases passed. Both warm exports
+(Episodic `93d0a3b`, Ghillie `fcd348b`) reopened with cleanup evidence and
+unchanged base images. Repeat after changing the adapter.
+
+On 29 December 2026 rootless Podman 5.8.2 refused a procfs output path with
+status 125. Streaming stdout to an anonymous private file instead produced a
+verified 2,362,368-byte OCI archive. Cancellation closed the output but left
+Podman's internal scratch files in a dedicated temporary directory. The lease
+holds the probe under `anon83`. This is a separate cleanup obligation. Never
+scan or delete guessed entries in a shared temporary directory.
+
+1. Reproduce the replacement at the final unlink boundary in a private fixture.
+   Assert that the foreign bytes and inode survive. Include the same control
+   for recovery. Keep intent, outcome and conflict semantics for historical
+   records. An interrupted dispatch remains unknown after descriptor loss.
+2. Keep the existing private directory, lock and Cuprum boundary. Use an
+   unlinked read-write temporary inode. Stream binary stdout to it without
+   storing output in memory or passing it through textual observers. Refuse
+   observation hooks. Discard stderr privately. Latch short writes and errors,
+   drain to completion under the deadline and refuse partial output. Verify the
+   archive and rewind before use. Validate unsupported filesystems, full disks,
+   cancellation, worker death, competing names and closure on every exit.
+3. For the controlled import, hold the descriptor through the child's lifetime
+   and verify its process-specific procfs path against the open file before and
+   after dispatch. Never resolve to a filename or retry by pathname. Block live
+   qualification on actual kind, private Podman scratch containment and proof
+   of child lifetime across worker loss. No public API or schema change.
+
+Run the four focused suites before and after the amendment, then the nine
+standard gates and the installed witnesses above.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_archive_recovery.py tests/test_image_archive.py \
+  tests/test_image_receipts.py tests/test_job_recovery.py
+```
+
+If streaming cannot preserve bounded private output, stop before import and
+retain the unresolved intent. Roll back the adapter and its tests together with
+dispatch disabled. Do not re-enable deletion of uncertain entries.
+
+Review requires `O_TMPFILE | O_EXCL | O_RDWR` and zero links on both reserve
+and export. Disallow publication via procfs and named fallbacks. Distinguish
+anonymous inputs from legacy `archive-v1` in the intent digest while retaining
+the step and idempotency key. Close all writer duplicates and the original
+before completing cleanup. Test death before and after close. Neither a missing
+pathname nor a dead worker proves descendant exit. Record containment of Podman
+scratch separately on each installed run, including cancellations.
+
+### M4 descriptor qualification
+
+On 29 December 2026 the private late replacement control failed against the old
+removal path. A second control caught acknowledgement while the original
+descriptor was still open. Keep the pending intent through a rejected nested
+reservation and acknowledge only after close. The focused command above plus
+`tests/test_archive_stream.py` passed 105 cases. Staged CodeScene delta passed.
+
+The CPython 3.14.7 installed wheel for package tree
+`dd8e170a05c875e7739abde53d9a129979422d1e` matched all 84 files. Its SHA-256 was
+`0a9c19d3bba74cba3ef1d50a6faac97a5f71f065beeb7b9d74b0b7b10bbbd58b`. The lock
+digest was `8ba0c4abcdd325940dcbaf4c96265c10af4b1e45bf572407e38d342d4ee4954f`.
+The leased receipt `wheel83-guard.jBB0mL5V/RECEIPT` records both supervised
+warm exports and all seven independently verified layers per image.
+
+- Ghillie `fcd348b` produced 66,342,912 bytes with archive SHA-256
+  `4682bf2e9254b79015cd07475702ddcc0e5ebe1f6fd424eb9f4d253709ad7ebd`.
+- Episodic `93d0a3b` produced 116,431,360 bytes with archive SHA-256
+  `85928a2c12735cba5bad287ad994109cef514824932e08e3830505caa4dfb448`.
+
+Both held mode 0600 with zero links. Both refused premature resolution and
+nested publication, then reopened durable cleanup after descriptor closure.
+Private temporary directories were empty. No controlled tag, stage or service
+remained. Four base digests matched. Live kind import, child lifetime and
+interrupted Podman scratch containment remain unqualified.
+
+### M4 integration with supervised start and image recovery
+
+On 29 December 2026 the merge of `dcf2f6c` with PR 77 at `ae6c9108`, tree
+`3aefc48c31188a70da898b5604db7545aaccb4a8`, included PR 82 at `a64abae` and PR
+76 at `06b588a`. Preserve the owner-aware cancellation guard and typed service
+loss predicate. Check pending archive cleanup before image observations and
+retain the transaction's owner and history recheck. Preserve the domain
+decision on interruption and the explicit local start failure path.
+
+The opened-descriptor death case initially refused recovery because its fixture
+still supplied untyped service fields. Reuse `ABSENT_SERVICE` from the image
+tests. In an isolated copy, removing the archive guard made
+`test_interrupted[True]` return indeterminate before cleanup. The corrected
+candidate passed 205 focused cases, scoped Ruff formatting and lint, ty and
+Pylint.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_{archive_recovery,image_recovery,job_controls,job_recovery}.py \
+  tests/test_{job_recovery_sequences,supervision_replay,worker_supervision,stale_finalizer_witness}.py \
+  tests/test_{image_archive,archive_stream}.py --tb=short
+```
+
+Repeat the standard gates and installed qualification. Earlier wheel receipts
+cannot qualify this integrated package. Live kind import, child lifetime and
+Podman scratch containment remain open.

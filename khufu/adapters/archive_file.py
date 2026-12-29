@@ -7,7 +7,6 @@ may change during export and cannot authorize deletion.
 import contextlib
 import os
 import secrets
-import stat
 import typing as typ
 
 from khufu.domain.image_export import ImageMismatchError
@@ -54,7 +53,7 @@ def scope(root: int, path: Path, invocation: str, identity: str) -> Digest:
         For example, a recreated directory changes this commitment.
     """
     info = os.fstat(root)
-    prefix = f"{info.st_dev}:{info.st_ino}:{invocation}:{identity}:"
+    prefix = f"anonymous-v2:{info.st_dev}:{info.st_ino}:{invocation}:{identity}:"
     return Digest.of(prefix.encode() + os.fsencode(path))
 
 
@@ -72,7 +71,7 @@ def marker(fd: int) -> Digest:
 
 
 @contextlib.contextmanager
-def unnamed(root: int) -> cabc.Generator[int]:
+def unnamed(root: int, closed: cabc.Callable[[], None]) -> cabc.Generator[int]:
     """Create an unnamed archive before committing its identity.
 
     Yields
@@ -80,46 +79,27 @@ def unnamed(root: int) -> cabc.Generator[int]:
     int
         A descriptor that vanishes on process death before publication.
     """
-    fd = os.open(".", os.O_TMPFILE | os.O_RDWR, 0o600, dir_fd=root)
+    fd = os.open(".", os.O_TMPFILE | os.O_EXCL | os.O_RDWR, 0o600, dir_fd=root)
     try:
         os.setxattr(fd, _ATTRIBUTE, secrets.token_bytes(32), os.XATTR_CREATE)
         os.fsync(fd)
         yield fd
     finally:
         os.close(fd)
+        closed()
 
 
-def remove(root: int, name: str, expected: Digest) -> None:
-    """Remove a matching regular file or confirm prior deletion.
+def require_empty(root: int, name: str) -> None:
+    """Refuse an occupied slot without modifying the entry.
 
     Raises
     ------
     ImageMismatchError
-        For example, an unowned replacement occupies the reserved path.
+        For example, an old named archive remains after interruption.
     """
     try:
-        fd = os.open(name, os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=root)
+        os.stat(name, dir_fd=root, follow_symlinks=False)
     except FileNotFoundError:
         return
-    try:
-        info = os.fstat(fd)
-        if not all((
-            stat.S_ISREG(info.st_mode),
-            info.st_nlink == 1,
-            info.st_uid == os.geteuid(),
-            info.st_mode & 0o077 == 0,
-            marker(fd) == expected,
-            os.path.samestat(info, os.stat(name, dir_fd=root, follow_symlinks=False)),
-        )):
-            msg = "Archive ownership changed"
-            raise ImageMismatchError(msg)
-        os.unlink(name, dir_fd=root)
-        os.fsync(root)
-        try:
-            os.stat(name, dir_fd=root, follow_symlinks=False)
-        except FileNotFoundError:
-            return
-        msg = "Archive path occupied"
-        raise ImageMismatchError(msg)
-    finally:
-        os.close(fd)
+    msg = "Archive path occupied"
+    raise ImageMismatchError(msg)

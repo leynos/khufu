@@ -1,8 +1,7 @@
 """Coordinate execution and observation against existing durable job history.
 
-The observer never reserves the environment. The verified worker owns the
-mutation lock for its whole effect window and rechecks its durable identity
-after waiting, before handing control to the operation.
+Only the worker holds the mutation lock. It rechecks its durable identity
+after waiting and keeps the lock throughout the effect.
 """
 
 import contextlib
@@ -22,6 +21,7 @@ from khufu.domain.jobs import (
     pending_archive,
 )
 from khufu.domain.ledger import Job
+from khufu.domain.supervision import valid_invocation
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -29,10 +29,9 @@ if typ.TYPE_CHECKING:
     from khufu.domain import jobs, supervision
     from khufu.domain.image_receipts import ImageReceipt
     from khufu.domain.ledger import Digest
-    from khufu.domain.supervision import Worker
+    from khufu.ports import supervision as services
     from khufu.ports.ledger import LedgerReader
     from khufu.ports.mutation_lock import MutationLocks
-    from khufu.ports.supervision import ControlStore
 
 
 @dc.dataclass(frozen=True, slots=True)
@@ -94,7 +93,7 @@ def _wait(
         clock.sleep(min(remaining, 0.1))
 
 
-def _running_job(store: ControlStore, identity: Digest) -> Job:
+def _running_job(store: services.ControlStore, identity: Digest) -> Job:
     """Load an authorized job inside the mutation transaction.
 
     Returns
@@ -113,7 +112,7 @@ def _running_job(store: ControlStore, identity: Digest) -> Job:
     return job
 
 
-def _verified(store: ControlStore, owner: Worker) -> Job:
+def _verified(store: services.ControlStore, owner: supervision.Worker) -> Job:
     """Check the durable attempt, for example _verified(store, worker).
 
     Returns
@@ -128,7 +127,7 @@ def _verified(store: ControlStore, owner: Worker) -> Job:
     """
     identity = owner.attempt.job
     with store.transaction():
-        if not owner.invocation or store.worker(identity) != owner:
+        if not valid_invocation(owner.invocation) or store.worker(identity) != owner:
             raise TransitionError
         if store.cancelling(identity):
             raise TransitionError
@@ -137,9 +136,9 @@ def _verified(store: ControlStore, owner: Worker) -> Job:
 
 @contextlib.contextmanager
 def mutation(
-    store: ControlStore,
+    store: services.ControlStore,
     locks: MutationLocks,
-    owner: Worker,
+    owner: supervision.Worker,
     *,
     timeout: float,
 ) -> cabc.Generator[Job]:
@@ -175,7 +174,7 @@ class Observers:
 
     image: cabc.Callable[[ImageReceipt], ImageReceipt | None] | None = None
 
-    def gone(self, owner: Worker) -> bool:
+    def gone(self, owner: supervision.Worker) -> bool:
         """Check for verified loss outside the writer transaction.
 
         Returns
@@ -184,11 +183,11 @@ class Observers:
             Whether this service can no longer run effects.
         """
         if owner.stop or owner.denied:
-            return True
+            return settled(owner)
         seen = self.inspect(owner.attempt) if self.inspect else None
         if seen is None:
             return False
-        return _absent(owner, seen)
+        return owner.confirmed_loss(seen)
 
     def effect(self, intent: jobs.Intent) -> jobs.Observation | None:
         """Check the observation against the exact pending attempt.
@@ -211,23 +210,23 @@ class Observers:
         return change
 
 
-def _absent(owner: Worker, seen: supervision.Observation) -> bool:
-    """Distinguish a missing or inactive service from a replacement.
+def settled(owner: supervision.Worker) -> bool:
+    """Check durable terminal evidence, for example settled(claimed).
 
     Returns
     -------
     bool
-        True for manager collection or an inactive verified invocation.
+        True for explicit denial or a stop with a verified invocation.
     """
-    if seen.load == "not-found":
-        return True
-    return seen.matches(owner.invocation) and seen.active in {"inactive", "failed"}
+    return owner.denied or (
+        owner.stop is not None and valid_invocation(owner.invocation)
+    )
 
 
 def reconcile(
-    store: ControlStore,
+    store: services.ControlStore,
     job: Digest,
-    owner: Worker | None,
+    owner: supervision.Worker | None,
     observers: Observers,
 ) -> State:
     """Observe uncertain attempts, for example reconcile(db, job, owner, checks).
@@ -252,7 +251,7 @@ type _Evidence = tuple[jobs.Observation, ImageReceipt | None]
 
 
 def _observations(
-    store: ControlStore, job: Digest, run: jobs.Run, observers: Observers
+    store: services.ControlStore, job: Digest, run: jobs.Run, observers: Observers
 ) -> list[_Evidence]:
     """Collect typed observations without holding a SQLite writer reservation.
 
@@ -275,7 +274,7 @@ def _observations(
     return changes
 
 
-def _history_changed(store: ControlStore, job: Digest, run: jobs.Run) -> bool:
+def _history_changed(store: services.ControlStore, job: Digest, run: jobs.Run) -> bool:
     """Check that the receipt read belongs to the observed history.
 
     Returns
@@ -287,7 +286,7 @@ def _history_changed(store: ControlStore, job: Digest, run: jobs.Run) -> bool:
 
 
 def _pending_image(
-    store: ControlStore, job: Digest, intent: jobs.Intent
+    store: services.ControlStore, job: Digest, intent: jobs.Intent
 ) -> ImageReceipt | None:
     """Distinguish image reservations from legacy builds and unrelated effects.
 
@@ -310,7 +309,6 @@ def _evidence(
     -------
     _Evidence | None
         One verified pair or no authoritative observation.
-
     """
     if prior is None:
         change = observers.effect(intent)
@@ -343,7 +341,7 @@ def _confirmed(
 
 
 def _record_outcomes(
-    store: ControlStore, job: Digest, run: jobs.Run, changes: list[_Evidence]
+    store: services.ControlStore, job: Digest, run: jobs.Run, changes: list[_Evidence]
 ) -> jobs.Run:
     """Stop recording evidence at the first terminal transition.
 
@@ -362,9 +360,9 @@ def _record_outcomes(
 
 
 def _settle(
-    store: ControlStore,
+    store: services.ControlStore,
     job: Digest,
-    owner: Worker | None,
+    owner: supervision.Worker | None,
     run: jobs.Run,
 ) -> State:
     """Record the final decision in the same reservation as the evidence.

@@ -260,9 +260,13 @@ design.
 ```plaintext
 khufu/
   domain/          # Contract, Plan, Step, Check, Result, ownership rules
-  application/     # plan, submit, reconcile, collect, delete
+  application/     # plan, submit, reconcile, collect, delete, publish diagnostics
+    diagnostics.py # redact and serialize Event objects before sink dispatch
+    publication.py # publish_diagnostic returns the original outcome and sink acceptance
   ports/           # typed Protocol boundaries
+    diagnostics.py # DiagnosticSink for serialized, redacted observations
   adapters/
+    diagnostics.py # explicitly owned femtologging worker
     commands/      # cuprum catalogue and typed command builders
     cluster/       # the fixed kind/rootless Podman implementation
     helm/          # lock-aware direct Helm execution
@@ -658,10 +662,12 @@ drift after dispatch leaves the outcome unconfirmed. Read the receipt and its
 matching step history in one database snapshot to avoid combining observations
 from different commits.
 
-Podman builds and exports an archive to a unique temporary path; kind imports
-it into every scheduled node. The chart references exactly that qualified name
-and tag. Khufu removes temporary archives on success, failure, and
-cancellation, and records import results. Pull policy is `Never` for proven
+Podman builds and streams the export into an anonymous per-attempt temporary
+file. Kind receives the held descriptor through a process-local procfs path
+while importing it into every scheduled node. The chart references exactly that
+qualified name and tag. Khufu closes the archive descriptor on success,
+failure, and cancellation, and records import results. This does not establish
+cleanup of Podman's internal temporary files. Pull policy is `Never` for proven
 imported images where the chart allows it, otherwise an explicitly verified
 non-stale policy. A failed import never falls back to pulling a different image.
 

@@ -11,17 +11,12 @@ from khufu.adapters.ledger import ledger
 from khufu.application.jobs import recover
 from khufu.application.ledger import append
 from khufu.application.supervision import claim, finalize, supervise
+from khufu.domain import supervision as svc
 from khufu.domain.jobs import State
 from khufu.domain.ledger import Digest, Environment, Plan
 from khufu.domain.submission import Manager, Refusal, Request
-from khufu.domain.supervision import (
-    Accepted,
-    Attempt,
-    Observation,
-    Start,
-    Stop,
-    Verdict,
-)
+from khufu.domain.supervision import Accepted, Attempt, Start, Stop, Verdict, Worker
+from tests.service_fixture import ABSENT_SERVICE, active_service
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
@@ -32,8 +27,7 @@ _ID = "a" * 32
 _ENV = Digest(b"episodic")
 _OWNER = Manager(_ENV, 1001)
 _REQUEST = Request(Plan(Digest(b"image"), _ENV), ("run", "create"), Digest(b"key"))
-_ACTIVE = Observation("loaded", "active", "success", _ID)
-_ABSENT = Observation("not-found", "inactive", "success", "")
+_ACTIVE = active_service(_ID)
 
 
 class ManagerFixture:
@@ -44,7 +38,7 @@ class ManagerFixture:
         self.path = path
         self.owner: Manager | None = _OWNER
         self.reply: Start | Accepted = Start.UNCERTAIN
-        self.seen = _ABSENT
+        self.seen = ABSENT_SERVICE
         self.calls: list[Attempt] = []
 
     def probe(self, environment: Digest) -> Manager | None:
@@ -75,12 +69,12 @@ class ManagerFixture:
             assert state is State.QUEUED, "Worker ran before start"
         return self.reply
 
-    def inspect(self, attempt: Attempt) -> Observation:
+    def inspect(self, attempt: Attempt) -> svc.Observation:
         """Read a fixed observation for the selected attempt only.
 
         Returns
         -------
-        Observation
+        svc.Observation
             Selected service state.
         """
         assert attempt == self.calls[0], "Unexpected inspection"
@@ -157,7 +151,7 @@ def test_accepted_reply_and_collection(host: ManagerFixture) -> None:
         assert not finalize(store, attempt, _ID, other), "Different event replayed"
         missing = Stop(None, None, "c" * 32)
         assert not finalize(store, attempt, _ID, missing), "Overwrote result"
-        host.seen = _ABSENT
+        host.seen = ABSENT_SERVICE
     with ledger(host.path) as reopened:
         assert _launch(reopened, host) is Verdict.COMPLETE, "Collection erased outcome"
         assert len(host.calls) == 1, "Dispatched twice"
@@ -185,7 +179,7 @@ def test_lost_finalizer(host: ManagerFixture, claimed: Attempt) -> None:
     """A missing stop event and a partial one both preclude success."""
     attempt = claimed
     with ledger(host.path) as store:
-        host.seen = _ABSENT
+        host.seen = ABSENT_SERVICE
         assert _launch(store, host) is Verdict.UNKNOWN, "Guessed missing stop result"
         assert recover(store, attempt.job).state is State.INTERRUPTED, "Still running"
         partial = Stop(None, None, "e" * 32)
@@ -241,8 +235,6 @@ def test_late_reply_cannot_overwrite_worker(
         """
         host.calls.append(attempt)
         with ledger(host.path) as worker:
-            from khufu.domain.supervision import Worker
-
             with worker.transaction():
                 worker.save_worker(Worker(attempt, _ID))
             assert claim(worker, attempt, _ID, _ACTIVE), "Start not durable"
@@ -304,7 +296,9 @@ def test_failed_service_without_finalizer(
     host: ManagerFixture, claimed: Attempt
 ) -> None:
     """A failed unit owned by the worker must not leave the job running."""
-    host.seen = Observation("loaded", "failed", "signal", _ID)
+    host.seen = svc.Observation(
+        svc.Load.PRESENT, svc.Activity.FAILED, svc.Outcome.SIGNAL, _ID
+    )
     with ledger(host.path) as store:
         assert _launch(store, host) is Verdict.UNKNOWN, "Invented a service result"
         assert recover(store, claimed.job).state is State.INTERRUPTED, "Lost failure"
@@ -315,10 +309,8 @@ def test_failed_service_without_finalizer(
 
 def test_replacement_during_inspection(host: ManagerFixture, claimed: Attempt) -> None:
     """An old absence observation cannot interrupt the replacement attempt."""
-    from khufu.domain.supervision import Worker
-
     replacement = Worker(Attempt(claimed.job, 2), "f" * 32)
-    host.seen = _ABSENT
+    host.seen = ABSENT_SERVICE
     with ledger(host.path) as store:
         read = store.worker
 
@@ -345,20 +337,18 @@ def test_replacement_during_inspection(host: ManagerFixture, claimed: Attempt) -
 @pytest.mark.parametrize("recorded", [False, True])
 def test_claim_during_absence(host: ManagerFixture, *, recorded: bool) -> None:
     """A claim between inspection and reconciliation invalidates prior absence."""
-    from khufu.domain.supervision import Worker
-
     host.reply = Accepted(_ID) if recorded else Start.UNCERTAIN
-    host.seen = _ACTIVE if recorded else _ABSENT
+    host.seen = _ACTIVE if recorded else ABSENT_SERVICE
     with ledger(host.path) as store:
         assert _launch(store, host) is Verdict.UNKNOWN, "Unexpected initial claim"
         (attempt,) = host.calls
 
-        def delayed_absence(task: Attempt) -> Observation:
+        def delayed_absence(task: Attempt) -> svc.Observation:
             """Return the earlier observation only after a competing claim.
 
             Returns
             -------
-            Observation
+            svc.Observation
                 Absence before dispatch or claim.
             """
             with ledger(host.path) as worker:
@@ -366,7 +356,7 @@ def test_claim_during_absence(host: ManagerFixture, *, recorded: bool) -> None:
                     with worker.transaction():
                         worker.save_worker(Worker(task, _ID))
                 assert claim(worker, task, _ID, _ACTIVE), "Competing claim failed"
-            return _ABSENT
+            return ABSENT_SERVICE
 
         with mock.patch.object(host, "inspect", side_effect=delayed_absence):
             assert _launch(store, host) is Verdict.UNKNOWN, "Stale observation trusted"
@@ -386,7 +376,19 @@ def test_denial_without_inspection(host: ManagerFixture) -> None:
         host.seen = _ACTIVE
         assert _launch(reader, host) is Verdict.ORPHAN, "Foreign service accepted"
         assert not reader.history(attempt.job), "Foreign service caused a transition"
-        host.seen = _ABSENT
+        host.seen = ABSENT_SERVICE
         assert _launch(reader, host) is Verdict.DENIED, "Definite denial lost"
         assert recover(reader, attempt.job).state is State.FAILED, "Denial unresolved"
         assert len(host.calls) == 1, "Denied start retried"
+
+
+def test_null_claim(host: ManagerFixture) -> None:
+    """Even matching zero-valued receipts must leave the queued job untouched."""
+    null = "0" * 32
+    host.reply = Accepted(null)
+    host.seen = active_service(null)
+    with ledger(host.path) as store:
+        _launch(store, host)
+        (attempt,) = host.calls
+        assert claim(store, attempt, null, host.seen) is False, "Claimed null identity"
+        assert not store.history(attempt.job), "Null identity persisted a transition"
