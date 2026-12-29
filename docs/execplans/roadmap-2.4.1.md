@@ -1122,3 +1122,27 @@ with the original deadline. Its package tree is identical to the installed v8
 witness. The integrated comparison qualifies storage only. The separate
 projection increment must bind ordered checks to their reviewed declarations
 and source evidence.
+
+### Review amendment for complete source revisions
+
+Review 8189272834 identified that check planning accepts 40 or 64 lowercase
+hexadecimal characters but the frozen plan and stored validator accept only
+40. Design review confirmed these fields refer to a source object identifier.
+They are independent of Helm revisions. The lead approves 1,650 net Python
+lines, 23 non-plan files and 100 guide lines against `6424043` for alignment
+and its regression tests. No DDL, envelope or public command changes.
+
+- [ ] Share one pure domain predicate for all three boundaries. Preserve
+  every character in approvals and canonical bytes. Keep version 1 and schema
+  8. Earlier unpublished readers cannot read the longer identifiers. Document
+  that limit. Preserve a 40-character body and digest unchanged.
+- [ ] Exercise both lengths through planning, freezing, storage and reopened
+  reads. Distinguish two revisions with a common 40-character prefix and reject
+  stale grants. Reject nearby lengths, uppercase, non-hex, a final newline and
+  non-strings. Recompute the digest of malformed bodies to isolate reader
+  checks. Run `uv run --locked pytest -q tests/test_plan_storage.py` and the
+  focused plan and check cases above.
+- [ ] Mutate the three boundaries independently. Require truncation, prefix
+  approval and permissive read controls to fail. Requalify the installed
+  handover and the nine gates. If rolling back, retain longer bodies for a
+  compatible reader. Do not truncate or rewrite saved identities.
