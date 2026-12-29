@@ -112,7 +112,9 @@ class ControlStore(WorkerStore, JobIndex, typ.Protocol):
         """Restore a bounded request and its original key."""
         ...
 
-    def readiness_record(self, job: ledger.Job) -> tuple[ledger.Digest, bytes]:
+    def readiness_record(
+        self, job: ledger.Job
+    ) -> tuple[ledger.Digest, bootstrap.Identity]:
         """Read a bounded identity with matching inventory."""
         ...
 
@@ -134,7 +136,7 @@ class CreationStore(ControlStore, typ.Protocol):
         """Stream competing creation jobs until exhausted or closed."""
         ...
 
-    def save_readiness(self, job: ledger.Job, body: bytes) -> None:
+    def save_readiness(self, job: ledger.Job, target: bootstrap.Identity) -> None:
         """Bind the inventory digest to the immutable identity."""
         ...
 

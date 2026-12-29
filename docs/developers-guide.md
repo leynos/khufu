@@ -971,14 +971,28 @@ plan-body table. Migration preserves prior rows and does not invent creation
 evidence for legacy jobs. Creation requests use strict tables and foreign keys
 to bind a job to its environment and plan. They store a scoped key digest, the
 bounded name and canonical request bytes. SQLite byte-length constraints
-enforce name, request and identity limits on write. The reader filters name and
-request lengths before projection. `environment.restore` checks the stored
-request against the pinned canonical encoding before returning typed input.
+enforce name, request and identity limits on write. The adapter filters name,
+request and identity lengths before projection. Its
+`creation_records.restore_creation` checks the stored request against the
+canonical encoding of `environment.candidate`. The latter reconstructs the
+pinned topology from a typed name without asserting that the host is ready.
+
+Use `CreationFacts` only within the writer that will act on the evidence. The
+projection reports readiness and inventory for the environment separately from
+readiness, request and original creation scope for the job. The creation
+service checks both environment facts before streaming rival jobs. It closes
+the stream even on the first unresolved rival. Retention checks readiness when
+its row exists or when a successful job has either creation witness. A missing
+child must never erase the independent evidence.
 
 The readiness table records the originating job, environment, identity and
 resource digest. A table row alone does not establish that the current target
 is owned or ready. The application must verify live target identity and the
-claimed job before authorizing work.
+claimed job before authorizing work. The supervision ports carry a typed
+`bootstrap.Identity`. The domain derives its resource fingerprint with
+`identity_codec.resource`. The adapter verifies the digest against the stored
+body and decodes canonical bytes before returning an identity. The application
+then checks the registered request and any unpruned success history.
 
 After doctor admission, `creation_job.submit` shares manager checks and the
 single collision reread with regular submissions. Replay validates the stored

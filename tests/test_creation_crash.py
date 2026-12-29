@@ -15,7 +15,7 @@ from khufu.adapters.ledger import ledger
 from khufu.application import creation_job as creation
 from khufu.application import lifecycle, readiness
 from khufu.application.jobs import recover
-from khufu.domain import jobs
+from khufu.domain import bootstrap, jobs
 from khufu.domain import ledger as m
 from tests.submission_fixture import snapshot
 from tests.test_bootstrap import _SAMPLE
@@ -74,9 +74,9 @@ def _crash(root: Path, work: creation.Work, boundary: str) -> None:
             super().insert(record)
             reached(type(record).__name__)
 
-        def save_readiness(self, job: m.Job, body: bytes) -> None:
+        def save_readiness(self, job: m.Job, target: bootstrap.Identity) -> None:
             """Confirm the immutable record has been written."""
-            super().save_readiness(job, body)
+            super().save_readiness(job, target)
             reached("identity")
 
         def record(

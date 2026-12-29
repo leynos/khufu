@@ -4,7 +4,7 @@ import contextlib
 import typing as typ
 
 from khufu.adapters.ledger_schema import bind_digest, restore_digest
-from khufu.domain import environment
+from khufu.domain import bootstrap, environment, identity_codec
 from khufu.domain import ledger as m
 from khufu.domain.submission import Request
 from khufu.ports.supervision import CreationFacts
@@ -12,6 +12,50 @@ from khufu.ports.supervision import CreationFacts
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
     import sqlite3
+
+
+MAX_NAME_BYTES = 49
+MAX_CREATION_BYTES = 16_384
+
+
+def _bounded(value: bytes, limit: int) -> bool:
+    """Check the stored type and byte cap before decoding.
+
+    Returns
+    -------
+    bool
+        For example, an empty body always fails.
+    """
+    return type(value) is bytes and 1 <= len(value) <= limit
+
+
+def restore_creation(name: bytes, body: bytes) -> environment.Creation:
+    """Recover public inputs without treating replay as a fresh host check.
+
+    Returns
+    -------
+    Creation
+        For example, restore_creation(b"preview", frozen.encoding) retains the name.
+
+    Raises
+    ------
+    ValueError
+        If the stored body is malformed or the candidate has changed.
+    InvalidEnvironmentError
+        For a malformed name.
+    """
+    if not _bounded(name, MAX_NAME_BYTES) or not name.isascii():
+        msg = "Invalid environment identifier"
+        raise environment.InvalidEnvironmentError(msg)
+    if not _bounded(body, MAX_CREATION_BYTES):
+        msg = "Invalid creation body"
+        raise ValueError(msg)
+    # The single supported topology lets us compare without parsing stored JSON.
+    creation = environment.candidate(name.decode("ascii"))
+    if body != creation.encoding:
+        msg = "Unexpected creation body"
+        raise ValueError(msg)
+    return creation
 
 
 def _scope(job: m.Job, operation: tuple[str, str]) -> bytes:
@@ -95,8 +139,8 @@ class CreationRecords:
                     identity,
                     env,
                     plan,
-                    environment.MAX_NAME_BYTES,
-                    environment.MAX_CREATION_BYTES,
+                    MAX_NAME_BYTES,
+                    MAX_CREATION_BYTES,
                 ),
             ).fetchone()
             # Only same-environment resume keys may coexist with the original.
@@ -114,7 +158,7 @@ class CreationRecords:
             ).fetchall()
         if row and aliases == [(1, 1, row[2])]:
             try:
-                return environment.restore(row[0], row[1]), restore_digest(row[2])
+                return restore_creation(row[0], row[1]), restore_digest(row[2])
             except ValueError:
                 pass
         msg = "invalid creation reference"
@@ -165,8 +209,9 @@ class CreationRecords:
             ).fetchone()
         return CreationFacts(*map(bool, row))
 
-    def save_readiness(self, job: m.Job, body: bytes) -> None:
+    def save_readiness(self, job: m.Job, target: bootstrap.Identity) -> None:
         """Insert once, for example after registering the inventory digest."""
+        body = identity_codec.encode(target)
         with self._creation_writer() as db:
             db.execute(
                 "INSERT INTO readiness VALUES (?,?,?,?)",
@@ -178,13 +223,13 @@ class CreationRecords:
                 ),
             )
 
-    def readiness_record(self, job: m.Job) -> tuple[m.Digest, bytes]:
+    def readiness_record(self, job: m.Job) -> tuple[m.Digest, bootstrap.Identity]:
         """Read one bounded record with a matching inventory entry.
 
         Returns
         -------
-        tuple[m.Digest, bytes]
-            The inventory digest and canonical identity candidate.
+        tuple[m.Digest, bootstrap.Identity]
+            The inventory digest and verified creation identity.
 
         Raises
         ------
@@ -205,4 +250,10 @@ class CreationRecords:
             ).fetchone()
         if row is None:
             raise m.LedgerReferenceError
-        return restore_digest(row[0]), row[1]
+        digest, body = restore_digest(row[0]), row[1]
+        if m.Digest.of(body) != digest:
+            raise m.LedgerReferenceError
+        try:
+            return digest, identity_codec.decode(body)
+        except ValueError:
+            raise m.LedgerReferenceError from None

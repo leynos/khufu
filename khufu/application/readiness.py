@@ -3,7 +3,7 @@
 import typing as typ
 
 from khufu.application import jobs as history
-from khufu.domain import bootstrap, identity_codec, jobs
+from khufu.domain import bootstrap, jobs
 from khufu.domain import ledger as m
 from khufu.domain import submission as policy
 from khufu.domain.submission import Request
@@ -100,12 +100,8 @@ def verified(store: ControlStore, identity: m.Digest) -> bootstrap.Identity:
     if job is None:
         raise m.LedgerReferenceError
     creation, key = registered(store, job)
-    digest, body = store.readiness_record(job)
-    try:
-        target = identity_codec.decode(body)
-    except ValueError:
-        raise m.LedgerReferenceError from None
-    if (target.request, m.Digest.of(body)) != (creation, digest):
+    digest, target = store.readiness_record(job)
+    if target.request != creation:
         raise m.LedgerReferenceError
     if store.control(identity) != "pruned":
         _success(store, job, key, digest)

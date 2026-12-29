@@ -118,9 +118,7 @@ def submit(
     if type(creation) is not Creation or type(key) is not m.Digest:
         return policy.Refusal.LEDGER_INTEGRITY
     try:
-        frozen = environment.restore(
-            creation.environment_id.encode("ascii"), creation.encoding
-        )
+        frozen = environment.candidate(creation.environment_id)
     except AttributeError, TypeError, ValueError:
         return policy.Refusal.LEDGER_INTEGRITY
     if frozen != creation:
@@ -260,9 +258,8 @@ async def complete(
             _pending(store, job, work)
         observations = await source.observe(work.owner)
         identity = bootstrap.confirm_agreement(work.creation, *observations)
-        body = identity_codec.encode(identity)
         with store.transaction():
-            return _record(store, job, work, body)
+            return _record(store, job, work, identity)
 
 
 def _pending(
@@ -291,7 +288,7 @@ def _pending(
 
 
 def _record(
-    store: supervision.CreationStore, job: m.Job, work: Work, body: bytes
+    store: supervision.CreationStore, job: m.Job, work: Work, target: bootstrap.Identity
 ) -> bootstrap.Identity:
     """Publish only a complete result for this single open intent.
 
@@ -301,9 +298,9 @@ def _record(
         The verified readback pending commit.
     """
     run, effect = _pending(store, job, work)
-    digest = m.Digest.of(body)
+    digest = identity_codec.resource(target)
     store.insert(m.Inventory(digest, job.environment))
-    store.save_readiness(job, body)
+    store.save_readiness(job, target)
     observed = readiness.outcome(effect, digest)
     run = job_history.record_change(store, job.job, run, observed)
     job_history.record_change(store, job.job, run, jobs.State.SUCCEEDED)

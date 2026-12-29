@@ -778,3 +778,43 @@ claim check instead. CodeScene flagged the larger intent method. Extract the
 admission decision into the creation service's private availability check. Both
 checks passed on revision. This step uses 61 net Python lines, leaving 319 for
 the remaining two steps. The full gates remain separate.
+
+### Review step 2 on 29 December 2026
+
+At `70539fb` the 265 creation tests passed. A new readback test then exposed
+raw identity bytes at the port. The SQLite adapter now handles bounded request
+reconstruction, identity encoding and decoding and stored digest verification.
+The domain constructs the pinned candidate and defines the inventory digest
+over the unchanged canonical identity. The application still verifies the
+request and the committed history. Neither the schema nor its version changed.
+
+Use a leased index export and run the following in a locked Python 3.14
+environment. Copy the tests outside the checkout for the installed run.
+
+```sh
+uv build --wheel --no-sources --python 3.14 --out-dir "$r/dist"
+UV_PROJECT_ENVIRONMENT="$r/env" uv sync --locked --no-install-project
+uv pip install --no-deps --python "$r/env/bin/python" "$r"/dist/*.whl
+cd "$r/run"
+"$r/env/bin/python" -m pytest --import-mode=importlib -q tests/test_creation*.py tests/test_bootstrap.py \
+  tests/test_identity_codec.py --tb=line
+```
+
+All 362 cases passed both in the worktree and against the installed wheel. All
+119 package files matched the wheel and tree
+`0d2f080469f7950150af632a0c0c757e8fe795ab`. The wheel SHA-256 was
+`335fae234e3baf8dd0fbe3d39b4c8950a424b1858da38129c16d8eb906603d1b`. The earlier
+installed wheel from tree `9e0c70ce` wrote a version 9 success. The new
+installation read its preview identity with unchanged logical snapshot, schema
+marker and valid foreign keys. Remove the private fixture after checking.
+
+An early size mutation survived because the oversized fixture's digest was
+wrong. Bind inventory to the oversized bytes so only the SQL projection limit
+protects the decoder. Removing that limit, the resource digest check, request
+binding, canonical comparison or creation body comparison each failed the
+corresponding test. All 48 focused cases passed after restoration. Receipts are
+in `coverage89.4KiTzO4a/arch2` and the adjacent `arch2-mut2.log`.
+
+Step 2 adds 90 net Python lines and 14 net guide lines. The two steps use 151
+of 380 net Python lines. Focused Ruff, ty, Pylint, DF12 lint, Nose and
+CodeScene passed. The full gates remain separate.

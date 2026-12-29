@@ -68,13 +68,13 @@ def test_duplicate_readiness(tmp_path: Path) -> None:
         body = identity_codec.encode(other)
         assert other != confirmed, "No replacement"
         with pytest.raises(m.LedgerError, match="creation transaction required"):
-            store.save_readiness(job, body)
+            store.save_readiness(job, other)
 
         def replace_receipt() -> None:
             """Try to store a second identity after inserting its inventory."""
             with store.transaction():
                 store.insert(m.Inventory(m.Digest.of(body), job.environment))
-                store.save_readiness(job, body)
+                store.save_readiness(job, other)
 
         with pytest.raises(m.LedgerError, match="creation transaction failed"):
             replace_receipt()
@@ -165,3 +165,60 @@ def test_boolean_reply(tmp_path: Path) -> None:
         assert run.state is jobs.State.RUNNING, "Settled an invalid reply"
         assert lifecycle.unresolved(run), "Lost the committed intent"
         assert len(store.events(owner.attempt.job)) == 1, "Spurious outcome"
+
+
+def test_typed_readback(tmp_path: Path) -> None:
+    """The port must return a verified identity and its inventory reference."""
+    identity = _success(tmp_path)
+    with ledger(tmp_path) as store:
+        expected = readiness.read(store, identity)
+        job = store.lookup(m.Job, identity)
+        assert job is not None, "Missing finished job"
+        with store.transaction():
+            digest, restored = store.readiness_record(job)
+        assert restored == expected, "Stored representation crossed the port"
+        assert digest == m.Digest.of(identity_codec.encode(expected)), "Digest drift"
+        changed = dc.replace(expected, container="f" * 64)
+        body = identity_codec.encode(changed)
+        assert changed != expected, "No substitution"
+        with closing(sqlite3.connect(tmp_path / "ledger.db")) as db, db:
+            replacement = db.execute("UPDATE readiness SET identity=?", (body,))
+            assert replacement.rowcount == 1, "Missing receipt"
+        before = snapshot(tmp_path)
+        with pytest.raises(m.LedgerReferenceError), store.transaction():
+            store.readiness_record(job)
+        assert snapshot(tmp_path) == before, "Corrupt evidence repaired implicitly"
+
+
+@pytest.mark.parametrize("foreign", [True, False])
+def test_matching_digest(tmp_path: Path, *, foreign: bool) -> None:
+    """A matching inventory digest cannot rescue invalid or foreign evidence."""
+    identity = _success(tmp_path)
+    with ledger(tmp_path) as store:
+        target = readiness.read(store, identity)
+        assert lifecycle.prune(store, identity), "Retained history could mask fault"
+        assert readiness.read(store, identity) == target, "Missing retained identity"
+        sibling = dc.replace(target.request, environment_id="sibling")
+        body = identity_codec.encode(dc.replace(target, request=sibling))
+        if foreign:
+            assert identity_codec.decode(body).request == sibling, "Invalid sibling"
+        else:
+            body = identity_codec.encode(target) + b" "
+        digest = m.Digest.of(body).value
+        with closing(sqlite3.connect(tmp_path / "ledger.db")) as db, db:
+            db.execute("PRAGMA foreign_keys=ON")
+            db.execute(
+                "INSERT INTO inventories SELECT ?,environment"
+                " FROM readiness WHERE job=?",
+                (digest, identity.value),
+            )
+            changed = db.execute(
+                "UPDATE readiness SET identity=?,resource=? WHERE job=?",
+                (body, digest, identity.value),
+            )
+            assert changed.rowcount == 1, "Missing replacement"
+            assert not db.execute("PRAGMA foreign_key_check").fetchall(), "Bad binding"
+        before = snapshot(tmp_path)
+        with pytest.raises(m.LedgerReferenceError):
+            readiness.read(store, identity)
+        assert snapshot(tmp_path) == before, "Read changed retained records"
