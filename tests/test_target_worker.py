@@ -9,11 +9,14 @@ import pytest
 from khufu.adapters.ledger import ledger
 from khufu.adapters.mutation_lock import EnvironmentLocks
 from khufu.application import target as verification
+from khufu.domain import bootstrap as b
+from khufu.domain import identity_codec as codec
 from khufu.domain.jobs import TransitionError
 from khufu.ports.mutation_lock import LockBusyError
 from khufu.schemas.envelope import Failure
 from tests.rejected_effect import assert_rejected
 from tests.submission_fixture import ENV, snapshot
+from tests.test_identity_codec import _changes
 from tests.test_job_controls import queued as queued
 from tests.test_job_controls import running as running
 from tests.test_target_verification import _LIVE, _RECORDED
@@ -153,3 +156,45 @@ def test_interrupted_effect(tmp_path: Path, worker: verification.TargetWorker) -
         worker.dispatch(store, _RECORDED, lambda: _LIVE, effect)
     with EnvironmentLocks(tmp_path).hold(ENV, 0):
         effect.assert_called_once_with(_RECORDED)
+
+
+def test_decoded_admission(tmp_path: Path, worker: verification.TargetWorker) -> None:
+    """A decoded receipt may reach one controlled command after two fresh reads."""
+    identity = codec.decode(codec.encode(_RECORDED.identity))
+    target = dc.replace(_RECORDED, identity=identity)
+    read = mock.Mock(return_value=_LIVE)
+    command = mock.Mock(return_value=None)
+    with ledger(tmp_path) as store:
+        result = worker.dispatch(store, target, read, command)
+    assert result is None, "Decoded identity was refused"
+    assert read.call_count == 2, "Skipped a live observation"
+    command.assert_called_once_with(target)
+    assert command.call_args.args[0] is target, "Substituted dispatch target"
+
+
+@pytest.mark.parametrize(
+    "replacement",
+    _changes(),
+    ids=["node", "engine", "image", "manifest", "endpoint", "ca", "uid"],
+)
+def test_decoded_replacement(
+    tmp_path: Path, worker: verification.TargetWorker, replacement: b.Observation
+) -> None:
+    """A coherent replacement between samples cannot authorize an effect."""
+    identity = codec.decode(codec.encode(_RECORDED.identity))
+    target = dc.replace(_RECORDED, identity=identity)
+    changed = dc.replace(_LIVE, node=replacement)
+    assert changed.environment_id == identity.request.environment_id, "Changed name"
+    assert changed.fingerprint == identity.request.fingerprint, "Changed plan"
+    before = snapshot(tmp_path)
+    refused = verification.guard(target, lambda: changed)
+    assert isinstance(refused, Failure), "Guard admitted a replacement"
+    assert refused.exit == 6, "Unexpected guard classification"
+    read = mock.Mock(side_effect=[_LIVE, changed])
+    command = mock.Mock(return_value=None)
+    with ledger(tmp_path) as store:
+        result = worker.dispatch(store, target, read, command)
+    assert result == refused, "Worker lost the guard failure"
+    assert read.call_count == 2, "Did not reach replacement"
+    command.assert_not_called()
+    assert snapshot(tmp_path) == before, "Refusal changed the ledger"

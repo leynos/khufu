@@ -465,3 +465,26 @@ schema change, real client operation, public wiring or host qualification is
 included. A qualified creation receipt, live observation and the remaining
 consumer checks are still required. To roll back, revert the controlled entry
 and its tests together. No stored records need conversion.
+
+### Decoded identity at the worker boundary
+
+The merge of PR 80 `f41b5b56661ddf00df0e1cf7cf04364fdddd4e11` into
+`be4f5590d94deab3c399f24ed3650a7b8e485b18` supplied the canonical identity
+codec. The staged merge tree was `2c8f37a4a0d5263dd42729f40d6e3c5bc151cce4`.
+The worker tests reuse the seven coherent replacement observations from the
+codec tests. A decoded identity authorized one controlled command after two
+matching reads. Keeping the environment and fingerprint fixed, each node,
+engine, image, manifest, endpoint, CA or namespace UID replacement produced
+exit 6 at the guard. Introducing that replacement only on the second worker
+sample gave the same refusal, no dispatch and an unchanged ledger.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_target_worker.py tests/test_target_verification*.py \
+  tests/test_target_dispatch.py tests/test_identity_codec.py --tb=short
+```
+
+All 143 cases passed. In an isolated copy, removing the second read failed all
+eight new cases. Removing the identity recheck failed all seven replacement
+cases while the matching case still passed. Focused Ruff, ty, Pylint, DF12
+lint, Nose and CodeScene checks passed. This exercises the decoded value in
+memory. Storage, live authentication and host qualification remain outstanding.
