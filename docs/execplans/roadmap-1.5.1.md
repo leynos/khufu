@@ -799,3 +799,15 @@ matched their originals byte for byte. With both relative and absolute Ghillie
 roots, the revised witness exited zero after checking both applications and all
 three refusal cases. This establishes installed discovery only. No cluster or
 image build was involved.
+
+### Recheck the protocol parent
+
+After integrating `a94d5fa`, all nine gates passed on `ed6d7c47` with 867 tests
+and five snapshots. The CPython 3.14.7 wheel SHA-256 was
+`5eaad8a5336475266edb6b7245bcf58ddac8e2a0f7e6bad6a77de5a7db4e0a36`. All 23
+package files matched. The pinned archives passed discovery and three refusals
+with mixed, absolute and relative roots. All six altered bindings escaped the
+old witness and failed the revised one. Both invalid link controls failed.
+Restored fixtures matched and cleanup completed. The receipt SHA-256 was
+`48cef8f1840deb9e4003486bc9d03a7cdac22bf01990ba9e11ad7d83b38b3cb7`. The open
+parent still requires qualification after landing.
