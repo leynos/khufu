@@ -45,8 +45,8 @@ deployment, logging, cancellation or release claims.
 
 ## Tolerances (exception triggers)
 
-Measure staged additions minus deletions against `d2ac7a2` with
-`git diff --cached --numstat d2ac7a2`. Exclude ExecPlans. Allow 480 code lines.
+Measure staged additions minus deletions against `0675b29` with
+`git diff --cached --numstat 0675b29`. Exclude ExecPlans. Allow 504 code lines.
 The original 420 left one line after integration. The review identified two
 missing verification obligations. Retain the 419 lines and allow 20 for the
 Episodic release vector, 30 for generated invalid names and 11 contingency.
@@ -281,3 +281,19 @@ trailing parent. The following focused command passed 42 cases.
 In separate exports, removing the single-root requirement failed one case.
 Omitting the spelling comparison failed six. Ignoring parent components failed
 two. No live filesystem access or new command was introduced.
+
+### Reconciliation after review 6543428053
+
+The lead missed the earlier 480-line threshold when expanding the path checks.
+Against the integrated parent `0675b29`, the total at `875b294` is 504 net code
+and test lines, 27 guide lines and zero configuration lines. The lead accepts
+the 24-line overrun for the independent path checks and the formatted
+regression cases. Keep this as the new ceiling. Removing those cases would lose
+the observed failures above.
+
+All nine gates passed, including 502 tests. Both
+[hosted lint and tests](https://github.com/leynos/khufu/actions/runs/52504207003)
+and
+[workflow validation](https://github.com/leynos/khufu/actions/runs/52504207089)
+passed. CodeScene found no issues against the parent. The reviewer confirmed
+the fix in discussion 5084843692. Repeat qualification after #60 lands.
