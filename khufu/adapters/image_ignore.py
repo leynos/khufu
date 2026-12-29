@@ -16,13 +16,15 @@ if typ.TYPE_CHECKING:
     from khufu.domain.images import Inputs
 
 
-def rules(root: Path, settings: Inputs, read: cabc.Callable[[Path], bytes]) -> bytes:
+def rules(
+    root: Path, settings: Inputs, read: cabc.Callable[[Path], bytes]
+) -> tuple[bytes, tuple[str, ...]]:
     """Apply observed Podman 5.8.2 precedence with an explicit recipe.
 
     Returns
     -------
-    bytes
-        The first effective ignore file, or empty rules.
+    tuple
+        Effective rules and the control paths required by the builder.
 
     Raises
     ------
@@ -44,8 +46,8 @@ def rules(root: Path, settings: Inputs, read: cabc.Callable[[Path], bytes]) -> b
             msg = "Unexpected ignore link"
             raise ValueError(msg)
         if path.exists():
-            return read(path)
-    return b""
+            return read(path), (settings.recipe, name)
+    return b"", (settings.recipe,)
 
 
 def patterns(content: bytes) -> list[tuple[bool, str, re.Pattern[str]]]:
@@ -67,7 +69,13 @@ def patterns(content: bytes) -> list[tuple[bool, str, re.Pattern[str]]]:
         if not line or line.startswith("#"):
             continue
         pattern = line.removeprefix("!").strip("/")
-        if any((not pattern, "\\" in pattern, ".." in pattern.split("/"))):
+        if any((
+            not pattern,
+            "[!" in pattern,
+            "[^" in pattern,
+            "\\" in pattern,
+            ".." in pattern.split("/"),
+        )):
             msg = "Unsupported ignore rule"
             raise ValueError(msg)
         pattern = str(PurePosixPath(pattern))

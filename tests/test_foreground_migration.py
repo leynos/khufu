@@ -59,6 +59,9 @@ def test_mode_upgrade(tmp_path: Path, staged: frozen.Frozen, version: int) -> No
         assert receipt == expected, "Image evidence changed"
     with read_ledger(root) as observer:
         assert observer.execution_mode(graph.JOB) is None, "Guessed legacy ownership"
+        observed = observer.image_receipt(graph.JOB, graph.STEP, staged.plan.attempt)
+        assert observed == expected, "Observer lost migrated image evidence"
+        assert not hasattr(observer, "save_image"), "Observer has write access"
 
 
 def test_invalid_mode(tmp_path: Path) -> None:

@@ -472,7 +472,9 @@ user records.
 - [x] Reviewed the verified predecessor runtime and incorporated independent
   design review before the planning checkpoint.
 - [x] 2026-12-27 16:12 UTC. EP-M1 implemented and verified with focused
-  tests and managed witness. Repository gates remain pending.
+  tests and managed witness. The gate receipts follow below.
+- [x] Record the gates for `dc67787` and integrate `a587dc6` locally.
+- [ ] Repeat full gates and hosted checks after integration.
 - [ ] EP-M2. Verify loss and report semantics.
 - [ ] EP-M3. Qualify real sessions and the integrated report.
 
@@ -611,3 +613,38 @@ This candidate uses 414 net Python lines and 28 guide and design lines against
 `46b9e81`. The installed tests establish migration and selection only. They do
 not establish foreground execution, consumer parity, report semantics or
 qualification of the pending predecessor fixes.
+
+### EP-M1 assessment 8174220624 and image integration
+
+Published head `dc67787ca009436bbfe22f309d1674e5912466c6` passed the nine local
+gates with 1,277 tests and eight snapshots. The isolated suite passed 80 tests.
+[CI](https://github.com/leynos/khufu/actions/runs/52156525797)
+and [Act Validation](https://github.com/leynos/khufu/actions/runs/52156525801)
+passed on that head. These results precede the integration below.
+
+Merged the image predecessor `a587dc6383efc86403be3039caa5758750542a59`
+locally. Retain the version 7 mode table and the read-only image queries on the
+same observer. Both upgrade cases now check the receipt through a new read-only
+connection and require the writer method to be absent. Removing `ImageQueries`
+from the reader in an isolated copy failed both cases at
+`observer.image_receipt`. The version 3 path expects no receipt. Version 6
+retains its confirmed identity alongside the cancellation and worker history.
+
+Repeated the offline installation procedure above with
+`tests/test_image_recovery.py` added to the pytest arguments. Test tree
+`cacd259636290b12811b3c1588f9ceb03d8bcda7` produced wheel SHA-256
+`789a8dd084ed40839bad8f1b80f20897914f13516e64f352c7f5988036c2dbdc`. All 88
+isolated tests passed on CPython 3.14.7. These include the concurrent receipt
+and history snapshot, required files below ignored directories, ambiguous class
+refusal and preservation of uncertain dispatch after a missing image ID. Ruff
+and ty passed on the merged reader and receipt and migration tests. The
+CodeScene delta was clean. The comparison with `a587dc6` uses 417 net Python
+lines.
+
+Foreground execution stays disabled. Submission still refuses an unavailable
+manager before replay. EP-M2 must address replay across manager changes,
+ownership, locking, loss and cancellation before enabling mutations. The open
+PR 82 controls at `e81c33a365ec3f5c7216be62c117928d68c629a6` are absent from
+both parents. Repeat migration checks after they land. EP-M3 still requires a
+real manager-absent host, the managed control and integrated consumer and
+report evidence.

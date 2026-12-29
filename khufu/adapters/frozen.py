@@ -12,15 +12,16 @@ import uuid
 
 from khufu.adapters import image_ignore, image_snapshot
 from khufu.adapters.commands import images
+from khufu.adapters.image_declaration import argument_digest, local_tag
 from khufu.domain.images import (
     BuildFailedError,
     ImagePlan,
     Inputs,
     StaleBuildError,
-    fingerprint,
 )
 
 if typ.TYPE_CHECKING:
+    import collections.abc as cabc
     from pathlib import Path
 
 
@@ -60,6 +61,12 @@ class Frozen:
             msg = "Build reservation changed"
             raise StaleBuildError(msg)
         settings = self.plan.parameters
+        if (self.plan.name, self.plan.argument_digest) != (
+            local_tag(self.plan.nonce),
+            argument_digest(settings),
+        ):
+            msg = "Build declaration changed"
+            raise StaleBuildError(msg)
         actual = (
             image_snapshot.digest(self.source, settings, staged=False),
             image_snapshot.digest(self.stage, settings, staged=True),
@@ -76,19 +83,25 @@ class Frozen:
         str
             Canonical image ID.
 
+        Input or ID reads propagate OSError. Invalid process settings and
+        status propagate ValueError. An unconfirmed ID raises RuntimeError.
+
         Raises
         ------
         StaleBuildError
             The reservation already holds a result or the stage changed.
         BuildFailedError
             Podman returned a definite non-zero status.
+
         """
-        command = images.image_build(self.plan, self.stage)
         iid = self.stage.parent / "iid"
         if os.path.lexists(iid):
-            raise StaleBuildError
+            msg = "Build reservation already contains an identity"
+            raise StaleBuildError(msg)
         before = image_snapshot.changes(self.stage)
         self.verify()
+        command = images.image_build(self.plan, self.stage)
+        images.require_local()
         result = command.run_sync(capture=False)
         if before != image_snapshot.changes(self.stage):
             msg = "Build stage changed during execution"
@@ -99,7 +112,13 @@ class Frozen:
         return images.verify_identity(self.plan, iid)
 
 
-def freeze(source: Path, workspace: Path, settings: Inputs) -> Frozen:
+def freeze(
+    source: Path,
+    workspace: Path,
+    settings: Inputs,
+    *,
+    allocate: cabc.Callable[[], uuid.UUID] = uuid.uuid4,
+) -> Frozen:
     """Create one private reservation outside the source tree.
 
     Returns
@@ -117,21 +136,27 @@ def freeze(source: Path, workspace: Path, settings: Inputs) -> Frozen:
     if workspace.is_relative_to(source):
         msg = "Workspace inside context"
         raise ValueError(msg)
-    owner = workspace / uuid.uuid4().hex
+    owner = workspace / allocate().hex
     owner.mkdir(mode=0o700)
     complete = False
     try:
         temporary = owner / "pending"
         temporary.mkdir()
-        rules = image_ignore.rules(source, settings, image_snapshot.read_file)
-        entries = image_snapshot.entries(source, rules)
-        digest = fingerprint(
-            settings, rules, image_snapshot.copy_entries(temporary, entries)
+        rules, required = image_ignore.rules(source, settings, image_snapshot.read_file)
+        image_snapshot.copy_entries(
+            temporary, image_snapshot.entries(source, rules, required)
         )
+        digest = image_snapshot.digest(temporary, settings, staged=True)
         frozen = Frozen(
             source,
             temporary.rename(owner / digest),
-            ImagePlan(digest, owner.name, settings),
+            ImagePlan(
+                digest,
+                owner.name,
+                settings,
+                local_tag(owner.name),
+                argument_digest(settings),
+            ),
         )
         frozen.verify()
         complete = True
