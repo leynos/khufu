@@ -1388,3 +1388,29 @@ In that export, bypassing snapshot acquisition made both reader and writer
 cases of `tests/test_job_migration.py::test_snapshot` fail. Restoring the
 source passed both. Repeat the full gates and retain the prior published head
 if integration fails. These checks do not qualify a live manager.
+
+### Worker schema snapshot verification
+
+The following sequential commands each exited 0 on the candidate with index tree
+`580c640181e98b5bd16aaed247dbb27e2caa2b33`. The test suite passed 1,292 cases
+and seven snapshots with one worker.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+PYTEST_XDIST_WORKERS=1 make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+Formatting affected only documentation. The published tree was
+`caf5bf09c48ba96b9a7a7f070c57d69fc78d5070` at
+`5cb7ab45e656d3530dbd2030db96ec10047b70fa`. Both
+[CI](https://github.com/leynos/khufu/actions/runs/52582212232) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52582212343)
+passed on that commit. The audit excludes the unpublished project itself.
+Repeat qualification on the landed stack.
