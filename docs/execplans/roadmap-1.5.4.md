@@ -877,10 +877,10 @@ On 2026-12-29, CodeRabbit assessment `khufu-79-0ada803-whole` inspected base
 `0ada803ab614b2f396cf809d2817cc8d6f6d082b`, with plan blob
 `7b5fdda070a94e2c35fba2bb88530ca2357695e7`. It found no new correctness defect
 in the inspected discovery paths. It confirmed the workspace pin check precedes
-checkout access and `app get` filters before opening unrelated checkouts. Final
-integration and installed qualification remain incomplete because the current
-#67 head `502f750` is not an ancestor of this candidate and the predecessor PRs
-were open at assessment.
+checkout access and `app get` filters before opening unrelated checkouts. At
+assessment, the predecessor PRs were open and this candidate did not include PR
+[67](https://github.com/leynos/khufu/pull/67)
+at `502f750`. Final integration and installed qualification remain open.
 
 The local candidate-selection transport is recorded in design §6.1. A local
 caller supplies `KHUFU_CANDIDATE_WHEEL` and `KHUFU_CANDIDATE_RELEASE_LOCK`; the
