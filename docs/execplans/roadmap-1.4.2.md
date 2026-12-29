@@ -717,8 +717,8 @@ The developer guide's isolated wheel probe passed on CPython 3.14.7 from tree
 both consumer smoke bindings, invalid input and generated help with closed
 stdin. The installed parser also resolved mixed-case application, plan and
 doctor help without dispatch. These are binding checks only. The amendment uses
-292 net Python lines and 16 net guide lines against `1afad43`. Full and hosted
-gates remain pending.
+292 net Python lines and 16 net guide lines against `1afad43`. See the
+integrated gate record below.
 
 #### Repair gate findings at `c8787318`
 
@@ -737,4 +737,14 @@ element to an integer in scratch caused the expected spelling failure.
 The 151 protocol tests and three snapshots passed, as did scoped Ruff, ty,
 DF12, Vulture, duplication and the CodeScene comparison. Against `1afad43`, the
 amendment uses 288 net Python lines, three spelling configuration lines and 14
-net guide lines. Full and hosted gates remain pending.
+net guide lines.
+
+### Integrated protocol qualification
+
+At `1798fa5f516e69644802226634e9faae9f2ebf8e` against `f311f84`, staged tree
+`1150f80b` passed the nine local gates with 679 tests and four snapshots. Only
+the plan was reformatted. The published package tree
+`454738dd4c9e55337a46fe5c5a14884bb8b48a53` matches the installed probe. Hosted
+runs `52555287998` and `52555288307` passed. All six inline threads from review
+6547036306 were resolved. Requalify the installed wheel and observer fixtures
+on the landed stack. Formal review remains open.
