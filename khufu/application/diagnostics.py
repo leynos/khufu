@@ -131,7 +131,11 @@ def _text(value: str, forms: list[str]) -> str:
         result = result.replace(form, _MASK)
         if "%" in form:
             result = _mask_escapes(result, form)
-    return _MASK if _contains_encoded(result, forms) else result
+    if _contains_encoded(result, forms):
+        result = _MASK
+    # A replacement may recreate a credential inside the mask or at either
+    # edge. Never join the remaining fragments into a new unchecked value.
+    return "" if _unsafe_text(result, forms) else result
 
 
 def _contains_encoded(result: str, forms: list[str]) -> bool:
@@ -148,15 +152,17 @@ def _contains_encoded(result: str, forms: list[str]) -> bool:
     return any(form in text for text in decoded for form in forms)
 
 
-def _unsafe_alias(alias: str, forms: list[str]) -> bool:
-    """Check across the join between a sanitized key and a generated suffix.
+def _unsafe_text(text: str, forms: list[str]) -> bool:
+    """Check completed text, including joins introduced by masking and JSON.
 
     Returns
     -------
     bool
         Whether a registered spelling would reappear in any supported view.
     """
-    views = (alias, urls.unquote(alias), urls.unquote_plus(alias))
+    if not forms:
+        return False
+    views = (text, urls.unquote(text), urls.unquote_plus(text))
     if any(form in view for form in forms for view in views):
         return True
     normalized = tuple(_normalize_escapes(view) for view in views)
@@ -184,7 +190,7 @@ def _next_alias(
         while (alias := f"{name}#{number}") in reserved:
             number += 1
         number += 1
-        if not _unsafe_alias(alias, forms):
+        if not _unsafe_text(alias, forms):
             return alias, number
     msg = "No safe diagnostic alias"
     raise ValueError(msg)
@@ -281,6 +287,11 @@ def serialize(event: Event, credentials: tuple[str, ...] = ()) -> str:
     str
         JSON without credential fields or known credential spellings.
 
+    Raises
+    ------
+    ValueError
+        If no safe alias exists or the JSON itself contains a registered spelling.
+
     Examples
     --------
     >>> serialize(Event("ok", {"token": "hidden"}))
@@ -291,4 +302,8 @@ def serialize(event: Event, credentials: tuple[str, ...] = ()) -> str:
         "message": _text(event.message, forms),
         "fields": _clean(event.fields, forms),
     }
-    return json.dumps(record, allow_nan=False, separators=(",", ":"))
+    rendered = json.dumps(record, allow_nan=False, separators=(",", ":"))
+    if _unsafe_text(rendered, forms):
+        msg = "Unsafe diagnostic record"
+        raise ValueError(msg)
+    return rendered

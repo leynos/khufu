@@ -531,6 +531,31 @@ separately in an export and require discriminating failures. Repeat all nine
 gates and hosted checks. On failure withhold the repair. Never fall back to
 sending the unverified record.
 
+### Completed record verification after `eaf341b`
+
+The initial fidelity run reproduced all thirteen new failures. The shared
+predicate now checks completed strings, aliases and serialized JSON. A string
+that remains unsafe becomes empty. Collisions still preserve the literal empty
+key. Unsafe JSON raises a constant error before sink delivery. The worker tests
+check the primary object's identity, exact callback input and both streams. No
+short registration conflicted with the existing diagnostics tests.
+
+In isolated exports, removing the completed string check failed eight cases.
+Removing the JSON check failed nine. Checking only raw JSON missed three cases.
+Omitting ordinary or plus decoding independently failed the respective
+cross-field cases. See `dr133.9vvg27ah/mask-mutants.log`. Restoration passed
+all 37 fidelity cases. The focused run below passed 104 tests.
+
+```sh
+uv run --locked pytest tests/test_diagnostic*.py -q --tb=no
+```
+
+Ruff, ty and both Pylint passes passed. The pinned duplication check passed
+after extracting shared worker cleanup and outcome checks. CodeScene scored
+both modules 10.00. Against `0675b29` the change uses 1,443 net code and
+fixture lines and 52 documentation lines outside this plan. Requalify all nine
+gates and both hosted checks on the integrated revision.
+
 [^1]: <https://github.com/leynos/khufu/actions/runs/52143715311>
 [^2]: <https://github.com/leynos/khufu/actions/runs/52143715296>
 [^3]: <https://github.com/leynos/khufu/actions/runs/52508572070>

@@ -443,6 +443,15 @@ and plus decoding. Skip reserved names without using the safety budget. After
 `ValueError`. Publication then preserves the original outcome and reports
 rejection without calling the sink.
 
+Check each completed string with the alias predicate. If the marker itself or
+its boundary with adjacent text would reproduce a registered spelling, replace
+the whole string with an empty string. Preserve existing empty keys when
+assigning aliases. Check the final JSON again because escapes, punctuation,
+numbers and fixed schema names can reproduce a spelling. For example, an event
+registered with `message` cannot be delivered safely. Serialization raises a
+fixed error before dispatch and publication preserves the primary outcome.
+Never write an unchecked fallback.
+
 Serialize access and call `close()` in a finally block. The adapter flushes,
 detaches and closes its own stderr handler. A successful enqueue cannot prove
 delivery. Ordinary diagnostic exceptions cannot replace command outcomes.

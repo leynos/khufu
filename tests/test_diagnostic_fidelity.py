@@ -16,6 +16,28 @@ from khufu.application.publication import publish_diagnostic
 from tests import diagnostic_reports as reports
 
 
+def _publish(
+    event: Event, sink: adapter.Diagnostics, credentials: tuple[str, ...]
+) -> bool:
+    """Drain the real worker and verify the primary outcome independently.
+
+    Returns
+    -------
+    bool
+        Whether publication accepted the diagnostic.
+    """
+    primary = object()
+    try:
+        outcome, accepted = publish_diagnostic(
+            primary, event, sink, credentials=credentials
+        )
+    finally:
+        healthy = sink.close()
+    assert healthy, "Diagnostic did not drain"
+    assert outcome is primary, "Primary outcome changed"
+    return accepted
+
+
 def _check_delivery(
     capfd: pytest.CaptureFixture[str],
     event: Event,
@@ -27,17 +49,13 @@ def _check_delivery(
     with mock.patch.object(
         adapter._Stream, "handle", autospec=True, side_effect=adapter._Stream.handle
     ) as handler:
-        try:
-            outcome = publish_diagnostic(7, event, sink, credentials=credentials)
-        finally:
-            healthy = sink.close()
+        accepted = _publish(event, sink, credentials)
     out, err = capfd.readouterr()
     for secret in credentials:
         reports.check_safe(out, secret)
         reports.check_safe(err, secret)
     assert not out, "Unexpected stdout"
-    assert healthy, "Diagnostic did not drain"
-    assert outcome == (7, True), "Diagnostic was not accepted"
+    assert accepted is True, "Diagnostic was not accepted"
     assert len(err.splitlines()) == 1, "Expected one stderr record"
     record = json.dumps(expected, separators=(",", ":"))
     assert handler.call_count == 1, "Expected one callback"
@@ -172,18 +190,75 @@ def test_alias_exhaustion(limit: str, capfd: pytest.CaptureFixture[str]) -> None
     if limit == "exact":
         # Start at 66 so the next candidate, 130, has no blocked prefix.
         event.fields.update({f"[redacted]#{i}": i for i in range(2, 66)})
+    _check_rejection(capfd, event, credentials, r"^No safe diagnostic alias$")
+
+
+def _check_rejection(
+    capfd: pytest.CaptureFixture[str],
+    event: Event,
+    credentials: tuple[str, ...],
+    reason: str,
+) -> None:
+    """Verify that serialization fails before the real stderr sink is called."""
     sink = adapter.Diagnostics()
-    primary = object()
-    try:
-        with mock.patch.object(sink, "emit", wraps=sink.emit) as emit:
-            outcome = publish_diagnostic(primary, event, sink, credentials=credentials)
-    finally:
-        healthy = sink.close()
+    with mock.patch.object(sink, "emit", wraps=sink.emit) as emit:
+        accepted = _publish(event, sink, credentials)
     out, err = capfd.readouterr()
     assert not out, "Unexpected stdout"
     assert not err, "Unexpected handler output"
     emit.assert_not_called()
-    assert healthy, "Unexpected handler failure"
-    assert outcome == (primary, False), "Primary outcome changed"
-    with pytest.raises(ValueError, match=r"^No safe diagnostic alias$"):
+    assert accepted is False, "Unsafe diagnostic accepted"
+    with pytest.raises(ValueError, match=reason):
         serialize(event, credentials)
+
+
+@pytest.mark.parametrize(
+    ("credential", "text"),
+    [
+        ("[redacted]", "[redacted]"),
+        ("redacted", "redacted"),
+        ("acted", "before acted after"),
+        ("pre[redacted]", "prepre[redacted]"),
+        ("[redacted]post", "[redacted]postpost"),
+        ("redacted", "https://example.invalid/path"),
+        ("redacted", "%72edacted"),
+    ],
+)
+@reports.private_report("A completed mask recreated a registered spelling")
+def test_mask_overlap(
+    credential: str, text: str, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """Blank the unsafe string, including a key beside an existing empty key."""
+    event = Event(text, {"nested": [{text: text, "": 2, "#2": 3}], "step": "safe"})
+    expected = {"nested": [{"#3": "", "": 2, "#2": 3}], "step": "safe"}
+    _check_delivery(capfd, event, (credential,), {"message": "", "fields": expected})
+
+
+@pytest.mark.parametrize(
+    ("credential", "value"),
+    [
+        ("message", "safe"),
+        ("fields", "safe"),
+        (r"\u03c0", "π"),
+        (r"\n", "line\nbreak"),
+        ("42", 42),
+        ('left","right', ["left", "right"]),
+        ('left%2F","right', ["left%2f", "right"]),
+        ('left/+","right', ["left%2f+", "right"]),
+        ('left/ ","right', ["left%2f+", "right"]),
+    ],
+)
+@reports.private_report("The serialized JSON recreated a registered spelling")
+def test_wire_rejection(
+    credential: str, value: object, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """JSON framing, escaping and non-string values must also be safe."""
+    event = Event("checked", {"step": value})
+    _check_rejection(capfd, event, (credential,), r"^Unsafe diagnostic record$")
+
+
+@reports.private_report("The fixed marker was itself a registered spelling")
+def test_mask_is_credential(capfd: pytest.CaptureFixture[str]) -> None:
+    """A marker overlap in the message alone must preserve the record."""
+    event = Event("redacted", {})
+    _check_delivery(capfd, event, ("redacted",), {"message": "", "fields": {}})
