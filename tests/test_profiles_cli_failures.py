@@ -1,4 +1,8 @@
-"""Exercise profile CLI normalization and handler refusal boundaries."""
+"""Exercise profile CLI normalization and handler refusal boundaries.
+
+Exercise profile dispatch and the protocol observer together to check
+that private storage diagnostics cannot replace the public failure.
+"""
 
 import dataclasses as dc
 import functools

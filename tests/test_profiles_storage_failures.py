@@ -1,4 +1,8 @@
-"""Failure paths at the host profile storage transaction boundary."""
+"""Failure paths at the host profile storage transaction boundary.
+
+Inject failures at FileProfiles directory and staging boundaries to
+check descriptor cleanup and preservation of entries owned by others.
+"""
 
 import errno
 import os

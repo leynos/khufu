@@ -1,4 +1,10 @@
-"""Translate sparse request values and allowlisted host preferences."""
+"""Translate sparse request values and allowlisted host preferences.
+
+Translate a khufu.cli.registry.Request into a query or edit on
+khufu.application.profiles.Profiles. Return khufu.schemas.envelope values
+or a page to the shared response writer so storage stays independent of
+the command transport.
+"""
 
 import dataclasses as dc
 import json

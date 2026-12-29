@@ -277,6 +277,8 @@ domain and storage work and record the precise integration dependency.
       and [CI](https://github.com/leynos/khufu/actions/runs/52153692462)
       passed on the test merge. Both installs reported wheel SHA-256
       `8c6b7a994c8a6789c85b53ba5bfee1a23aa62717b4e9e6240228dac33cec629a`.
+- [x] Verify the storage repair in the integrated suite and reconcile hosted
+      checkouts for `62a1611` (see the integration evidence below).
 - [ ] Confirm the landed predecessors and renew the pre-merge assessment.
 
 ## Surprises & discoveries
@@ -722,7 +724,7 @@ wheel SHA-256
 `151cf62b123cfae056af5832c9218f056772e69008d48b76a42b7d0ee2bfbb85`. The history
 property exceeded its 200 ms deadline at 304.50 ms. The module alone reproduced
 the failure at 311.68 ms and with temporary storage on `/dev/shm` at 285.05 ms.
-The deadline remains unchanged. This verification is incomplete. See
+The deadline remained unchanged. This attempt was incomplete. See
 `/tmp/r70-fe-focused.out`, `/tmp/r70-fe-property.out` and
 `/tmp/r70-fe-tmpfs.out`.
 
@@ -740,7 +742,7 @@ inherit the set-group-ID bit, and the profile adapter correctly refused the
 resulting mode. Use a short private ext4 temporary directory without inherited
 special bits. The following run passed all five property tests unchanged in
 12.06 seconds (`/tmp/r70-private-ext4.out`). This result covers the property
-module only. The integrated gate run remains pending.
+module only. The integrated results follow below.
 
 ```sh
 export TMPDIR="$(mktemp -d /tmp/kh70.XXXXXXXX)"
@@ -773,4 +775,42 @@ tests in 7.15 seconds without changing deadlines, examples or history depth.
 
 See `/tmp/r70-first-red.out`, `/tmp/r70-first-final.out` and
 `/tmp/r70-first-lint.out`. The focused result cannot establish behaviour under
-the full suite's contention. Repeat the integrated gates before commit.
+the full suite’s contention. The integrated run below tested that boundary.
+
+### Integration evidence for assessment 8174719542
+
+All nine local gates passed for the storage repair. The logs under
+`/tmp/<target>-khufu-roadmap-1.4.5-16e2f10f.out` cover `fmt`, `check-fmt`,
+`typecheck`, `lint`, `test-workflow-contracts`, `test`, `audit`, `markdownlint`
+and `nixie`. The test gate passed 739 tests and seven snapshots in 159.06
+seconds. Comparing the input tree `16e2f10fd22a869cb17361401a16f9472ae03649`
+with `62a161112b7299cf4671cdcb01430cf3b66e812d` shows only formatting of this
+plan. The property deadline, depth and examples remained unchanged.
+
+[Act validation](https://github.com/leynos/khufu/actions/runs/52451339964) and
+[CI](https://github.com/leynos/khufu/actions/runs/52451339955) passed for head
+`62a1611`. Both job logs record checkout of test merge
+`04a94d854cdc0b6b6edfd490ce588322f0bcd759` with parent
+`502f750f1c26c1db5ef2f3422e460f42b2845038`. Only the 1.4.4 ExecPlan differed
+between that parent and comparison base `fe3212a`. PRs #65 and #67 were open at
+review. Reconcile their landed revisions and repeat qualification after
+landing. These results precede the module documentation changes.
+
+The saved module check required relationships and failure semantics for three
+production and seven test modules. The lead approved reallocating the test
+ceiling to 1,430 lines within the existing aggregate. Including docstrings, the
+delta from `fe3212a` totals 1,060 production and 1,430 test lines (2,490). The
+ten modules retained identical syntax trees after removing their module
+docstrings. Focused Ruff and ty checks passed and 18 CLI failure, lock and
+storage tests passed. See `/tmp/r70-docs-lint.out` and
+`/tmp/r70-docs-tests.out`.
+
+Profiles remain part of initial adoption. There is no published 0.1.0 to 0.2.0
+transition to document. Retain the users' guide procedure. Defer a private sink
+to integration with task 1.3.3 to preserve the single machine response.
+Maintainers rely on the public storage codes alone. For `PROFILE_STORAGE` (exit
+6), verify the absolute configuration root, ownership, directory mode 0700 and
+file mode 0600 before retrying. For `PROFILE_UNCERTAIN` (exit 10), replacement
+succeeded but directory sync failed. Run `khufu profile get NAME --json` or
+`khufu profile list --json` after deletion. Compare with the intended state
+before deciding whether another edit is needed.

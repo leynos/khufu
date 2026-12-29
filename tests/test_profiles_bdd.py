@@ -1,4 +1,8 @@
-"""Profile commands through the shared parser and response writer."""
+"""Profile commands through the shared parser and response writer.
+
+Drive profile commands through the console to verify how Episodic and
+Ghillie settings combine with overrides and appear in machine output.
+"""
 
 import functools
 import io

@@ -1,4 +1,8 @@
-"""Profile resolution, persistence and recovery on real private files."""
+"""Profile resolution, persistence and recovery on real private files.
+
+Exercise Profiles with FileProfiles to check policy, precedence and
+persistence across edits and concurrent writers.
+"""
 
 import os
 from concurrent.futures import ThreadPoolExecutor
