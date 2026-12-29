@@ -509,6 +509,28 @@ pinned duplication passed. CodeScene scored both Python modules 10.00. Against
 `0675b29` the delta uses 1,353 net code and fixture lines and 43 documentation
 lines. Repeat full gates and hosted checks before publication.
 
+### Follow-up 8190419147. Validate the completed record
+
+At `112a699` all nine gates passed with 547 tests and both hosted checks
+passed. Review confirmed all three inline repairs. A registered spelling can
+also coincide with the fixed mask or straddle its boundary. Validate the
+completed message, keys and string values with the same predicate as aliases.
+Use an empty string for a still-unsafe value without joining neighbouring
+fragments. Preserve literal empty keys during collision handling. Check the
+serialized record before dispatch too. JSON escapes and fixed schema text can
+themselves reproduce a registered spelling. Refuse an unsafe record with a
+constant error and preserve the primary outcome.
+
+Allow 1,525 net code and fixture lines against `0675b29` for these guards and
+handler controls. Retain the other limits. Run
+`uv run --locked pytest -q tests/test_diagnostic_fidelity.py` before and after.
+Exercise a whole mask, a substring, both joins, nested fields, empty-key
+collision, escaped characters and fixed schema text. Require one safe record on
+success and no handler or stream writes on rejection. Remove each guard
+separately in an export and require discriminating failures. Repeat all nine
+gates and hosted checks. On failure withhold the repair. Never fall back to
+sending the unverified record.
+
 [^1]: <https://github.com/leynos/khufu/actions/runs/52143715311>
 [^2]: <https://github.com/leynos/khufu/actions/runs/52143715296>
 [^3]: <https://github.com/leynos/khufu/actions/runs/52508572070>
