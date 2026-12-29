@@ -384,3 +384,48 @@ remained controlled. Receipt SHA-256
 
 All nine gates passed on that tree. The one-worker suite passed 2,792 tests and
 11 snapshots. Repeat qualification after the parent lands.
+
+### Worker and replacement review evidence
+
+Against `6f6e1ac`, `edbbd04` used 874 net Python lines, 12 non-plan files and
+49 guide lines. This follow-up uses 891 net Python lines, 12 non-plan files and
+50 guide lines by `git diff --cached --numstat 6f6e1ac`. That is 191 lines over
+the initial 700 and 91 over the amended 800, four files over eight and at the
+guide limit. The separate projection, transport and policy tests and the shared
+bounded runner expanded the original scope. Under the delegated planning
+authority, revise the estimate to 891 net Python lines and 12 non-plan files
+for these changes. Keeping transport and projection separate avoids a second
+runner and keeps the larger test module below 400 lines. Retain the guide
+limit. No runtime changes are included in this follow-up.
+
+Run the following selection before and after the new controls.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_node*.py tests/test_bootstrap.py \
+  tests/test_creation_window.py tests/test_target_handover.py
+```
+
+The selection passed 158 cases before and 162 after on Python tree
+`3d360f6dacdad25f9a54c8f9a5285367e2eafcc4`. Removing only the platform
+comparison allowed both mismatches to succeed. The final control provides valid
+responses for both commands, avoiding the initial mock exhaustion. Replacing
+the container ID with the environment name failed four cases. Restoring the
+adapter passed all seven targeted cases. Both consumer names exercise renewed
+full-ID reads. A retained image can still resolve after container removal. The
+next observation refuses a missing or substituted container before reading its
+image. Ruff, ty and scoped CodeScene passed.
+
+The isolated CPython 3.14.7 wheel SHA-256 was
+`2b2002b3c0ebffad12a932f10a2a24e43438ac5d17bd1e93a9aa66e9a99eb9bf`. All 128
+members matched and 162 installed cases passed without skips. Two rootless
+inspections of stopped container
+`34b7dfb3bd45fbf388976b53de98837651c754fd6e91302dc4f3f80a8c5d0bf2` matched all
+five fields. Removal with volumes succeeded and the existence check exited 1.
+The next read refused before image inspection. Receipt SHA-256
+`348d9fc7476a0a5379fa1b418a310bacb9bc8d6f5e3ceb1db2e52867b5770878`. Backend
+evidence was controlled. Full gates, hosted checks and landed qualification
+remain separate.
+
+All nine gates passed on `7de62e31` with one worker, 2,796 tests and 11
+snapshots. The formatted guides add 50 lines against `6f6e1ac`. Repeat
+verification after the predecessor lands.

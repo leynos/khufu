@@ -228,18 +228,22 @@ def _reject_image(second: str) -> None:
 
 
 @pytest.mark.parametrize("name", ["episodic", "ghillie"])
-def test_repeat(name: str) -> None:
+@pytest.mark.parametrize("removed", [False, True])
+def test_repeat(name: str, *, removed: bool) -> None:
     """Read fresh evidence, accepting reordered aliases until replacement."""
     reordered = _SECOND + json.dumps([_PIN, _ALIAS]) + "\n"
     changed = _FIRST.replace(_CONTAINER, _CONFIG)
+    last = OSError() if removed else changed
     with mock.patch.object(
-        node, "_read", side_effect=[_FIRST, _IMAGE, _FIRST, reordered, changed]
+        node, "_read", side_effect=[_FIRST, _IMAGE, _FIRST, reordered, last]
     ) as read:
         first = _run(name=name)
         assert _run(name=name) == first, "Order influenced comparison"
         with pytest.raises(TargetMismatchError):
             _run(name=name)
-    assert read.await_count == 5, "Cached node observation"
+    container = mock.call(_BACKEND.uid, "linux/amd64", "container", _CONTAINER)
+    image = mock.call(_BACKEND.uid, "linux/amd64", "image", _CONFIG)
+    assert read.await_args_list == [container, image] * 2 + [container], "Stale target"
 
 
 @pytest.mark.parametrize("error", [TimeoutError, OSError, asyncio.CancelledError])
@@ -261,28 +265,41 @@ def test_interruption(error: type[BaseException]) -> None:
     run.assert_awaited_once()
 
 
-def test_recheck_worker() -> None:
-    """Refuse a new connection override before inspecting the image."""
+@pytest.mark.parametrize("fault", ["remote", "platform", "initial"])
+def test_recheck_worker(fault: str) -> None:
+    """Refuse platform drift or a remote override before the next command."""
     worker = _worker()
     changed = dc.replace(
         worker, environment=dict(worker.environment) | {"CONTAINER_HOST": "remote"}
     )
+    if fault != "remote":
+        changed = dc.replace(worker, platform="linux/arm64")
+    lookups = [changed if fault == "initial" else worker, changed]
     out = node.ByteSink()
     out.write(_FIRST)
+    image = node.ByteSink()
+    image.write(_IMAGE)
+    sinks = [out, node.ByteSink(), image, node.ByteSink()]
     run = mock.AsyncMock(return_value=mock.Mock(exit_code=0))
     with (
-        mock.patch.object(
-            node, "current_worker", side_effect=[worker, changed]
-        ) as workers,
+        mock.patch.object(node, "current_worker", side_effect=lookups) as workers,
         mock.patch.object(node, "identities", return_value=()) as tools,
         mock.patch.object(node, "_podman", return_value=mock.Mock(run=run)) as command,
-        mock.patch.object(node, "ByteSink", side_effect=[out, node.ByteSink()]),
+        mock.patch.object(node, "ByteSink", side_effect=sinks),
         pytest.raises(TargetMismatchError),
     ):
         _run()
+    if fault == "initial":
+        workers.assert_called_once()
+        tools.assert_not_called()
+        command.assert_not_called()
+        return
     assert workers.call_count == 2, "Missed second worker check"
     tools.assert_called_once_with(1000, worker.search_path)
-    command.assert_called_once()
+    template = "{{.Id}} {{.Image}} {{.ImageDigest}}"
+    command.assert_called_once_with(
+        "--remote=false", "container", "inspect", "--format", template, _CONTAINER
+    )
 
 
 @pytest.mark.parametrize("size", [16384, 16385, 100000])

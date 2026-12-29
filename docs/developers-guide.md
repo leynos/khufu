@@ -1995,12 +1995,13 @@ dispatch. Live mutation dispatch and host qualification remain outstanding.
 
 Use `khufu.adapters.commands.node_inspection.inspect_node` only with a frozen
 `Creation` and an attributed `Origin`. The caller must independently verify the
-backend and the creation window. Each await checks worker policy and executable
-selection before each local Podman read. The container command takes the full
-attributed ID. Its answer must match before the image command can use the full
-config ID. Both commands use fixed field projections and a five-second timeout.
-The journal and node adapters share `creation_window.ByteSink` for bounded
-Latin-1 transport. Node reads reject any stderr or stdout above 16 KiB.
+backend and creation window. Before building argv, `require_origin` checks
+supplied backend shape, prior absence and full ID. It cannot attest the current
+backend. Check worker policy and tools per read. Match the full ID before
+querying the exact config. Each child has five seconds to run. An image can
+survive container removal. Split reads cannot prove continuity. The journal and
+node adapters share `creation_window.ByteSink` for bounded Latin-1 transport.
+Node reads reject any stderr or stdout above 16 KiB.
 
 `Creation.platform` uses the packaged candidate that `freeze` verifies.
 `Creation.repository_pin` supplies the exact untagged repository and digest for
