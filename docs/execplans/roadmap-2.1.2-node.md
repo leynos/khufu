@@ -223,3 +223,20 @@ repetition unambiguous. Restore the former parser and require failures for both
 acceptance and rejection. Repeat installed checks, local operator probe and all
 nine gates above. Withhold publication on a changed identity or refusal
 regression.
+
+The previous grammar failed 16 of 24 alias cases. The new tests place a valid
+unrelated alias before and after the pin. They also verify that changing only
+the expected registry's case removes the exact match. The corrected
+implementation passed 68 node cases. Restoring the old parser in an isolated
+export failed the same 16 controls, including the mixed-case registry and
+repeated-dot path. Restoring the new parser passed all 24.
+
+The isolated export of `27fafcc4b0439725a2353e8564d1cb2f4504d2b3` produced
+wheel SHA-256
+`8c42b16b6d5417c1dcfb4b84d20085e80b201239d6169695f11eddb631b576f7`. All 126
+members matched, 68 node and 33 bootstrap and handover tests passed without
+skips. The operator procedure above inspected
+`65dedaa9795d636637d2766e7ee9f8a02cd7a3f3284499de9bed27bfbfa092e3` twice,
+matched all five fields, removed the stopped container and verified absence.
+The removed ID failed without an image lookup. Receipt SHA-256
+`05adb70b495bf6fca2ffb827759d2a74a3695d07d497394df8354c476e1d45ad`.
