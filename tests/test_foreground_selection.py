@@ -55,7 +55,7 @@ def test_selection(status: Status, mode: Mode | None) -> None:
         ({"XDG_RUNTIME_DIR": "/other"}, FileNotFoundError, Status.UNSAFE),
         ({}, PermissionError, Status.UNKNOWN),
         ({}, None, Status.UNKNOWN),
-        ({}, FileNotFoundError, Status.ABSENT),
+        ({}, FileNotFoundError, Status.UNKNOWN),
     ],
 )
 def test_no_session(
@@ -72,6 +72,7 @@ def test_no_session(
             mock.patch.dict(os.environ, address, clear=True),
             mock.patch.object(os, "getuid", return_value=MANAGER.uid),
             mock.patch.object(os, "lstat", side_effect=error),
+            mock.patch("khufu.adapters.commands.supervision._run", return_value=None),
         ):
             session = UserServices.session(ENV)
             observed = UserServices.probe(ENV)
@@ -217,25 +218,45 @@ def test_migrated_controls(tmp_path: Path, *, interrupted: bool) -> None:
         assert snapshot(tmp_path) == before, "Legacy control mutated the ledger"
 
 
-def test_replay_through_absent_probe(tmp_path: Path) -> None:
+@pytest.mark.parametrize("inactive", [True, False])
+def test_replay_through_absent_probe(tmp_path: Path, *, inactive: bool) -> None:
     """Route verified absence through the detached adapter without dispatch."""
     from khufu.application.supervision import supervise, supervise_with_receipt
     from khufu.cli.submission import acknowledgement
     from khufu.domain.supervision import Verdict
 
     original = submission_fixture.pending_job(tmp_path)
+    reply = mock.Mock(
+        exit_code=0,
+        stderr="",
+        stdout=(
+            f"Id=user@{MANAGER.uid}.service\nLoadState=loaded\n"
+            "ActiveState=inactive\nSubState=dead\nMainPID=0\nJob=\nResult=success\n"
+            if inactive
+            else f"Id=user@{MANAGER.uid}.service\nLoadState=loaded\n"
+            "ActiveState=active\nSubState=running\nMainPID=42\nJob=\nResult=success\n"
+        ),
+    )
     with ledger(tmp_path) as store:
         before = snapshot(tmp_path)
         with (
             mock.patch.dict(os.environ, {}, clear=True),
             mock.patch.object(os, "getuid", return_value=MANAGER.uid),
             mock.patch.object(os, "lstat", side_effect=FileNotFoundError),
+            mock.patch("khufu.adapters.commands.supervision._run", return_value=reply),
             mock.patch.object(UserServices, "inspect") as inspect,
             mock.patch.object(UserServices, "start") as start,
         ):
             host = UserServices(tmp_path)
             result = supervise(store, host, REQUEST, MANAGER)
             replay = supervise_with_receipt(store, host, REQUEST, MANAGER)
+        inspect.assert_not_called()
+        start.assert_not_called()
+        assert snapshot(tmp_path) == before, "Second effect recorded"
+        if not inactive:
+            assert result is Refusal.USER_MANAGER_UNAVAILABLE, "Hidden manager accepted"
+            assert replay is result, "Unverified replay"
+            return
         assert result is Verdict.UNKNOWN, "Exact replay refused"
         assert not isinstance(replay, Refusal), "Replay refused"
         receipt, observation = replay
@@ -246,9 +267,6 @@ def test_replay_through_absent_probe(tmp_path: Path) -> None:
         assert response.status == "accepted", "Incorrect terminal claim"
         assert response.result == {"created": False}, "Replay marked as new"
         assert store.execution_mode(original.job) is Mode.SUPERVISED, "Mode changed"
-        inspect.assert_not_called()
-        start.assert_not_called()
-        assert snapshot(tmp_path) == before, "Second effect recorded"
 
 
 def _restore_v6_fixture(tmp_path: Path) -> None:
@@ -330,3 +348,41 @@ def test_foreground_replay(tmp_path: Path) -> None:
         host.start.assert_not_called()
         host.inspect.assert_not_called()
         assert store.worker(job) is None, "Inserted a service for foreground work"
+
+
+@pytest.mark.parametrize(
+    ("replacement", "exit_code", "stderr", "override"),
+    [
+        ("Job=1", 0, "", {}),
+        ("Job=\nJob=", 0, "", {}),
+        ("", 0, "", {}),
+        ("Job=", 1, "", {}),
+        ("Job=", 0, "warning", {}),
+        ("Job=", 0, "", {"DBUS_SYSTEM_BUS_ADDRESS": "unix:path=/missing"}),
+    ],
+)
+def test_inconclusive_service(
+    replacement: str, exit_code: int, stderr: str, override: dict[str, str]
+) -> None:
+    """Contradictory system evidence must never unlock replay."""
+    reply = mock.Mock(
+        exit_code=exit_code,
+        stderr=stderr,
+        stdout=(
+            f"Id=user@{MANAGER.uid}.service\nLoadState=loaded\n"
+            f"ActiveState=inactive\nSubState=dead\nMainPID=0\n{replacement}\nResult=success\n"
+        ),
+    )
+    with (
+        mock.patch.dict(os.environ, override, clear=True),
+        mock.patch.object(os, "getuid", return_value=MANAGER.uid),
+        mock.patch.object(os, "lstat", side_effect=FileNotFoundError),
+        mock.patch(
+            "khufu.adapters.commands.supervision._run", return_value=reply
+        ) as run,
+    ):
+        assert UserServices.session(ENV).status is Status.UNKNOWN, "False absence"
+        if override:
+            run.assert_not_called()
+        else:
+            run.assert_awaited_once()

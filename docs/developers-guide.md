@@ -1090,21 +1090,26 @@ and preserves earlier evidence. Readers never migrate storage. The superseded
 development version 4 mode table is incompatible. Keep a backup and the
 matching reader for rollback. Never change a version marker by hand.
 
-`UserServices.session` classifies local evidence before a start attempt. With
-no session environment or overrides, a missing canonical runtime directory
-provides evidence of absence. A directory that exists but cannot be inspected,
-an unexpected address or a failed manager probe cannot authorize foreground
-work. The detached adapter returns a manager for reachability, an explicit
-session for verified absence and no evidence for unsafe or ambiguous
-observations. New submissions require supervised ownership. An explicit
-`Session` with confirmed absence and matching user and environment can replay
-an existing key through `submit`. It cannot create a job. A missing probe
-result alone does not establish absence. Read the stored mode through
-`LedgerReader`. Supervision returns uncertainty before service inspection when
-a legacy job lacks that mode, even if an old worker record survives.
-Cancellation and resume do not consult systemd without a persisted supervised
-mode. Verified absence allows exact replay through the supervisor without
-dispatch or inspection.
+`UserServices.session` classifies local evidence before a start attempt. A
+mount namespace can hide the canonical runtime directory. With no session
+variables or bus overrides, a missing directory prompts a bounded read of
+`user@UID.service` through the existing `systemctl --system show` adapter. Only
+trust this observation on a host where the local system manager owns the
+matching user service. Require the exact unit, loaded and inactive with a dead
+substate, a successful result, no main process and no pending job. An
+inaccessible directory, bus override, failed probe or ambiguous response cannot
+authorize replay through the absence path.
+
+The detached adapter returns a manager for reachability, an explicit session
+for verified absence and no evidence for unsafe or ambiguous observations. New
+submissions require supervised ownership. An explicit `Session` with confirmed
+absence and matching user and environment can replay an existing key through
+`submit`. It cannot create a job. A missing probe result alone does not
+establish absence. Read the stored mode through `LedgerReader`. Supervision
+returns uncertainty before service inspection when a legacy job lacks that
+mode, even if an old worker record survives. Cancellation and resume do not
+consult systemd without a persisted supervised mode. Verified absence allows
+exact replay through the supervisor without dispatch or inspection.
 
 Pruning requires a persisted supervised mode before service inspection and
 again inside the deletion transaction. The first check prevents a service query

@@ -505,6 +505,11 @@ planned but not yet available (roadmap task 5.1.2). When it ships, it will
 record foreground execution in the job and report, never claim detached
 durability, and mark the job interrupted when its process is lost.
 
+A hidden runtime directory cannot establish that the user manager has stopped.
+For an exact replay without a session, Khufu must also verify the inactive user
+service with the local system manager. If that check is unavailable, restore
+access to the original session before retrying.
+
 ## Reports and evidence
 
 `khufu report get` returns the structured check report and artefact references.

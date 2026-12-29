@@ -337,3 +337,33 @@ def test_unowned_stop(identity: str | None) -> None:
     missing = Observation(svc.Load.ABSENT, svc.Activity.IDLE, svc.Outcome.SUCCESS, "")
     assert worker.classify(missing) is svc.Verdict.UNKNOWN, "Unowned completion"
     assert not worker.confirmed_loss(missing), "Unowned absence"
+
+
+def test_inactive_manager_service(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Confirm the exact user service through a read-only system query."""
+    from khufu.domain.submission import Status
+
+    uid = os.getuid()
+    unit = f"user@{uid}.service"
+    for key in (
+        "XDG_RUNTIME_DIR",
+        "DBUS_SESSION_BUS_ADDRESS",
+        "SYSTEMD_BUS_ADDRESS",
+        "DBUS_SYSTEM_BUS_ADDRESS",
+    ):
+        monkeypatch.delenv(key, raising=False)
+    with CmdMox() as mox:
+        mox.mock("systemctl").with_args(
+            "--system",
+            "show",
+            unit,
+            "--property=Id,LoadState,ActiveState,SubState,MainPID,Job,Result",
+            "--all",
+        ).returns(
+            stdout=f"MainPID=0\nResult=success\nId={unit}\nLoadState=loaded\n"
+            "ActiveState=inactive\nSubState=dead\nJob=\n"
+        )
+        mox.replay()
+        with mock.patch.object(adapter.os, "lstat", side_effect=FileNotFoundError):
+            session = _HOST.session(_TASK.job)
+        assert session.status is Status.ABSENT, "Lost corroborated absence"

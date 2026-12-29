@@ -66,7 +66,43 @@ def _manager_status() -> Status:
     return Status.REACHABLE if reachable else Status.UNKNOWN
 
 
-def _missing_runtime(runtime: str) -> Status:
+def _user_service_status(uid: int) -> Status:
+    """Corroborate local absence without starting the user's manager.
+
+    Returns
+    -------
+    Status
+        Only a loaded, cleanly inactive service with no job proves absence.
+    """
+    unit = f"user@{uid}.service"
+    command = _systemctl(
+        "--system",
+        "show",
+        unit,
+        "--property=Id,LoadState,ActiveState,SubState,MainPID,Job,Result",
+        "--all",
+    )
+    reply = asyncio.run(_run(command, PROBE_SECONDS))
+    if reply is None:
+        return Status.UNKNOWN
+    if reply.exit_code != 0 or reply.stderr:
+        return Status.UNKNOWN
+    output = reply.stdout or ""
+    expected = [
+        f"Id={unit}",
+        "LoadState=loaded",
+        "ActiveState=inactive",
+        "SubState=dead",
+        "MainPID=0",
+        "Job=",
+        "Result=success",
+    ]
+    if len(output) > _OUTPUT_LIMIT or sorted(output.splitlines()) != sorted(expected):
+        return Status.UNKNOWN
+    return Status.ABSENT
+
+
+def _missing_runtime(runtime: str, uid: int) -> Status:
     """Distinguish a missing canonical directory from a hidden session.
 
     Returns
@@ -77,7 +113,7 @@ def _missing_runtime(runtime: str) -> Status:
     try:
         os.lstat(runtime)
     except FileNotFoundError:
-        return Status.ABSENT
+        return _user_service_status(uid)
     except OSError:
         return Status.UNKNOWN
     return Status.UNKNOWN
@@ -103,7 +139,9 @@ def _session_status(uid: int) -> Status:
     if any(unsafe):
         return Status.UNSAFE
     if configured is None:
-        return _missing_runtime(runtime) if address is None else Status.UNKNOWN
+        if address is not None or "DBUS_SYSTEM_BUS_ADDRESS" in os.environ:
+            return Status.UNKNOWN
+        return _missing_runtime(runtime, uid)
     return _manager_status()
 
 
@@ -134,8 +172,8 @@ class UserServices:
         Returns
         -------
         Session
-            A missing runtime directory can establish absence only without
-            overrides. Timeout, hidden configuration and access errors cannot.
+            A missing runtime directory requires an independent service read.
+            Timeout, hidden configuration and access errors cannot prove absence.
         """
         uid = os.getuid()
         return Session(environment, uid, _session_status(uid))

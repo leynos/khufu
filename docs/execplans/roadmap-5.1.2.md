@@ -934,3 +934,40 @@ evidence return unknown and verify no dispatch, inspection or ledger change.
 Retain the positive control for a confirmed absent session and the reachable
 manager control. Repeat the installed probe on a provisioned host with
 independent absence evidence. Keep foreground admission disabled throughout.
+
+### Corroborate manager absence on the local system bus
+
+On `dced3ab`, two controls failed. An unavailable system manager left the
+session classified as absent. Hiding the runtime directory also admitted replay
+while the matching user service was active. The adapter now requires a bounded
+read through the existing command catalogue. It never starts a manager. The
+supported observation assumes the local system manager controls this UID. A
+runner without a readable system manager cannot supply this evidence.
+
+```sh
+systemctl --system show "user@$(id -u).service" --property=Id,LoadState,ActiveState,SubState,MainPID,Job,Result --all
+.venv/bin/pytest -q --tb=short tests/test_{foreground_selection,foreground_migration,systemd_commands}.py \
+  tests/test_{supervision_replay,worker_supervision,submission*}.py
+```
+
+CmdMox verifies the exact command and inactive service case. A conflicting
+state, missing or duplicate property, pending job, system bus override, failed
+command or diagnostic output leaves the session unverified. The focused run
+passed 153 cases and two snapshots. Scoped Ruff, ty, Pylint, DF12 and pinned
+Nose passed. The Python delta against `ae6c9108` is 813 net lines, including
+543 test lines.
+
+The offline wheel procedure above on tree `270ec4e2` produced SHA-256
+`41a93dd1b33ec2ffbe28e5a9a2e0a3605f3d591044da9ca96460490eb76e1a56`. CPython
+3.14.7 loaded the installation in isolation. All 79 modules matched. The real
+managed replay recovered
+`job_88c4f21aee1e342a54fb089ed513db5cdf4926cf9ff870968bfd4d84994fe7ca` with
+`created=false`. With session variables cleared and only the directory
+observation simulated as missing, the real system manager reported an active
+user service. Replay returned `USER_MANAGER_UNAVAILABLE`. The logical ledger
+snapshot and supervised mode were unchanged. The process trace showed only
+status and property reads and no launch. The private state was removed.
+
+Fresh foreground work remains disabled. Repeat on a provisioned account with a
+genuinely inactive user service before qualifying absent-session replay. The
+managed control cannot discharge this acceptance condition.
