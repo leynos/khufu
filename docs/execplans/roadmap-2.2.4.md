@@ -1,9 +1,8 @@
 # 2.2.4. Supervise durable workers with systemd user services
 
-Status: INTEGRATION PENDING. M6a through M6g passed the checks recorded below on
-`06b588a`. M6h has focused and installed evidence. Repeat the full gates on
-the revised head. Keep 2.2.4 open for M6i durable local start evidence, the
-waiting command's exit mapping and combined qualification on the landed parents.
+Status: M6a through M6h implemented. The integrated worker at `5c19502` passed
+local and hosted gates. M6i is tracked in #91. Keep 2.2.4 open for combined
+qualification on the landed parents, including the waiting command.
 
 This task lets a committed job continue when its invoking process exits.
 Success is observable when an isolated installed Khufu worker runs in a
@@ -1344,3 +1343,12 @@ local rejection evidence in the separate M6i branch.
 
 Local gates on `2f39cd1f` passed, including 1,276 tests and seven snapshots
 with one worker. The formatter updated this plan.
+
+The published revision `5c19502` differs from the local gate tree only in this
+plan. Its package tree is `272c8ae72b59bda8b0e0b4672a55db53bdb9b8f6` and its
+test tree is `bb8f1d9643333df7941578060238b62410aaf21d`.
+[CI](https://github.com/leynos/khufu/actions/runs/52529021870) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52529021802)
+passed. The M6i branch at `2e81875` separately records local refusal,
+absent-manager replay and installed observer evidence. Its version 11 storage
+depends on intervening migrations and is outside this revision.
