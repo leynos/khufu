@@ -673,3 +673,62 @@ All nine gates passed, including 906 tests. The published tree is
 [CI](https://github.com/leynos/khufu/actions/runs/52520602170) and
 [Act Validation](https://github.com/leynos/khufu/actions/runs/52520602321)
 passed at `0769735`. Earlier installed evidence remains scoped to its wheel.
+
+### Review amendment for generated transaction histories
+
+At `a4722ef` the orphan and interrupted-write examples use fixed orders.
+Generate valid topological orders as well as invalid permutations. Compare each
+insert with an independent model of the immediate parent constraints, including
+cross-environment references. Require exact successful prefixes. For a
+generated first failure position, including after several successful writes,
+reopen the database independently. Verify the entire committed baseline and
+absence of every new key, with unchanged version and indexes. An uninterrupted
+valid sequence must instead persist every expected record.
+
+Check the documented directory preconditions explicitly. Trusted ancestors must
+remain stable during verification and open. Do not claim concurrent replacement
+protection. Verify the controls on isolated exports by disabling foreign keys,
+committing a partial prefix on failure and bypassing the directory check
+separately. A missing rollback alone can be masked by close. Use the focused
+ledger command above, then repeat all nine gates. Discard mutated copies and
+revert only the test change if the reference model is wrong. This exercise
+checks the actual SQLite adapter. A separate solver model would still need
+these checks to establish correspondence.
+
+CI runs 52521376223 and 52519206109 both reported SlipCover assertion
+rewriting, Node action deprecations and missing post-job cache paths. The
+workflow, dependency manifest and lock are unchanged relative to #66. No
+warning filters or workflow changes are part of this test amendment.
+
+### Generated transaction evidence
+
+Test tree `83acb61518875809b15ec6aea2efdff33623f653` adds 224 Python lines in
+two test modules. The independent model names the lookup key and immediate
+parent for each of the eight record kinds. A generated priority order drives
+both a legal traversal and an arbitrary permutation. A separate missing parent
+insert can occur before any valid row, between writes or after the eighth row.
+The explicit six-row case exercises rollback after a non-empty prefix. Wrong
+environment cases use a real committed environment with an unrelated plan or
+job. Each successful insert is read in its transaction. The accepted prefix
+must match the model exactly. After reopening, the baseline and every candidate
+key must match the predicted commit or rollback and the schema version and
+indexes must be unchanged.
+
+The ancestor check renames a trusted directory after closing the writer and
+places a symlink at its former path. The path remains stable throughout each
+open. Both access modes refuse the alias without changing the database. The
+original directory still has its original inode and readable baseline. This
+does not exercise or promise protection against concurrent replacement.
+
+The focused ledger and import command above passed 220 cases. In three isolated
+exports, check the import origin before running the affected tests. Disabling
+foreign keys after setup failed all three generated cases. Changing rollback to
+commit failed the independent lookup after six successful writes. Omitting the
+initial directory check allowed both aliases to open and failed both controls.
+Each altered run returned 1. The disposable copies were removed. The lease
+`txn71.6EDCOV7x` retains `final`, `foreign.log`, `partial.log` and
+`ancestor.log`. Scoped Ruff, ty and Nose passed. CodeScene scored both test
+modules 10.00. Full gates and qualification after the parent lands remain open.
+
+All nine gates passed on staged tree `f0095db7`, including 911 tests and five
+snapshots. This includes the generated transaction and ancestry controls.

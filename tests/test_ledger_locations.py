@@ -126,3 +126,29 @@ def test_bare_repository_refusal(tmp_path: Path) -> None:
     require_refusal(root, "repository")
     assert not root.exists(), "Created a ledger directory in a bare repository"
     assert not (root / "ledger.db").exists(), "Created a repository database"
+
+
+@pytest.mark.parametrize("read_only", [False, True])
+def test_changed_ancestor(tmp_path: Path, *, read_only: bool) -> None:
+    """Recheck a stable path between opens without simulating a concurrent swap."""
+    from khufu.adapters.ledger import ledger, read_ledger
+    from khufu.application.ledger import append
+    from khufu.domain.ledger import Digest, Environment
+
+    parent = tmp_path / "trusted"
+    path = parent / "state"
+    owner = Environment(Digest.of(b"baseline"))
+    with ledger(path) as writer:
+        append(writer, owner)
+    original = parent.stat()
+    moved = tmp_path / "moved"
+    parent.rename(moved)
+    parent.symlink_to(moved, target_is_directory=True)
+    before = (path / "ledger.db").read_bytes()
+    require_refusal(path, "unsupported", read_only=read_only)
+    assert (path / "ledger.db").read_bytes() == before, "Alias changed storage"
+    assert parent.is_symlink(), "Repaired alias unexpectedly"
+    with read_ledger(moved / "state") as reader:
+        assert moved.samefile(parent), "Ancestor no longer reaches the same directory"
+        assert moved.stat().st_ino == original.st_ino, "Changed trusted ancestor"
+        assert reader.lookup(Environment, owner.environment) == owner, "Lost baseline"

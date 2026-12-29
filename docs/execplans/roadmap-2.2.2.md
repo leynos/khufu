@@ -677,3 +677,11 @@ All nine local gates passed for the integration published as `fc477fc`,
 including 976 tests and five snapshots. Both hosted workflows passed and
 CodeScene reported no issues in the delta. These results cover the open
 predecessor at `a4722ef`. Repeat qualification on its landed revision.
+
+The parent advanced to `750e9aa` with generated transaction histories and
+directory checks. Merge its two test changes and plan update into `cdecc34`.
+The package tree remains unchanged. Repeat all nine gates to check the
+generated histories against version 2 as well as their original schema.
+
+The combined tree `8643404d` passed all nine gates with 981 tests and five
+snapshots. The parent remains open.
