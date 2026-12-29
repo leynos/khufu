@@ -435,6 +435,31 @@ failure. Run the nine gates above and both hosted checks. If handler output
 leaks a registered spelling or drops an unrelated field, withhold publication
 and revert the repair as a unit.
 
+### Fidelity controls after the review amendment
+
+Against the planning checkpoint `de4df89`, all three original handler
+regressions failed before repair. The serializer now uses the normalized view
+only for finding offsets. It splices the untouched input around those ranges.
+Each mapping omits sensitive fields first, reserves every sanitized name and
+assigns numbered aliases in encounter order. An existing literal key wins even
+when it occurs later. The real worker tests check the complete ordered JSON,
+including nested collisions, an occupied alias, a later sanitized key and an
+unsupported object beneath a sensitive field.
+
+In an isolated export, restoring the former text and mapping implementations
+independently failed the escape case and both key orders respectively. Removing
+all reservations, reserving only literal names and visiting sensitive children
+each failed both key orders. Coercing scalars to strings failed six cases.
+Allowing non-finite numbers failed three. Dropping every named mapping failed
+the public binding check. Restoring the candidate passed all eight new cases.
+The lease retains the bounded results in `dr133.9vvg27ah/mutations.log`.
+
+`uv run --locked pytest tests/test_diagnostic*.py -q --tb=no` passed 75 tests.
+Ruff, ty, both Pylint passes and the pinned duplication check passed. CodeScene
+scored both edited Python modules 10.00. The delta against `0675b29` uses 1,225
+net code and fixture lines and 38 documentation lines outside this plan. Renew
+repository gates and hosted checks on the integrated revision.
+
 [^1]: <https://github.com/leynos/khufu/actions/runs/52143715311>
 [^2]: <https://github.com/leynos/khufu/actions/runs/52143715296>
 [^3]: <https://github.com/leynos/khufu/actions/runs/52508572070>

@@ -429,6 +429,15 @@ Credential fields include access keys, private keys, passphrases and password
 hashes. Never include raw process output or unregistered secrets in free text.
 Unsupported values invalidate the observation.
 
+Only matching spans are replaced. For example, a lowercase `%2f` outside a
+match stays lowercase. If decoding reveals a remaining registered value, the
+entire string is still masked. Sensitive fields are omitted before traversal.
+All other fields retain their encounter order within each object. When keys
+collide after masking, literal keys keep their values. The serializer reserves
+every sanitized name before adding numbered suffixes starting at `#2`. For
+example, a literal `[redacted]#2` makes the next collision use `[redacted]#3`.
+Aliases never include the original credential as a suffix.
+
 Serialize access and call `close()` in a finally block. The adapter flushes,
 detaches and closes its own stderr handler. A successful enqueue cannot prove
 delivery. Ordinary diagnostic exceptions cannot replace command outcomes.

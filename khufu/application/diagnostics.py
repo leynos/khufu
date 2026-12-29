@@ -100,6 +100,24 @@ def _normalize_escapes(text: str) -> str:
     return re.sub(r"%[a-fA-F0-9]{2}", lambda match: match[0].upper(), text)
 
 
+def _mask_escapes(text: str, form: str) -> str:
+    """Find credential spans on an equal-length view and splice original text.
+
+    Returns
+    -------
+    str
+        Only matched ranges change, preserving unrelated escape spelling.
+    """
+    view = _normalize_escapes(text)
+    target = _normalize_escapes(form)
+    parts = []
+    start = 0
+    while (index := view.find(target, start)) != -1:
+        parts.extend((text[start:index], _MASK))
+        start = index + len(target)
+    return "".join((*parts, text[start:]))
+
+
 def _text(value: str, forms: list[str]) -> str:
     """Mask URLs conservatively, including credentials in query strings.
 
@@ -112,10 +130,7 @@ def _text(value: str, forms: list[str]) -> str:
     for form in forms:
         result = result.replace(form, _MASK)
         if "%" in form:
-            normalized = _normalize_escapes(result)
-            canonical = _normalize_escapes(form)
-            if canonical in normalized:
-                result = normalized.replace(canonical, _MASK)
+            result = _mask_escapes(result, form)
     return _MASK if _contains_encoded(result, forms) else result
 
 
@@ -133,6 +148,31 @@ def _contains_encoded(result: str, forms: list[str]) -> bool:
     return any(form in text for text in decoded for form in forms)
 
 
+def _field_names(entries: list[tuple[str, bool, object]]) -> cabc.Iterator[str]:
+    """Reserve literal keys and allocate aliases in encounter order.
+
+    Yields
+    ------
+    str
+        For example, two equal masked keys use the base and its #2 alias
+        unless a literal field already owns one of those names.
+    """
+    reserved = {name for name, _, _ in entries}
+    claimed = {name for name, literal, _ in entries if literal}
+    numbers: dict[str, int] = {}
+    for name, literal, _ in entries:
+        if literal or name not in claimed:
+            claimed.add(name)
+            yield name
+            continue
+        number = numbers.get(name, 2)
+        while (alias := f"{name}#{number}") in reserved:
+            number += 1
+        numbers[name] = number + 1
+        reserved.add(alias)
+        yield alias
+
+
 def _fields(
     items: cabc.Iterable[tuple[object, object]], forms: list[str]
 ) -> dict[str, object]:
@@ -148,14 +188,18 @@ def _fields(
     TypeError
         For non-string keys.
     """
-    clean = {}
+    entries = []
     for key, child in items:
         if not isinstance(key, str):
             msg = "Expected string diagnostic keys"
             raise TypeError(msg)
         if not _sensitive(key):
-            clean[_text(key, forms)] = _clean(child, forms)
-    return clean
+            name = _text(key, forms)
+            entries.append((name, name == key, child))
+    return {
+        name: _clean(child, forms)
+        for name, (_, _, child) in zip(_field_names(entries), entries, strict=True)
+    }
 
 
 def _clean(value: object, forms: list[str]) -> object:
