@@ -1,6 +1,6 @@
 # 2.3.2. Export and import the qualified image into kind
 
-Status: In progress. PR #83 at `3d4bf25` records durable cleanup intent and
+Status: In progress. PR #83 at `815a8ea` records durable cleanup intent and
 acknowledges release only in the original publishing frame. The adapter uses an
 anonymous file. A lost publisher cannot prove all descendants have exited. The
 unresolved intent blocks further effects. Earlier named-file observations below
@@ -1354,3 +1354,14 @@ without leaking the path or operating system message. The tests confirm that no
 acknowledgement is attempted and that recovery still refuses to settle the
 intent. The correction uses 43 net Python lines for a total of 539, so retain
 the original limit of 550 and release the extra allowance.
+
+### Directory release verification
+
+Both `1806d16` and `815a8ea` passed the nine local gates with 1,940 tests and
+ten snapshots. The first version raised the complexity of the close test to
+nine. Separating fault selection retained all 22 settlement cases, restored the
+file score to 10 and left the total at 540 net Python lines against the
+reviewed parent. [CI](https://github.com/leynos/khufu/actions/runs/52517551053)
+and [Act Validation](https://github.com/leynos/khufu/actions/runs/52517550978)
+passed on `815a8ea`. This evidence covers directory release under controlled
+faults. The live kind and worker-loss cases remain open.
