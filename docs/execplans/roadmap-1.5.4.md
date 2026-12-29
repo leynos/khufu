@@ -5,9 +5,10 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current.
 
-Status: PR #79 head `f66980a48670fe47eaa8a18ef316a1dbf6f8710b` is open as a
-draft on `roadmap-1.5.4-base`. Hosted checks pass for this head. Restacking,
-integrated qualification, and review remain.
+Status: Implementation and candidate evidence are recorded, but 1.5.4 remains
+open. Final adoption depends on restacking onto the landed prerequisite
+revisions, then repeating integrated gates and installed qualification. The
+roadmap item remains unchecked until that evidence is complete.
 
 Branch: `roadmap-1.5.4`
 
@@ -156,7 +157,11 @@ siblings outside a single application request.
 - Use the 1.4.4 console registry and dispatcher as the sole command path.
 - Keep `app list` and `app get` as read-only projections over the 1.5.1
   contract service and the workspace mapping contract from 1.5.2.
-- No accepted design decision is changed by this plan.
+- Select a local candidate with `KHUFU_CANDIDATE_WHEEL` and
+  `KHUFU_CANDIDATE_RELEASE_LOCK`; verify the installed distribution before
+  checkout reads and reject partial or inconsistent selection with
+  `INVALID_CANDIDATE`. This local check is not release authority; see design
+  §6.1. No accepted ADR is changed.
 
 ## Outcomes & retrospective
 
@@ -217,7 +222,10 @@ and restore the production code before gates.
 
 Reuse the 1.5.1 contract decoder and read-only discovery service, the 1.4.3
 bounded protocol writer, and the 1.4.4 descriptor registry and console
-composition. Confirm the actual names and signatures after integration.
+composition. Candidate selection lives in `khufu.adapters.candidate.selection`;
+workspace resolution uses `WorkspaceFile.locate`; `khufu.cli.discovery.listing`
+and `khufu.cli.discovery.detail` project validated application contracts; and
+`khufu.cli.context_page` builds the shared paged context representation.
 Application listing belongs in the application service layer. Filesystem access
 remains in the adapter behind its existing port. The descriptor layer translates
 `app list` and `app get` into typed requests and must not read checkouts
@@ -343,12 +351,14 @@ logs.
 
 ## Selection decision
 
-The lead resolved the transport question under design §6.1. Use
-`KHUFU_WORKSPACE` or the current directory's `khufu.workspace.toml`. Explicit
-local candidates supply `KHUFU_CANDIDATE_WHEEL` and
-`KHUFU_CANDIDATE_RELEASE_LOCK`. Verify the installed package against the
-candidate wheel before reading checkouts. Release receipts remain separate. The
-independent measurement and installed refusal cases require an allowance of 350
+Use `KHUFU_WORKSPACE` or the current directory's `khufu.workspace.toml`.
+Explicit local candidates supply `KHUFU_CANDIDATE_WHEEL` and
+`KHUFU_CANDIDATE_RELEASE_LOCK`. Verify the installed `khufu-cli` distribution
+against the selected artefacts before reading any consumer checkout. A partial
+or inconsistent candidate returns `INVALID_CANDIDATE`. This is a local
+consistency check, not release authority; release decisions require
+independently verified estate metadata (design §6.1). The independent
+measurement and installed refusal cases use the approved allowance of 350
 production lines and 300 test lines within the existing file limit.
 
 ## Candidate evidence
@@ -805,9 +815,11 @@ CodeRabbit assessment `khufu-79-f66980a-m1` inspected head
 `98c75034a079c65c84220a5503ca98773ebf5806`. It found no additional correctness
 defect in the inspected EP-M2 paths. The combined candidate includes the
 recorded 1.5.1 and #69 revisions; the #69 head was an ancestor at inspection.
-The then-current #67 head `5ab3ce1` was not an ancestor, although that later
-commit changed the 1.4.4 ExecPlan rather than implementation code. Preserve the
-stack and restack onto the qualified predecessor before landing.
+This assessment is historical for head `f66980a` and is superseded by the
+review of `0ada803` below. The then-current #67 head `5ab3ce1` was not an
+ancestor, although that later commit changed the 1.4.4 ExecPlan rather than
+implementation code. Preserve the stack and restack onto the qualified
+predecessor before landing.
 
 The assessment confirmed that the workspace service checks the toolchain pin
 before checkout access and filters `app get` before opening a checkout. The
@@ -836,25 +848,80 @@ It passed 864 tests and ten snapshots in 73.75 seconds. The nine logs are
 `typecheck`, `lint`, `test`, `test-workflow-contracts`, `audit`,
 `markdownlint`, and `nixie`, all successful. The audit gate completed with the
 noted limitation that unpublished `khufu-cli` 0.1.0 is not available on PyPI.
-The diff from that source tree to the current PR head contains only formatted
-changes in `docs/developers-guide.md`, this ExecPlan, and
-`docs/users-guide.md`; there are no implementation-file changes in that
-interval. Still repeat integrated qualification after the final restack and
-record the installed wheel digest. The earlier 19 mutation controls cover the
-earlier source projection; they do not establish mutation coverage for every
-nested field in the installed wheel. Application launch and release publication
-are outside this evidence.
+For assessed head `0ada803`, the diff from that source tree contained only
+formatted changes in `docs/developers-guide.md`, this ExecPlan, and
+`docs/users-guide.md`; there were no implementation-file changes in that
+interval. This evidence is scoped to `0ada803`. Still repeat integrated
+qualification after the final restack and record the installed wheel digest.
+The earlier 19 mutation controls cover the earlier source projection; they do
+not establish mutation coverage for every nested field in the installed wheel.
+Application launch and release publication are outside this evidence.
 
-The current live PR view, read on 2026-12-29, reports #79 open as a draft with
-base `roadmap-1.5.4-base`, head `f66980a48670fe47eaa8a18ef316a1dbf6f8710b`, and
-merge state CLEAN. Its current
+Historical hosted checks on head `f66980a48670fe47eaa8a18ef316a1dbf6f8710b` were
 [Act Validation](https://github.com/leynos/khufu/actions/runs/52154452035) and
-[CI](https://github.com/leynos/khufu/actions/runs/52154452026) checks both
-pass. The assessment noted that Developer Documentation had failed in warning
-mode, but supplied no details; its freshness is unknown. Refresh the pre-merge
-result and inspect the current warning before merge.
+[CI](https://github.com/leynos/khufu/actions/runs/52154452026). They passed at
+that head and do not describe later revisions. The Developer Documentation
+warning was emitted against `f66980a`; its candidate-selection requirement is
+addressed in the design and decision records below, but the live banner must be
+refreshed after these changes before merge.
 
-Revision note: this addendum records the assessment, exact current PR head and
-checks, the earlier 812 tests, the installed comparison, and the 864-test
-nine-gate run. Remaining work is final restack, integrated qualification,
-installed qualification, and refreshed review.
+Revision note: this historical addendum records assessment
+`khufu-79-f66980a-m1`, its head, and its checks as evidence for `f66980a` only.
+Current status is stated at the top; final restack and integrated qualification
+remain open.
+
+### Candidate-selection decision and current assessment
+
+On 2026-12-29, CodeRabbit assessment `khufu-79-0ada803-whole` inspected base
+`98c75034a079c65c84220a5503ca98773ebf5806` and head
+`0ada803ab614b2f396cf809d2817cc8d6f6d082b`, with plan blob
+`7b5fdda070a94e2c35fba2bb88530ca2357695e7`. It found no new correctness defect
+in the inspected discovery paths. It confirmed the workspace pin check precedes
+checkout access and `app get` filters before opening unrelated checkouts. Final
+integration and installed qualification remain incomplete because the current
+#67 head `502f750` is not an ancestor of this candidate and the predecessor PRs
+were open at assessment.
+
+The local candidate-selection transport is recorded in design §6.1. A local
+caller supplies `KHUFU_CANDIDATE_WHEEL` and `KHUFU_CANDIDATE_RELEASE_LOCK`; the
+installed `khufu-cli` distribution is verified against those artefacts before
+any checkout is read. A partial or inconsistent candidate returns
+`INVALID_CANDIDATE`. This is a local consistency check, not release authority;
+published releases still require independently verified estate metadata. The
+`Selection decision` and `Decision log` record the same boundary. No ADR was
+changed.
+
+The implemented interfaces are `khufu.adapters.candidate.selection`,
+`WorkspaceFile.locate`, `khufu.cli.discovery.listing`,
+`khufu.cli.discovery.detail`, and `khufu.cli.context_page`. The console shares
+the validated projection with expanded context. The installed test compares
+both consumer fixture projections and checks response framing and bounds,
+checkout isolation, escape refusal, and installation restoration.
+
+For assessed head `0ada803`, local pytest on source tree
+`723c1142221c418310c94ffb3af2d72806757dc6` passed 864 tests and ten snapshots
+in 73.75 seconds. The nine gate logs are
+`/tmp/<gate>-khufu-pr76-roadmap-1.5.4-723c1142.out`. The 1.5.4 candidate source
+tree `42ffa47ac9c25cd59ff2a915073b0a71d4c3a761` differs from the 864-test tree
+only in documentation; neither result qualifies a future restack. On the
+synthetic merge of `0ada803` into base `98c7503`, hosted
+[Act Validation][act-0ada] and [CI][ci-0ada] passed. CI reported 864 tests, ten
+snapshots, and 97.25% coverage. The four documentation gates—`fmt`, `check-fmt`,
+`markdownlint`, and `nixie`—also passed on `0ada803`. These results are
+historical for that assessed head, not qualification of the final restacked
+candidate. The earlier CI checks and status above are historical for `f66980a`.
+
+The Developer Documentation warning in the live banner for `f66980a` requested
+the §6.1 candidate-selection record, implemented interface names, a Decision
+log entry, and the latest gate record. The changes above address those items.
+The banner has not yet been rerun on this staged revision. No check is claimed
+cleared by documentation edits alone.
+
+Revision note: this addendum records the current assessment,
+candidate-selection trust boundary, implemented interfaces, and local and
+hosted evidence with their exact head/tree scope. It explicitly supersedes the
+stale `f66980a` status and check references while retaining final restack and
+qualification as open work.
+
+[act-0ada]: https://github.com/leynos/khufu/actions/runs/52451443623
+[ci-0ada]: https://github.com/leynos/khufu/actions/runs/52451443619

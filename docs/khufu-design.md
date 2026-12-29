@@ -374,6 +374,16 @@ state. An accepted workspace alone cannot authenticate an installation. The
 caller must establish the expected identity using verified local artefacts or
 trusted release evidence.
 
+#### Local candidate selection (2026-12-29)
+
+When a caller selects a local candidate, `KHUFU_CANDIDATE_WHEEL` identifies the
+candidate wheel and `KHUFU_CANDIDATE_RELEASE_LOCK` identifies its release lock.
+Before reading any consumer checkout, verify the installed `khufu-cli`
+distribution against the selected wheel and lock. A partial or inconsistent
+candidate fails with `INVALID_CANDIDATE`. This check establishes local artefact
+consistency only; it is not release authority. Release qualification still
+requires independently verified estate metadata.
+
 ### 6.2. Application contract schema
 
 The following illustrative Corbusier contract shows the implemented schema
@@ -775,7 +785,7 @@ illustrative.
     "checks": {"passed": 12, "failed": 0, "skipped": 0},
     "coverage": ["render", "deployment", "dependencies", "application-smoke"]
   },
-  "artifacts": [],
+  "artefacts": [],
   "warnings": [],
   "truncated": false,
   "next_cursor": null
