@@ -1,6 +1,7 @@
 """Exercise the worker process edge and independent observation contracts."""
 
 import contextlib
+import json
 import os
 import secrets
 import sqlite3
@@ -272,12 +273,46 @@ def test_private_finalizer_failure(tmp_path: Path) -> None:
     sink.close.assert_called_once_with()
 
 
-def test_run_does_not_open_sink(tmp_path: Path) -> None:
-    """The ordinary worker process has no private finalizer stream."""
+def test_private_run_failure(tmp_path: Path) -> None:
+    """An unavailable private handler cannot change worker refusal or exit."""
     attempt = reserve(tmp_path, _ID)
     with (
         worker_process(worker_argv(tmp_path, attempt, "run"), _ID),
         mock.patch.object(worker, "Diagnostics") as diagnostics,
     ):
+        sink = diagnostics.return_value
+        sink.emit.return_value = False
         assert worker._process_exit() == 7, "Refusal exit changed"
-    diagnostics.assert_not_called()
+    check_event(sink, "CGROUP_MISMATCH", "worker", "refused")
+    sink.close.assert_called_once_with()
+
+
+def test_controlled_receipt_witness(tmp_path: Path) -> None:
+    """Verify direct capture and reject any implicit finalizer in the probe."""
+    from tests import test_worker_refusals as probe
+
+    reason = "CLAIM_REFUSED"
+    fields = {"reason": reason, "operation": "worker", "state": "refused", "attempt": 1}
+    (tmp_path / "err").write_text(
+        json.dumps({"message": "supervision", "fields": fields}), encoding="utf-8"
+    )
+    (tmp_path / "out").touch()
+    absent = adapter._parse(
+        "LoadState=not-found\nActiveState=inactive\nResult=success\nInvocationID=\n"
+    )
+    reads = [absent, adapter._parse(_PROPERTIES), absent]
+    with (
+        mock.patch.object(
+            adapter.UserServices, "inspect", side_effect=reads
+        ) as inspect,
+        mock.patch.object(adapter, "_run", return_value=mock.Mock(exit_code=7)) as run,
+    ):
+        probe.exercise(tmp_path, reason)
+    run.assert_awaited_once()
+    command, seconds = run.await_args_list[0].args
+    assert seconds == adapter.START_SECONDS, "Unbounded probe"
+    assert f"--property=StandardError=file:{tmp_path}/err" in command.argv, (
+        "Wrong stream"
+    )
+    assert not any("ExecStopPost" in arg for arg in command.argv), "Finalizer attached"
+    assert inspect.call_count == len(reads), "Missing active or collection check"

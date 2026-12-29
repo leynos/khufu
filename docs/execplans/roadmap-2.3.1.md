@@ -100,9 +100,9 @@ build qualification. Reuse those boundaries and keep archive handling out of
 scope.
 
 - Files: review the revised scope below before adding unrelated files.
-- Code: stop above the revised 3,030 net Python lines.
+- Code: stop above the revised 3,500 net Python lines.
 - Configuration: stop above 100 net lines.
-- Documentation: stop above 160 net lines, excluding ExecPlans.
+- Documentation: stop above 225 net lines, excluding ExecPlans.
 - Interface: stop if a second build engine or production extension point is
   required.
 - Dependencies: stop if a new dependency is required.
@@ -130,6 +130,11 @@ scope.
 
 ## Progress
 
+- [x] Integrate the typed supervisor and exercise the supervised partial stage
+  procedure, including replacement, link and published-stage refusal.
+- [x] Reproduce the SlipCover loader failure and verify the four repaired cases
+  and the ownership mutation at `2002737`.
+- [ ] Requalify after the final predecessor lands.
 - [x] Read roadmap 2.3.1 and design §8.4.
 - [x] Establish boundaries for dirty inputs, qualified image identity, parallel
   jobs, and archive transport.
@@ -1659,3 +1664,52 @@ instrumentation. The ordinary focused command passed 104 tests. Scoped Ruff, ty
 and CodeScene checks passed. The test module occupies 144 lines and the net
 Python delta against `2c287af` is 3,070. Repeat the nine gates and hosted
 coverage before treating this repair as qualified.
+
+### Recovery predecessor refresh on 29 December 2026
+
+All nine local gates passed for `2002737`, including 1756 tests. Hosted
+[lint-test](https://github.com/leynos/khufu/actions/runs/52484132722) and
+[Act](https://github.com/leynos/khufu/actions/runs/52484132713) passed. The net
+addition was 3070 Python lines and 180 documentation lines excluding ExecPlans.
+The earlier ceiling summary now reflects the approved revisions.
+
+Integrate `105b004` from PR #82. The code and test patch retains stable ID
+`42e0bd43ffbd2950daecf454c8aec384109c6c93` against the new parent. This brings
+the installed worker diagnostic path into the candidate. The predecessor
+remains open, so landing and final installed qualification remain outstanding.
+
+### EP-M1 supervised partial staging repair
+
+The lead accepts the testing finding in review comment 8124605310. Earlier
+tests staged real bytes but implemented the recovery decision themselves. Move
+the supervised path into a private adapter. Review identified a further
+requirement. A path and a status supplied by the caller cannot authorize
+deletion. Keep the existing ordinary freeze path and its callers intact.
+
+The adapter must own a fresh private workspace, generated reservation and exact
+process handle. Use only a fixed non-forking invocation of the existing freeze
+logic. Do not accept a generic command, child handle, PID or status as proof. A
+private bounded acknowledgement after the first closed copy must identify the
+reservation. Pin the owner and pending inodes through the pinned root while the
+child is blocked. Require the exact child to exit before an explicit one-shot
+discard. Retain the workspace on missing acknowledgement, timeout, uncertain
+writer lifetime, changed entries or successful publication. Check root, owner
+and pending identities, effective owner, private access, layout and
+symlink-safe descriptor-relative deletion. Verify absence before returning
+success. Close all handles on exit. This assumes a private workspace and
+cooperating processes. A directory descriptor alone cannot exclude concurrent
+hostile renames. No scanner, public command or automatic cleanup.
+
+Retain the focused command and nine gates above. Reproduce the gap before
+repair. Use the shipped boundary for live refusal, proven loss, changed root,
+same-name pending substitution, link, unexpected sibling, missing barrier,
+wrong owner or mode and published output. Exercise two concurrent children and
+prevent receipt substitution. Mutate the ownership guard and require the
+replacement test to fail. Check the installed candidate under SlipCover and
+verify the surviving published image with the original verifier.
+
+Allow up to 3500 net Python lines, 225 guide lines and three additional modules
+against `105b004` for the private adapter, child and controls. Keep the
+configuration ceiling. Revert the increment together on uncertainty, retaining
+partial work without a recovery claim. The earlier runbook remains historical
+evidence. Dispatch and automatic restart recovery remain disabled.
