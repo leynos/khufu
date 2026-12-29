@@ -1142,7 +1142,7 @@ and its regression tests. No DDL, envelope or public command changes.
   non-strings. Recompute the digest of malformed bodies to isolate reader
   checks. Run `uv run --locked pytest -q tests/test_plan_storage.py` and the
   focused plan and check cases above.
-- [ ] Mutate the three boundaries independently. Require truncation, prefix
+- [x] Mutate the three boundaries independently. Require truncation, prefix
   approval and permissive read controls to fail. Requalify the installed
   handover and the nine gates. If rolling back, retain longer bodies for a
   compatible reader. Do not truncate or rewrite saved identities.
@@ -1235,3 +1235,19 @@ The ordered projection now has a separate
 [follow-up PR](https://github.com/leynos/khufu/pull/94) over this revision.
 Neither its fixture-based checks nor this migration establish the remaining
 platform prerequisites, command dispatch or consumer adoption.
+
+### Revision controls after the bounded full match
+
+On `340ad18f16ff79e80bf70427c299fb166cf6b21a` the package tree remained
+`289a35e1`. The first run refused inherited scratch permissions. With private
+temporary ledger storage, all 31 revision cases passed before and after the six
+independent exports. Each export verified its imported module paths. All six
+mutations exited 1 without skips.
+
+The planner, freezer and reader restricted to 40 digits each rejected only the
+long ID. Truncation failed readback while the short case still passed. Prefix
+comparison accepted the stale grant. Permissive reading admitted both a
+41-digit ID and 40 digits followed by a newline despite the expected refusal.
+The other 12 malformed bodies remained rejected. The lease retains the harness
+and results in `rev88.Fp7Nva6G/run.py` and `rev88.Fp7Nva6G/final.log`. All
+temporary exports and ledgers were removed.

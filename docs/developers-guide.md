@@ -1946,3 +1946,14 @@ order. The labels are `khufu.check.declaration.v1` and
 `khufu.check.authorization.v1`. The latter records an accepted review. It
 cannot grant permission to execute a command. The frozen plan contains neither
 entrypoint text nor Secret values.
+
+A Job declaration commits to the complete image reference. Changing its tag from
+`v1` to `v2` while keeping the same manifest digest changes the check
+declaration, the contract bytes and the canonical plan. Preserve the tag when
+computing the declaration digest.
+
+A generated local build tag identifies an attempt. When reallocating it, update
+the nonce and name on both the build and its receipt. With the same verified
+image and other inputs, the frozen bytes and digest stay identical. The caller
+must independently verify that the build belongs to this source revision.
+Matching tags alone cannot establish that provenance.

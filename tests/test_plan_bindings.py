@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from khufu.adapters.image_declaration import local_tag
 from khufu.application.checks import HostApproval
 from khufu.application.plan_projection import ChartEvidence, project
 from khufu.domain import plans
@@ -182,3 +183,42 @@ def test_overlay_count() -> None:
     changed = dc.replace(inputs, overlays=(*inputs.overlays, "b" * 64))
     with pytest.raises(ValueError, match="Inconsistent plan evidence"):
         project(changed, raw, evidence)
+
+
+def test_pinned_check_tag() -> None:
+    """Changing only a declared tag must rebind the check and the plan."""
+    inputs, raw, evidence = _snapshot("ghillie")
+    results = []
+    for tag in (b"v1", b"v2"):
+        image = b"example/check:" + tag + b"@sha256:" + b"f" * 64
+        contract = raw + b'\nimage = "' + image + b'"\n'
+        digest = Digest.of(contract)
+        result = project(
+            dc.replace(inputs, contract=digest),
+            contract,
+            dc.replace(evidence, contract=digest),
+        )
+        assert isinstance(result, plans.FrozenPlan), "Tagged image refused"
+        results.append(result)
+    assert results[0].digest != results[1].digest, "Tag retained the plan digest"
+    first, second = (json.loads(plan.encoding) for plan in results)
+    assert first["contract"] != second["contract"], "Unchanged contract commitment"
+    assert first["checks"][0]["declaration"] != second["checks"][0]["declaration"], (
+        "Only the contract bytes changed"
+    )
+
+
+def test_attempt_tag() -> None:
+    """Reallocating a coherent local tag must preserve the entire frozen body."""
+    inputs, raw, evidence = _snapshot("ghillie")
+    nonce = f"{int(inputs.build.nonce, 16) ^ 1:032x}"
+    build = dc.replace(inputs.build, nonce=nonce, name=local_tag(nonce))
+    assert build.name != inputs.build.name, "Reused the original tag"
+    receipt = dc.replace(inputs.receipt, name=build.name, nonce=nonce)
+    revised = dc.replace(inputs, build=build, receipt=receipt)
+    before = project(inputs, raw, evidence)
+    after = project(revised, raw, evidence)
+    assert isinstance(before, plans.FrozenPlan), "Original receipt refused"
+    assert isinstance(after, plans.FrozenPlan), "Replacement receipt refused"
+    assert before.encoding == after.encoding, "Attempt entered the frozen body"
+    assert before.digest == after.digest, "Attempt entered the plan digest"

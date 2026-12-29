@@ -199,3 +199,13 @@ def test_private_fields() -> None:
     for marker in ("private-argv-canary", "nonce-canary", "DATABASE_URL"):
         assert marker not in repr(result), "Leaked private input"
     assert result == _project(contract, _REV), "Changed commitment"
+
+
+def test_declared_image_tag() -> None:
+    """A fixed manifest does not erase the reviewed Job image tag."""
+    declarations = []
+    for tag in ("v1", "v2"):
+        image = f"example/check:{tag}@sha256:{'f' * 64}"
+        item = dc.replace(_JOB, dependencies=(), image=image)
+        declarations.append(_project(_ordered(item), _REV)[1].declaration)
+    assert declarations[0] != declarations[1], "Ignored the declared image tag"

@@ -451,3 +451,45 @@ tests. Change only a generated tag, then only a declared tag. Restore each
 defect in an export. Repeat installed verification, all nine gates and hosted
 checks. On failure retain the original receipt pairs and do not claim
 provenance or command readiness.
+
+### Review 8190800382. Tag controls
+
+On staged tree `452f3bb9`, run
+`uv run --locked pytest -q tests/test_plan_projection.py tests/test_plan_bindings.py`.
+All 43 tests passed. Changing the declared tag from `v1` to `v2` at a fixed
+manifest digest changed the independent declaration vector, the contract
+commitment, the encoded check and the plan digest. Changing only the attempt
+nonce and its derived name in both build and receipt preserved the entire
+encoding and digest. No production code changed.
+
+Run the three new tests together in two independent `git checkout-index`
+exports. In the first, strip the tag before hashing the declared image in
+`_digest`. Both declaration controls failed even though the exact contract
+bytes still changed. In the second, include `inputs.build.name` in the encoded
+image record. Only the attempt control failed, at the byte comparison. Both
+runs exited 1. Scoped Ruff, ty and CodeScene passed. Nose reported no family in
+either changed test module. The controls add 50 test lines and 11 guide lines.
+Installed verification, full gates and hosted checks are separate.
+
+### Independent historical source controls
+
+The package tree `d0ad58201a85a403ec6ea1fa82600a55e7f74e26` remained unchanged.
+The export of `8e420894` installed the same wheel as `df04759d`. All 110
+members matched and 127 installed cases passed without skips, including the
+three tag controls. Parent `777be1b` changed only its plan.
+
+The scratch caller checked independent Git archive revisions against the
+supervised build log names and launch script, successful status, nonce,
+fingerprint, image ID and manifest records. Four historical pairs passed. Six
+mismatches failed before projection. Both Episodic builds rejected
+`341e56ad06451a4de0db609b59e72045fc82ee04` in place of `93d0a3b` despite
+identical chart trees. The other four cases swapped consumer revisions in both
+batches. Without the caller check all six reached a frozen plan when both
+supplied revision fields agreed. This establishes the need for an independent
+provenance check in EP-M2. These logs are not signed attestations.
+
+Repeat the leased scripts in order with `qualify.sh`, `records.py` and
+`qualified.sh`. The receipt `evidence/khufu-94-8e420894/RECEIPT` has SHA-256
+`9b6e18500428ef0df25c57093326893e2033598f4ef79a18d75ba5e0606453a0`. Temporary
+resources were removed. The production caller, new consumer builds and live
+qualification remain open.
