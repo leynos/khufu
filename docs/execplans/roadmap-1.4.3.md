@@ -1,7 +1,8 @@
 # 1.4.3. Bound complete responses and resume ordered results
 
-Status: Local and hosted gates passed for `67ba117`. Formal review and
-integration after PR #64 lands remain open.
+Status: The repaired implementation `cfc12d1` and receipt `da5271a` passed
+local and hosted checks. Formal review and integration after PR #64 lands
+remain open.
 
 ## Purpose and conformance basis
 
@@ -205,6 +206,8 @@ dependency order if needed. No persistent state requires rollback.
       stays open pending verification after the predecessor lands.
 - [x] Recheck assessments through 8125644274 and separate private observation
       from rendering. Repeat focused and installed checks.
+- [x] Verify the invocation observer on the integrated candidate and record
+      its nine gate results and two hosted runs below.
 - [ ] Renew integrated gates and complete PR verification after the
       predecessor lands.
 
@@ -219,6 +222,16 @@ Reuse the 64 KiB cap for aggregate log bytes and check the final wire form
 independently. Record this choice in both guides for consumer authors.
 
 ## Outcomes & retrospective
+
+The repaired invocation boundary passed 233 focused cases and four snapshots.
+The isolated wheel with SHA-256
+`5720d0d9466ad03ac8e2ecafe53caee5350fa131648a95ccfd9cbab20bf3d5c5` verified
+both consumer bindings, page reconstruction, wire framing and generated help.
+The integrated suite passed 761 cases and five snapshots. The final gate
+receipt below identifies both workflows. No application was deployed. Keep the
+roadmap open pending the landed parent.
+
+### Earlier library evidence above 0a68c4a
 
 The initial listing test failed on the missing bounds module. Temporarily
 omitting the newline defeated the 65,537-byte case. Advancing a cursor by one
