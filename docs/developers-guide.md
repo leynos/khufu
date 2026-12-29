@@ -1130,13 +1130,13 @@ Existing version 3 stop records remain readable without invented event IDs.
 
 Call `Supervision(sink).supervise` and `Supervision(sink).finalize` from
 `khufu.application.supervision`, or pass the same kind of caller-owned sink to
-`khufu.worker.main(sink=sink)`. Only the installed
-`python -m khufu.worker finalize` process opens and closes its own private
-standard error handler. The run process, ordinary module functions and machine
-output stay silent by default. The application publishes through the existing
-serializer after releasing the ledger writer. A failed enqueue leaves the
-verdict, exit status and ledger unchanged. Inspect the ledger for the
-authoritative outcome.
+`khufu.worker.main(sink=sink)`. The installed private
+`python -m khufu.worker run` and `python -m khufu.worker finalize` processes
+each open and close their own standard error handler. Ordinary module calls
+remain silent by default. Keep these private streams separate from machine
+responses. The application publishes through the existing serializer after
+releasing the ledger writer. A failed enqueue leaves the verdict, exit status
+and ledger unchanged. Inspect the ledger for the authoritative outcome.
 
 The fixed message `supervision` carries only `operation`, `state`, `reason` and
 `attempt`. The attempt number (1 to 9,999) relates observations within a known
@@ -1188,6 +1188,16 @@ uv pip install --no-deps --python "$b/.venv/bin/python" "$b"/*.whl
 sha256sum "$b"/*.whl
 cp tests/test_supervision_barrier.py "$b"/.venv/lib/python3.14/site-packages/
 "$b/.venv/bin/python" -I tests/test_supervision_wheel.py "$scratch"
+```
+
+Also run the following manual control against the same installation. It creates
+four short-lived user services without a finalizer, reads their private streams
+directly and checks collection. Only the matching receipt may record a running
+job. The missing receipt waits up to 16 seconds, within a 25-second unit
+lifetime and a 30-second client deadline.
+
+```sh
+"$b/.venv/bin/python" -I tests/test_worker_refusals.py "$scratch"
 ```
 
 Record the wheel digest and the generated unit name. The observer reads the
@@ -1316,29 +1326,41 @@ part of a machine contract.
 
 ## Freezing image inputs
 
-For recovery after abrupt staging loss, follow the private supervisor procedure
-in `tests/test_stage_recovery.py`. Use it only with one known non-forking
-child, a bounded input tree, no other writers or writable handles and an
-uninterrupted supervisor. These are caller responsibilities.
+For a private, bounded context use the internal
+`khufu.adapters.supervised_stage.supervise` adapter when the caller must
+observe staging loss. The interpreter must have Khufu installed. For example,
+the following helper waits for publication and returns a verified reservation.
 
-1. Before launch, create a fresh mode-0700 workspace for this child only.
-   Pin it with `O_DIRECTORY | O_NOFOLLOW` and pass the child a fresh UUID
-   through the existing allocation callback. Keep the descriptor open.
-2. Require the exact child's copy barrier and PID. After confirmed unexpected
-   termination, join within the deadline, check the expected signal and verify
-   known partial bytes through the pinned descriptor. The test uses ten seconds
-   for each wait.
-3. Compare the original entry without following links to the open descriptor.
-   Require the same device, inode, effective owner and private mode. Require
-   only the allocated UUID directory and only its unfinished `pending`
-   directory. Reject symlinks at either boundary and completed stages.
-4. Open the reservation relative to the workspace descriptor without following
-   links. Use symlink-safe `shutil.rmtree("pending", dir_fd=owner)` on Linux.
-   Verify the reservation is empty. Leave the parent directories intact.
+```python
+from khufu.adapters.supervised_stage import supervise
 
-On timeout, I/O failure, supervisor loss, shared workspaces or any uncertainty,
-retain the stage. Never rediscover ownership by scanning for old names. The
-ordinary call below provides no such process-loss recovery by itself.
+
+async def prepare_supervised(source, parent, settings):
+    async with supervise(source, parent, settings) as ticket:
+        return await ticket.publish_stage()
+```
+
+The supervisor creates one private workspace and controls one non-forking
+child. The Cuprum catalogue fixes the isolated interpreter and module. A
+private Unix socket checks peer credentials against the Cuprum launch. The
+child receives a bounded request of at most 8 KiB. After closing the first
+copied file it acknowledges the reservation and waits. The supervisor pins the
+workspace, reservation and pending directory before releasing the child. Allow
+ten seconds for the initial handshake and thirty seconds for the child to
+receive release and for each wait. No asynchronous job uses this path yet.
+
+If the acknowledged child dies before release, await `ticket.wait_for_stager()`
+inside the context. Only an observed exit by `SIGKILL` permits an explicit
+one-shot `ticket.discard_partial()`. This checks the process result, all three
+inode identities, effective ownership, private modes and pending-only layout.
+It removes the partial tree relative to the pinned reservation and confirms
+absence. Leave both parent directories intact. A published ticket cannot
+authorize cleanup. Context exit revokes the ticket without deleting files.
+
+This assumes cooperating writers and an exclusive workspace. On timeout,
+supervisor loss, uncertain writer lifetime or changed ownership, retain the
+workspace. Never infer ownership from a name or scan for abandoned stages. The
+ordinary adapter below supplies no process-loss recovery on its own.
 
 Use `khufu.adapters.frozen.freeze(source, workspace, settings)` before handoff
 to an asynchronous worker. Supply an existing private local workspace outside
@@ -1560,11 +1582,15 @@ The private directory must support anonymous temporary files and user extended
 attributes. Missing support refuses the operation before export. The ledger
 stores commitments to ownership and content, never the private path or marker.
 Anonymous reservations use a distinct scope from historical named archives.
-After verified service and child loss, supply the same frozen reservation and
-build receipt to `recover_cleanup`. A generic resume leaves an interrupted
-archive in reconciliation until the dedicated operation records descriptor
-release. A conflict retains evidence and the unresolved intent. Do not retry by
-deleting a pathname directly.
+Only the original publisher can acknowledge a newly completed cleanup. The
+local descriptor must close and any tracked load must have returned or been
+refused before launch. Interrupted loads retain the intent. After worker loss,
+`recover_cleanup` can replay an existing success. It cannot infer release from
+a missing path, a stopped unit or reconstructed inputs. A new success would
+require proof that the exact invocation admits no more readers and all its
+descendants have exited. The current adapter has no such proof. Leave the
+intent unresolved, blocking dispatch and pruning. Never delete a rediscovered
+pathname.
 
 Keep the pending archive check before generic image and effect observation. An
 interrupted job must remain in reconciliation while descriptor cleanup is

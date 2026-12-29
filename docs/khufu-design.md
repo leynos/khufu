@@ -654,6 +654,12 @@ the resulting image ID or Open Container Initiative (OCI) digest separately. An
 asynchronous job builds from a frozen build context or detects changes before
 execution; a Git SHA alone is not provenance for a dirty worktree.
 
+The private supervised staging adapter reuses the ordinary copier and
+fingerprint verifier. Only a live supervisor can discard an interrupted partial
+copy. Authority binds the acknowledged process, its confirmed loss before
+publication and the pinned private directory identities. No pathname or
+caller-supplied status can authorize removal after supervisor loss.
+
 The adapter owns local tag formatting and the canonical digest of public
 arguments. The domain owns the reserved, dispatching and terminal build
 transitions. The worker commits dispatch before the command. Only a verified

@@ -1,24 +1,11 @@
 # 2.3.2. Export and import the qualified image into kind
 
-Status — PR #83 head `b98fd1263fb8d3d7037049408491a8f0dcc986c6` passed the nine
-local gates and hosted CI. Review confirms the archive identity checks and
-reservation controls, but the whole task remains incomplete. No authenticated
-live target, node runtime mapping, Pod image-ID check, durable cleanup
-recovery, asyncpg-backed Ghillie smoke, or live cluster teardown is qualified.
-
-This amendment addresses durable cleanup recovery after worker loss, including
-assessment `8175052728`. Reconcile the #77 integration receipt `958489e` and
-the exact candidate base before implementation; it is an evidence pointer, not
-an assumed parent. CodeGraph on the staged integration confirms that
-`Archive.reserve` creates a named file and retains only a process-local
-receipt. The integrated 2.2.4 worker claim and 2.2.5
-`application.job_controls.reconcile` already recheck the worker and history
-inside the writer transaction. Reuse that ownership boundary. Do not treat an
-observation callback as permission to delete files. The staged integration tree
-observed for this amendment is `d6cbfb7731159a03c4d16de1e1efcd072d666128` on
-worktree HEAD `8caeb0285169c016c865d6d6760a54ecb873e16d`. Parent review
-identifies `Archive.reserve` as in-memory only; durable intent and cleanup
-recovery remain unimplemented until the exact job-receipt fit is established.
+Status: In progress. PR #83 at `035c8e7` records durable cleanup intent and
+acknowledges release only in the original publishing frame. The adapter uses an
+anonymous file. A lost publisher cannot prove all descendants have exited. The
+unresolved intent blocks further effects. Earlier named-file observations below
+describe intermediate revisions only. The live target, node runtime mapping,
+Pod identity, Ghillie operation and teardown remain open.
 
 ## Conformance basis and dependency state
 
@@ -1162,3 +1149,42 @@ passed after the correction. The four focused modules passed 54 cases.
 
 The lease holds the red and green logs under `desc83`. This is a conservative
 refusal. It does not supply independent proof of drain after restart.
+
+### Reader refusal coverage
+
+The nine gates passed on `035c8e7` with 1867 tests. Hosted run 52488069834 then
+measured 96.94% against a 97.99% baseline. The isolated SlipCover 1.1.0 run
+measured 97.01% and exposed missing reader and journal refusal paths. The lead
+approves up to 160 further test lines for these controls. Exercise retry after
+cancellation, changed identity and stale receipt handling. Remove guards in
+disposable copies to prove detection. Keep coverage policy unchanged and repeat
+both the local gates and hosted coverage. The earlier reference to successful
+recovery after service loss is superseded by the publisher rule.
+
+### Review follow-up on 29 December 2026
+
+Integrate PR #77 at `e22770b` and retain the publisher rule. The lead raises
+the additional test allowance to 185 lines for nine settlement cases covering
+cancellation, journal ownership and terminal recovery. All nine passed in 182
+lines. Four disposable mutations failed as intended. The lease records the runs
+under `cancel82/83controls`.
+
+The architecture review of comment 8127328660 identified further work.
+Reconcile the following in separate changes, keeping live dispatch disabled.
+
+- Separate descriptor ownership from archive transfer. Require explicit close
+  success before settlement. Never infer closure on a failed close. Preserve
+  the Linux adapter, original journal, single-use guard and current intent.
+- Move stop classification to the typed application boundary. Keep the
+  existing persisted values, unresolved-effect precedence and exit taxonomy.
+- Exercise generated sequences of interruption, reconciliation and repeated
+  recovery in the real ledger. Reopening must preserve an unresolved intent
+  after publisher loss. An existing committed outcome must remain unique.
+- Route bounded failure reasons through the existing diagnostics boundary.
+  Never emit raw process output, paths, digests or unbounded identifiers.
+  Rejecting diagnostics must leave the result and public streams unchanged.
+
+Allow 550 net additional lines across the four changes. Gate each with the
+focused tests, mutation controls and nine standard gates. Roll back each
+independently on a regression. Keep the previous prohibitions on retry,
+automatic adoption and unverified release.

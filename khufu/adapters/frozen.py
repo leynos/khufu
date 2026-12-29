@@ -22,6 +22,7 @@ from khufu.domain.images import (
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
+    import socket
     from pathlib import Path
 
 
@@ -112,6 +113,14 @@ class Frozen:
         return images.verify_identity(self.plan, iid)
 
 
+@dc.dataclass(frozen=True, slots=True)
+class _Allocation:
+    """Bind the reservation allocator and its optional supervisor channel."""
+
+    allocate: cabc.Callable[[], uuid.UUID]
+    channel: socket.socket | None = None
+
+
 def freeze(
     source: Path,
     workspace: Path,
@@ -125,6 +134,22 @@ def freeze(
     -------
     Frozen
         A verified staged plan for one asynchronous job.
+    """
+    return _freeze(source, workspace, settings, _Allocation(allocate))
+
+
+def _freeze(
+    source: Path,
+    workspace: Path,
+    settings: Inputs,
+    reservation: _Allocation,
+) -> Frozen:
+    """Share the exact copier and verifier with the supervised child.
+
+    Returns
+    -------
+    Frozen
+        One verified reservation after any required acknowledgement.
 
     Raises
     ------
@@ -136,15 +161,17 @@ def freeze(
     if workspace.is_relative_to(source):
         msg = "Workspace inside context"
         raise ValueError(msg)
-    owner = workspace / allocate().hex
+    owner = workspace / reservation.allocate().hex
     owner.mkdir(mode=0o700)
     complete = False
     try:
         temporary = owner / "pending"
-        temporary.mkdir()
+        temporary.mkdir(mode=0o700)
         rules, required = image_ignore.rules(source, settings, image_snapshot.read_file)
         image_snapshot.copy_entries(
-            temporary, image_snapshot.entries(source, rules, required)
+            temporary,
+            image_snapshot.entries(source, rules, required),
+            channel=reservation.channel,
         )
         digest = image_snapshot.digest(temporary, settings, staged=True)
         frozen = Frozen(
@@ -162,5 +189,5 @@ def freeze(
         complete = True
         return frozen
     finally:
-        if not complete:
+        if not complete and reservation.channel is None:
             shutil.rmtree(owner)
