@@ -1640,3 +1640,27 @@ after the borrowers close. The stack already preserves the command failure if
 cleanup raises. All 44 focused cases passed again. Scoped Nose reported zero
 families, Ruff and ty passed and both revised files scored 10. The final
 increment uses 302 net Python lines for a cumulative 1,167 of 1,180.
+
+### Integrate the refreshed build and recovery base
+
+All nine gates passed on `f11f3df` with 1,968 tests and ten snapshots. The
+earlier profile history run exceeded its 200 ms deadline at 298.76 ms.
+Replaying the focused property with its retained examples passed before the
+full successful run. No deadline or health check changed.
+
+Integrate #77 at `93e80e5`. The zero-context code and test additions and
+removals matched the earlier comparison before switching the archive recovery
+test to the parent's shared `tests.protocol_child.capture` helper. Rerun the
+integrated gates. Earlier installed archive receipts remain specific to their
+recorded package trees.
+
+The integrated run on staged tree `fdfcbee7` passed 2,092 cases but the
+installed protocol child exceeded the 20-second limit in
+`tests/test_protocol_wheel.py`. The timeout occurred during the isolated
+interpreter invocation after installation. Keep the deadline unchanged and
+require a focused replay and a fresh complete test run.
+
+The focused installed protocol case passed with the original 20-second timeout.
+All nine gates then passed on tree `841b0726` with 2,093 tests and ten
+snapshots. The failure and replay establish timing sensitivity. They do not
+determine its cause or qualify a live kind transfer.

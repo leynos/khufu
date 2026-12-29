@@ -9,6 +9,7 @@ import dataclasses as dc
 import re
 import typing as typ
 
+from khufu.domain.contract import InvalidDeclarationError
 from khufu.domain.contract import checkout_path as checkout_path
 from khufu.domain.contract import container_path as container_path
 from khufu.domain.contract import health_path as health_path
@@ -25,13 +26,30 @@ class ContractError(ValueError):
 
     def __init__(self, pointer: str, allowed: tuple[str, ...] = ()) -> None:
         """Keep rejected values out of the exception and machine response."""
-        super().__init__("Invalid application contract")
-        self.failure = Failure(
+        # Split before unescaping to preserve slashes within a field name.
+        field = tuple(
+            part.replace("~1", "/").replace("~0", "~")
+            for part in pointer.split("/")[1:]
+        )
+        self.reason = InvalidDeclarationError(field, allowed)
+        super().__init__(str(self.reason))
+        self.pointer = pointer
+
+    @property
+    def failure(self) -> Failure:
+        """Construct a wire failure only when requested by a public caller.
+
+        Returns
+        -------
+        Failure
+            An invalid input diagnostic with the original field pointer.
+        """
+        return Failure(
             Exit.INVALID_INPUT,
             "INVALID_CONTRACT",
             str(self),
-            field=pointer,
-            allowed=tuple(sorted(allowed)),
+            field=self.pointer,
+            allowed=self.reason.allowed,
         )
 
 
@@ -46,7 +64,7 @@ def location(parent: str, key: str) -> str:
     return parent + "/" + key.replace("~", "~0").replace("/", "~1")
 
 
-def reject_input(error: UnavailableInputError) -> typ.Never:
+def reject_input(error: UnavailableInputError | InvalidDeclarationError) -> typ.Never:
     """Translate a discovery refusal at the public schema boundary.
 
     Raises
@@ -57,7 +75,8 @@ def reject_input(error: UnavailableInputError) -> typ.Never:
     pointer = ""
     for part in error.field:
         pointer = location(pointer, part)
-    raise ContractError(pointer) from None
+    allowed = error.allowed if isinstance(error, InvalidDeclarationError) else ()
+    raise ContractError(pointer, allowed) from None
 
 
 def _text(raw: object, pointer: str) -> str:

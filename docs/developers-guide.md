@@ -51,9 +51,10 @@ Python dependencies, and Rust-enabled projects also run `cargo audit` from the
 
 ## Khufu architecture and toolchain
 
-Khufu is designed but not yet implemented. Its developer-facing architecture
-lives in the [Khufu design](khufu-design.md); this section records the
-conventions a contributor must know before implementation begins.
+Khufu implements the command registry and the protocol for rendering operation
+outcomes. The [Khufu design](khufu-design.md) describes the complete system.
+Check the [roadmap](roadmap.md) and the operation's application service before
+relying on a command listed in generated help.
 
 ### Runtime and dependencies
 
@@ -67,11 +68,13 @@ distribution hashes; minimum-version metadata does not establish compatibility
 or logging facade; drift between those seams is the problem Khufu exists to
 remove.
 
-The distribution is named `khufu-cli`; the planned package installs the `khufu`
-import package and the `khufu` command, as
-[ADR 0001](adrs/adr-0001-implementation-home.md) records. The current package
-contains the template stub, and the command arrives with the roadmap 2.x
-implementation.
+The `khufu-cli` distribution provides the `khufu` import package.
+[ADR 0001](adrs/adr-0001-implementation-home.md) specifies the public command
+name. To test the protocol independently of the installed entry point, bind an
+operation to `khufu.cli.protocol.invoke` as described in
+[Rendering operation outcomes](#rendering-operation-outcomes). Keep command
+parsing and wire formatting at this boundary. Application services own the
+operation and return its result without writing to either public stream.
 
 ### Package boundaries
 
@@ -384,9 +387,10 @@ uv run --locked pytest -q tests/test_import_boundaries.py tests/test_import_boun
 All nine packages in [the design](khufu-design.md#52-package-layout) need an
 initializer. Keep the domain independent of the surrounding Khufu layers,
 command execution, logging, Kubernetes clients and terminal rendering. Use
-application services to coordinate effects through ports. Keep espresso imports
-inside `khufu/tui`. A machine-mode entry point importing `khufu.tui` would load
-terminal code even when no inspector was requested.
+application services to coordinate effects through ports. Keep imports of
+`espresso`, `curses`, `prompt_toolkit`, `pty`, `rich`, `termios`, `textual` and
+`tty` inside `khufu/tui`. A machine-mode entry point importing `khufu.tui`
+would load terminal code even when no inspector was requested.
 
 The test helper `tests/import_boundaries.py` parses Python syntax without
 loading the modules. It resolves relative imports from the containing package
@@ -404,9 +408,16 @@ separate review. The helper is for repository checks only.
 Application services depend on ports, never on adapters or clients. Ports
 cannot depend on their callers or implementations. Adapters cannot depend on
 application services or clients. Keep the two clients separate and wire
-concrete adapters outside them. The domain check includes explicit imports of
-asynchronous subprocess APIs. Importing an unrelated asyncio primitive is
-allowed. The check does not analyse attribute access at runtime.
+concrete adapters outside them. The domain excludes `multiprocessing`,
+`subprocess` and `pty`. It also rejects explicit imports of
+`asyncio.subprocess`, `asyncio.create_subprocess_exec`,
+`asyncio.create_subprocess_shell`, `concurrent.futures.process` and
+`concurrent.futures.ProcessPoolExecutor`. For `os` and `posix`, the blocked
+names are `fork`, `forkpty`, `popen`, `system`, `posix_spawn`, `posix_spawnp`
+and the `exec` and `spawn` families with suffixes `l`, `le`, `lp`, `lpe`, `v`,
+`ve`, `vp` and `vpe`. Wildcard imports from those two modules, `asyncio`,
+`concurrent.futures` and `pty` are also forbidden. Other asyncio primitives
+remain available. The check does not analyse attribute access at runtime.
 
 ## Constructing infrastructure probes
 
@@ -737,28 +748,34 @@ The immutable values in `khufu.domain.contract` preserve overlay order and sort
 environment bindings by name. Do not treat successful discovery as a durable
 authorization to use a path.
 
-Use the domain constructors for in-memory requirements. They enforce the v1
-version, service references, codec pairings, instance counts, paired ingress
-fields and lexical path rules. The decoder shares these predicates and
-vocabularies so it can locate an invalid leaf before construction. Direct
-construction raises a fixed ValueError without the rejected value. Preserve the
-distinction between the static types `CheckoutPath` and `ContainerPath` when
-passing requirements to adapters. Their string representations retain the
-original spelling. Only the checkout adapter verifies physical containment.
-Chart bindings describe application requirements and carry no Helm execution
-behaviour. Discovery uses the same pure decoder as in-memory validation.
+Use the domain constructors for in-memory requirements. Supply the typed nested
+records even when no variable references a declared service. The constructors
+enforce the v1 version, service references, codec pairings, instance counts,
+paired ingress fields and lexical path rules. The decoder shares these
+predicates and vocabularies so it can locate an invalid leaf before
+construction. Direct construction raises a fixed ValueError without the
+rejected value. Preserve the distinction between the static types
+`CheckoutPath` and `ContainerPath` when passing requirements to adapters. Their
+string representations retain the original spelling. Only the checkout adapter
+verifies physical containment. Chart bindings describe application requirements
+and carry no Helm execution behaviour. Discovery uses the same pure decoder as
+in-memory validation.
 
 The filesystem adapter checks containment and translates access failures to
 `SourceError` at the `ContractSource` port. Discovery reports an
 `UnavailableInputError` with field components, for example
 `("chart", "values", "0")` for the first overlay. An empty tuple identifies the
 application declaration. Keep host paths and underlying diagnostics out of
-these components. The public `discover(source)` boundary passes that error to
-`khufu.schemas.contract_fields.reject_input`. Only the schema builds the JSON
-Pointer and `ContractError.failure`. Existing workspace consumers can handle
-checkout and decoding failures identically. Reuse this translation for
-application discovery only. Workspace identity errors retain their own
-diagnostics.
+these components. The private `khufu.application._discovery` module takes a
+decoder callable. The public `discover(source)` facade binds only
+`khufu.schemas.contract.decode_requirements`. This schema adapter translates
+malformed declarations into `InvalidDeclarationError` with field components and
+sorted alternatives before returning control to discovery. The facade passes
+either refusal to `khufu.schemas.contract_fields.reject_input`. Only the schema
+builds the JSON Pointer and `ContractError.failure`. Existing workspace
+consumers can handle checkout and decoding failures identically. Reuse this
+translation for application discovery only. Workspace identity errors retain
+their own diagnostics.
 
 Reuse `khufu.schemas.contract.decode` for in-memory application contracts. The
 local table reader in `khufu.schemas.contract_fields` tracks escaped pointers
@@ -1325,6 +1342,15 @@ Interrupts still reach the caller. Keep the adapter disabled when stderr forms
 part of a machine contract.
 
 ## Freezing image inputs
+
+Use `khufu.ports.images.FrozenBuild` for one frozen build. Its `plan` exposes
+the immutable declaration. Call `verify()` before entering the effect boundary.
+The `build()` method checks the inputs again, submits one local build and
+returns the verified image ID. A `BuildFailedError` means the process returned
+a definite non-zero exit. Other exceptions leave the outcome unconfirmed.
+Preserve the pending attempt for reconciliation in that case.
+`khufu.adapters.image_records` stores the receipts behind
+`khufu.ports.ledger.ImageLedger`.
 
 For a private, bounded context use the internal
 `khufu.adapters.supervised_stage.supervise` adapter when the caller must
