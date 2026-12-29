@@ -1188,3 +1188,33 @@ Allow 550 net additional lines across the four changes. Gate each with the
 focused tests, mutation controls and nine standard gates. Roll back each
 independently on a regression. Keep the previous prohibitions on retry,
 automatic adoption and unverified release.
+
+### M4 descriptor ownership amendment
+
+On `7585d6a`, review 8181258262 identified a late close failure that could
+replace the primary error. The three new close controls failed against that
+revision. A close error alone left an ambiguous local receipt. With a timeout
+or cancellation already propagating, the close error masked that failure.
+
+Use the private `archive_file.Handle` only for the lifetime of one anonymous
+inode. It binds the original job, build, reservation path and inode, checks
+private access and invalidates the stream before its single close attempt. Only
+a successful close sets the positive release flag. On failed close retain the
+cleanup obligation, propagate the original timeout or cancellation if present
+and never retry the descriptor number. The archive transfer still owns the
+publication frame, matching intent, reader barrier and journal. A reopened
+observer cannot manufacture the original close observation.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_archive_settlement.py -k unconfirmed_close --tb=short
+.venv/bin/python -m pytest -q tests/test_{image_archive,archive_recovery,archive_holders,archive_settlement}.py \
+  tests/test_{archive_stream,oci_archive,image_identity,image_receipts,job_recovery,import_boundaries}.py --tb=short
+```
+
+The focused run passed 255 cases before adding the separate timeout case. All
+twelve settlement cases then passed, including all three late close controls.
+In a disposable copy moving the positive flag before `os.close` made all three
+fail. Each observed a forbidden journal completion call. Scoped Ruff, ty,
+Pylint, DF12, Skylos, Nose and CodeScene checks passed. This amendment uses 96
+net Python lines of the 550-line allowance. Repeat the nine gates and installed
+qualification before advancing.

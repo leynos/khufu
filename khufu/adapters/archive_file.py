@@ -5,16 +5,22 @@ may change during export and cannot authorize deletion.
 """
 
 import contextlib
+import dataclasses as dc
 import os
 import secrets
+import stat
 import typing as typ
+from pathlib import Path
 
 from khufu.domain.image_export import ImageMismatchError
 from khufu.domain.ledger import Digest
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
-    from pathlib import Path
+    import io
+
+    from khufu.domain.image_receipts import ImageReceipt
+
 
 _ATTRIBUTE = "user.khufu.archive"
 
@@ -70,25 +76,6 @@ def marker(fd: int) -> Digest:
     return Digest.of(key + os.getxattr(fd, _ATTRIBUTE))
 
 
-@contextlib.contextmanager
-def unnamed(root: int, closed: cabc.Callable[[], None]) -> cabc.Generator[int]:
-    """Create an unnamed archive before committing its identity.
-
-    Yields
-    ------
-    int
-        A descriptor that vanishes on process death before publication.
-    """
-    fd = os.open(".", os.O_TMPFILE | os.O_EXCL | os.O_RDWR, 0o600, dir_fd=root)
-    try:
-        os.setxattr(fd, _ATTRIBUTE, secrets.token_bytes(32), os.XATTR_CREATE)
-        os.fsync(fd)
-        yield fd
-    finally:
-        os.close(fd)
-        closed()
-
-
 def require_empty(root: int, name: str) -> None:
     """Refuse an occupied slot without modifying the entry.
 
@@ -103,3 +90,139 @@ def require_empty(root: int, name: str) -> None:
         return
     msg = "Archive path occupied"
     raise ImageMismatchError(msg)
+
+
+@dc.dataclass(frozen=True, slots=True)
+class Ownership:
+    """Pin one path to the recorded build, its job, and an open inode."""
+
+    job: Digest
+    attempt: Digest
+    identity: str
+    path: str
+    device: int
+    inode: int
+
+
+@dc.dataclass(slots=True)
+class Handle:
+    """Hold one anonymous inode and the result of its single close attempt."""
+
+    owner: Ownership | None = None
+    closed: bool = False
+    _stream: io.BufferedReader | None = None
+
+    @contextlib.contextmanager
+    def hold_archive(
+        self, job: Digest, build: ImageReceipt, path: Path
+    ) -> cabc.Generator[None]:
+        """Reserve an anonymous file without publishing a directory entry.
+
+        Yields
+        ------
+        None
+            One transfer window for this job and build.
+
+        Raises
+        ------
+        FileExistsError
+            The archive slot already contains a named file.
+        ImageMismatchError
+            This handle was previously reserved.
+        """
+        if self.owner is not None:
+            msg = "Spent image reservation"
+            raise ImageMismatchError(msg)
+        with directory(path) as root:
+            if os.path.lexists(path):
+                raise FileExistsError(path)
+            flags = os.O_TMPFILE | os.O_EXCL | os.O_RDWR
+            fd = os.open(".", flags, 0o600, dir_fd=root)
+            try:
+                self.owner = _receipt(job, build, path, os.fstat(fd))
+                os.setxattr(fd, _ATTRIBUTE, secrets.token_bytes(32), os.XATTR_CREATE)
+                os.fsync(fd)
+                with os.fdopen(fd, "rb", closefd=False) as stream:
+                    self._stream = stream
+                    self.owned_stream(job, build, path)
+                    yield
+            except BaseException:
+                # A failed close leaves no proof, but cancellation takes priority.
+                with contextlib.suppress(OSError):
+                    self._release(fd)
+                raise
+            self._release(fd)
+
+    def _release(self, fd: int) -> None:
+        """Invalidate access before close and never retry a reused number."""
+        self._stream = None
+        os.close(fd)
+        self.closed = True
+
+    def owned_stream(
+        self, job: Digest, build: ImageReceipt, path: Path
+    ) -> io.BufferedReader:
+        """Recheck the handle against the calling transfer before each access.
+
+        Returns
+        -------
+        io.BufferedReader
+            A private descriptor for the original build.
+
+        Raises
+        ------
+        ImageMismatchError
+            The archive is inactive, occupied or no longer privately held.
+        """
+        if self._stream is None:
+            msg = "Inactive archive reservation"
+            raise ImageMismatchError(msg)
+        if os.path.lexists(path):
+            msg = "Archive slot unavailable"
+            raise ImageMismatchError(msg)
+        info = os.fstat(self._stream.fileno())
+        if not all((
+            _receipt(job, build, path, info) == self.owner,
+            stat.S_ISREG(info.st_mode),
+            info.st_nlink == 0,
+            info.st_mode & 0o077 == 0,
+        )):
+            msg = "Archive ownership changed"
+            raise ImageMismatchError(msg)
+        return self._stream
+
+
+def _receipt(
+    job: Digest, build: ImageReceipt, path: Path, info: os.stat_result
+) -> Ownership:
+    """Bind the physical file to this job and build attempt.
+
+    Returns
+    -------
+    Ownership
+        Comparable evidence for the pinned descriptor.
+    """
+    return Ownership(
+        job, build.attempt, build.identity or "", str(path), info.st_dev, info.st_ino
+    )
+
+
+def descriptor_path(stream: io.BufferedReader) -> Path:
+    """Check the worker's descriptor before and after the child runs.
+
+    Returns
+    -------
+    Path
+        For example, a procfs entry for this process and open archive.
+
+    Raises
+    ------
+    ImageMismatchError
+        The entry no longer identifies the held descriptor.
+    """
+    fd = stream.fileno()
+    path = Path(f"/proc/{os.getpid()}/fd/{fd}")
+    if not os.path.samestat(path.stat(), os.fstat(fd)):
+        msg = "Unverified descriptor path"
+        raise ImageMismatchError(msg)
+    return path

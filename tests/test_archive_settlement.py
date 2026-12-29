@@ -2,6 +2,7 @@
 
 import asyncio
 import dataclasses as dc
+import os
 from pathlib import Path
 from unittest import mock
 
@@ -45,11 +46,15 @@ def test_interrupted_reader(tmp_path: Path, prepared: Archive) -> None:
     """A cancelled import cannot retry or acknowledge cleanup on close."""
     directory = tmp_path / "db"
     worker = recovery._worker(directory)
-    with ledger(directory) as store:
-        with recovery.supervised(store, worker, STEP, prepared):
-            reader = _cancel_reader(prepared, _measured(prepared))
-            asyncio.run(asyncio.wait_for(reader, 5))
-        assert prepared.cleanup is Cleanup.RETAINED, "Reader assumed gone"
+    with ledger(directory) as store, recovery.supervised(store, worker, STEP, prepared):
+        reader = _cancel_reader(prepared, _measured(prepared))
+        asyncio.run(asyncio.wait_for(reader, 5))
+    _assert_unconfirmed(directory, prepared)
+
+
+def _assert_unconfirmed(directory: Path, archive: Archive) -> None:
+    """Check both the transfer result and the independently reopened attempt."""
+    assert archive.cleanup is Cleanup.RETAINED, "False absence"
     with ledger(directory) as reopened:
         pending = recover(reopened, JOB).attempts[-1]
         assert pending.intent.effect is jobs.Effect.CLEANUP, "Wrong effect"
@@ -137,9 +142,7 @@ def test_failed_ack(tmp_path: Path, prepared: Archive, failure: str) -> None:
         assert prepared.cleanup is Cleanup.PENDING, "Unreserved attempt"
     if failure == "commit":
         ack.assert_called_once()
-    with ledger(directory) as reopened:
-        assert prepared.cleanup is Cleanup.RETAINED, "False absence"
-        assert not recover(reopened, JOB).attempts[-1].outcome, "False success"
+    _assert_unconfirmed(directory, prepared)
 
 
 @pytest.mark.parametrize("change", ["stop", "terminal"])
@@ -180,3 +183,54 @@ def test_changed_owner(tmp_path: Path, prepared: Archive, change: str) -> None:
             assert store.worker(JOB) == stopped, "Concurrent stop lost"
         else:
             assert recover(store, JOB).state is jobs.State.INDETERMINATE, "Replay"
+
+
+@pytest.mark.parametrize("failure", [None, TimeoutError, asyncio.CancelledError])
+def test_unconfirmed_close(
+    tmp_path: Path, prepared: Archive, failure: type[BaseException] | None
+) -> None:
+    """A late close error cannot settle the publisher or replace cancellation."""
+    directory = tmp_path / "db"
+    worker = recovery._worker(directory)
+    close = os.close
+    original = failure() if failure else None
+    attempted = []
+
+    def fail_archive(fd: int) -> None:
+        """Simulate an error reported after the descriptor number was released.
+
+        Raises
+        ------
+        OSError
+            Closing the exact archive returned an error.
+        """
+        close(fd)
+        if fd == archive_fd:
+            attempted.append(fd)
+            msg = "Unconfirmed close"
+            raise OSError(msg)
+
+    primary = failure or OSError
+    unwind = mock.Mock(side_effect=original, return_value=False)
+    archive_fd = -1
+    with (
+        ledger(directory) as store,
+        mock.patch.object(cleanup.ArchiveJournal, "complete") as complete,
+        pytest.raises(primary) as raised,
+        mock.patch.object(os, "close", fail_archive),
+        recovery.supervised(store, worker, STEP, prepared),
+        mock.MagicMock(__exit__=unwind),
+    ):
+        archive_fd = prepared._owned().fileno()
+    if original is not None:
+        assert raised.value is original, "Replaced primary error"
+    else:
+        assert str(raised.value) == "Unconfirmed close", "Changed close error"
+    assert attempted == [archive_fd], "Missing or retried close"
+    complete.assert_not_called()
+    _assert_unconfirmed(directory, prepared)
+    with ledger(directory) as reopened:
+        lost = cleanup.LostWorker(worker, recovery._GONE)
+        assert not cleanup.recover_cleanup(reopened, lost, STEP, prepared), (
+            "False replay"
+        )
