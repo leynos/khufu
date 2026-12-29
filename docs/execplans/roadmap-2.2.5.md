@@ -328,3 +328,191 @@ The focused ledger, job, submission, supervision, import boundary and lock run
 passed 217 tests. After simplifying the stop guard, the 18 stop and control
 tests passed again. Focused Ruff, ty, Pylint, DF12, interrogate and Vulture
 checks passed. Full candidate gates remain pending.
+
+### Integrated job controls
+
+Replayed the CLI patch on the merge of
+`2605339f97a7b9d7dce0a26b45fb79b3622d8cfc` and
+`89329e543c5efa58f5a8c2ed5d2a46dfdb5e3cc2`. The latter incorporates the
+independent start receipt and version 4 worker event migration. The control
+migration now advances version 4 to version 5. The earlier service-only
+checkpoint's version number is superseded.
+
+| Command       | Store and effects                               | Outcome                              | Response             |
+| ------------- | ----------------------------------------------- | ------------------------------------ | -------------------- |
+| `jobs list`   | Read-only job index, shared name pager          | 0 or invalid or stale cursor         | `jobs.list.result`   |
+| `jobs get`    | Read-only history, independent observer         | Plain 0, wait 7, 9 or 10, SIGINT 130 | `jobs.get.result`    |
+| `jobs cancel` | Durable request then verified stop              | 0 or unconfirmed 10                  | `jobs.cancel.result` |
+| `jobs resume` | Profile budget, lock, plan and scoped key check | Conflict 5, unresolved 10            | `jobs.resume.result` |
+| `jobs prune`  | One explicit `--job`, terminal detail only      | 0 or retention refusal 6             | `jobs.prune.result`  |
+
+The registry and shared protocol still own parsing, paging, envelopes and
+stream selection. The control integration reuses the observation port from the
+supervision predecessor. A missing ledger is never initialized by a read. The
+empty prune example remains a deliberate refusal. Without an explicit selector
+no retention period can be inferred.
+
+The focused integrated run passed 625 tests and six snapshots. This includes
+the job observer behaviour scenario and rejection of key reuse across jobs. The
+installed wheel was built from candidate tree
+`16a217fe73efe3c9948443e4e10ee28d8ad09e64` with SHA-256
+`26fdb5b399d35d2a6f66ee2953deb8000919d0c8c22850fd4ad17d525982eb52`. Using
+CPython 3.14.7 and user systemd 257, the observer expired with 9 and a separate
+observer received SIGINT and exited with 130. Both checks saw invocation
+`1d378afe8a274f7aa9d26c6a9ca499c2` active. After releasing the lock holder, a
+fresh process retrieved success and the unit was collected. The installed
+console also listed the job, resolved a profile-derived budget, preserved
+success on late cancellation, refused implicit pruning and confirmed the
+explicit tombstone. The witness removed its temporary state.
+
+Run the following with `scratch` set to the private lease. The installed
+fixture modules are test-only and are copied outside the production wheel.
+
+```bash
+set -eo pipefail
+b="$(mktemp -d "$scratch/jobs225.XXXXXXXX")"
+uv build --offline --wheel --out-dir "$b"
+uv venv --python 3.14 "$b/.venv"
+UV_PROJECT_ENVIRONMENT="$b/.venv" uv sync --offline --locked --no-dev --no-build --no-install-project
+uv pip install --offline --no-deps --python "$b/.venv/bin/python" "$b"/*.whl
+sha256sum "$b"/*.whl
+fixtures="$b/.venv/lib/python3.14/site-packages/tests"
+mkdir "$fixtures"
+touch "$fixtures/__init__.py"
+cp tests/test_{supervision_wheel,supervision_barrier,jobs_barrier}.py "$fixtures/"
+"$b/.venv/bin/python" -I tests/test_jobs_wheel.py "$b"
+```
+
+This qualification covers a finite barrier, without a consumer deployment. No
+uncertain external effect is replayed. Keep the roadmap open for real consumer
+execution, outstanding recovery evidence and full candidate gates.
+
+A subsequent deterministic manager test used the same observer harness with
+separate console processes. The focused SlipCover run passed 29 tests. The
+private manager substitute belongs only to that test. The installed witness
+above used the real manager. Focused Ruff, ty, Pylint, DF12, interrogate,
+Vulture and duplication checks passed.
+
+### Live cancellation and installed consumer controls
+
+Both installed candidates below exercised the pinned consumer archives. The
+first wheel was the `26fdb5` candidate recorded above. After the dead-code gate
+reported seven unused mixin methods, `SQLiteReader` took direct ownership of
+the job queries. The transactional writer now explicitly delegates cancellation
+and pruning to `control_records`. The repaired candidate tree
+`f29eb9bb88c4cb0c56df0f22a977aaf196c1e219` produced wheel SHA-256
+`d1343c9bab45e0b7da3c3469efa8ae2d904ba18e0d5a5a76600eb431900a3ad7`. The
+installed observer witness above was repeated with that wheel. Invocation
+`36f24d6a45a941d0834a357415e3104d` remained active after both 9 and 130. The
+released job succeeded and the unit was collected.
+
+| Archive  | Revision                                   | Contract SHA-256                                                   |
+| -------- | ------------------------------------------ | ------------------------------------------------------------------ |
+| Episodic | `93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c` | `e024a7ca58adfe550f9e34bdd368a2b8b23a7a0410151573fe88e64112ab70aa` |
+| Ghillie  | `bbdfa6177783d620ec905c1f3171669bdb07c6a1` | `957f560095fc4af35fe84e2537493576f77d147fc694b7872c2aca71d59fa08f` |
+
+The probes supplied each fixture contract as the discovery input. The installed
+checkout adapter verified the referenced files against the actual archive. The
+frozen input included the Dockerfile, chart and values digests. Episodic
+required `existingSecretName`, `DATABASE_URL` and the
+`series-profile-create-read` declaration. Ghillie required
+`secrets.existingSecretName`, `GHILLIE_DATABASE_URL` and the
+`deterministic-report` declaration. Both used the asynchronous PostgreSQL
+codec. The declared checks were inspected only. These probes exercised no
+application operation, cluster, platform lock, image or release adoption.
+
+The live probes started a finite worker and a disposable child. They checked
+the actual child control group and opened a Linux process file descriptor
+before cancellation. The first fixture attempt failed readiness because the
+synchronous worker entry ran inside an event loop. Moving entry before the loop
+fixed the fixture. The bounded finalizer and cleanup checks then passed.
+
+| Wheel prefix | Consumer | Systemd invocation                 | Finalizer event                    |
+| ------------ | -------- | ---------------------------------- | ---------------------------------- |
+| `26fdb5`     | Episodic | `05773cbb7eec491cb9ec80261ce3b394` | `69bab5a454bd4c3b8a372590d2d03ff8` |
+| `26fdb5`     | Ghillie  | `67cb28a7c20046f48877e99b2d834268` | `9f695c2724864afeb3ab11b77f0a3b49` |
+| `d1343c`     | Episodic | `31eae24429b6420fae2612fdeedd9877` | `792f805e576b46bfb5b9cfab52458cd3` |
+| `d1343c`     | Ghillie  | `6f246f76231b4f3a9334491221bbbae5` | `702e3cb4c8f34d96866bd07a99604016` |
+
+Every run verified listing and retrieval of the running job, observer expiry 9,
+live prune refusal 6 and recovery lock conflict 5. Live cancellation returned
+0. The child's pinned descriptor confirmed exit and the service recorded
+`TERM`. Plain retrieval reported cancelled with 0 and a waiting read returned
+7. Repeated cancellation preserved the outcome. The lock was available again
+and pruning led to a missing-job response with 4. A repeated submission
+retained the original key and job. The manager collected the unit and the probe
+removed the test module and temporary ledger.
+
+While the lease is active, each directory holds the scripts, both receipts and
+`SHA256SUMS`. Replaying a probe creates fresh invocation and event IDs.
+
+```bash
+bash "$scratch/controls225-26fdb5/run.sh"
+bash "$scratch/controls225-d1343c/run.sh"
+```
+
+### Requalification after the command context integration
+
+Applying the parent delta through `720e082f193ef64c613ccf73e0f160d5f961597b`
+produced candidate tree `dd251c0b5c6250c8b7672d47352f1426c114866b`. Reversing
+the delta in an independent index reproduced the original staged tree. The
+installed wheel had SHA-256
+`bd3a4f683b3787faf99a90e24c4b636b0035ac3cd5e2c479a377a6db13ece87b`. The
+observer timed out with exit 9 and its replacement exited 130 on interrupt.
+Invocation `8c69a13e676848c8a4e03f539109d055` stayed active through both
+events, succeeded and was collected. The same pinned consumer fixtures passed
+the live cancellation checks above for Episodic
+(`a7c0b9de60744befae4c59d09a166716`) and Ghillie
+(`057a79d9af72406aaa3e09d5fbff301b`). Both checks confirmed descendant exit,
+lock release, retention and pruning. These checks exercised job control only.
+The leased receipts and checksums are in `controls225-bd3a4f`.
+
+### Requalification after the contract and supervision changes
+
+Parent `f6c0a8a5554103c1e698a6ed3b13a4a994f85140` and the existing job changes
+produced tree `337621d18533dfa8b734da4b935d965a9fc0e71b`. Reversing the parent
+delta reproduced the saved tree before integration. The fresh installed wheel
+had SHA-256 `92d5477b0fbcd778392a353f53f7b4705903226ba2f1ba2447f818ec592f7b7c`.
+The timeout and interrupted observer left invocation
+`b0956eb917b646148025dcfaaabbb898` active until successful completion and
+collection. The two pinned fixtures passed the live cancellation checks again.
+Episodic used invocation `40977cac73ef40738eb1630a8f7a1f7e` and Ghillie used
+`abce7b6f1f9d44538cfa5e8717512ab3`. Both descendants exited, both locks were
+released and both completed jobs were pruned. The checksummed receipts are in
+`controls225-92d547` in the lease. Neither application was deployed.
+
+The updated qualification tests exercise private state removal on success and
+failure and require the harness to reap a live observer when attachment fails.
+The installed protocol probe now checks two distinct job identities across
+successive pages. Repeating the first identity on the second page made the
+probe reject qualification. The focused contract and supervision run passed 196
+cases and the protocol wheel run passed 13. Overall coverage still requires a
+full candidate run.
+
+### Code health review and cancellation race
+
+The first published head `00f422fa2ceeed4797946e589081db5f0907b44a` passed
+1,170 tests with 97.0183% SlipCover coverage. CodeScene still identified
+complexity in six files. Split mount validation, schema selection, worker
+reservation and receipt matching, stop signalling, and cancellation settlement
+into local functions. These retain the existing transaction boundaries and
+public protocol. A new interleaving test cancels through an independent ledger
+connection after a fresh receipt, then resumes the original dispatch. It
+requires zero starts, no worker row and a durable cancelled state.
+
+The repaired runtime tree `29640a1b263227f7c9fc240ae5287495d8d1edaa` passed 198
+focused tests. The new race case subsequently passed in a 15-test supervision
+run. Each affected runtime file scored 10.00. The comparison with
+`cs delta f6c0a8a` reported no issues, including the new test.
+
+The installed wheel had SHA-256
+`09219742401d9b37954c089df2aedad39f60c0307b1756f5b6003f37881ec0d2`. The
+isolated protocol and jobs probes passed. Invocation
+`ebb9d296717f4f0a91d18111febd5465` survived observer exits 9 and 130 and
+finished successfully. The pinned Episodic and Ghillie fixtures passed live
+cancellation and descendant teardown under invocations
+`79d606a16a9143f3a39f55ba5226cf1b` and `1c0dced50b4d4d4abb6002d698e09d97`,
+respectively. Both repeated cancellations preserved the terminal outcome and
+pruning removed the selected job. Checksummed receipts are in the leased
+`controls225-092197` directory. This evidence covers supervised job control
+without deploying either application.

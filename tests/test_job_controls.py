@@ -22,7 +22,7 @@ from khufu.domain.submission import Receipt
 from khufu.domain.supervision import Attempt, Observation, Stop, Worker
 from khufu.ports.mutation_lock import LockBusyError
 from tests.rejected_effect import assert_rejected
-from tests.submission_fixture import ENV, MANAGER, REQUEST, seed, snapshot
+from tests.submission_fixture import ENV, MANAGER, REQUEST, pending_job, seed, snapshot
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -42,11 +42,7 @@ def queued(tmp_path: Path) -> Attempt:
     Attempt
         First attempt for a newly submitted job.
     """
-    with ledger(tmp_path) as store:
-        seed(store)
-        receipt = submit(store, REQUEST, MANAGER, MANAGER)
-        assert isinstance(receipt, Receipt), "submission failed"
-        return Attempt(receipt.job.job)
+    return Attempt(pending_job(tmp_path).job)
 
 
 @pytest.fixture
@@ -62,7 +58,7 @@ def running(tmp_path: Path, queued: Attempt) -> Worker:
         attempt = queued
         seen = Observation("loaded", "active", "success", _UID)
         with store.transaction():
-            store.save_worker(Worker(attempt))
+            store.save_worker(Worker(attempt, _UID))
         assert claim(store, attempt, _UID, seen), "claim failed"
     return Worker(attempt, _UID)
 
@@ -121,9 +117,9 @@ def test_finalizer_race(tmp_path: Path, running: Worker) -> None:
             assert environment == ENV, "wrong lock"
             assert timeout == 1, "wrong deadline"
             with ledger(tmp_path) as other:
-                assert finalize(other, running.attempt, _UID, Stop("signal", "TERM")), (
-                    "finalization failed"
-                )
+                assert finalize(
+                    other, running.attempt, _UID, Stop("signal", "TERM", "d" * 32)
+                ), "finalization failed"
             yield
 
     with ledger(tmp_path) as store, pytest.raises(TransitionError):
@@ -142,7 +138,7 @@ def test_prune_preserves_replay(tmp_path: Path, running: Worker) -> None:
         assert not prune(store, job), "live job removed"
         advance(store, job, State.SUCCEEDED)
         assert not prune(store, job), "unconfirmed worker removed"
-        assert finalize(store, running.attempt, _UID, Stop("success", "0")), (
+        assert finalize(store, running.attempt, _UID, Stop("success", "0", "f" * 32)), (
             "finalization failed"
         )
         assert prune(store, job), "terminal job not pruned"
@@ -172,7 +168,9 @@ def test_durable_cancel(tmp_path: Path, running: Worker) -> None:
         with ledger(tmp_path) as observer:
             assert owner == running, "wrong invocation"
             assert observer.cancelling(owner.attempt.job), "request not durable"
-            return finalize(observer, owner.attempt, _UID, Stop("signal", "TERM"))
+            return finalize(
+                observer, owner.attempt, _UID, Stop("signal", "TERM", "d" * 32)
+            )
 
     with ledger(tmp_path) as store:
         job = running.attempt.job
@@ -194,9 +192,9 @@ def test_resume_requires_evidence(tmp_path: Path, running: Worker) -> None:
             resume(store, dc.replace(expected, plan=ENV))
         advance(store, job, State.INTERRUPTED)
         assert resume(store, expected) is State.INTERRUPTED, "overlapping worker"
-        assert finalize(store, running.attempt, _UID, Stop("signal", "TERM")), (
-            "finalization failed"
-        )
+        assert finalize(
+            store, running.attempt, _UID, Stop("signal", "TERM", "d" * 32)
+        ), "finalization failed"
         assert resume(store, expected) is State.RECONCILING, "missing barrier"
         assert resume(store, expected) is State.RECONCILING, "unexpected replay"
 
@@ -221,6 +219,8 @@ def test_cancel_before_claim(
         stop.assert_not_called()
         if dispatched:
             assert result is State.QUEUED, "unconfirmed start ignored"
+            with store.transaction():
+                store.save_worker(Worker(attempt, _UID))
             seen = Observation("loaded", "active", "success", _UID)
             assert not claim(store, attempt, _UID, seen), "late effects allowed"
         assert observe(store, job) is State.CANCELLED, "late claim escaped cancel"
@@ -237,10 +237,15 @@ def test_unresolved_effect(tmp_path: Path, running: Worker) -> None:
     with ledger(tmp_path) as store:
         append(store, Step(FIRST.step, job))
         advance(store, job, FIRST)
-        assert finalize(store, running.attempt, _UID, Stop("signal", "TERM")), (
-            "missing stop"
+        result = cancel(
+            store,
+            job,
+            lambda owner: finalize(
+                store, owner.attempt, _UID, Stop("signal", "TERM", "d" * 32)
+            ),
         )
-        assert cancel(store, job, lambda _: False) is State.INTERRUPTED, "lost intent"
+        assert result is State.INTERRUPTED, "lost intent"
+        assert store.cancelling(job), "Missed cancellation race"
         assert not prune(store, job), "removed uncertainty"
         assert store.events(job), "missing intent event"
 
@@ -297,7 +302,7 @@ def test_replacement_during_stop(tmp_path: Path, running: Worker) -> None:
     from khufu.application.lifecycle import cancel
 
     job = running.attempt.job
-    replacement = Worker(Attempt(job, 2), "f" * 32, Stop("signal", "TERM"))
+    replacement = Worker(Attempt(job, 2), "f" * 32, Stop("signal", "TERM", "d" * 32))
 
     def replace(owner: Worker) -> bool:
         """Publish the newer service's result on a competing connection.
@@ -343,3 +348,40 @@ def test_completion_during_stop(tmp_path: Path, running: Worker) -> None:
         retry = mock.Mock()
         assert cancel(store, job, retry) is State.SUCCEEDED, "Retry changed result"
         retry.assert_not_called()
+
+
+def test_resume_lost_plan(tmp_path: Path, running: Worker) -> None:
+    """A stale plan cannot authorize a recovery key reservation."""
+    from unittest import mock
+
+    from khufu.application.lifecycle import resume
+    from khufu.domain.ledger import Job
+
+    with ledger(tmp_path) as store:
+        job = store.lookup(Job, running.attempt.job)
+        assert job, "Missing job fixture"
+        advance(store, job.job, State.INTERRUPTED)
+        before = snapshot(tmp_path)
+        with (
+            mock.patch.object(store, "lookup", side_effect=[job, None]),
+            pytest.raises(ValueError, match="stale plan identity"),
+        ):
+            resume(store, job, key=ENV)
+        assert snapshot(tmp_path) == before, "Changed state despite missing plan"
+
+
+def test_cancel_after_persisted_stop(tmp_path: Path, running: Worker) -> None:
+    """Settle a legacy worker stop without signalling the completed process."""
+    from unittest import mock
+
+    from khufu.application.lifecycle import cancel
+
+    with ledger(tmp_path) as store:
+        job = running.attempt.job
+        with store.transaction():
+            store.save_worker(dc.replace(running, stop=Stop("signal", "TERM")))
+        stop = mock.Mock()
+        result = cancel(store, job, stop)
+        assert result is State.CANCELLED, "Historical service remained running"
+        assert not stop.called, "Sent a signal after finalization"
+        assert observe(store, job) is State.CANCELLED, "Lost durable cancellation"

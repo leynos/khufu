@@ -8,7 +8,7 @@ import typing as typ
 from khufu.adapters.commands import _systemctl, _systemd_run
 from khufu.adapters.commands.service_argv import session_address, worker_argv
 from khufu.domain.submission import Manager
-from khufu.domain.supervision import Observation, Start
+from khufu.domain.supervision import Accepted, Observation, Start, valid_invocation
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
@@ -75,12 +75,12 @@ class UserServices:
             return Manager(environment, os.getuid())
         return None
 
-    def start(self, attempt: Attempt) -> Start:
+    def start(self, attempt: Attempt) -> Start | Accepted:
         """Dispatch once, for example host.start(attempt).
 
         Returns
         -------
-        Start
+        Start | Accepted
             Only explicit authorization failures prove denial.
         """
         try:
@@ -91,7 +91,7 @@ class UserServices:
         if not result:
             return Start.UNCERTAIN
         if result.exit_code == 0:
-            return Start.ACCEPTED
+            return _receipt(attempt, result.stdout or "")
         error = (result.stderr or "")[:_OUTPUT_LIMIT]
         return Start.DENIED if "Access denied" in error else Start.UNCERTAIN
 
@@ -127,3 +127,31 @@ def _parse(output: str) -> Observation | None:
     if len(pairs) != len(fields) or set(values) != set(fields):
         return None
     return Observation(*(values[name] for name in fields))
+
+
+def _receipt(attempt: Attempt, output: str) -> Start | Accepted:
+    """Check both fields, for example _receipt(attempt, reply).
+
+    Returns
+    -------
+    Start | Accepted
+        A bounded identity or an uncertain launch.
+    """
+    import json
+
+    if len(output) > _OUTPUT_LIMIT:
+        return Start.UNCERTAIN
+    try:
+        pairs = json.loads(output, object_pairs_hook=tuple)
+    except ValueError, RecursionError:
+        return Start.UNCERTAIN
+    required = {"unit", "invocation_id"}
+    if not isinstance(pairs, tuple) or len(pairs) != len(required):
+        return Start.UNCERTAIN
+    fields = dict(pairs)
+    uid = fields.get("invocation_id")
+    if fields.get("unit") != attempt.unit or not isinstance(uid, str):
+        return Start.UNCERTAIN
+    if not valid_invocation(uid):
+        return Start.UNCERTAIN
+    return Accepted(uid)

@@ -542,3 +542,31 @@ passed. The staged delta checked three Python files with no new findings. See
 `/tmp/pr241-delta.json`. Five non-plan files add 599 Python lines, 26 fixture
 lines and 40 guide lines. Full gates and hosted checks remain pending. Reassess
 the code allowance before integrated work begins.
+
+### Integration with PR #85
+
+Merged `c4c69d85ce8f8484175fcfac9788e44889bf0b8e` into the worktree at
+`8749c183c4cc59a849a7e242e0e3a4f97876ea22`. Retained the local chart preview
+under Helm ownership and the separate semantic plan section. Verified both
+consumer revisions, nonces, fingerprints, image IDs and manifest references
+against 2.3.1. Chart, overlay and binding identities match 2.3.3, which now
+records the same corrected Ghillie revision and both build tags.
+
+The four focused plan and image identity and receipt modules passed 83 tests.
+Repeating the isolated replay above on staged tree
+`b66ce9a1a9ee762afb918a76a079486a34d26801` produced wheel SHA-256
+`4ccc9fb0fbbd2fd9ec2778418be07ed3887e338a7412710a5e1a1d3e27e15eac`. Both plan
+hashes reproduced unchanged. This replay does not qualify live deployment or
+resolve the outstanding integration prerequisites.
+
+### Integrated duplication check
+
+Nose identified structural similarity between the plan inputs and the Helm
+preview request. Keep the two layers separate. The domain input now owns
+`image_record()` because it binds the build, receipt and manifest together. The
+adapter and the public projection are unchanged. The scoped delta now contains
+598 Python lines. Nose 0.20.0, Ruff, ty, Pylint and CodeScene passed. The 83
+focused cases passed again. Repeating the installed replay on staged tree
+`1034cef4f848c64b097fc113ce8297a509ebb28b` produced wheel SHA-256
+`86eea36ec9f6f932d6fe9d27fd09c0243a38aaa19248d789f8e851f0877a0d37`. Both plan
+hashes matched the original witnesses.

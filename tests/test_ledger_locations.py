@@ -1,4 +1,8 @@
-"""Refuse unsafe local state before creating ledger files."""
+"""Exercise storage refusal before a ledger is created.
+
+Combine real aliases and permissions with controlled mount metadata. The
+shared refusal helper checks that unsafe paths never reach the caller.
+"""
 
 from pathlib import Path
 
@@ -8,18 +12,16 @@ from khufu.application.ledger import ledger_directory
 from tests.ledger_refusal import require_refusal
 
 
-def test_state_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_state_home(tmp_path: Path) -> None:
     """Verify fallback, configured path and repository refusal."""
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.delenv("XDG_STATE_HOME", raising=False)
-    assert ledger_directory() == tmp_path / ".local/state/khufu", (
+    assert ledger_directory({}, tmp_path) == tmp_path / ".local/state/khufu", (
         "Fallback path changed"
     )
-    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
-    assert ledger_directory() == tmp_path / "khufu", "XDG path ignored"
+    root = ledger_directory({"XDG_STATE_HOME": str(tmp_path)}, tmp_path / "elsewhere")
+    assert root == tmp_path / "khufu", "XDG path ignored"
     (tmp_path / ".git").touch()
-    require_refusal(ledger_directory(), "repository")
-    assert not ledger_directory().exists(), "Created directory inside repository"
+    require_refusal(root, "repository")
+    assert not root.exists(), "Created directory inside repository"
 
 
 def test_link_and_permissions(tmp_path: Path) -> None:
@@ -32,12 +34,15 @@ def test_link_and_permissions(tmp_path: Path) -> None:
     assert not (tmp_path / "ledger.db").exists(), "Unsafe directory mutated"
 
 
-def test_network(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Present real mount IDs but classify the mount as NFS."""
+@pytest.mark.parametrize("kind", ["nfs", "tmpfs"])
+def test_unsupported_mount(
+    kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Present real mount IDs but substitute an unsupported mount."""
     original = Path.read_text
 
     def network(path: Path, *, encoding: str) -> str:
-        """Return synthetic NFS classification.
+        """Return a synthetic mount classification.
 
         Returns
         -------
@@ -47,14 +52,14 @@ def test_network(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         data = original(path, encoding=encoding)
         if path.name == "mountinfo":
             return "\n".join(
-                line.partition(" - ")[0] + " - nfs server rw"
+                line.partition(" - ")[0] + f" - {kind} server rw"
                 for line in data.splitlines()
             )
         return data
 
     monkeypatch.setattr(Path, "read_text", network)
     require_refusal(tmp_path, "unsupported")
-    assert not (tmp_path / "ledger.db").exists(), "Network path mutated"
+    assert not (tmp_path / "ledger.db").exists(), "Unsupported path mutated"
 
 
 @pytest.mark.parametrize("suffix", ["", "-shm", "-wal", "-journal"])
@@ -62,12 +67,12 @@ def test_sidecar_alias(tmp_path: Path, suffix: str) -> None:
     """Reject SQLite file symlinks before creating the main file."""
     victim = tmp_path / "other"
     victim.write_bytes(b"untouched")
-    (tmp_path / ("ledger.db" + suffix)).symlink_to(victim)
+    alias = tmp_path / ("ledger.db" + suffix)
+    alias.symlink_to(victim)
     require_refusal(tmp_path, "permissions")
     assert victim.read_bytes() == b"untouched", "Symlink target mutated"
-    assert not suffix or not (tmp_path / "ledger.db").exists(), (
-        "Unsafe sidecar accepted"
-    )
+    assert alias.is_symlink(), "Replaced alias"
+    assert set(tmp_path.iterdir()) == {victim, alias}, "Created extra files"
 
 
 def test_unambiguous_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

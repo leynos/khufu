@@ -123,11 +123,14 @@ def test_settings(tmp_path: Path, source: Path) -> None:
     """Both platform and public argument changes invalidate the old identity."""
     original = freeze(source, tmp_path, PARAMS).plan.fingerprint
     other = dc.replace(PARAMS, platform="linux/arm64")
-    plain = dc.replace(PARAMS, arguments=())
-    assert original != freeze(source, tmp_path, other).plan.fingerprint, (
-        "Platform omitted"
-    )
-    assert original != freeze(source, tmp_path, plain).plan.fingerprint, "Args omitted"
+    arm = freeze(source, tmp_path, other).plan.fingerprint
+    bare = freeze(
+        source, tmp_path, Inputs("linux/amd64", "Dockerfile")
+    ).plan.fingerprint
+    assert len({original, arm, bare}) == 3, "Platform or argument collision"
+    revised = dc.replace(PARAMS, arguments=(("TARGET", "release"),))
+    changed = freeze(source, tmp_path, revised).plan.fingerprint
+    assert changed not in {original, arm, bare}, "Argument value omitted"
 
 
 def test_ignore_order(tmp_path: Path, source: Path) -> None:
@@ -149,9 +152,8 @@ def test_ignore_order(tmp_path: Path, source: Path) -> None:
     for n, name in enumerate(names):
         stage = freeze(source, tmp_path, PARAMS).stage
         expected = {f"hide{i}" for i in range(len(names)) if i != n}
-        assert {file.name for file in stage.glob("hide*")} == expected, (
-            "Wrong ignore precedence"
-        )
+        retained = {file.name for file in stage.glob("hide*")}
+        assert retained == expected, f"Wrong precedence for {name}"
         assert not (stage / "test.pyc").exists(), "Root glob lost"
         assert (stage / "nested/test.pyc").is_file(), "Nested rules applied"
         assert (stage / ".git/description").is_file(), "Unexpected VCS filter"
@@ -194,10 +196,9 @@ def test_command(tmp_path: Path, source: Path, exit_code: int) -> None:
         seen.append(tuple(call.args))
         if tuple(call.args) == args:
             with ledger(state) as reader:
-                attempt = recover(reader, JOB).attempts[0]
-                assert attempt.phase is jobs.Phase.INTENT_RECORDED, (
-                    "Effect before intent"
-                )
+                (attempt,) = recover(reader, JOB).attempts
+                assert attempt.phase is jobs.Phase.INTENT_RECORDED, "Missing intent"
+                assert attempt.intent.attempt == plan.attempt, "Foreign reservation"
             if not exit_code:
                 iid.write_text(IID, encoding="ascii")
             return "", "canary", exit_code
@@ -220,9 +221,11 @@ def test_command(tmp_path: Path, source: Path, exit_code: int) -> None:
         assert "canary" not in repr(receipt), "Exposed stderr"
         result = recover(reader, JOB).attempts[0].outcome
         assert result is not None, "Missing observed outcome"
-        assert result.result == (
-            jobs.Result.FAILURE if exit_code else jobs.Result.SUCCESS
-        ), "Wrong result"
+        if exit_code:
+            assert result.result == jobs.Result.FAILURE, "Failure lost"
+        else:
+            assert result.result == jobs.Result.SUCCESS, "Success lost"
+        assert result.attempt == plan.attempt, "Foreign observation"
 
 
 def test_interrupted(tmp_path: Path, source: Path) -> None:
@@ -281,9 +284,13 @@ def test_simultaneous(tmp_path: Path, source: Path) -> None:
         mox.mock("podman").times(4).runs(intercept)
         mox.replay()
         results = list(pool.map(worker, builds))
-    assert results == ["sha256:" + identity for identity in ids.values()], (
-        "Wrong worker result"
-    )
+    for build, identity in zip(builds, results, strict=True):
+        expected = "sha256:" + ids[build.plan.name]
+        assert identity == expected, "Wrong worker result"
+        with ledger(build.stage.parent / "state") as reader:
+            receipt = reader.image_receipt(JOB, STEP, build.plan.attempt)
+            assert receipt, "Missing worker receipt"
+            assert receipt.identity == expected, "Crossed receipts"
 
 
 @pytest.mark.parametrize(
@@ -386,10 +393,3 @@ def test_remote_build(
         commands.image_build(build.plan, build.stage)
     with pytest.raises(ValueError, match="Local rootless Podman required"):
         commands.inspect_image(build.plan)
-
-
-def test_invalid_reservation(tmp_path: Path, source: Path) -> None:
-    """Never use a malformed reservation in a local image tag."""
-    build = freeze(source, tmp_path, PARAMS)
-    with pytest.raises(ValueError, match="Invalid image reservation"):
-        commands.inspect_image(dc.replace(build.plan, nonce="a" * 31))

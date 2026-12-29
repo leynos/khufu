@@ -73,6 +73,37 @@ class Inputs:
     checks: tuple[Selection, ...]
     effects: tuple[Effect, ...]
 
+    def image_record(self) -> dict[str, str | None]:
+        """Bind the source image to the exact attempt without retaining its tag.
+
+        Returns
+        -------
+        dict
+            Stable build and manifest inputs only.
+
+        Raises
+        ------
+        ValueError
+            For failed, stale or mismatched build evidence.
+        """
+        receipt = self.receipt
+        expected = ImageReceipt.reserve(self.build)
+        if (
+            not self.manifest.describes(receipt)
+            or dc.replace(expected, phase=receipt.phase, identity=receipt.identity)
+            != receipt
+        ):
+            msg = "Inconsistent image receipt"
+            raise ValueError(msg)
+        return {
+            "fingerprint": receipt.fingerprint,
+            "platform": receipt.platform,
+            "recipe": Digest.of(receipt.recipe.encode()).value.hex(),
+            "arguments": receipt.arguments.value.hex(),
+            "identity": receipt.identity,
+            "manifest": self.manifest.digest,
+        }
+
 
 def _identifier(value: object) -> bool:
     """Check public application and check IDs before encoding.
@@ -181,38 +212,6 @@ def _checks(items: tuple[Selection, ...]) -> list[dict[str, str | None]]:
     return result
 
 
-def _image(inputs: Inputs) -> dict[str, str | None]:
-    """Bind the source image to the exact attempt without retaining its tag.
-
-    Returns
-    -------
-    dict
-        Stable build and manifest inputs only.
-
-    Raises
-    ------
-    ValueError
-        For failed, stale or mismatched build evidence.
-    """
-    receipt = inputs.receipt
-    expected = ImageReceipt.reserve(inputs.build)
-    if (
-        not inputs.manifest.describes(receipt)
-        or dc.replace(expected, phase=receipt.phase, identity=receipt.identity)
-        != receipt
-    ):
-        msg = "Inconsistent image receipt"
-        raise ValueError(msg)
-    return {
-        "fingerprint": receipt.fingerprint,
-        "platform": receipt.platform,
-        "recipe": Digest.of(receipt.recipe.encode()).value.hex(),
-        "arguments": receipt.arguments.value.hex(),
-        "identity": receipt.identity,
-        "manifest": inputs.manifest.digest,
-    }
-
-
 @dc.dataclass(frozen=True, slots=True)
 class FrozenPlan:
     """Canonical redacted semantic bytes and their ledger identity."""
@@ -285,7 +284,7 @@ def freeze(inputs: Inputs) -> FrozenPlan:
         "contract": inputs.contract.value.hex(),
         "settings": inputs.settings.value.hex(),
         "suite": inputs.suite,
-        "image": _image(inputs),
+        "image": inputs.image_record(),
         "chart": inputs.chart,
         "overlays": inputs.overlays,
         "bindings": [
