@@ -366,9 +366,33 @@ def test_recreated_during_cleanup(tmp_path: Path, prepared: Archive) -> None:
         lost = LostWorker(worker, _GONE)
         assert not recover_cleanup(store, lost, graph.STEP, prepared), "False recovery"
         assert path.read_bytes() == b"foreign", "Deleted replacement"
-        attempt = recover(store, graph.JOB).attempts[-1]
-        assert not attempt.outcome, "Lost cleanup conflict"
-        _assert_receipt(store, attempt, b"archive-conflict")
+        _assert_conflict(store)
+
+
+def _assert_conflict(store: LedgerReader) -> None:
+    """One durable conflict leaves the cleanup intent pending."""
+    attempt = recover(store, graph.JOB).attempts[-1]
+    assert not attempt.outcome, "Acknowledged a cleanup conflict"
+    _assert_receipt(store, attempt, b"archive-conflict")
+
+
+def test_replaced_parent(tmp_path: Path, prepared: Archive) -> None:
+    """An intact marked inode cannot authorize cleanup under a new parent."""
+    directory = tmp_path / "db"
+    path = prepared.frozen.archive
+    _crash(directory, prepared, "write")
+    original = path.stat()
+    contents = path.read_bytes()
+    displaced = path.parent.rename(tmp_path / "displaced")
+    path.parent.mkdir(mode=0o700)
+    (displaced / path.name).rename(path)
+    lost = LostWorker(_worker(directory), _GONE)
+    with ledger(directory) as store:
+        for _ in range(2):
+            assert not recover_cleanup(store, lost, graph.STEP, prepared), "Removed"
+        assert path.stat().st_ino == original.st_ino, "Replaced foreign archive"
+        assert path.read_bytes() == contents, "Mutated foreign archive"
+        _assert_conflict(store)
 
 
 if __name__ == "__main__":

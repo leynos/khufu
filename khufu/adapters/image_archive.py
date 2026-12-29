@@ -106,14 +106,7 @@ class Archive:
         """
         self.cleanup = Cleanup.RETAINED
         try:
-            path = self._validated_path()
-            with archive_file.directory(path) as root:
-                scope = archive_file.scope(
-                    root, path, invocation, self.build.identity or ""
-                )
-                if scope != intent.inputs:
-                    return False
-                archive_file.remove(root, path.name, intent.observer)
+            self._remove(invocation, intent)
             journal.complete(intent)
             self.cleanup = Cleanup.ABSENT
         except OSError, ImageMismatchError:
@@ -122,6 +115,24 @@ class Archive:
         except LedgerError, jobs.TransitionError:
             return False
         return self.cleanup is Cleanup.ABSENT
+
+    def _remove(self, invocation: str, intent: jobs.Intent) -> None:
+        """Remove only from the private directory opened for this claim.
+
+        Raises
+        ------
+        ImageMismatchError
+            For example, the parent directory has been replaced.
+        """
+        path = self._validated_path()
+        with archive_file.directory(path) as root:
+            scope = archive_file.scope(
+                root, path, invocation, self.build.identity or ""
+            )
+            if scope != intent.inputs:
+                msg = "Archive scope changed"
+                raise ImageMismatchError(msg)
+            archive_file.remove(root, path.name, intent.observer)
 
     def _unused_path(self) -> Path:
         """Reject a second transfer on a consumed reservation.

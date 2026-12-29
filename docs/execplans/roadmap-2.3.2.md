@@ -952,3 +952,28 @@ warning. Across `archive_file.py`, `image_archive.py`, `archive_cleanup.py` and
 `test_archive_recovery.py`, missed lines fell from 66 of 523 to 26 of 601. This
 measurement omits unrelated modules. The full coverage gate remains pending.
 The recovery test file occupies 375 of 400 lines.
+
+### Review follow-up for replaced archive parents
+
+On `a32ea41`, moving the intact marked inode into another private directory at
+the original path left cleanup pending without recording the conflict. The
+following control failed with zero receipts before the repair and passed
+afterwards.
+
+```sh
+uv run --locked python -m pytest -q tests/test_archive_recovery.py -k replaced_parent --tb=short
+```
+
+The archive adapter now checks the open directory's scope before removal and
+routes a mismatch through the existing conflict handler. Two successive
+recovery attempts must preserve the inode and contents, retain the pending
+intent and produce exactly one conflict digest bound to that intent. The
+focused SlipCover command above passed 100 tests with the existing rewrite
+warning. Ruff, ty, Pylint, DF12, Nose and CodeScene passed scoped checks. The
+recovery test module now occupies 399 lines.
+
+The earlier installed wheel for `a32ea41` had SHA-256
+`7a7c904a67b25d1d40758a8823e9bb44370dd0812e20a038182861f2ab040155`. All 84
+package files matched the checkout and installation. Both restricted warm
+exports and reopened cleanup checks passed on that wheel. The repair changes
+the package and requires fresh installed evidence.
