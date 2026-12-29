@@ -23,6 +23,8 @@ _CHECK = (
     "WHERE w.job=? AND e.mode=? AND c.pruned IS NULL "
     "AND w.invocation IS NULL AND NOT w.denied AND NOT w.finalized "
     "AND w.result IS NULL AND w.status IS NULL "
+    "AND NOT EXISTS(SELECT 1 FROM worker_events f "
+    "WHERE f.job=w.job AND f.attempt=w.attempt) "
     "AND w.attempt=(SELECT max(attempt) FROM workers WHERE job=w.job)) "
     "SELECT r.reason,r.attempt,e.attempt,CASE WHEN r.job IS NOT NULL THEN "
     "(SELECT group_concat(action) FROM (SELECT action FROM job_history "

@@ -975,12 +975,18 @@ transitions on successful reservation. Losing the reservation leaves history
 untouched.
 
 The adapter checks the latest worker key, empty invocation and stop fields,
-absence of denial and the open control for this job and environment. Both
-connections share `local_refusal(attempt)` to read the exact receipt and verify
-the terminal sequence in one snapshot. A missing receipt leaves the cause
-unknown. A stored refusal prevents replacement or direct discard. Preserve the
-worker reservation even when inspection finds no unit. Use the separate target
-evidence below only for already authenticated workers.
+absence of denial and the open control for this job and environment. A
+finalizer event for this attempt contradicts an untouched reservation, even if
+the worker row has no stop fields. Both connections share
+`local_refusal(attempt)` to read the exact receipt and verify the terminal
+sequence in one snapshot. A missing receipt leaves the cause unknown. A stored
+refusal prevents replacement or direct discard. Preserve the worker reservation
+even when inspection finds no unit. Use the separate target evidence below only
+for already authenticated workers.
+
+An exact supervised replay can report a retained local reason through its
+private sink even when the manager is absent. The service verdict remains
+unknown. This read does not dispatch, inspect a unit or update evidence.
 
 ### Supervised target refusal storage
 

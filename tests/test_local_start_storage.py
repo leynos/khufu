@@ -9,7 +9,6 @@ from unittest import mock
 
 import pytest
 
-from khufu.adapters import ledger_schema as schema
 from khufu.adapters.ledger import ledger, read_ledger
 from khufu.application.jobs import advance, recover
 from khufu.application.lifecycle import cancel, fail_start, prune
@@ -17,7 +16,7 @@ from khufu.application.supervision import _reject_local, supervise
 from khufu.domain import ledger as m
 from khufu.domain.jobs import State
 from khufu.domain.supervision import Attempt, Start, Worker
-from tests.ledger_refusal import require_refusal
+from tests.ledger_refusal import require_version_rollback
 from tests.protocol_wheel import capture
 from tests.service_fixture import ABSENT_SERVICE
 from tests.submission_fixture import MANAGER, REQUEST, seed, snapshot
@@ -235,8 +234,7 @@ def test_upgrade_ten(tmp_path: Path, completed: m.Digest) -> None:
     with closing(sqlite3.connect(tmp_path / "ledger.db")) as db:
         db.executescript("DROP TABLE local_refusals; PRAGMA user_version=10;")
     before = snapshot(tmp_path)
-    with mock.patch.object(schema, "LOCAL_REFUSALS", "invalid DDL"):
-        require_refusal(tmp_path, "migration v11 transaction failed")
+    require_version_rollback(tmp_path, "LOCAL_REFUSALS", 10)
     assert snapshot(tmp_path) == before, "Changed v10 before commit"
     with ledger(tmp_path) as writer:
         assert writer.target_refusal(completed) == owner.attempt, "Lost target refusal"
@@ -325,3 +323,50 @@ def test_witness_boundaries(tmp_path: Path, reserved: Attempt) -> None:
     sink.emit('{"message":"supervision","fields":{"reason":"LOCAL_ARGUMENT"}}')
     with pytest.raises(AssertionError, match="Unexpected or unbounded"):
         check_event(sink, "LOCAL_ARGUMENT", "start", "invalid")
+
+
+def test_absent_replay_reason(tmp_path: Path, reserved: Attempt) -> None:
+    """Recover the refusal without treating a missing manager as unit evidence."""
+    from khufu.application.supervision import Supervision
+    from khufu.domain.submission import Receipt, Session, Status
+    from khufu.domain.supervision import Verdict
+    from tests.submission_fixture import ENV
+    from tests.supervision_diagnostics import check_event
+
+    sink = mock.Mock()
+    absent = Session(ENV, MANAGER.uid, Status.ABSENT)
+    host = mock.Mock(probe=mock.Mock(return_value=absent))
+    with ledger(tmp_path) as store:
+        _reject_local(store, Worker(reserved))
+        job = store.lookup(m.Job, reserved.job)
+        assert job is not None, "Missing admitted job"
+        before = snapshot(tmp_path)
+        result = Supervision(sink).supervise_with_receipt(store, host, REQUEST, MANAGER)
+    assert result == (Receipt(job, created=False), Verdict.UNKNOWN), "Wrong replay"
+    host.start.assert_not_called()
+    host.inspect.assert_not_called()
+    assert snapshot(tmp_path) == before, "Absent replay wrote evidence"
+    check_event(sink, "LOCAL_ARGUMENT", "start", "invalid")
+
+
+@pytest.mark.parametrize("recorded", [False, True])
+def test_conflicting_event(
+    tmp_path: Path, reserved: Attempt, *, recorded: bool
+) -> None:
+    """An event for this reservation contradicts local refusal on either path."""
+    if recorded:
+        with ledger(tmp_path) as writer:
+            _reject_local(writer, Worker(reserved))
+    with closing(sqlite3.connect(tmp_path / "ledger.db")) as db, db:
+        db.execute(
+            "INSERT INTO worker_events VALUES(?,?,?)",
+            (reserved.job.value, reserved.number, "a" * 32),
+        )
+    before = snapshot(tmp_path)
+    if recorded:
+        with read_ledger(tmp_path) as reader, pytest.raises(m.LedgerReferenceError):
+            reader.local_refusal(reserved)
+    else:
+        with ledger(tmp_path) as store:
+            _reject_local(store, Worker(reserved))
+    assert snapshot(tmp_path) == before, "Conflicting event allowed a refusal"

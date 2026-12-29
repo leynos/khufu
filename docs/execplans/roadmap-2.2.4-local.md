@@ -5,9 +5,8 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current.
 
-Status: IN PROGRESS. The focused storage and replay checks passed. All nine
-gates and installed command qualification passed. Instrumented reopening passed
-after repair.
+Status: REVIEW REPAIRS IMPLEMENTED. Focused checks and installed qualification
+passed. Full gates and instrumented coverage remain pending on the repair.
 
 Branch: `roadmap-2.2.4-local`
 
@@ -69,15 +68,17 @@ Comparison base is the joined branch `roadmap-2.2.4-local-base` at
 production and test Python as code, TOML and lock changes as configuration, and
 guide/design prose as documentation. No configuration change is planned.
 
-The lead authorized up to 500 net code lines, 60 net guide lines and 20
-non-plan files. Enforce each limit independently. Stop before exceeding a limit
-or changing the v10 record contract. Historical M6 amendments reserved schema
-work only for this follow-up. Integration of #90 initially produced 108
-failures and 53 errors because old fixtures supplied untyped observations. The
-focused fixture correction restored 445 cases, and the joined tree at `9b963a9`
-passed 2,737 tests and eleven snapshots. This evidence supports a bounded
-migration and race-test allowance. It does not authorize changing the
-supervision architecture.
+For review 8185626442 the lead raised the original 500-line code ceiling to 640
+and the 20-file ceiling to 22 non-plan files. This repair can add at most 140
+net Python lines. The 60 net guide line ceiling is unchanged. Enforce each
+limit independently. Stop before exceeding a limit or changing the v10 record
+contract. Historical M6 amendments reserved schema work only for this
+follow-up. Integration of #90 initially produced 108 failures and 53 errors
+because old fixtures supplied untyped observations. The focused fixture
+correction restored 445 cases, and the joined tree at `9b963a9` passed 2,737
+tests and eleven snapshots. This evidence supports a bounded migration and
+race-test allowance. It does not authorize changing the supervision
+architecture.
 
 ## Risks
 
@@ -246,6 +247,10 @@ rerun from a fresh private state directory.
 - [x] Add and verify the atomic schema and worker-port record.
 - [x] Connect local refusal and prove replay and race behaviour.
 - [x] Qualify the installed command and v10 migration.
+- [x] Verify replay without a manager and reject conflicting worker events.
+- [x] Assert both predecessor versions directly after migration failure.
+- [x] Requalify the repaired wheel.
+- [ ] Run the complete verification sequence on the repaired candidate.
 
 ## Surprises & discoveries
 
@@ -405,3 +410,75 @@ and eleven snapshots with one warning. SlipCover counted 27,570 of 28,405 lines
 exclusions changed. The recheck logs are
 `/tmp/slipcover-focused-khufu-2.2.4-local-3e6a9445.out` and
 `/tmp/slipcover-full-rerun-khufu-2.2.4-local-3e6a9445.out`.
+
+## Review repair obligations
+
+[Review 8185626442](https://github.com/leynos/khufu/pull/91#issuecomment-8185626442)
+identified two missing guards and a gap in migration evidence. The absence
+return precedes the retained reason lookup. The event foreign key allows a row
+even if the worker has no stop fields. SQLite dumps omit the schema version.
+Keep the v11 schema and eligibility rules for dispatch unchanged.
+
+First require an absent-manager replay to report the retained local reason once
+while keeping its original receipt and unknown observation. Refuse all manager
+effects and compare stored rows before and after replay. Inject a worker event
+for the same attempt before and after refusal. Admission must leave no history
+or receipt, and readback must reject conflicting evidence. Check the recorded
+v9 and v10 versions through fresh connections immediately after each injected
+failure. In disposable copies, advance only the version after rollback to
+require both assertions to fail. Run the focused cases, the existing
+supervision selection and then the original verification plan.
+
+## Outcomes & retrospective
+
+At `31e521c`, replay with a confirmed absent manager emitted no local reason.
+With an inconsistent event, the admission test showed three new history rows
+and a receipt. The reader also accepted a stored contradiction. All three new
+cases failed before the repair. The two explicit version checks passed on the
+existing implementation.
+
+The repaired supervisor checks supervised ownership before replay. A retained
+local reason needs no live manager. The worker verdict remains unknown during
+manager absence and the test checks both manager call counts and the unchanged
+database. Both ledger paths now reject a finalizer event for the same worker
+key. No schema change was needed.
+
+Package tree `01118597b013a58a365ec6d9fa5dbb64ff7fec2e` passed the 287-case
+command above with `tests/test_foreground_selection.py` added to the selection,
+for 314 passing cases including the new tests. In a disposable copy, setting
+only the recorded version to 11 after each failed migration caused both
+predecessor assertions to fail. The logical dump alone would have missed this
+change. The original fixtures were untouched. Logs in the M1 lease are
+`review-red`, `review-mutants` and `review-tests`.
+
+The duplication check identified repeated migration rollback tests. The shared
+`require_version_rollback` fixture now checks each version independently of its
+logical snapshot. All 86 cases in the three storage modules passed. Advancing
+just the version after failure in a disposable copy failed all five predecessor
+checks from v6 through v10. Scoped Nose reported zero duplication families. The
+review increment adds 70 net Python lines for a total of 567 against `260a4f7`
+with 28 guide lines and 17 non-plan files.
+
+### M3 after review
+
+Lease receipt `m3local4.nuUfC5ov/RECEIPT` records the installed CPython 3.14.7
+wheel SHA-256
+`4999c83b3c37aabf0c41c7cdc15806c644a2c766302d36c5f6fecd6b24764f15` for package
+tree `01118597b013a58a365ec6d9fa5dbb64ff7fec2e`. The repaired absent replay
+emitted one signal and preserved the unknown verdict without dispatch or
+inspection. The earlier failed job still had no stored cause. The v10 reader
+refused v11 with exit 6. The database and WAL were unchanged although the
+shared-memory sidecar changed. Plain inspection returned exit 0 with the failed
+state. Waiting returned one 256-byte `JOB_FAILED` envelope and exit 7. All six
+service names and the timer were absent and inactive after the controls. Both
+environments, source archives and isolated state were removed. The subsequent
+fixture refactor left this package tree unchanged.
+
+Local gates on `36606cf4` passed through audit with 2,797 tests and eleven
+snapshots. Markdown lint then found a repeated blank line in this plan. Remove
+it and repeat the documentation gates.
+
+The four documentation gates passed after the repair. SlipCover 1.1.0 on an
+isolated export of `36606cf4` passed 2,797 tests and eleven snapshots with
+97.08% line coverage against the 96.99% threshold. Only this plan changed after
+that export.

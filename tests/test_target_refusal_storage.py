@@ -7,11 +7,10 @@ from contextlib import closing
 
 import pytest
 
-from khufu.adapters import ledger_schema as schema
 from khufu.adapters.ledger import ledger, read_ledger
 from khufu.domain import ledger as m
 from khufu.domain.supervision import Stop, Worker
-from tests.ledger_refusal import require_refusal
+from tests.ledger_refusal import require_refusal, require_version_rollback
 from tests.submission_fixture import snapshot
 from tests.test_creation_readiness import completed as completed
 from tests.test_job_controls import queued as queued
@@ -97,9 +96,7 @@ def test_upgrade_nine(tmp_path: Path, completed: m.Digest) -> None:
         )
     before = snapshot(tmp_path)
     require_refusal(tmp_path, "unsupported ledger settings", read_only=True)
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(schema, "TARGET_REFUSALS", "invalid DDL")
-        require_refusal(tmp_path, "migration v11 transaction failed")
+    require_version_rollback(tmp_path, "TARGET_REFUSALS", 9)
     assert snapshot(tmp_path) == before, "Incomplete migration persisted"
     with ledger(tmp_path) as store:
         assert store.target_refusal(completed) is None, "Refusal invented"
