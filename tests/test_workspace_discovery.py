@@ -6,7 +6,7 @@ ordering and containment against the consumer contracts on disk.
 """
 
 import dataclasses as dc
-import runpy
+import importlib.util
 import secrets
 import typing as typ
 from pathlib import Path
@@ -360,7 +360,12 @@ def test_published_reader(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
     script = tmp_path / "reader.py"
     script.write_text(example("workspace-reader", "python"), encoding="utf-8")
     monkeypatch.chdir(tmp_path)
-    reader = runpy.run_path(str(script))["read_estate"]
+    spec = importlib.util.spec_from_file_location("workspace_reader", script)
+    assert spec is not None, "Missing published reader specification"
+    assert spec.loader is not None, "Missing published reader loader"
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    reader = module.read_estate
     contracts = reader(**dc.asdict(PIN))
     check_observations(contracts)
     with pytest.raises(PinMismatchError) as caught:

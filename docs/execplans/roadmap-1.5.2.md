@@ -741,3 +741,28 @@ One worker passed 908 tests and six snapshots. The merge of `3800608` changed
 only the parent plan. It adds installed checks of both consumers' image
 bindings and proves that the external overlay exists before discovery refuses
 the link.
+
+### Instrumented reader collection
+
+[Hosted run 52585328006](https://github.com/leynos/khufu/actions/runs/52585328006)
+failed during collection on `d06ffc3`. In a fresh CPython 3.14.7 environment,
+the same `runpy` import raised `AttributeError` for the SlipCover loader's
+missing `get_resource_reader`. Use a file specification and execute the
+published snippet as a temporary module. The test still invokes its
+`read_estate` function and checks the consumer bindings and pin mismatch.
+
+With `CHECK` set to a fresh leased directory, reproduce the focused check.
+
+```sh
+UV_PROJECT_ENVIRONMENT="$CHECK/venv" uv sync --locked --python 3.14
+uv pip install --python "$CHECK/venv/bin/python" slipcover==1.1.0
+"$CHECK/venv/bin/python" -m slipcover --branch --xml --out "$CHECK/result.xml" \
+  -m pytest -n 1 tests/test_workspace_discovery.py
+```
+
+The original command exited 1. On tree
+`24de3cb41451a5e3564692b6d28c36be8e692040` it exited 0 with 17 tests and one
+pytest assertion rewriting warning for SlipCover. Returning only the first
+contract from the guide in an isolated export failed the instrumented reader
+test. Restoring the guide passed it. The focused run makes no claim about
+overall coverage.
