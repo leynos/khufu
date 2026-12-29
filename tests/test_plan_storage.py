@@ -18,6 +18,7 @@ from khufu.domain import ledger as m
 from khufu.domain.plans import MAX_PLAN_BYTES, freeze
 from tests.ledger_refusal import require_refusal
 from tests.test_plan_digest import witness
+from tests.test_plan_domain import freeze_arguments
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
@@ -38,7 +39,7 @@ def test_scoped_replay(
         json.dumps(canary)[1:-1].encode(),
         base64.b64encode(canary.encode()),
     )
-    plan = freeze(dc.replace(witness(app), settings=m.Digest.of(canary.encode())))
+    plan = freeze_arguments(witness(app), [form.decode() for form in forms])
     key = m.Plan(plan.digest, _ENV)
     with ledger(tmp_path) as writer:
         with pytest.raises(ValueError, match="Invalid plan inputs") as refusal:
@@ -56,13 +57,7 @@ def test_scoped_replay(
             writer.save_plan(
                 key, freeze(dc.replace(witness(app), application="changed"))
             )
-        artefacts = tuple(tmp_path.glob("ledger.db*"))
-        assert {"ledger.db", "ledger.db-wal", "ledger.db-shm"} <= {
-            path.name for path in artefacts
-        }, "Missing live files"
-        for path in artefacts:
-            content = path.read_bytes()
-            assert all(form not in content for form in forms), "Settings persisted"
+        _inspect_files(tmp_path, forms, {"ledger.db", "ledger.db-wal", "ledger.db-shm"})
     with read_ledger(tmp_path) as observer:
         data = observer.plan_body(key)
         assert type(data) is bytes, "Mutable projection"
@@ -197,3 +192,75 @@ def test_foreign_mode(tmp_path: Path) -> None:
         before = path.read_bytes(), wal.read_bytes()
         require_refusal(tmp_path, "unsupported ledger schema")
         assert (path.read_bytes(), wal.read_bytes()) == before, "Foreign ledger changed"
+
+
+def test_migration_between_reads(tmp_path: Path) -> None:
+    """Commit a competing upgrade between the marker and schema queries."""
+    from khufu.adapters import ledger as adapter
+
+    _previous(tmp_path)
+    original = adapter.verify
+    commits = []
+
+    def advance(statement: str) -> None:
+        """Run the rival only once, immediately before the schema query."""
+        if "FROM sqlite_schema" in statement:
+            with ledger(tmp_path) as rival:
+                append(rival, m.Environment(_OTHER))
+            commits.append(True)
+
+    def verify(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
+        """Interleave a real second opener during the initial inspection.
+
+        Returns
+        -------
+        int
+            The marker visible at the start of inspection.
+        """
+        patch.setattr(adapter, "verify", original)
+        db.set_trace_callback(advance)
+        try:
+            return original(db, extension)
+        finally:
+            db.set_trace_callback(None)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(adapter, "verify", verify)
+        with ledger(tmp_path) as delayed:
+            assert commits == [True], "Rival did not commit during inspection"
+            assert delayed.lookup(m.Environment, _OTHER), "Rival writes were lost"
+
+
+def _inspect_files(root: Path, forms: tuple[bytes, ...], required: set[str]) -> None:
+    """Scan all present channels and require every expected file to exist."""
+    files = tuple(root.glob("ledger.db*"))
+    assert required <= {path.name for path in files}, "Missing live files"
+    leaks = []
+    for path in files:
+        content = path.read_bytes()
+        if any(form in content for form in forms):
+            leaks.append(path.name)
+    assert not leaks, f"Settings persisted in {leaks}"
+
+
+@pytest.mark.parametrize("channel", ["", "-wal", "-journal"])
+def test_scanner_rejects_leak(tmp_path: Path, channel: str) -> None:
+    """Detect deliberate leaks in separate test-owned SQLite stores."""
+    root = tmp_path / "fault"
+    root.mkdir()
+    target = root / "ledger.db"
+    secret = secrets.token_bytes(32)
+    with contextlib.closing(sqlite3.connect(target)) as db:
+        if channel == "-wal":
+            db.execute("PRAGMA journal_mode=WAL")
+        db.execute("CREATE TABLE probe(value BLOB)")
+        db.execute("INSERT INTO probe VALUES (?)", (secret,))
+        db.commit()
+        if channel == "-journal":
+            # SQLite saves the original page until this transaction rolls back.
+            db.execute("UPDATE probe SET value=NULL")
+        path = root / ("ledger.db" + channel)
+        assert secret in path.read_bytes(), "Fault missed the selected channel"
+        with pytest.raises(AssertionError, match="Settings persisted") as leak:
+            _inspect_files(root, (secret,), {path.name})
+        assert repr(path.name) in str(leak.value), "Wrong channel detected"

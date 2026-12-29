@@ -140,11 +140,17 @@ def verify(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
     LedgerError
         If existing declarations do not match the recorded version.
     """
-    version = db.execute("PRAGMA user_version").fetchone()[0]
-    actual = {
-        row[0]
-        for row in db.execute("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL")
-    }
+    # Pin one read snapshot even before the initial writer reservation.
+    # A nested savepoint also preserves the migration's existing writer lock.
+    db.execute("SAVEPOINT schema_inspection")
+    try:
+        version = db.execute("PRAGMA user_version").fetchone()[0]
+        actual = {
+            row[0]
+            for row in db.execute("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL")
+        }
+    finally:
+        db.execute("RELEASE schema_inspection")
     expected = set(map(_Table.ddl, TABLES.values())) if version else set()
     if version >= HISTORY_VERSION:
         expected.update(extension)

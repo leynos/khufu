@@ -76,14 +76,7 @@ def test_no_argument_values() -> None:
         quote(canary, safe=""),
         base64.b64encode(canary.encode()).decode(),
     ]
-    arguments = tuple((f"ARG_{n}", value) for n, value in enumerate(representations))
-    parameters = dc.replace(case.build.parameters, arguments=arguments)
-    build = dc.replace(
-        case.build, parameters=parameters, argument_digest=argument_digest(parameters)
-    )
-    receipt = dc.replace(case.receipt, arguments=build.argument_digest)
-    assert receipt.arguments != case.receipt.arguments, "Missing canary"
-    frozen = plans.freeze(dc.replace(case, build=build, receipt=receipt))
+    frozen = freeze_arguments(case, representations)
     assert frozen.digest != plans.freeze(case).digest, "Missing argument commitment"
     for value in representations:
         assert value.encode() not in frozen.encoding, "Argument value leaked"
@@ -112,3 +105,23 @@ def test_job_with_no_host_grant() -> None:
     case.compatibility.ranges.clear()
     assert before == plan.digest, "Retained mutable ranges"
     assert b'"authorization":null' in plan.encoding, "Invented authorization"
+
+
+def freeze_arguments(
+    case: plans.Inputs, representations: list[str]
+) -> plans.FrozenPlan:
+    """Pass raw values through typed build parameters before freezing.
+
+    Returns
+    -------
+    plans.FrozenPlan
+        The committed projection for storage and domain controls.
+    """
+    arguments = tuple((f"ARG_{n}", value) for n, value in enumerate(representations))
+    parameters = dc.replace(case.build.parameters, arguments=arguments)
+    build = dc.replace(
+        case.build, parameters=parameters, argument_digest=argument_digest(parameters)
+    )
+    receipt = dc.replace(case.receipt, arguments=build.argument_digest)
+    assert receipt.arguments != case.receipt.arguments, "Missing canary"
+    return plans.freeze(dc.replace(case, build=build, receipt=receipt))

@@ -164,8 +164,8 @@ reason for independent review before continuing.
 - Files: stop above 20 non-ExecPlan files for the full task. The storage
   amendment may touch at most 12 additional files beyond the existing EP-M1
   implementation; the pre-storage correction may touch three more.
-- Code: stop above 1,358 net lines across source and tests for the full task.
-  The storage amendment has an additive ceiling of 620 net Python/test lines
+- Code: stop above 1,518 net lines across source and tests for the full task.
+  The storage amendment has an additive ceiling of 780 net Python/test lines
   beyond EP-M1's recorded 598-line Python delta; the pre-storage correction has
   an additional ceiling of 140 net Python/test lines.
 - Canonical body handling: within the storage ceiling, reserve at most 350
@@ -191,10 +191,10 @@ staged verification at `22d2507f` passed 1,418 tests and eight snapshots; log:
 `/tmp/test-khufu-roadmap-2.4.1-staged-22d2507f.out`. The added correction
 budget is bounded to three files and 140 net Python/test lines for shared
 Secret-name validation and generated semantic mutation tests. The storage
-budget is separately bounded to 12 files and 620 net Python/test lines for the
+budget is separately bounded to 12 files and 780 net Python/test lines for the
 existing Ledger/SQLiteReader, migration, atomicity tests, WAL canary tests,
 rollback controls and milestone validation. No new dependency or public command
-is included. Together these ceilings estimate 20 affected files and 1,358 net
+is included. Together these ceilings estimate 20 affected files and 1,518 net
 Python lines; stop if other categories or interfaces grow.
 
 ## Risks
@@ -351,12 +351,14 @@ base is not the expected version, stop before writes and revise the migration
 step to target the actual next version.
 
 Keep a SQLite connection open in WAL mode while scanning generated canaries in
-the database, `-wal`, `-shm` and rollback-journal bytes. Include raw,
-URI-escaped and base64 forms. The canary must be present at the public input
-boundary, the persistence path must commit, and every file must be inspected; a
-deliberately leaky serialization/store control must fail. This evidence is
-bounded to exercised values and files, not a universal proof about unobserved
-channels.
+the database, `-wal` and `-shm` bytes. Inspect any journal present. Exercise
+rollback-journal detection separately in a test-owned SQLite database.
+Production ledgers require WAL and cannot produce a simultaneous rollback
+journal. Include raw, URI-escaped and base64 forms. The canary must be present
+at the public input boundary, the persistence path must commit, and every file
+must be inspected; a deliberately leaky serialization/store control must fail.
+This evidence is bounded to exercised values and files, not a universal proof
+about unobserved channels.
 
 ### No-effect and stored-read behaviour
 
@@ -817,9 +819,9 @@ The full gates for this correction remain pending.
 The lead approved separating the constructor, bounded reader and boundary tests
 across three files. Independent review then demonstrated that an invalid body
 could have a matching digest. Five controls reproduced that gap. The additional
-validation and tests have a 170-line allowance within the unchanged 620-line
-ceiling. The file allowance above includes the canonical validator and room for
-its controls.
+validation and tests have a 170-line allowance within the then applicable
+620-line ceiling. The file allowance above includes the canonical validator and
+room for its controls.
 
 Field counts alone do not imply a finite byte bound. The implementation admits
 complete projections up to 1 MiB. For example, 4,096 checks of 231 bytes plus a
@@ -847,3 +849,40 @@ lock SHA-256 was
 `6e888985abb4b543f9835f207291816df4c538d31b2e07a03baa5d3bb13d1534`. This
 qualifies internal storage only. Consumer resolution and public plan commands
 still require qualified deployment and contract predecessors.
+
+### Storage concurrency and disclosure review
+
+Assessment 8176219482 reviewed `48b138d` on `2b1594d`. The test-only change
+retained package tree `0e83745ed794eb535b78b525d179b160551d7b94`. Local logs
+for tree `e7ed03ad746f601b1006975ce26f691941a54367` cover all nine gates,
+including 1,436 tests and eight snapshots. Hosted runs 52460549131 and
+52460549137 passed. Those receipts predate the following repair.
+
+The lead approved 160 additional net Python and test lines for the two observed
+gaps within the revised ceilings above. A trace callback committed a real
+second writer's upgrade after the first writer read the version but before its
+schema query. The original implementation failed this control with
+`unsupported ledger schema`. One read savepoint now covers both queries and
+preserves an enclosing migration transaction. The delayed writer still rechecks
+the version after acquiring its reservation.
+
+The storage test supplies a generated value as a raw build argument for both
+application witnesses. The receipt commitment must change. The scanner checks
+the open database, WAL and shared memory for raw, URI-escaped, JSON-escaped and
+base64 forms. Three independent test-owned SQLite stores deliberately persist
+probe bytes. The detector must identify the selected file in each case,
+including a real rollback journal during an uncommitted update. Only the test
+controls use rollback mode. Public parser and installed command coverage remain
+outstanding.
+
+After the repair, 147 focused tests passed with the following command. Scoped
+Ruff, ty and the pinned duplication check passed. The three changed Python
+files scored 10.00 in CodeScene. Repeat the full gates and installed
+qualification before accepting this milestone.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_plan_storage.py tests/test_ledger_*.py \
+  tests/test_job_migration.py tests/test_image_receipts.py \
+  tests/test_worker_supervision.py tests/test_plan_digest.py \
+  tests/test_plan_domain.py --tb=short
+```
