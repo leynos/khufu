@@ -1531,3 +1531,131 @@ passed again. Job controls now occupy 399 lines and the worker tests
 394. The net Python delta against `3d67127` is 2,926 lines. Focused Ruff, ty,
 Pylint and Nose passed. Repeat the full gates and installed qualification on
 the repaired merge.
+
+## EP-M1 amendment for interrupted partial staging
+
+On 29 December 2026 assessment 8179169359 identified a process-loss gap in
+`freeze`. Its exception handler cannot run after abrupt exit. A reservation
+name or an old `pending` directory in a shared workspace proves neither
+ownership nor death. There is no image receipt before staging returns.
+
+### Integrated evidence before this amendment
+
+Candidate `ae6c9108`, tree `3aefc48c31188a70da898b5604db7545aaccb4a8`, passed
+the nine local gates with 1,752 tests and ten snapshots. Both hosted checks
+passed with 97.16% coverage. The leased `wheel77-3aefc48c/qualification.txt`
+records 79 matched package members on CPython 3.14.7. The wheel SHA-256 was
+`55fcc5a4b33e0c37bf8a3efd7a86b397b74b85237c34cc7cea603833f110521b`. The
+dependency lock SHA-256 was
+`8ba0c4abcdd325940dcbaf4c96265c10af4b1e45bf572407e38d342d4ee4954f`. Warm
+Episodic `93d0a3b` and corrected Ghillie `fcd348b` succeeded. Pristine Ghillie
+`bbdfa61` failed as expected. The corrected image returned HTTP 200 but still
+lacked `asyncpg`. The two tags and probe container were absent after cleanup.
+Cold builds and application parity remain unqualified.
+
+### Reviewed recovery boundary
+
+Document and test a caller-owned recovery procedure for one live supervisor and
+one staging child. Keep the existing adapter and allocation seam. Before
+launch, the supervisor exclusively creates a fresh private workspace outside
+the context, pins its directory descriptor, allocates a fresh UUID and gives
+that workspace and UUID to exactly one child. Keep the workspace private until
+exit. Never use a shared stage root for this procedure. The supervisor owns
+this whole disposable workspace from creation. A path alone cannot reconstruct
+that authority.
+
+Wait for the exact child and all writers to exit within a finite deadline. On
+timeout or uncertain ownership retain the stage. Recheck the open root against
+its original entry, owner and private mode. In that root require exactly the
+allocated reservation and only its unfinished `pending` child. Use
+descriptor-relative checks without following symlinks. Refuse completed
+fingerprint directories, unexpected siblings, replacement roots, active writers
+and any missing evidence. Remove only the owned partial subtree through the
+pinned directory with symlink-safe `shutil.rmtree`. Never delete the root by a
+rediscovered pathname. Confirm absence before reporting success. Limit work to
+this reservation and a bounded fixture. Preserve uncertainty on I/O failure.
+Loss of the supervisor, legacy unidentified stages and the interval after final
+rename require separate evidence and remain untouched. Do not add a scanner,
+new public command, ledger migration or build retry.
+
+### Verification and rollback
+
+Use a real child process to call `freeze` with the allocated UUID. Stop it
+abruptly after copying at least one entry and before digest publication.
+Require a non-zero child status and actual partial bytes before recovery. Keep
+a second reservation in a separate workspace under the same parent. Prove its
+inode, content and verification survive recovery. Test refusal while the writer
+is live and after root replacement. Remove the identity check in a disposable
+copy and require the replacement control to fail.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_stage_recovery.py tests/test_frozen_images.py tests/test_image_recovery.py
+for gate in fmt check-fmt typecheck lint test test-workflow-contracts audit markdownlint nixie; do
+    make "$gate" || exit 1
+done
+```
+
+Measure against `2c287af`. Current growth is 2,926 Python lines and 156
+documentation lines excluding plans. Keep the one new test module within 104
+additional lines. Reuse existing guide space or revise the documentation
+ceiling before exceeding 160 lines. On failed controls withdraw the procedure
+and retain unverified reservations. No production data migration applies.
+
+The reviewed caller procedure is limited to one known non-forking child with no
+other writers or writable handles. Require a parent-observed barrier after
+copying known bytes. Verify the child PID and expected termination signal, then
+verify the bytes via the pinned root. Replace the root with an equally private
+same-user decoy with identical reservation layout. Both trees must survive.
+Include symlink substitution and post-rename refusal controls. Ordinary
+shared-root stages remain unrecoverable after supervisor loss.
+
+The lead revises the guide ceiling to 190 lines for these operating limits.
+Keep the existing Python ceiling. If the controls require additional room,
+reassess their scope before expanding it.
+
+### EP-M1 supervised loss evidence
+
+The lead approved 145 additional Python lines, raising the ceiling to 3,071 for
+the four process controls and teardown. The initial 114-line draft still needed
+separate barrier handling and explicit pipe and process closure. The final test
+uses 143 lines, bringing growth against `2c287af` to 3,069. The developer guide
+records the caller procedure. No runtime API changed.
+
+The focused command above passed 104 tests. Each process reached its copy
+barrier, reported its PID and refused live cleanup before the controlled
+termination. Recovery checked the signal and staged bytes. Only the unfinished
+case permitted removal. A same-user replacement, a substituted link and a
+published directory each prevented removal. A neighbouring reservation kept its
+inode and passed verification. In an isolated checkout removing the root
+identity comparison caused the replacement test to fail because recovery
+accepted the decoy. Scoped Ruff, ty, Pylint and CodeScene checks passed. The
+prior installed evidence covers the unchanged package. Repeat the nine standard
+gates for the amended candidate.
+
+### EP-M1 repair for instrumented process startup
+
+Hosted run `52482364975` failed all four loss cases on `8659692`. A separate
+locked CPython 3.14 environment with SlipCover 1.1.0 reproduced the four
+failures. The multiprocessing spawn path imported frozen `runpy` under the
+coverage loader, which raised an attribute error for `get_resource_reader`
+before launching the staging child.
+
+Use the same interpreter to run the test module as a fresh process through
+`asyncio.create_subprocess_exec`. Its stdout pipe carries the PID only after
+the copier closes its output. Retain the live refusal, exact PID comparison,
+bounded wait for the expected termination signal, byte and inode checks and all
+four recovery controls. No coverage exclusions or skips were added.
+
+With `python` from the isolated environment and the checkout as the working
+directory, run the following command.
+
+```sh
+python -m slipcover --branch --xml --out build/stage.xml -m pytest -v -n 1 tests/test_stage_recovery.py
+```
+
+All four cases passed under instrumentation. Removing the root identity
+comparison in an isolated copy failed the replacement case under the same
+instrumentation. The ordinary focused command passed 104 tests. Scoped Ruff, ty
+and CodeScene checks passed. The test module occupies 144 lines and the net
+Python delta against `2c287af` is 3,070. Repeat the nine gates and hosted
+coverage before treating this repair as qualified.

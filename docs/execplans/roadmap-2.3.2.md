@@ -1088,3 +1088,54 @@ Pylint.
 Repeat the standard gates and installed qualification. Earlier wheel receipts
 cannot qualify this integrated package. Live kind import, child lifetime and
 Podman scratch containment remain open.
+
+### Installed archive qualification on 29 December 2026
+
+At `12b083fa07942eac173bcbeece312ac016151f75`, the local suite passed 1861
+tests and ten snapshots. Hosted
+[lint-test](https://github.com/leynos/khufu/actions/runs/52480194520) and
+[Act](https://github.com/leynos/khufu/actions/runs/52480194407) passed. The
+installed wheel had SHA-256
+`5fc0ab4d719093ba2f540a990e09a0eefb26622eec80d627cd45edd8c5962d43`. All 89
+package files matched. The lease receipt `wheel83-12b083f/RECEIPT` records
+seven layers per consumer, successful supervised exits and reopened cleanup
+records for both Episodic and Ghillie. Both units, owned tags and stages were
+absent. Private temporary storage was empty and four base digests were
+unchanged.
+
+Parent `2002737` adds partial stage recovery tests and corrects their SlipCover
+startup path. The integrated package tree remains
+`bf5fefd5e36d838c47a1145a7711a2f73e411f1d`. The successful exits above do not
+demonstrate descendant exit after worker loss or prove live kind import.
+
+### M4 descendant lifetime amendment on 29 December 2026
+
+The lead accepts the independent review finding. Even after the worker exits, a
+reader that opened the archive can retain the inode. Absence of the service or
+pathname cannot prove that the last reader exited. The joined candidate passed
+all nine gates with 1865 tests before this amendment.
+
+- Model each reservation by job, invocation and cleanup intent. A successful
+  outcome may replay without another effect. For an open intent, recheck
+  ownership under the environment lock. Refuse acknowledgement when closure of
+  all holders cannot be established. Keep the intent unresolved and block
+  pruning. Do not equate an inactive manager observation with complete drain.
+- First reproduce the defect with a real independent reader that opens the
+  anonymous descriptor through the worker path and signals readiness. Stop only
+  the test-owned worker. Confirm bytes remain readable after worker loss, and
+  assert two recovery attempts leave cleanup pending. Release and reap the
+  reader in a finally block. Cover absent and inactive observations. Removing
+  the new guard must fail the surviving reader control.
+- Preserve successful committed replay and normal supervised closure. Where
+  no independent containment witness exists even after the reader exits,
+  recovery must still refuse. Keep automatic dispatch disabled. Do not add a
+  caller assertion of drain, new public port, guessed cgroup path or new ledger
+  schema. Review any impact on cancellation and process cleanup.
+- Run the existing focused command above with the reader tests, then all nine
+  gates. Allow up to 300 additional test and implementation lines for this
+  control and repair. Revert the increment together if the ownership checks
+  regress, retaining the prohibition on unverified dispatch.
+
+A positive lost-worker receipt still requires independent evidence for the
+exact invocation, a closed admission boundary and every possible descendant.
+Podman scratch containment remains a separate obligation.
