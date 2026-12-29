@@ -8,7 +8,7 @@ Retention is always an explicit request for one selected terminal identity.
 import enum
 import typing as typ
 
-from khufu.application import job_controls
+from khufu.application import job_controls, readiness
 from khufu.application.job_controls import Observers, reconcile
 from khufu.application.jobs import recover
 from khufu.domain.job_transitions import transition
@@ -279,6 +279,7 @@ def prune(store: supervision.ControlStore, job: Digest) -> bool:
             return False
         if _retained(store.worker(job)):
             return False
+        readiness.before_prune(store, job, run)
         store.discard(job)
         return True
 

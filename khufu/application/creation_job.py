@@ -7,20 +7,19 @@ evidence of a reply, never proof that the resulting cluster belongs to us.
 import dataclasses as dc
 import typing as typ
 
-from khufu.application import job_controls, lifecycle, submission
+from khufu.application import job_controls, lifecycle, readiness, submission
 from khufu.application import jobs as job_history
-from khufu.domain import environment, jobs
+from khufu.application.readiness import request as request
+from khufu.domain import bootstrap, environment, identity_codec, jobs
 from khufu.domain import ledger as m
 from khufu.domain import submission as policy
 from khufu.domain.environment import Creation
-from khufu.domain.submission import Request
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
     from khufu.domain.supervision import Worker
-    from khufu.ports.mutation_lock import MutationLocks
-    from khufu.ports.supervision import CreationStore
+    from khufu.ports import mutation_lock, supervision
 
 
 @dc.dataclass(frozen=True, slots=True)
@@ -38,46 +37,9 @@ class Work(Candidate):
     owner: Worker
 
 
-def request(creation: Creation, key: m.Digest) -> Request:
-    """Bind the environment separately from its platform and configuration.
-
-    Returns
-    -------
-    Request
-        For example, submit the result with matching expected and observed managers.
-    """
-    environment = m.Digest.of(creation.environment_id.encode("ascii"))
-    plan = m.Plan(m.Digest.of(creation.encoding), environment)
-    return Request(plan, ("environment", "create"), key)
-
-
-def _registered(store: CreationStore, job: m.Job) -> tuple[Creation, m.Digest]:
-    """Cross-check the request against the job's original forward mapping.
-
-    Returns
-    -------
-    tuple[Creation, m.Digest]
-        Inputs for replay or further claim checks.
-
-    Raises
-    ------
-    LedgerReferenceError
-        If either the scoped mapping or mode is missing or stale.
-    """
-    creation, key = store.creation_request(job)
-    expected = request(creation, key)
-    if store.execution_mode(
-        job.job
-    ) is not policy.Mode.SUPERVISED or store.find_submission(expected) != (
-        job,
-        expected.plan,
-    ):
-        msg = "unbound creation job"
-        raise m.LedgerReferenceError(msg)
-    return creation, key
-
-
-def _new(store: CreationStore, expected: Request, creation: Creation) -> policy.Receipt:
+def _new(
+    store: supervision.CreationStore, expected: policy.Request, creation: Creation
+) -> policy.Receipt:
     """Save every reference before returning a fresh job.
 
     Returns
@@ -107,8 +69,8 @@ def _new(store: CreationStore, expected: Request, creation: Creation) -> policy.
 class _Reservation:
     """One immutable candidate shared across both reservation attempts."""
 
-    store: CreationStore
-    candidate: Request
+    store: supervision.CreationStore
+    candidate: policy.Request
     frozen: Creation
 
     def reserve(
@@ -132,14 +94,14 @@ class _Reservation:
             if isinstance(prior, policy.Refusal):
                 return prior
             receipt = prior or _new(store, candidate, self.frozen)
-            if _registered(store, receipt.job) != (self.frozen, candidate.key):
+            if readiness.registered(store, receipt.job) != (self.frozen, candidate.key):
                 msg = "creation input mismatch"
                 raise m.LedgerReferenceError(msg)
             return receipt
 
 
 def submit(
-    store: CreationStore,
+    store: supervision.CreationStore,
     inputs: Candidate,
     expected: policy.Manager,
     observed: policy.Manager | policy.Session | None,
@@ -168,7 +130,7 @@ def submit(
     return submission.admit(candidate, expected, observed, operation.reserve)
 
 
-def reconstruct(store: CreationStore, owner: Worker) -> Work:
+def reconstruct(store: supervision.CreationStore, owner: Worker) -> Work:
     """Restore a claimed request without granting permission to run it.
 
     Returns
@@ -178,11 +140,11 @@ def reconstruct(store: CreationStore, owner: Worker) -> Work:
     """
     with store.transaction():
         job = job_controls.require_claim(store, owner)
-        creation, key = _registered(store, job)
+        creation, key = readiness.registered(store, job)
         return Work(creation, key, owner)
 
 
-def _verify(store: CreationStore, work: Work, job: m.Job) -> None:
+def _verify(store: supervision.CreationStore, work: Work, job: m.Job) -> None:
     """Reject stale claims or a different submission inside the writer transaction.
 
     Raises
@@ -192,11 +154,11 @@ def _verify(store: CreationStore, work: Work, job: m.Job) -> None:
     """
     if job_controls.require_claim(store, work.owner) != job:
         raise jobs.TransitionError
-    if _registered(store, job) != (work.creation, work.key):
+    if readiness.registered(store, job) != (work.creation, work.key):
         raise jobs.TransitionError
 
 
-def _begin(store: CreationStore, work: Work, job: m.Job) -> None:
+def _begin(store: supervision.CreationStore, work: Work, job: m.Job) -> None:
     """Reserve a single deployment effect for this job.
 
     Raises
@@ -204,16 +166,7 @@ def _begin(store: CreationStore, work: Work, job: m.Job) -> None:
     jobs.TransitionError
         For an earlier attempt or a stale worker.
     """
-    step = m.Digest.of(b"environment.create" + job.job.value)
-    intent = jobs.Intent(
-        step,
-        m.Digest.of(step.value + work.key.value),
-        jobs.Effect.DEPLOY,
-        job.plan,
-        m.Digest.of(b"environment.create.kind.exit.v1"),
-        jobs.Retry.NEVER,
-        jobs.Recovery.NO_REPLAY,
-    )
+    intent = readiness.intent(job, work.key)
     with store.transaction():
         _verify(store, work, job)
         run = job_history.recover(store, job.job)
@@ -224,11 +177,13 @@ def _begin(store: CreationStore, work: Work, job: m.Job) -> None:
             raise jobs.TransitionError
         if run.attempts:
             raise jobs.TransitionError
-        store.insert(m.Step(step, job.job))
+        store.insert(m.Step(intent.step, job.job))
         job_history.record_change(store, job.job, run, intent)
 
 
-def _finish(store: CreationStore, work: Work, job: m.Job, status: int) -> None:
+def _finish(
+    store: supervision.CreationStore, work: Work, job: m.Job, status: int
+) -> None:
     """Commit a redacted command reply without asserting target identity.
 
     Raises
@@ -253,8 +208,8 @@ def _finish(store: CreationStore, work: Work, job: m.Job, status: int) -> None:
 
 
 async def execute(
-    store: CreationStore,
-    locks: MutationLocks,
+    store: supervision.CreationStore,
+    locks: mutation_lock.MutationLocks,
     work: Work,
     child: cabc.Callable[[Creation], cabc.Awaitable[int]],
 ) -> None:
@@ -267,3 +222,71 @@ async def execute(
         _begin(store, work, job)
         status = await child(work.creation)
         _finish(store, work, job, status)
+
+
+async def complete(
+    store: supervision.CreationStore,
+    locks: mutation_lock.MutationLocks,
+    work: Work,
+    source: supervision.CreationEvidence,
+) -> bootstrap.Identity:
+    """Commit a still-open intent after observing its target under lock.
+
+    Returns
+    -------
+    bootstrap.Identity
+        For example, a confirmed creation can now be read by job ID.
+    """
+    with job_controls.mutation(store, locks, work.owner, timeout=0) as job:
+        with store.transaction():
+            _pending(store, job, work)
+        observations = await source.observe(work.owner)
+        identity = bootstrap.confirm_agreement(work.creation, *observations)
+        body = identity_codec.encode(identity)
+        with store.transaction():
+            return _record(store, job, work, body)
+
+
+def _pending(
+    store: supervision.CreationStore, job: m.Job, work: Work
+) -> tuple[jobs.Run, jobs.Intent]:
+    """Bind the same claim and intent on both sides of external observation.
+
+    Returns
+    -------
+    tuple
+        The authorized running job and exact open intent.
+
+    Raises
+    ------
+    TransitionError
+        If the intent or its event is missing or stale.
+    """
+    _verify(store, work, job)
+    run = job_history.recover(store, job.job)
+    effect = readiness.intent(job, work.key)
+    if run.attempts != (jobs.Attempt(effect),):
+        raise jobs.TransitionError
+    if store.events(job.job) != (jobs.effect_event(job.job, effect),):
+        raise jobs.TransitionError
+    return run, effect
+
+
+def _record(
+    store: supervision.CreationStore, job: m.Job, work: Work, body: bytes
+) -> bootstrap.Identity:
+    """Publish only a complete result for this single open intent.
+
+    Returns
+    -------
+    bootstrap.Identity
+        The verified readback pending commit.
+    """
+    run, effect = _pending(store, job, work)
+    digest = m.Digest.of(body)
+    store.insert(m.Inventory(digest, job.environment))
+    store.save_readiness(job, body)
+    observed = readiness.outcome(effect, digest)
+    run = job_history.record_change(store, job.job, run, observed)
+    job_history.record_change(store, job.job, run, jobs.State.SUCCEEDED)
+    return readiness.verified(store, job.job)

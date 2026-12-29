@@ -7,7 +7,7 @@ from khufu.ports.ledger import Ledger, LedgerReader
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
-    from khufu.domain import environment, ledger, submission, supervision
+    from khufu.domain import bootstrap, environment, ledger, submission, supervision
 
 
 class Supervisor(typ.Protocol):
@@ -96,6 +96,20 @@ class ControlStore(WorkerStore, JobIndex, typ.Protocol):
         """Remove eligible detail while retaining replay identities."""
         ...
 
+    def creation_request(
+        self, job: ledger.Job
+    ) -> tuple[environment.Creation, ledger.Digest]:
+        """Restore a bounded request and its original key."""
+        ...
+
+    def readiness_record(self, job: ledger.Job) -> tuple[ledger.Digest, bytes]:
+        """Read a bounded identity with matching inventory."""
+        ...
+
+    def requires_readiness(self, job: ledger.Job, *, succeeded: bool) -> bool:
+        """Check retained creation evidence before removing job details."""
+        ...
+
 
 class CreationStore(ControlStore, typ.Protocol):
     """Retain the public request and guard a single creation effect."""
@@ -106,12 +120,20 @@ class CreationStore(ControlStore, typ.Protocol):
         """Record one admitted request inside its reservation."""
         ...
 
-    def creation_request(
-        self, job: ledger.Job
-    ) -> tuple[environment.Creation, ledger.Digest]:
-        """Restore a bounded request and its original key."""
-        ...
-
     def creation_rivals(self, job: ledger.Job) -> cabc.Iterator[ledger.Digest]:
         """Reject readiness and stream other creation intents."""
+        ...
+
+    def save_readiness(self, job: ledger.Job, body: bytes) -> None:
+        """Bind the inventory digest to the immutable identity."""
+        ...
+
+
+class CreationEvidence(typ.Protocol):
+    """Authenticated external observations collected under the mutation lock."""
+
+    async def observe(
+        self, owner: supervision.Worker
+    ) -> tuple[bootstrap.Origin, bootstrap.Observation, bootstrap.Observation]:
+        """Verify invocation evidence and independently inspect the target twice."""
         ...

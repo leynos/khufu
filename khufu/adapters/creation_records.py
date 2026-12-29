@@ -134,7 +134,9 @@ class CreationRecords:
         with self._creation_writer() as db:
             env = bind_digest(job.environment)
             if db.execute(
-                "SELECT 1 FROM readiness WHERE environment=?", (env,)
+                "SELECT 1 FROM readiness WHERE environment=?1"
+                " UNION ALL SELECT 1 FROM inventories WHERE environment=?1",
+                (env,),
             ).fetchone():
                 msg = "existing environment identity"
                 raise m.LedgerReferenceError(msg)
@@ -149,3 +151,69 @@ class CreationRecords:
             )
             for row in rows:
                 yield restore_digest(row[0])
+
+    def requires_readiness(self, job: m.Job, *, succeeded: bool) -> bool:
+        """Check either retained link before pruning.
+
+        Returns
+        -------
+        bool
+            True for a successful creation or any retained readiness row.
+        """
+        with self._creation_writer() as db:
+            return (
+                db.execute(
+                    "SELECT 1 FROM creation_requests WHERE job=?1 AND ?2"
+                    " UNION ALL SELECT 1 FROM readiness WHERE job=?1"
+                    " UNION ALL SELECT 1 FROM idempotency"
+                    " WHERE job=?1 AND ?2 AND scope=?3",
+                    (
+                        bind_digest(job.job),
+                        succeeded,
+                        _scope(job, ("environment", "create")),
+                    ),
+                ).fetchone()
+                is not None
+            )
+
+    def save_readiness(self, job: m.Job, body: bytes) -> None:
+        """Insert once, for example after registering the inventory digest."""
+        with self._creation_writer() as db:
+            db.execute(
+                "INSERT INTO readiness VALUES (?,?,?,?)",
+                (
+                    bind_digest(job.environment),
+                    bind_digest(job.job),
+                    bind_digest(m.Digest.of(body)),
+                    body,
+                ),
+            )
+
+    def readiness_record(self, job: m.Job) -> tuple[m.Digest, bytes]:
+        """Read one bounded record with a matching inventory entry.
+
+        Returns
+        -------
+        tuple[m.Digest, bytes]
+            The inventory digest and canonical identity candidate.
+
+        Raises
+        ------
+        LedgerReferenceError
+            For broken inventory, identity or job references.
+        """
+        with self._creation_writer() as db:
+            row = db.execute(
+                "SELECT resource,identity FROM readiness"
+                " JOIN inventories USING(resource,environment)"
+                " WHERE job=? AND environment=? AND length(resource)=32"
+                " AND typeof(identity)='blob' AND length(identity) BETWEEN 1 AND 16384"
+                " AND NOT EXISTS (SELECT 1 FROM job_history h LEFT JOIN events e"
+                " ON e.event=h.event WHERE h.job=readiness.job"
+                " AND h.action IN ('intent','outcome') AND (e.step IS NOT h.step"
+                " OR e.kind IS NOT CASE h.action WHEN 'intent' THEN 1 ELSE 2 END))",
+                (bind_digest(job.job), bind_digest(job.environment)),
+            ).fetchone()
+        if row is None:
+            raise m.LedgerReferenceError
+        return restore_digest(row[0]), row[1]

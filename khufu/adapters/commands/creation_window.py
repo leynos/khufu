@@ -3,6 +3,7 @@
 import asyncio
 import dataclasses as dc
 import io
+import typing as typ
 import uuid
 
 import cuprum
@@ -10,6 +11,12 @@ import cuprum
 from khufu.adapters import creation_origin as origin
 from khufu.adapters import journal_projection as journal
 from khufu.adapters.commands import _journalctl
+from khufu.domain import bootstrap
+
+if typ.TYPE_CHECKING:
+    import collections.abc as cabc
+
+    from khufu.domain.supervision import Worker
 
 _BYTES = 128 * 1024
 _ROWS = 64
@@ -310,3 +317,39 @@ def _retained(
         if not window.accept(row, line, expected, pair.end):
             return False
     return window.closed
+
+
+@dc.dataclass(frozen=True, slots=True)
+class Evidence:
+    """An anchored journal window and the trusted independent inspection source."""
+
+    anchor: Anchor
+    executable: str
+    before: bootstrap.Origin
+    inspect: cabc.Callable[[], cabc.Awaitable[bootstrap.Observation]]
+
+    async def observe(
+        self, owner: Worker
+    ) -> tuple[bootstrap.Origin, bootstrap.Observation, bootstrap.Observation]:
+        """Require complete attribution before inspecting the target twice.
+
+        Returns
+        -------
+        tuple
+            The prior origin and two separately authenticated views.
+
+        Raises
+        ------
+        TargetMismatchError
+            On missing invocation or uncertain journal evidence.
+        """
+        expected = origin.Expected(
+            self.before.backend.uid,
+            owner.attempt.unit,
+            owner.invocation or "",
+            self.executable,
+            self.before.created_container,
+        )
+        if not await observed(self.anchor, expected):
+            raise bootstrap.TargetMismatchError
+        return self.before, await self.inspect(), await self.inspect()

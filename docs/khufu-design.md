@@ -959,6 +959,18 @@ match the pinned canonical encoding byte for byte. The ledger never stores
 secret values or credential-bearing command input. Large bounded logs and
 reports live in protected files.
 
+Before collecting observations the creation service verifies the registered
+request, worker, open intent and matching event under a writer reservation. It
+releases that writer while retaining the environment mutation lock across the
+external inspections. Before publishing, it rechecks worker, cancellation,
+scope and exact running intent. Inventory, canonical identity, the success
+event with its evidence digest and the terminal transition commit together. The
+service verifies their links before commit and before pruning. The original
+creation mapping still requires proof of a successful outcome when typed child
+records are missing. A missing history without an explicit retention tombstone
+invalidates recorded readiness. Neither stored observations nor a child exit
+authorize a new mutation.
+
 The [local ledger adapter](developers-guide.md#local-ledger-storage) checks the
 schema before enabling WAL. Readers require the complete version 9 schema and
 refuse older storage without migrating it. Each write reserves the writer at

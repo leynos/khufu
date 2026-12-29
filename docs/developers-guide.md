@@ -978,14 +978,32 @@ request against the pinned canonical encoding before returning typed input.
 The readiness table records the originating job, environment, identity and
 resource digest. A table row alone does not establish that the current target
 is owned or ready. The application must verify live target identity and the
-claimed job before authorizing work. Authenticated completion remains pending.
+claimed job before authorizing work.
 
 After doctor admission, `creation_job.submit` shares manager checks and the
 single collision reread with regular submissions. Replay validates the stored
 creation mapping. Only same-environment `jobs resume` aliases may accompany it.
 `creation_job.reconstruct` requires a running claim. Recheck it under the
-intent writer and reject cancellation, pruning, existing readiness or another
-unresolved creation before any effect. Production dispatch remains disabled.
+intent writer and reject cancellation, pruning, retained inventory, existing
+readiness or another unresolved creation before any effect. An orphaned
+inventory is a reason to stop, never permission to recreate the target.
+Production dispatch remains disabled.
+
+Use `creation_job.complete` only for an open intent. Its evidence port requires
+a verified prior origin and two authenticated inspections. The journal adapter
+checks the complete anchored window against the supervised unit, invocation,
+rootless user, executable and full container ID before returning the
+observations. The caller must independently verify prior absence, retain the
+original anchor and supply a trusted inspection source. Production wiring and
+live-host proof remain outstanding. Never call this path after recording an
+ambiguous command reply.
+
+Use `readiness.read` with the control store for internal inspection. This
+operation takes a short writer reservation to check all links in one snapshot
+without changing the ledger. It neither claims a worker nor authenticates a
+live target. Before pruning it requires matching history, events and evidence.
+An explicit tombstone preserves the request, inventory and canonical identity
+after terminal details have been removed.
 
 Reuse the ledger connection and writer transaction for submission and
 completion services. Keep canonical construction in the domain and schema

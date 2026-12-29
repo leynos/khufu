@@ -68,7 +68,9 @@ def _lose(*_args: object) -> typ.Never:
     os._exit(_LOST)
 
 
-def _claim(store: CreationStore, boundary: str, key: m.Digest = _KEY) -> Worker:
+def _claim(
+    store: CreationStore, boundary: str, key: m.Digest = _KEY, name: str = "preview"
+) -> Worker:
     """Stop at a reservation boundary or claim the worker.
 
     Returns
@@ -76,18 +78,23 @@ def _claim(store: CreationStore, boundary: str, key: m.Digest = _KEY) -> Worker:
     Worker
         Owner of the running job.
     """
-    request = creation.request(_request(), _KEY)
+    candidate = dc.replace(_request(), environment_id=name)
+    request = creation.request(candidate, key)
     manager = Manager(request.plan.environment, 1000)
     if boundary == "before-submit":
         _lose()
     receipt = creation.submit(
-        store, creation.Candidate(_request(), key), manager, manager
+        store, creation.Candidate(candidate, key), manager, manager
     )
     assert isinstance(receipt, Receipt), "Missing reservation"
     assert receipt.created, "Replayed reservation"
     if boundary == "queued":
         _lose()
-    invocation = _INVOCATION if key == _KEY else key.value.hex()[:32]
+    invocation = (
+        _INVOCATION
+        if key == _KEY and name == "preview"
+        else receipt.job.job.value.hex()[:32]
+    )
     owner = Worker(Attempt(receipt.job.job), invocation)
     with store.transaction():
         store.save_worker(owner)

@@ -1,28 +1,30 @@
 """Creation records preserve the indexed application-plan schema."""
 
 import sqlite3
-import typing as typ
 from contextlib import closing
+from pathlib import Path
 
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
+from pytest_bdd import given as bdd_given
+from pytest_bdd import scenario, then, when
 
 from khufu.adapters.ledger import ledger, read_ledger
+from khufu.application import creation_job as creation
+from khufu.application import readiness
 from khufu.application.creation_job import request
 from khufu.application.ledger import append
-from khufu.domain import environment, identity_codec
+from khufu.domain import environment, identity_codec, jobs
 from khufu.domain import ledger as m
 from khufu.domain.bootstrap import confirm_agreement
 from khufu.domain.plans import freeze
 from khufu.domain.submission import Mode, Request
 from tests.ledger_refusal import remove_mode_extensions
 from tests.test_bootstrap import _ORIGIN, _SAMPLE
+from tests.test_creation_readiness import _complete, _start
 from tests.test_environment_create import _request
 from tests.test_plan_digest import witness
-
-if typ.TYPE_CHECKING:
-    from pathlib import Path
 
 
 @given(st.from_regex(r"[a-z][a-z0-9]{0,48}", fullmatch=True))
@@ -140,3 +142,51 @@ def test_v8_upgrade(tmp_path: Path) -> None:
     with closing(sqlite3.connect(tmp_path / "ledger.db")) as db:
         assert db.execute("PRAGMA user_version").fetchone() == (9,), "Wrong version"
         assert not db.execute("SELECT * FROM creation_requests").fetchall(), "Backfill"
+
+
+@scenario(
+    str(Path(__file__).parent / "features/creation_readiness.feature"),
+    "Cancellation does not transfer between matching creation plans",
+)
+def test_scoped_completion() -> None:
+    """Use one real writer and two independent job scopes."""
+
+
+@bdd_given(
+    "two running creations with matching plans and caller keys", target_fixture="pair"
+)
+def _pair(tmp_path: Path) -> tuple[creation.Work, creation.Work]:
+    """Admit both targets through the same ledger.
+
+    Returns
+    -------
+    tuple
+        The two independent claims.
+    """
+    with ledger(tmp_path) as store:
+        return _start(store), _start(store, "sibling")
+
+
+@when("one creation is cancelled before completion")
+def _cancel(tmp_path: Path, pair: tuple[creation.Work, creation.Work]) -> None:
+    """Complete only the surviving worker."""
+    first, other = pair
+    with ledger(tmp_path) as store, store.transaction():
+        store.request_cancel(other.owner.attempt.job)
+    with pytest.raises(jobs.TransitionError):
+        _complete(tmp_path, other)
+    _complete(tmp_path, first)
+
+
+@then("only its peer retains readiness and inventory")
+def _check_pair(tmp_path: Path, pair: tuple[creation.Work, creation.Work]) -> None:
+    """Verify ownership after reopening the shared ledger."""
+    with ledger(tmp_path) as store:
+        for index, work in enumerate(pair):
+            env = creation.request(work.creation, work.key).plan.environment
+            assert len(store.owned(m.Inventory, env)) == 1 - index, "Crossed inventory"
+        assert (
+            readiness.read(store, pair[0].owner.attempt.job).request == pair[0].creation
+        ), "Lost owner"
+        with pytest.raises(m.LedgerReferenceError):
+            readiness.read(store, pair[1].owner.attempt.job)

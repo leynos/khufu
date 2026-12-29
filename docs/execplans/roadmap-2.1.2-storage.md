@@ -24,7 +24,7 @@ adoption, new execution modes and release changes outside this increment.
 
 ## Tolerances (exception triggers)
 
-Allow 22 non-plan files and 1,650 net lines across this increment including
+Allow 26 non-plan files and 2,050 net lines across this increment including
 tests and guides. Target 450 lines for migration and codec. Allow up to 780 for
 admission and reconstruction within the cumulative cap. Reserve the remaining
 budget for completion and evidence. Keep files within 400 lines. Split adapter
@@ -47,7 +47,8 @@ alone provides no authority to claim a resource.
   boundaries with the lead's architecture review.
 - [x] EP-M1. Prove exact additive migration and bounded representation.
 - [x] EP-M2. Prove atomic admission and reconstruction by claimed job.
-- [ ] EP-M3. Prove atomic authenticated completion and installed recovery.
+- [x] EP-M3. Prove atomic completion with controlled evidence and crash tests.
+- [x] EP-M3. Qualify the installed candidate and complete the full gates.
 
 ## Surprises & discoveries
 
@@ -72,10 +73,13 @@ leaves an indeterminate attempt. It cannot precede a success observation.
 
 ## Outcomes & retrospective
 
-EP-M1 qualified the v9 migration against an installed v8 producer. EP-M2
-implements internal reservation and reconstruction with focused controls. Its
-full gates and installed qualification remain pending. EP-M3 must still prove
-authenticated completion. No dispatch or live host qualification is claimed.
+EP-M1 qualified the v9 migration against an installed v8 producer. EP-M2 passed
+all nine gates and its installed package passed 63 copied cases. EP-M3 now
+covers internal completion, crash recovery and retention with controlled
+observations. The initial EP-M3 candidate passed the gates and installed
+checks. Independent review identified additional failure cases. Qualification
+of the repaired candidate passed locally. No dispatch or live host
+qualification is claimed.
 
 ## Context and orientation
 
@@ -504,3 +508,133 @@ After correcting test collection and private directory permissions the isolated
 installation passed all 63 copied cases, including 32 admission cases. The
 lease receipt `v9m2-90ce1a01-evidence/RECEIPT` records the failures, successful
 rerun and removal of the installation and test state. No live dispatch occurred.
+
+### EP-M3 storage checkpoint on 29 December 2026
+
+The lead approved 24 non-plan files for a separate behavioural feature and the
+lifecycle retention guard. The cumulative limit rose to 1,750 net lines for
+interrupted, substituted and damaged outcomes. Assessment 8180530986 identified
+missing creation-specific property tests. The lead authorized 25 files and
+1,850 net lines to cover the environment and key variations. The implementation
+tree before this receipt was `cf21d9a438a1d889bd445c9c1ce9e574abc66d1a`. Against
+`7545ba5` it adds 826 net lines in 13 non-plan files. Against `11b3a87` the
+cumulative total is 1,825 net lines in 25 non-plan files.
+
+The creation evidence port returns an attributed origin and two independently
+inspected views. Its journal adapter binds the anchor to the full worker unit,
+invocation, backend user, executable and container ID. The application calls
+`confirm_agreement` before the writer reservation and rechecks authorization
+inside it. Completion commits inventory, the identity, the observed effect and
+terminal state together. Readback verifies the precise intent and success
+events before pruning. After explicit pruning only retained links support
+inspection. The observation source and prior absence are trusted inputs in this
+checkpoint. Production dispatch, end-to-end live authentication, cleanup and
+consumer qualification remain outstanding.
+
+The initial failing test lacked the readiness service. The crash launcher
+initially loaded a pytest-bdd decorator outside pytest. Moving the scenario to
+the existing storage test module kept the spawned writer independent of pytest
+configuration. Later a deliberate swap of the two event references passed
+SQLite foreign-key checks and initially escaped detection. The reader now
+checks the event kind and step against each linked history row.
+
+The following focused command exited zero with 447 cases. Nose 0.20.0 found no
+duplication and `cs delta 11b3a87 --error-on-warnings` reported no findings
+across 22 eligible files. Ruff formatting, Ruff checks and ty passed on the
+changed Python files. The complete candidate gates remain a separate check.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_creation_readiness.py tests/test_creation_storage.py \
+  tests/test_creation_submission.py tests/test_creation_recovery.py tests/test_creation_origin.py \
+  tests/test_creation_window.py tests/test_identity_codec.py tests/test_bootstrap.py \
+  tests/test_environment_mutation_lock.py tests/test_jobs_commands.py tests/test_jobs_barrier.py \
+  tests/test_worker_supervision.py tests/test_plan_storage.py tests/test_import_boundaries.py \
+  tests/test_import_boundaries_bdd.py tests/test_creation_scope.py --tb=line
+```
+
+Six child processes exited at confirmed barriers after inventory, readiness,
+the effect event, observation, terminal transition and commit respectively.
+Only the committed result survived reopening. The pre-commit cases recovered
+the prior logical snapshot and unresolved intent. Removing the writer claim
+check admitted both cancellation and a substituted invocation. Committing
+inventory separately leaked a partial result. Both isolated mutants exited 1.
+Restoring the original code passed the then-current 28 readiness cases. The
+lease retains `v9m3-mutations.log` and `v9m3-final-focused.log`.
+
+The canary passed through rejected typed observations. The tests scanned
+database files, live WAL and captured diagnostics for raw, escaped and encoded
+forms. The separate leak controls in the plan storage suite exercised the
+database, WAL and rollback journal without altering the real WAL policy.
+Hypothesis generated distinct names and caller keys, including a fixed
+one-character and 49-character pair. The service refused worker, name, key and
+persisted name substitutions without changing the peer claim.
+
+Revision on 29 December 2026 records the EP-M2 qualification correction and the
+EP-M3 controlled proof. The remaining release and host conditions have not been
+satisfied by these tests.
+
+### EP-M3 independent review and repair
+
+All gates on `d0a86080` passed, including 2,451 tests and 11 snapshots. The
+lead reported 227 installed cases on that candidate. These receipts predate the
+following repairs. The lead authorized one further test module and a cumulative
+2,050 lines across 26 non-plan files for evidence loss, premature observation
+and bounded crash-test teardown. The repair adds 209 net lines against
+`d0a86080`, including formatting. The cumulative total is 2,034 net lines
+across 26 non-plan files.
+
+In a private export, seven controls failed against the earlier implementation.
+Deleting readiness while leaving inventory admitted another creation both
+before and after pruning. Removing both typed records concealed successful
+creation from the retention guard. With no intent, an absent event, a changed
+input or an altered observer, the evidence source ran prematurely. One source
+even inserted the missing intent after observation began and reached success.
+
+The revised intent guard refuses retained inventory. Pruning independently
+checks the canonical operation scope of the original job. Completion verifies
+the registered request, current claim, sole intent and event before observation
+and again before committing. A blocked source cannot insert evidence
+retroactively. The code releases the writer between the two checks.
+
+The original six subprocess cases passed under SlipCover 1.1.0 on CPython
+3.14.7 directly and with one xdist worker. Their timeout path still lacked a
+bounded reap. The new `tests/test_creation_crash.py` terminates only the
+test-owned writer on timeout and joins it for at most five further seconds. The
+deliberate stalled-child control requires the actual termination status.
+
+```sh
+python -m slipcover --source khufu --branch --json --out "$lease/slip.json" -m pytest -q \
+  tests/test_creation_crash.py tests/test_creation_scope.py --tb=short
+.venv/bin/python -m pytest -q tests/test_creation_scope.py tests/test_creation_crash.py \
+  tests/test_creation_readiness.py tests/test_creation_storage.py tests/test_creation_submission.py \
+  tests/test_jobs_commands.py --tb=line
+```
+
+The first command passed 15 isolated cases with one pytest import-rewrite
+warning. This is a compatibility check, not a coverage measurement. The broader
+isolated selection passed 455 cases. The second command passed 101 cases on the
+worktree. Ruff, ty, Nose 0.20.0 and CodeScene delta against `11b3a87` passed.
+The lease `v9m3-review.ZhLjndbf` holds `review-red.log`, `green-focus.log`,
+`slip-final.log` and `actual-focused.log`.
+
+Revision on 29 December 2026 records the evidence-loss controls and the
+additional check before observation. The repaired tree supersedes the initial
+qualification and requires its own gates and installed checks.
+
+### Repaired completion qualification
+
+Tree `97c310b5eb185daf631560525de940009308528a` passed all nine gates,
+including 2459 tests and eleven snapshots. Logs use the gate name and suffix
+`-khufu-roadmap-2.1.2-storage-97c310b5.out` in `/tmp`. The lease receipt is
+`v9m3-97c310b5-evidence/RECEIPT`. The CPython 3.14.7 installation matched all
+119 package members. The wheel SHA-256 was
+`f095eb7a83d7c01fdcd4ace52c49e3368dbba56258d9208911ce689958ff4068`. The lock
+SHA-256 was `4e4b4b35d93df7a258d2f3bf944a99801583e5185d4bb58a31bb062e32b09e1c`.
+
+All 235 isolated cases passed, including the six abrupt writer boundaries,
+timeout, retention corruption, canary and stale invocation controls. The v9
+reader refused v8 without mutation. Writer migration retained four scoped
+Episodic and Ghillie fixture jobs, plans and execution modes. The foreign key
+check was clean. Both private installations and databases were removed. This
+proves storage behaviour with controlled observations. No live dispatch or
+authenticated cluster acceptance follows from this result.
