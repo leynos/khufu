@@ -62,7 +62,7 @@ class ClusterTarget:
         # pathlib folds dots and repeated separators but preserves a double root.
         canonical = config.root == "/" and str(config) == path
         has_file = bool(config.name) and ".." not in config.parts
-        if not canonical or not has_file:
+        if not all((canonical, has_file)):
             msg = "Invalid kubeconfig file path"
             raise ValueError(msg)
         if _invalid_text(self.context, _CONTEXT):
