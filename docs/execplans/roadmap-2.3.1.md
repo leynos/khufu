@@ -1531,3 +1531,84 @@ passed again. Job controls now occupy 399 lines and the worker tests
 394. The net Python delta against `3d67127` is 2,926 lines. Focused Ruff, ty,
 Pylint and Nose passed. Repeat the full gates and installed qualification on
 the repaired merge.
+
+## EP-M1 amendment for interrupted partial staging
+
+On 29 December 2026 assessment 8179169359 identified a process-loss gap in
+`freeze`. Its exception handler cannot run after abrupt exit. A reservation
+name or an old `pending` directory in a shared workspace proves neither
+ownership nor death. There is no image receipt before staging returns.
+
+### Integrated evidence before this amendment
+
+Candidate `ae6c9108`, tree `3aefc48c31188a70da898b5604db7545aaccb4a8`, passed
+the nine local gates with 1,752 tests and ten snapshots. Both hosted checks
+passed with 97.16% coverage. The leased `wheel77-3aefc48c/qualification.txt`
+records 79 matched package members on CPython 3.14.7. The wheel SHA-256 was
+`55fcc5a4b33e0c37bf8a3efd7a86b397b74b85237c34cc7cea603833f110521b`. The
+dependency lock SHA-256 was
+`8ba0c4abcdd325940dcbaf4c96265c10af4b1e45bf572407e38d342d4ee4954f`. Warm
+Episodic `93d0a3b` and corrected Ghillie `fcd348b` succeeded. Pristine Ghillie
+`bbdfa61` failed as expected. The corrected image returned HTTP 200 but still
+lacked `asyncpg`. The two tags and probe container were absent after cleanup.
+Cold builds and application parity remain unqualified.
+
+### Reviewed recovery boundary
+
+Document and test a caller-owned recovery procedure for one live supervisor and
+one staging child. Keep the existing adapter and allocation seam. Before
+launch, the supervisor exclusively creates a fresh private workspace outside
+the context, pins its directory descriptor, allocates a fresh UUID and gives
+that workspace and UUID to exactly one child. Keep the workspace private until
+exit. Never use a shared stage root for this procedure. The supervisor owns
+this whole disposable workspace from creation. A path alone cannot reconstruct
+that authority.
+
+Wait for the exact child and all writers to exit within a finite deadline. On
+timeout or uncertain ownership retain the stage. Recheck the open root against
+its original entry, owner and private mode. In that root require exactly the
+allocated reservation and only its unfinished `pending` child. Use
+descriptor-relative checks without following symlinks. Refuse completed
+fingerprint directories, unexpected siblings, replacement roots, active writers
+and any missing evidence. Remove only the owned partial subtree through the
+pinned directory with symlink-safe `shutil.rmtree`. Never delete the root by a
+rediscovered pathname. Confirm absence before reporting success. Limit work to
+this reservation and a bounded fixture. Preserve uncertainty on I/O failure.
+Loss of the supervisor, legacy unidentified stages and the interval after final
+rename require separate evidence and remain untouched. Do not add a scanner,
+new public command, ledger migration or build retry.
+
+### Verification and rollback
+
+Use a real child process to call `freeze` with the allocated UUID. Stop it
+abruptly after copying at least one entry and before digest publication.
+Require a non-zero child status and actual partial bytes before recovery. Keep
+a second reservation in a separate workspace under the same parent. Prove its
+inode, content and verification survive recovery. Test refusal while the writer
+is live and after root replacement. Remove the identity check in a disposable
+copy and require the replacement control to fail.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_stage_recovery.py tests/test_frozen_images.py tests/test_image_recovery.py
+for gate in fmt check-fmt typecheck lint test test-workflow-contracts audit markdownlint nixie; do
+    make "$gate" || exit 1
+done
+```
+
+Measure against `2c287af`. Current growth is 2,926 Python lines and 156
+documentation lines excluding plans. Keep the one new test module within 104
+additional lines. Reuse existing guide space or revise the documentation
+ceiling before exceeding 160 lines. On failed controls withdraw the procedure
+and retain unverified reservations. No production data migration applies.
+
+The reviewed caller procedure is limited to one known non-forking child with no
+other writers or writable handles. Require a parent-observed barrier after
+copying known bytes. Verify the child PID and expected termination signal, then
+verify the bytes via the pinned root. Replace the root with an equally private
+same-user decoy with identical reservation layout. Both trees must survive.
+Include symlink substitution and post-rename refusal controls. Ordinary
+shared-root stages remain unrecoverable after supervisor loss.
+
+The lead revises the guide ceiling to 190 lines for these operating limits.
+Keep the existing Python ceiling. If the controls require additional room,
+reassess their scope before expanding it.
