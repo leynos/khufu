@@ -103,22 +103,54 @@ def test_private_storage_diagnostics(
     diagnostic: tuple[str, int],
 ) -> None:
     """Report one fixed classification even if the private observer fails."""
-    public, expected = diagnostic
-    config = {"XDG_CONFIG_HOME": str(tmp_path)}
+    Profiles(FileProfiles(tmp_path)).create("existing", {"cpu": 2})
+    snapshot = tmp_path / "khufu/profiles.json"
+    previous = snapshot.read_bytes()
     canary = secrets.token_hex(16)
     callback = mock.Mock(side_effect=RuntimeError(canary))
+    factory = mock.Mock(return_value="req_mutation")
     context = Invocation(
-        functools.partial(console.dispatch, env=config), report_error=callback
+        functools.partial(console.dispatch, env={"XDG_CONFIG_HOME": str(tmp_path)}),
+        factory,
+        callback,
     )
     out, err = io.StringIO(), io.StringIO()
     with mock.patch.object(FileProfiles, "change", side_effect=fault(canary)):
         status = invoke(["profile", "create", "local"], context, stdout=out, stderr=err)
-    assert status == expected, "Observer replaced storage exit"
     assert not out.getvalue(), "Failure polluted stdout"
     raw = err.getvalue()
     assert canary not in raw, "Leaked private fault"
-    assert json.loads(raw)["error"]["code"] == public, "Changed public diagnostic"
-    callback.assert_called_once_with(private, "profile.create", "storage")
+    assert (json.loads(raw)["error"]["code"], status) == diagnostic, (
+        "Observer changed storage diagnostic or exit"
+    )
+    if private != diagnostic[0]:
+        assert private not in raw, "Leaked private classification"
+    assert "req_mutation" not in raw, "Leaked request identifier"
+    assert snapshot.read_bytes() == previous, "Failed edit changed the snapshot"
+    factory.assert_called_once_with()
+    callback.assert_called_once_with(
+        private, "profile.create", "storage", "req_mutation"
+    )
+
+
+def test_invalid_identity_blocks_storage(tmp_path: Path) -> None:
+    """An invalid factory result cannot initiate even a profile mutation."""
+    observer = mock.Mock()
+    factory = mock.Mock(return_value="req bad")
+    config = {"XDG_CONFIG_HOME": str(tmp_path)}
+    operation = mock.Mock(wraps=functools.partial(console.dispatch, env=config))
+    context = Invocation(operation, factory, observer)
+    out, err = io.StringIO(), io.StringIO()
+    args = ["profile", "create", "local", "--cpu", "2"]
+    with mock.patch.object(FileProfiles, "change") as change:
+        status = invoke(args, context, stdout=out, stderr=err)
+    factory.assert_called_once_with()
+    operation.assert_not_called()
+    change.assert_not_called()
+    observer.assert_not_called()
+    assert status == 70, "Invalid identity accepted"
+    assert not out.getvalue(), "Partial response"
+    assert json.loads(err.getvalue())["error"]["code"] == "INTERNAL_ERROR", "Wrong code"
 
 
 def test_missing_account_home(capsys: pytest.CaptureFixture[str]) -> None:

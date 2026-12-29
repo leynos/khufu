@@ -1012,3 +1012,35 @@ predecessor unchanged. Preserve the storage fault type guard. Count factory
 calls, exercise a raising observer in both cases and prove failed storage
 leaves the original bytes intact. Trap storage and observer calls when the ID
 is malformed.
+
+#### Integration evidence for the private storage observer
+
+The predecessor `9f32ede` includes `cfc12d1`. Its callback, validation,
+observer helper and renderer remain unchanged. The invocation matches both
+`StorageFailure` and its typed `StorageFault` before reporting a storage
+failure with the same validated identity. The skill check retains its injected
+environment. No private diagnostic sink is bound by default.
+
+All four old assertions failed on the added argument. Both revised tests count
+factory calls and use throwing observers. The inventory and failed mutation
+cases preserve their original snapshots. The uncertain write retains its
+existing public code and exit 10. Separate mutations in an isolated index
+export omitted the fourth argument or substituted a different valid ID. Each
+failed all four observer checks. Allowing a space in an ID failed the trap
+against premature operation dispatch.
+
+The focused command above with `-s` passed 116 tests and one snapshot. The
+following command passed 100 more cases.
+
+```sh
+uv run --locked pytest -q -s tests/test_console_context.py tests/test_installed_context.py \
+  tests/test_page_identity.py tests/test_bounds.py::test_observe_render_fault --tb=short
+```
+
+On tree `176ba0fdf948046d7dce0f9848a75d4e6db32f5d` with package tree
+`f85248f019b0ab6b4af8fecbd76342b8278a20f1`, both the profile and context
+installations reported wheel SHA-256
+`fdd81c36fc4a7ca074a3a0126446910b3aa36e3ba128d8680651bd390993caad`. Scoped
+Ruff, ty, Pylint, DF12, Vulture, duplication and CodeScene passed. Against
+`9f32ede`, the net Python count is 2,669, an increase of 42 lines. Repeat the
+full and hosted gates and qualify against the landed parent.

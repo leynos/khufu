@@ -331,12 +331,17 @@ def test_absent_edit(
     assert not list(tmp_path.iterdir()), "Absent edit created storage"
 
 
+def _corrupt_inventory(config: dict[str, str], path: Path, marker: str) -> None:
+    """Replace a real snapshot with a private canary."""
+    _command(config, "create", "local")
+    path.write_text(marker, encoding="utf-8")
+
+
 def test_invalid_inventory(config: dict[str, str], tmp_path: Path) -> None:
     """Inspection refuses invalid storage without changing or disclosing it."""
-    _command(config, "create", "local")
     path = tmp_path / "khufu/profiles.json"
     original = secrets.token_hex(12)
-    path.write_text(original, encoding="utf-8")
+    _corrupt_inventory(config, path, original)
     error = _machine(config, "agent-context", expected=6, canary=original)["error"]
     assert error["code"] == "CONTEXT_INVENTORY_UNAVAILABLE", "Wrong context diagnostic"
     assert path.read_text(encoding="utf-8") == original, "Inspection changed storage"
@@ -365,20 +370,26 @@ def test_existing_profile_reads_preserve_storage(
 
 def test_private_inventory_diagnostic(config: dict[str, str], tmp_path: Path) -> None:
     """Corrupt inventory never leaks the private classification or file data."""
-    _command(config, "create", "local")
     path = tmp_path / "khufu/profiles.json"
     marker = secrets.token_hex(16)
-    path.write_text(marker, encoding="utf-8")
-    reporter = mock.Mock()
+    _corrupt_inventory(config, path, marker)
+    reporter = mock.Mock(side_effect=RuntimeError(marker))
+    factory = mock.Mock(return_value="req_inventory")
     operation = Invocation(
-        functools.partial(console.dispatch, env=config), report_error=reporter
+        functools.partial(console.dispatch, env=config), factory, reporter
     )
     out, err = io.StringIO(), io.StringIO()
-    status = invoke(["agent-context"], operation, stdout=out, stderr=err)
-    reporter.assert_called_once_with("PROFILE_UNSAFE", "agent-context", "storage")
-    assert status == 6, "Wrong inventory status"
+    assert invoke(["agent-context"], operation, stdout=out, stderr=err) == 6, (
+        "Wrong inventory status"
+    )
+    reporter.assert_called_once_with(
+        "PROFILE_UNSAFE", "agent-context", "storage", "req_inventory"
+    )
+    factory.assert_called_once_with()
+    assert path.read_text(encoding="utf-8") == marker, "Corrupt snapshot changed"
     assert not out.getvalue(), "Inventory failure published a result"
     raw = err.getvalue()
+    assert "req_inventory" not in raw, "Leaked request identifier"
     assert marker not in raw, "Leaked profile bytes"
     assert str(tmp_path) not in raw, "Leaked storage data"
     assert "PROFILE_UNSAFE" not in raw, "Leaked private classification"

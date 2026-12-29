@@ -10,6 +10,7 @@ The CLI protocol owns output routing and shell status.
 
 import dataclasses as dc
 import inspect
+import itertools
 import typing as typ
 
 import cyclopts
@@ -97,8 +98,47 @@ def _leaf(item: Command) -> cabc.Callable[..., Request]:
     return construct
 
 
+def help_command(
+    chain: tuple[cyclopts.App, ...], arguments: tuple[str, ...]
+) -> tuple[str, ...] | None:
+    """Recover the registered command path, for example app get for APP GET.
+
+    Parameters
+    ----------
+    chain : tuple[cyclopts.App, ...]
+        Root and selected commands from the generated parser.
+    arguments : tuple[str, ...]
+        Unmodified tokens following the command.
+
+    Returns
+    -------
+    tuple[str, ...] | None
+        Canonical names, an empty root path or None for invalid arguments.
+    """
+    # Cyclopts returns the caller's spelling. Recover registered names by
+    # identity so normalization never touches option values or identifiers.
+    path = tuple(
+        next(name for name in parent if parent[name] is child)
+        for parent, child in itertools.pairwise(chain)
+    )
+    if not arguments:
+        return path
+    item = next((item for item in COMMANDS if item.path == path), None)
+    if item is None:
+        return None
+    return path if valid_help_arguments(item, arguments) else None
+
+
 def valid_help_arguments(item: Command, arguments: tuple[str, ...]) -> bool:
     """Check supplied tokens without requiring every operation input.
+
+    Parameters
+    ----------
+    item : Command
+        Registered leaf supplying the argument converters and choices.
+    arguments : tuple[str, ...]
+        Tokens following the command path. Missing operation inputs are
+        permitted, but supplied arguments must parse without conversion errors.
 
     Returns
     -------

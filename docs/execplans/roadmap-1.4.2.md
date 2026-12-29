@@ -618,3 +618,133 @@ from parser construction, operations and rendering need the same bounded
 internal response. The private observer receives the stage and canonical
 command only alongside the fixed code. It may fail independently. Never expose
 exception text or write an additional response.
+
+### Registry integration qualification
+
+The merge at `01ab14878acce1f3a634dc9d0f5b6f2e1721baf2` integrated `f311f84`
+and preserved the single response boundary. On tree
+`d056c02d70fb6df7463195389a4af3645fc335d0` all nine gates passed, including 648
+tests, four snapshots and 145 boundary checks. The audit excludes the
+unpublished local project. CodeScene found no issues against this parent. Both
+[hosted tests](https://github.com/leynos/khufu/actions/runs/52511470410) and
+[workflow validation](https://github.com/leynos/khufu/actions/runs/52511470438)
+passed. Repeat qualification against the landed registry.
+
+### Review 6547036306. Match parser help and correlate faults
+
+The parser accepts command case variants that the literal help lookup rejects.
+Resolve command tokens with the generated Cyclopts application before
+validating supplied help arguments. Preserve option values, delimiter
+semantics, canonical help names and closed input diagnostics. Do not execute an
+operation for help. Keep one registry and the same public wire schema. Use
+scoped mock replacement and document the public parameters and private helpers
+identified in the six review threads.
+
+The operation callback belongs to the CLI. Keep wire fields outside application
+services and document this dependency direction. Allocate and validate an
+opaque identifier before the operation. Reuse it for successful rendering and
+correlate internal faults through the injected observer. Keep the public
+failure envelope stable. Never forward raw arguments, exception names or
+messages. An invalid identifier must not reach the observer or operation.
+Observer failure must preserve the primary failure. Explain where the observer
+is bound and the absence of persistence without that binding.
+
+Allow 330 additional net code and fixture lines and 50 guide lines against
+`1afad43`. Preserve file limits. Run
+`uv run --locked pytest -q tests/test_protocol*.py` before and after repair.
+Compare mixed-case group and leaf help to canonical output with supplied
+arguments, root help, malformed and unknown inputs, both streams and a trapped
+operation. Exercise success, factory failure, operation and rendering failure,
+and a throwing observer with generated canaries. Restore literal comparison and
+late allocation independently in isolated exports and require failures. Repeat
+the installed protocol probe, all nine gates and hosted checks. If machine
+output changes or a canary reaches a sink, withhold publication and revert the
+repair. Reconcile callers when restacking dependent branches.
+
+#### Fault correlation checkpoint
+
+The outer schema specifies a string without a length bound. Limit only the
+injected invocation ID to 1 through 128 unreserved ASCII characters. This
+bounds the private observer field while preserving existing identifiers such as
+`r`, `req_sample` and `req_fixed`. The factory is trusted and independent of
+raw arguments. Bind the observer only after successful validation. Preserve the
+same public failure document and reuse the ID on success.
+
+All 11 new identity cases failed against the earlier binding. After repair
+`uv run --locked pytest -q tests/test_protocol*.py` passed 151 tests and three
+snapshots. In an isolated index export, moving allocation and observer binding
+immediately before rendering failed ten identity cases. The rendering fault
+alone still had an ID. Scoped Ruff formatting, lint and ty passed. CodeScene
+still reports 8.95 on the protocol module, including the complexity of
+`_help_path`. At this checkpoint the amendment uses 270 net Python lines and
+nine net guide lines against `1afad43`, leaving 60 and 41 respectively.
+
+On restack, pass the same ID through page selection, rendering and the private
+observer for storage and response bounds. Reconcile
+`tests/test_bounds.py::test_observe_render_fault`,
+`tests/test_profiles_bdd.py::test_private_inventory_diagnostic` and
+`tests/test_profiles_cli_failures.py::test_private_storage_diagnostics` with
+the fourth observer argument. Repeat `tests/test_page_identity.py` to verify
+the final encoded width and cursor replay. Installed, full and hosted checks
+remain pending for this amendment.
+
+#### Help and installed protocol checkpoint
+
+Before repair ten mixed-case help cases failed with exit 2 while 128 cases
+passed. The generated parser now selects the command chain. The registry
+recovers canonical names and validates partial arguments. Root and group help
+retain global controls. The terminal and JSON cases trap operation dispatch,
+check errors on the correct stream and preserve option value case. The canary
+test uses a scoped `mock.patch.object` replacement.
+
+The public records, invocation, encoder and argument validator now document
+their parameters. Retain the single-line private summaries and required
+sections. Removing those sections from existing helpers produced 15 Ruff DOC201
+findings and one DOC501 in the protocol, envelope and channel tests. Removing
+the new helper's return documentation also triggered DOC201.
+
+At `7ed089b4`, CodeScene reported complexity 11 for `_help_path`, two nested
+blocks and mean module complexity 4.36. After separating registry matching from
+control routing, `cs delta f311f84 --error-on-warnings` reported no issues
+across 11 eligible files. Scoped Ruff, ty and DF12 passed. The protocol suite
+passed 151 tests and three snapshots. Restoring the literal path lookup in an
+isolated export failed 12 of 20 help tests.
+
+The developer guide's isolated wheel probe passed on CPython 3.14.7 from tree
+`ead88912daa9abe4604976b86b8901a0fd1e9b50` with package tree
+`454738dd4c9e55337a46fe5c5a14884bb8b48a53`. Wheel SHA-256 was
+`696292af73b4f3957094be94b5bb05038a49b7b01cfd393aa79e3b39b41b5274`. It checked
+both consumer smoke bindings, invalid input and generated help with closed
+stdin. The installed parser also resolved mixed-case application, plan and
+doctor help without dispatch. These are binding checks only. The amendment uses
+292 net Python lines and 16 net guide lines against `1afad43`. See the
+integrated gate record below.
+
+#### Repair gate findings at `c8787318`
+
+Vulture flagged three assignments to mock side effects. Supply them through the
+constructors while retaining the ordered call assertion. The isolated late
+allocation control still failed ten identity tests. The duplication check then
+found three matches in invalid help tests. Reuse `assert_input_refused` to
+check the full error schema, the single output line, the absence of private
+text and the operation trap.
+
+Spelling rejected the exact `Success` parameter in its documentation. The local
+exception matches only that complete line. Regenerate `typos.toml` with the
+pinned builder. Scoped spelling passed and changing the documented tuple
+element to an integer in scratch caused the expected spelling failure.
+
+The 151 protocol tests and three snapshots passed, as did scoped Ruff, ty,
+DF12, Vulture, duplication and the CodeScene comparison. Against `1afad43`, the
+amendment uses 288 net Python lines, three spelling configuration lines and 14
+net guide lines.
+
+### Integrated protocol qualification
+
+At `1798fa5f516e69644802226634e9faae9f2ebf8e` against `f311f84`, staged tree
+`1150f80b` passed the nine local gates with 679 tests and four snapshots. Only
+the plan was reformatted. The published package tree
+`454738dd4c9e55337a46fe5c5a14884bb8b48a53` matches the installed probe. Hosted
+runs `52555287998` and `52555288307` passed. All six inline threads from review
+6547036306 were resolved. Requalify the installed wheel and observer fixtures
+on the landed stack. Formal review remains open.

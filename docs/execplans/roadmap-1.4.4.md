@@ -1,10 +1,7 @@
 # 1.4.4. Expose command metadata and the installed workflow skill
 
-PR #67 remains open on `roadmap-1.4.3`. The implementation passed the nine
-local gates at `fe3212a`. The documentation revisions at `1dd49f6` and
-`3715843` passed formatting, format checking, Markdown lint and Nixie. Hosted
-runs 52453840065 and 52453840137 passed for the latter revision. Review and
-integration after PR #65 lands remain open.
+PR #67 integrated #65 at `516a057`. The nine local gates and both hosted checks
+passed at `90e6b98`. Review and reconciliation after #65 lands remain open.
 
 ## Purpose
 
@@ -946,3 +943,25 @@ The separate wheel probe exceeded its 20-second timeout. After supplying the
 interpreter path list to the double, both installed tests passed in 43.26
 seconds. The latter took 14.80 seconds with its original timeout. Scoped Ruff
 and ty checks passed. Repeat all nine gates on this integration.
+
+The nine sequential gates passed with 865 tests, six snapshots and 145 boundary
+cases. Logs use `/tmp/<gate>-khufu-roadmap-1.4.4-staged-543b60ac.out`.
+Formatting the plan changed the staged tree `543b60ac` to the published tree
+`9f8ccfa219b26f86e32c941ea39463c518ecc088`.
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52518823359) and
+[CI](https://github.com/leynos/khufu/actions/runs/52518823301) passed on
+`90e6b98`. The earlier installed evidence remains scoped to its wheel.
+
+### Integrate the repaired request observer
+
+Merge #65 at `cfc12d1` into `00b9b9b`. Tree `8fac11ca` before this note
+contains the reviewed parser and the invocation-level overflow observer. Repeat
+the installed protocol and schema tests and all nine gates. Preserve the
+original process deadlines, refusal outputs and schema snapshots. Do not
+publish on unexpected schema drift. Repeat on the landed parent.
+
+Both skill lookup fault cases still expected three observer arguments. The
+merged suite failed those two assertions while the installed protocol and
+schema cases passed. Use a counted ID factory and require its exact value in
+the fourth argument. Preserve the byte-for-byte comparison of public output
+with the unobserved call.
