@@ -826,10 +826,17 @@ even when the caller provides a complete cluster target. The session tools
 share that catalogue but have a separate project from the four substrate tools.
 Extend the single catalogue and the independent CmdMox vectors together.
 
-Use `host_storage.user_config` for all three Podman checks. Remote connection
-admission, passive engine settings and storage overrides must agree on the user
-configuration directory. An unset or empty `XDG_CONFIG_HOME` selects
-`$HOME/.config/containers`. Keep profile root selection separate.
+Use `host_metadata.podman_root` for remote connection admission, passive engine
+settings, storage overrides and store selection. Unset or empty
+`XDG_CONFIG_HOME` and `XDG_DATA_HOME` select `$HOME/.config/containers` and
+`$HOME/.local/share/containers/storage` respectively. A relative selector
+cannot authorize engine access. Keep profile root selection separate.
+
+For state and cache observations, ignore empty or relative selectors and check
+the home defaults `.local/state` and `.cache`. An absolute selector wins even
+when the selected directory is absent. Recheck ownership, permissions and
+capacity on each inspection. Never create missing roots or infer a runtime
+directory from a home default.
 
 Collect public scalar observations only. Discard unrecognized process data,
 paths and child diagnostics. Each process has a five-second deadline and

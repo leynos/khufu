@@ -1182,11 +1182,36 @@ root could also redirect remote selection checks into the current directory.
 The lead approves 3,260 net code lines, 190 guide lines and 30 non-plan files
 for these related checks. Keep configuration and architecture limits unchanged.
 
-- [ ] Require empty and absent state, cache and data selectors to use the
+- [x] Require empty and absent state, cache and data selectors to use the
   home defaults without creating directories. Check missing and unsafe defaults
   and explicit absolute overrides. Keep runtime checks strict and refuse
   ambiguous relative engine configuration and data roots.
-- [ ] Use a decoy working directory. Exercise each lookup independently in
+- [x] Use a decoy working directory. Exercise each lookup independently in
   the focused doctor suite above and remove the fallback to establish red
-  controls. Keep the environment guard, installed probes, nine gates and
-  rollback obligations of the previous amendment.
+  controls. Keep the environment guard.
+- [ ] Renew the installed probes and nine gates. Preserve the rollback
+  obligations of the previous amendment.
+
+The amendment at `0eb3ffe` adds `tests/test_doctor_xdg.py`. Seven initial
+failures distinguished unavailable defaults, relative working-directory decoys
+and a missed store. A further control replaces a valid store with a symlink.
+The state and cache checks ignore relative selectors. An absolute selector
+still wins if its target is absent. Runtime has no implicit default.
+
+The shared `host_metadata.podman_root` supersedes `host_storage.user_config`.
+It handles empty configuration and data roots consistently across admission and
+passive inspection and withholds relative roots. This keeps path selection
+separate from storage and pause-process verification.
+
+In isolated copies, reversing the state, cache, storage and passive data
+lookups independently failed their respective controls. Admitting relative
+engine paths, removing stale store protection and inferring a runtime directory
+also failed. All 16 cases passed on restoration. The `dr78.bquOkKde` lease
+records the initial failures and mutation results in `xdg-red.log` and
+`mut6.log`. The delta against `ac1f8f1` uses 3,241 net code and fixture lines,
+178 documentation lines and 29 non-plan files.
+
+The focused command above passed 291 tests and one snapshot, including the
+installed protocol scenario. See `focus6.log`. Ruff, ty, both Pylint passes,
+the pinned duplication check and CodeScene passed after consolidating the
+engine root selection. The separate host qualification remains open.

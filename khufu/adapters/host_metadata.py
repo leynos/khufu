@@ -6,11 +6,32 @@ Protect host_files and host_storage against false absence diagnoses.
 import os
 import stat
 import typing as typ
+from pathlib import Path
 
 from khufu.domain.preflight import Unmet
 
 if typ.TYPE_CHECKING:
-    from pathlib import Path
+    import collections.abc as cabc
+
+
+def podman_root(
+    home: Path, env: cabc.Mapping[str, str], *, kind: typ.Literal["config", "store"]
+) -> Path | None:
+    """Resolve engine directories without following relative selectors.
+
+    Returns
+    -------
+    Path | None
+        For example, an empty configuration selector uses ``home/.config/containers``.
+        A relative selector gives no usable root.
+    """
+    if kind == "config":
+        root = Path(env.get("XDG_CONFIG_HOME") or home / ".config")
+        suffix = "containers"
+    else:
+        root = Path(env.get("XDG_DATA_HOME") or home / ".local/share")
+        suffix = "containers/storage"
+    return root / suffix if root.is_absolute() else None
 
 
 def marker(path: Path, expected: int) -> bool | None:

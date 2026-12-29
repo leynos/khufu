@@ -10,24 +10,13 @@ import typing as typ
 from pathlib import Path
 
 from khufu.adapters.host_files import read
-from khufu.adapters.host_metadata import directory, marker
+from khufu.adapters.host_metadata import directory, marker, podman_root
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
 
 _ROOTS = (Path("/usr/share/containers"), Path("/etc/containers"))
-
-
-def user_config(home: Path, env: cabc.Mapping[str, str]) -> Path:
-    """Resolve the Podman directory, treating an empty XDG selector as unset.
-
-    Returns
-    -------
-    Path
-        For example, an empty selector gives ``home/.config/containers``.
-    """
-    return Path(env.get("XDG_CONFIG_HOME") or home / ".config") / "containers"
 
 
 def present(path: Path) -> bool:
@@ -90,7 +79,10 @@ def default_storage(
     """
     if _STORE_SELECTORS.intersection(env):
         return False
-    user = user_config(home, env) / "storage.conf"
+    config = podman_root(home, env, kind="config")
+    if config is None:
+        return None
+    user = config / "storage.conf"
     try:
         dropins = (root / "storage.conf.d" for root in (*roots, user.parent))
         if any(map(present, (user, *dropins))):
@@ -139,8 +131,8 @@ def _store_path(home: Path, env: cabc.Mapping[str, str]) -> Path | None:
     """
     if not all((home.is_absolute(), default_storage(home, env))):
         return None
-    store = Path(env.get("XDG_DATA_HOME", home / ".local/share")) / "containers/storage"
-    if not store.is_absolute() or store.resolve() != store:
+    store = podman_root(home, env, kind="store")
+    if store is None or store.resolve() != store:
         return None
     return store
 

@@ -13,7 +13,8 @@ import typing as typ
 from pathlib import Path
 
 from khufu.adapters.host_files import read
-from khufu.adapters.host_storage import present, user_config
+from khufu.adapters.host_metadata import podman_root
+from khufu.adapters.host_storage import present
 from khufu.domain import preflight
 
 if typ.TYPE_CHECKING:
@@ -194,9 +195,11 @@ def observe(
     Readings
         A verified pause scope witnesses systemd use without guessing defaults.
     """
-    store = Path(env.get("XDG_DATA_HOME", home / ".local/share")) / "containers/storage"
-    user = user_config(home, env)
-    if runtime is None:
+    user = podman_root(home, env, kind="config")
+    if user is None:
+        return {}
+    store = podman_root(home, env, kind="store")
+    if runtime is None or store is None:
         return _configured((*roots, user), "")
     result: preflight.Readings = {"STORAGE": _storage(store)}
     pid = _pause_pid(runtime)

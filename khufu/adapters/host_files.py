@@ -106,6 +106,18 @@ def _space(path: Path) -> int | None:
     return None
 
 
+def _home_root(selector: str, default: Path) -> Path:
+    """Ignore non-absolute state and cache selectors without creating a root.
+
+    Returns
+    -------
+    Path
+        For example, an empty cache selector selects the home cache directory.
+    """
+    path = Path(selector)
+    return path if path.is_absolute() else default
+
+
 def _xdg(uid: int, home: Path, env: cabc.Mapping[str, str]) -> Readings:
     """Check all XDG roots independently, without creating implicit defaults.
 
@@ -117,8 +129,8 @@ def _xdg(uid: int, home: Path, env: cabc.Mapping[str, str]) -> Readings:
     result: Readings = {}
     paths = {
         "RUNTIME": Path(env.get("XDG_RUNTIME_DIR", "")),
-        "STATE": Path(env.get("XDG_STATE_HOME", home / ".local/state")),
-        "CACHE": Path(env.get("XDG_CACHE_HOME", home / ".cache")),
+        "STATE": _home_root(env.get("XDG_STATE_HOME", ""), home / ".local/state"),
+        "CACHE": _home_root(env.get("XDG_CACHE_HOME", ""), home / ".cache"),
     }
     for key, path in paths.items():
         valid = directory(path, uid, private=key == "RUNTIME")

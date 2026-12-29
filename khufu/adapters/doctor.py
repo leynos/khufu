@@ -15,8 +15,8 @@ from khufu.adapters import host_engine, host_session
 from khufu.adapters.commands import probes
 from khufu.adapters.commands.host import query
 from khufu.adapters.host_files import local, read
-from khufu.adapters.host_metadata import marker
-from khufu.adapters.host_storage import active_store, present, user_config
+from khufu.adapters.host_metadata import marker, podman_root
+from khufu.adapters.host_storage import active_store, present
 from khufu.domain.preflight import Evidence, permitted
 
 if typ.TYPE_CHECKING:
@@ -91,7 +91,9 @@ def local_engine(
     )
     if not env.keys().isdisjoint(overrides):
         return False
-    config = user_config(home, env)
+    config = podman_root(home, env, kind="config")
+    if config is None:
+        return None
     try:
         if present(config / "podman-connections.json"):
             return None
