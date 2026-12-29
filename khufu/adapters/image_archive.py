@@ -312,20 +312,20 @@ class Archive:
         ------
         ImageMismatchError
             The archive belongs to another attempt or platform.
+        InvalidTargetError
+            A selector was refused before handing off the archive.
         """
         with self._track(image_export.TransferFailure.LOAD):
             path = self._reader_path(export, node)
-            # Cancellation cannot establish that the external reader has exited.
+            # Even a successful command exit cannot prove all readers closed.
             self._load_pending = True
             try:
                 loaded = await image_transfer.load(
                     self.frozen.plan, path, cluster, node
                 )
-            except ImageMismatchError:
-                # The command adapter rejects invalid selectors before launch.
+            except image_transfer.InvalidTargetError:
                 self._load_pending = False
                 raise
-            self._load_pending = False
             if self._descriptor_path() != path:
                 msg = "Descriptor changed during load"
                 raise ImageMismatchError(msg)

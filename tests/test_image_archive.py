@@ -175,8 +175,6 @@ def test_commands(archive: Archive, exit_code: int) -> None:
         assert calls == [expected, save], "Unexpected engine calls"
         assert export.archive == Digest.of(data), "Missing archive measurement"
         assert export.selected.config == identity, "Incorrect config"
-        result = asyncio.run(archive.load(export, "demo", node))
-        assert result == (exit_code == 0), "Lost load failure"
         with pytest.raises(ImageMismatchError, match="Invalid image target"):
             asyncio.run(archive.load(export, "other", node))
         with pytest.raises(ImageMismatchError, match="Mismatched import"):
@@ -186,7 +184,12 @@ def test_commands(archive: Archive, exit_code: int) -> None:
         path.write_bytes(data + b"x")
         with pytest.raises(ImageMismatchError, match="archive changed"):
             asyncio.run(archive.load(export, "demo", node))
-    assert archive.cleanup is Cleanup.ABSENT, "Unconfirmed cleanup"
+        path.write_bytes(data)
+        result = asyncio.run(archive.load(export, "demo", node))
+        assert result == (exit_code == 0), "Lost load failure"
+        with pytest.raises(ImageMismatchError, match="Unresolved archive reader"):
+            asyncio.run(archive.load(export, "demo", node))
+    assert archive.cleanup is Cleanup.RETAINED, "Unproved reader closure"
     assert not path.exists(), "Retained export"
 
 
@@ -241,7 +244,7 @@ def test_cancel(archive: Archive, phase: str) -> None:
 
     with mock.patch.object(cuprum.SafeCmd, "run", command):
         asyncio.run(cancel())
-    expected = Cleanup.RETAINED if phase == "load" else Cleanup.ABSENT
+    expected = Cleanup.RETAINED if phase in {"load", "after"} else Cleanup.ABSENT
     assert archive.cleanup is expected, "Unconfirmed cleanup"
     assert not path.exists(), "Cancellation leak"
 

@@ -1365,3 +1365,107 @@ reviewed parent. [CI](https://github.com/leynos/khufu/actions/runs/52517551053)
 and [Act Validation](https://github.com/leynos/khufu/actions/runs/52517550978)
 passed on `815a8ea`. This evidence covers directory release under controlled
 faults. The live kind and worker-loss cases remain open.
+
+### M4 approved correction for normal load returns
+
+[Review](https://github.com/leynos/khufu/pull/83#issuecomment-8185330210)
+identifies a gap at `eaf0cb8`. The current reader guard survives cancellation,
+but both normal return paths clear it. A command exit status says nothing about
+the last independent reader. The earlier worker-loss control never exercised
+that return. The lead approved this repair after expert review. It does not
+establish that kind leaves a reader behind.
+
+#### Settlement rule
+
+For one publishing frame and its exact intent, an external handoff without
+independent closure evidence prevents acknowledgement. Set the guard before the
+possible handoff and keep it through either command result, descriptor
+revalidation, release and recovery. Only a proven refusal before launch can
+leave the reservation clear. Narrow the current broad mismatch exception path
+to a distinct internal pre-launch refusal or validate selectors before arming.
+A failure after launch must never masquerade as that refusal.
+
+Keep the command result available as a command result only. Exit zero cannot
+authorize another load, a Pod operation or a successful cleanup receipt.
+Preserve the first failure on a nonzero result, timeout or cancellation.
+Otherwise report the existing release failure after the lock is released. Close
+the publisher's descriptors once. Keep cleanup retained, leave the durable
+intent open and refuse further effects, pruning and unproved replay. Keep
+no-load publication, proven pre-launch refusal and already committed replay
+working. Never infer closure from a vanished pathname, an inactive unit or a
+test reader's later exit. Keep automatic dispatch disabled.
+
+ADR 0003 rules out adding another service for this repair. Use the existing
+worker and adapter. Do not introduce a new provider, caller-supplied closure
+flag, process inspection, host changes or a new journal schema. Proving a
+bounded drain within the approved supervision model remains separate work.
+
+#### Red controls and implementation checks
+
+- Extend `tests/test_archive_holders.py` using its bounded child and pipe
+  helpers. Inside the supervised load test, let a test-owned reader open the
+  actual anonymous archive and acknowledge readiness before a controlled
+  command exits with 0 or 1. Wait for the command exit and leave the publisher
+  scope before asking the reader to return known bytes. Require exact bytes and
+  status in both cases. Keep both children under test ownership with bounded
+  waits and unconditional release and reap. An independent reader models the
+  outstanding reference only. Do not claim real kind ancestry.
+- On both paths require a blocked second handoff, zero journal completions,
+  retained cleanup and a reopened pending intent. Repeat recovery before and
+  after reader teardown. Require both cases to fail on the original code and on
+  a mutant which clears the guard on normal return. Check the bytes and exit
+  status before the decisive settlement assertion.
+- In `tests/test_image_archive.py`, split the selector, platform and byte
+  checks from the post-dispatch portion of `test_commands` so reader refusal
+  cannot mask those assertions. Preserve exact CmdMox argv and status checks.
+  Require a pre-launch rejection to permit an otherwise clean close.
+- In `tests/test_archive_settlement.py`, update `test_transfer_signal` for
+  the pending failed load. Verify first-failure priority, changed descriptors,
+  timeout, cancellation, quiet replay and both close faults. Retain the
+  existing worker-loss and committed-replay cases in the recovery suites. Split
+  new cases into a focused module if needed for the 400-line limit.
+
+Run the following checks, then the nine sequential gates listed above.
+
+```sh
+uv run --locked pytest -q tests/test_archive_holders.py -k returned_reader --tb=short
+uv run --locked pytest -q tests/test_archive*.py tests/test_image_archive.py tests/test_oci_archive.py
+cs delta --staged --error-on-warnings f4525d8
+```
+
+The lead approves up to 160 additional net Python lines for the two controls
+and guard repair, raising the current 550 ceiling to 710 against `f4525d8`.
+Recount before publication. If the repair breaks legitimate no-load closure,
+keep dispatch disabled and revise the handoff boundary before landing. Live
+loading, containment, runtime identity and completion remain open.
+
+### M4 normal return evidence
+
+The two new controls first reported false absence on `eaf0cb8` after the reader
+returned the expected SHA-256 digest. The reader opens the archive before the
+controlled command child starts. Both children are test-owned. Only the command
+child exits before publication ends. The independent reader then measures the
+archive and remains alive through the first recovery check. The control uses a
+sibling to model a retained reference. It does not show that kind creates such
+a descendant.
+
+On staged tree `4b644fb61088866153b745f074455d20bf05dbf9`, the four focused
+controls passed. Invalid selectors leave the descriptor unshared. A late
+mismatch and both normal returns keep the intent open. The nonzero return
+retains the load diagnostic. Exit zero reports unresolved release. In an
+isolated export, clearing the guard immediately before descriptor revalidation
+made both return cases call the completion method once and fail the zero-call
+assertion. Both tests verify the status and reader digest before that assertion.
+
+All 100 archive cases passed. Ruff, ty, Python 3.14 Pylint and the staged
+CodeScene delta passed. Each changed Python file scored 10. The initial
+unqualified Pylint interpreter rejected existing Python 3.14 syntax and its
+result was discarded. This increment uses 134 net Python lines for a cumulative
+674 of 710. No production containment witness exists yet. Even exit zero
+therefore blocks a second node handoff and durable cleanup acknowledgement.
+
+The full lint gate then identified repeated deadline handling in the reader
+controls. Share the 20-second bound across both controls and replay. Running
+`nose query tests/test_archive_holders.py all` reproduced one family before the
+extraction and zero afterwards. The additional four lines bring the total to
+678 of 710.

@@ -2,26 +2,36 @@
 
 import asyncio
 import contextlib
+import hashlib
 import os
 import signal
 import sys
 import tempfile
 import typing as typ
 from pathlib import Path
+from unittest import mock
 
+import cuprum
 import pytest
 from hypothesis import given, settings, strategies
 
+from khufu.adapters.image_archive import Cleanup
 from khufu.adapters.ledger import ledger
-from khufu.application.archive_cleanup import LostWorker, recover_cleanup
+from khufu.application.archive_cleanup import (
+    ArchiveJournal,
+    LostWorker,
+    recover_cleanup,
+)
 from khufu.application.job_controls import Observers
 from khufu.application.jobs import advance, recover
 from khufu.application.lifecycle import resume
 from khufu.domain import jobs
 from khufu.domain import supervision as svc
+from khufu.domain.image_export import ImageMismatchError
 from khufu.domain.ledger import Job
 from tests import job_fixture as graph
 from tests import test_archive_recovery as recovery
+from tests import test_archive_settlement as settlement
 from tests.image_archive_fixture import image_tar
 from tests.image_fixture import OWNER
 from tests.service_fixture import ABSENT_SERVICE
@@ -119,6 +129,11 @@ async def _exercise(directory: Path, archive: Archive, seen: svc.Observation) ->
     _pending(directory, archive, seen)
 
 
+def _run_reader(exercise: cabc.Awaitable[None]) -> None:
+    """Bound each reader exchange including both child teardown paths."""
+    asyncio.run(asyncio.wait_for(exercise, 20))
+
+
 @pytest.mark.parametrize(
     "seen",
     [
@@ -135,7 +150,7 @@ def test_surviving_reader(
     tmp_path: Path, prepared: Archive, seen: svc.Observation
 ) -> None:
     """Manager state alone cannot establish closure, even after both exits."""
-    asyncio.run(asyncio.wait_for(_exercise(tmp_path / "db", prepared, seen), 20))
+    _run_reader(_exercise(tmp_path / "db", prepared, seen))
 
 
 def _replay(directory: Path, archive: Archive, action: str, *, committed: bool) -> None:
@@ -182,8 +197,7 @@ def test_archive_replay(actions: list[str], *, committed: bool) -> None:
         if committed:
             recovery._restart(directory, archive.build.nonce, "return")
         else:
-            exercise = _exercise(directory, archive, ABSENT_SERVICE)
-            asyncio.run(asyncio.wait_for(exercise, 20))
+            _run_reader(_exercise(directory, archive, ABSENT_SERVICE))
         with ledger(directory) as store:
             advance(store, graph.JOB, jobs.State.INTERRUPTED)
         for action in actions:
@@ -191,12 +205,25 @@ def test_archive_replay(actions: list[str], *, committed: bool) -> None:
 
 
 def _participant(*args: str) -> None:
-    """Run the reader or the publishing worker for one descriptor handoff."""
+    """Run a controlled command, reader or publisher.
+
+    Raises
+    ------
+    SystemExit
+        Return the exact command status requested by the test.
+    """
+    if args[0] == "exit":
+        raise SystemExit(int(args[1]))
+    if args[0] == "measure":
+        with Path(args[1]).open("rb") as stream:
+            print("ready", flush=True)
+            sys.stdin.buffer.read(1)
+            print(hashlib.file_digest(stream, "sha256").hexdigest(), flush=True)
+            sys.stdin.buffer.read(1)
+        return
     if len(args) == 1:
         _read(Path(args[0]))
     else:
-        from unittest import mock
-
         with mock.patch.object(recovery, "_export_fixture", _hold):
             recovery._restart(Path(args[0]), args[1], "export")
 
@@ -205,8 +232,6 @@ def test_reader_unwind(
     tmp_path: Path, prepared: Archive, capfd: pytest.CaptureFixture[str]
 ) -> None:
     """A cooperative exit can acknowledge close even if the reader lost its pipe."""
-    from unittest import mock
-
     directory = tmp_path / "db"
     descriptors: list[Path] = []
 
@@ -258,6 +283,107 @@ def test_reap_blocked_reader(tmp_path: Path) -> None:
         assert child.returncode == -signal.SIGKILL, "Unreaped blocked reader"
 
     asyncio.run(blocked())
+
+
+@pytest.mark.parametrize("code", [0, 1])
+def test_returned_reader(tmp_path: Path, prepared: Archive, code: int) -> None:
+    """A completed load command cannot prove an independent reader has exited."""
+    _run_reader(_returned(tmp_path / "db", prepared, code))
+
+
+def _command(code: int) -> mock.AsyncMock:
+    """Return a controlled launcher which actually waits for its child.
+
+    Returns
+    -------
+    mock.AsyncMock
+        A single command result without any engine calls.
+    """
+
+    async def finish(**_options: object) -> mock.Mock:
+        """Wait for the requested child status.
+
+        Returns
+        -------
+        mock.Mock
+            The observed command result.
+        """
+        async with _child("exit", str(code)) as command:
+            status = await command.wait()
+        assert status == code, "Wrong command exit"
+        return mock.Mock(exit_code=status)
+
+    return mock.AsyncMock(side_effect=finish)
+
+
+async def _returned(directory: Path, archive: Archive, code: int) -> None:
+    """Keep the reader alive across command exit and publisher release."""
+    _, worker, events = settlement._reporting_worker(directory)
+    async with contextlib.AsyncExitStack() as children:
+        with (
+            ledger(directory) as store,
+            mock.patch.object(ArchiveJournal, "complete") as complete,
+            recovery.supervised(store, worker, graph.STEP, archive),
+        ):
+            await recovery._export_async(archive)
+            export = archive._export
+            assert export, "Missing measured archive"
+            path = archive._descriptor_path()
+            expected = hashlib.sha256(path.read_bytes()).hexdigest()
+            reader = await children.enter_async_context(_child("measure", str(path)))
+            assert reader.stdin, "Missing reader input"
+            assert reader.stdout, "Missing reader output"
+            assert await reader.stdout.readline() == b"ready\n", "No live reader"
+            with mock.patch.object(cuprum.SafeCmd, "run", _command(code)) as launch:
+                loaded = await archive.load(export, "demo", settlement._NODE)
+                launch.assert_awaited_once()
+                assert loaded is (code == 0), "Lost command result"
+        reader.stdin.write(b"x")
+        digest = (await reader.stdout.readline()).decode().strip()
+        assert digest == expected, "Reader lost the published bytes"
+        assert reader.returncode is None, "Reader exited before verification"
+        complete.assert_not_called()
+        settlement._assert_unconfirmed(directory, archive)
+        _pending(directory, archive, ABSENT_SERVICE)
+    assert reader.returncode == 0, "Reader was not reaped"
+    _pending(directory, archive, ABSENT_SERVICE)
+    reason = "LOAD" if code else "RELEASE"
+    settlement._signal(events, reason, reason.lower())
+
+
+def test_refused_handoff(tmp_path: Path, prepared: Archive) -> None:
+    """A rejected selector has no reader and allows confirmed cleanup."""
+    directory = tmp_path / "db"
+    worker = recovery._worker(directory)
+    with ledger(directory) as store:
+        with recovery.supervised(store, worker, graph.STEP, prepared):
+            export = settlement._measured(prepared)
+            with (
+                mock.patch.object(cuprum.SafeCmd, "run") as launch,
+                pytest.raises(ImageMismatchError, match="Invalid image target"),
+            ):
+                asyncio.run(prepared.load(export, "other", settlement._NODE))
+            launch.assert_not_awaited()
+        outcome = recover(store, graph.JOB).attempts[-1].outcome
+        assert outcome is not None, "Refusal blocked release"
+        assert outcome.result is jobs.Result.SUCCESS, "Failed cleanup"
+    assert prepared.cleanup is Cleanup.ABSENT, "Retained unshared archive"
+
+
+def test_late_mismatch(tmp_path: Path, prepared: Archive) -> None:
+    """An error from the launched command does not prove pre-launch refusal."""
+    directory = tmp_path / "db"
+    with (
+        ledger(directory) as store,
+        recovery.supervised(store, recovery._worker(directory), graph.STEP, prepared),
+    ):
+        export = settlement._measured(prepared)
+        with (
+            mock.patch.object(cuprum.SafeCmd, "run", side_effect=ImageMismatchError),
+            pytest.raises(ImageMismatchError),
+        ):
+            asyncio.run(prepared.load(export, "demo", settlement._NODE))
+    settlement._assert_unconfirmed(directory, prepared)
 
 
 if __name__ == "__main__":

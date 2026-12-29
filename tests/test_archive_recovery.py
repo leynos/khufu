@@ -104,6 +104,11 @@ def _transfer(directory: Path, archive: Archive, boundary: str) -> None:
 
 
 def _export_fixture(archive: Archive) -> None:
+    """Export on a fresh event loop for synchronous witnesses."""
+    asyncio.run(_export_async(archive))
+
+
+async def _export_async(archive: Archive) -> None:
     """Supply real OCI bytes while intercepting the two engine commands."""
     data, _ = image_tar(archive.build.name)
     os.write(archive._owned().fileno(), data)
@@ -111,7 +116,7 @@ def _export_fixture(archive: Archive) -> None:
         mock.patch.object(image_transfer, "inspect"),
         mock.patch.object(image_transfer, "save"),
     ):
-        asyncio.run(archive.export())
+        await archive.export()
 
 
 def _restart(directory: Path, nonce: str, boundary: str) -> None:

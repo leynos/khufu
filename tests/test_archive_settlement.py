@@ -308,7 +308,7 @@ def test_transfer_signal(
                     prepared.frozen.archive.touch()
             assert not events, "Reported before lock release"
         outcome = recover(store, JOB).attempts[-1].outcome
-        assert (outcome is None) == (operation == "release"), "Changed cleanup"
+        assert (outcome is None) == (operation != "export"), "Changed cleanup"
     _signal(events, operation.upper(), operation)
     assert capfd.readouterr() == ("", ""), "Escaped private diagnostics"
 
