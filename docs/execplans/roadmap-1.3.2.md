@@ -1,6 +1,6 @@
 # 1.3.2. Enforce Khufu package boundaries
 
-Status: IMPLEMENTED. Local and hosted gates passed at `d2ac7a2`. PR #58 must
+Status: IMPLEMENTED. Local and hosted gates passed at `db9a0cf`. PR #58 must
 land before the final integration check.
 
 ## Purpose and conformance basis
@@ -233,3 +233,18 @@ previously permitted terminal root. After repair all 144 cases passed with the
 focused developer guide command. Positive controls retain the inspector imports
 and the two permitted machine libraries. This checks static imports only. No
 dynamic attribute tracking or runtime dependencies are introduced.
+
+### Source order and integrated evidence
+
+At `db9a0cf` on parent `283da6a`, nine local gates and hosted runs 52498757520
+and 52498757547 passed. The run covered 144 boundary cases and 459 tests. Both
+inline threads from review 6543205090 were resolved. The developer guide now
+lists the process factories and wildcard imports.
+
+The pre-merge review identified a remaining ordering gap. Add one nine-line
+test with a nested import before a top-level import. The first loose-file
+control imported the original checker and was discarded. In a full export,
+replace the sorted traversal in `violations` with the raw import list. The new
+case then reported line 3 before line 2. With the sort restored, the focused
+suite passed all 145 cases. The correction only adds evidence for the existing
+diagnostic order.

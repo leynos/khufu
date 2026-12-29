@@ -282,3 +282,12 @@ def test_generated_package_trees(routes: dict[str, str]) -> None:
         result = rules.scan(root)
         assert result == tuple(sorted(expected)), "Unexpected package diagnostics"
         assert rules.scan(root) == result, "Repeated scan changed ordering"
+
+
+def test_nested_dependency_order() -> None:
+    """A later top-level import must not precede an earlier nested import."""
+    source = "def run():\n    import logging\nimport subprocess\n"
+    assert rules.violations(Path("domain/job.py"), source) == (
+        "khufu/domain/job.py:2: domain imports logging",
+        "khufu/domain/job.py:3: domain imports subprocess",
+    ), "Diagnostics must follow source order across scopes"
