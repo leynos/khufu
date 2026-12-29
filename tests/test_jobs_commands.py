@@ -39,6 +39,11 @@ def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     Path
         New ledger location with independent profile configuration.
     """
+    from khufu.adapters.commands.supervision import UserServices
+    from khufu.domain.supervision import Observation
+
+    absent = Observation("not-found", "inactive", "success", "")
+    monkeypatch.setattr(UserServices, "inspect", mock.Mock(return_value=absent))
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
     monkeypatch.delenv("KHUFU_PROFILE", raising=False)
@@ -185,7 +190,7 @@ def test_resume_profile_and_lock(
     _call(10, *command, "--idempotency-key", "recover-a")
     _call(10, *command, "--idempotency-key", "recover-a")
     with read_ledger(state) as reader:
-        assert recover(reader, job.job).state is State.RECONCILING, "Repeated effect"
+        assert recover(reader, job.job).state is State.INDETERMINATE, "Repeated effect"
 
 
 def test_resume_validation(state: Path, job: Job) -> None:
@@ -317,3 +322,24 @@ def test_invalid_profile_budget(job: Job, monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setenv("KHUFU_DEADLINE_SECONDS", invalid)
     refusal = _call(2, "jobs", "resume", _name(job), "--dry-run")
     assert invalid not in json.dumps(refusal), "Leaked invalid setting"
+
+
+@pytest.mark.parametrize(
+    ("code", "reason"), [(6, "JOB_ORPHAN"), (10, "JOB_INSPECTION_UNAVAILABLE")]
+)
+def test_prune_foreign_service(state: Path, job: Job, code: int, reason: str) -> None:
+    """Foreign or uninspectable services prevent deletion of terminal history."""
+    from khufu.adapters.commands.supervision import UserServices
+    from khufu.domain.supervision import Attempt, Observation
+    from tests.submission_fixture import snapshot
+
+    with ledger(state) as store:
+        advance(store, job.job, State.CANCELLED)
+    before = snapshot(state)
+    seen = Observation("loaded", "active", "success", "c" * 32) if code == 6 else None
+    with mock.patch.object(UserServices, "inspect", return_value=seen) as read:
+        result = _call(code, "jobs", "prune", "--job", _name(job))
+    read.assert_called_once_with(Attempt(job.job))
+    assert result["error"]["code"] == reason, "Inspection not classified"
+    assert result["error"]["retryable"] is (seen is None), "Wrong retry advice"
+    assert snapshot(state) == before, "Foreign service caused a deletion"

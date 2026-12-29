@@ -1210,3 +1210,41 @@ removing each owned tag without pruning. Removed the fixture.
 
 The focused suite passed 243 tests. Ruff, ty, Pylint, DF12, Nose and the
 CodeScene delta passed. Full gates and hosted acceptance remain pending.
+
+## Integrating the revised job controls on 29 December 2026
+
+The previous tree `a061a436` passed 1,268 tests and eight snapshots locally
+(`/tmp/test-khufu-roadmap-2.3.1-staged-a061a436.out`). GitHub reported a merge
+conflict for PR 77 at `a587dc6` and no check runs. Hosted acceptance remains
+pending. Merge PR 82 at `98d2119` with `git merge --no-ff --no-commit` before
+repeating the gates. Preserve the version 5 partial indexes, control rows and
+cancellation status. Populate controls only when upgrading from before version
+5. Add the image table in the same writer transaction and validate its
+declaration as a one-element tuple. Use the job projection recovered inside
+each image transaction when recording intent or outcome.
+
+Five checks failed when verification iterated the image declaration as text.
+Another 21 failed with the earlier job transition signature. The corrected
+candidate passed all 158 focused checks, including WAL initialization,
+migration rollback, version 5 cancellation and concurrent receipt reads.
+
+```sh
+uv run --locked pytest -q tests/test_image*.py tests/test_frozen_images.py \
+    tests/test_job_migration.py tests/test_ledger_schema.py \
+    tests/test_job_listing.py tests/test_worker_supervision.py \
+    tests/test_jobs_commands.py --tb=short
+```
+
+The host took 282 ms and then 77 ms on replay for a filesystem history in
+`tests/test_image_boundaries.py::TestReservations::runTest`. Keep the original
+200 ms deadline, 20 examples and 15 steps. Focused Ruff and ty checks passed.
+Repeat full gates and installed qualification on this integration before
+claiming acceptance.
+
+The full gate on `ca940b47` caught an invalid version 4 fixture in
+`tests/test_jobs_wheel.py`. It retained the version 6 image table while
+dropping the version 5 controls. The writer correctly refused that shape. Drop
+both extensions before resetting the fixture version. Seven focused checks
+passed, including the independent observer processes, all five published job
+examples, version 4 migration and version 5 rollback. Production schema
+verification remains unchanged.

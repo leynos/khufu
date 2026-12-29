@@ -9,6 +9,7 @@ import enum
 import re
 import shlex
 
+from khufu.cli import examples as samples
 from khufu.cli.examples import SMOKE_PLANS, Bindings, Example, aligned, example
 from khufu.domain.profiles import BUDGETS, DELIVERIES, SETTINGS
 
@@ -63,7 +64,7 @@ class Command:
 
 
 _BOOL = ("json", "no-input", "wait", "dry-run", "force", "allow-data-loss", "detail")
-_TARGETS = ("app", "plan", "job", "step", "command", "application")
+_TARGETS = ("app", "plan", "job", "step", "command", "application", "environment")
 _TEXT = (*_TARGETS, "deliver", "timeout", "wait-timeout", "idempotency-key", "cursor")
 
 
@@ -187,7 +188,7 @@ _PROFILE_WRITE = _Inputs(
     examples=(example("local --cpu 2", identifier="local", cpu=2),),
 )
 
-_PRUNE = _Inputs(options=("job",), local_write=True)
+_PRUNE = _Inputs(options=("job",), local_write=True, examples=(samples.PRUNE,))
 COMMANDS = (
     _command("doctor", inputs=_Inputs(execution=True)),
     _command("app list", inputs=_Inputs(options=_PAGE)),
@@ -260,18 +261,13 @@ COMMANDS = (
         inputs=_Inputs(
             required=("identifier",),
             options=_OBSERVE,
-            examples=(
-                example(
-                    "job_93bd --wait --wait-timeout 60s --json",
-                    identifier="job_93bd",
-                    wait=True,
-                    wait_timeout="60s",
-                    json=True,
-                ),
-            ),
+            examples=(samples.JOB_WAIT,),
         ),
     ),
-    _command("jobs list", inputs=_Inputs(options=_PAGE)),
+    _command(
+        "jobs list",
+        inputs=_Inputs(options=("environment", *_PAGE), examples=(samples.JOB_LIST,)),
+    ),
     _command(
         "jobs cancel",
         Effect.CLUSTER,
@@ -280,10 +276,10 @@ COMMANDS = (
             local_write=True,
             execution=True,
             network=True,
-            examples=(example("job_93bd", identifier="job_93bd"),),
+            examples=(example(samples.JOB_ID, identifier=samples.JOB_ID),),
         ),
     ),
-    _command("jobs resume", Effect.CLUSTER, _identifier("job_93bd"), submits=True),
+    _command("jobs resume", Effect.CLUSTER, _identifier(samples.JOB_ID), submits=True),
     _command("jobs prune", Effect.DESTRUCTIVE, _PRUNE),
     _command(
         "logs get",
@@ -292,8 +288,9 @@ COMMANDS = (
             options=("step", *_PAGE),
             examples=(
                 example(
-                    "--job job_93bd --step application-check --limit 100 --json",
-                    job="job_93bd",
+                    f"--job {samples.JOB_ID} --step application-check "
+                    "--limit 100 --json",
+                    job=samples.JOB_ID,
                     step="application-check",
                     limit=100,
                     json=True,

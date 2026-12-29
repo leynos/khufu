@@ -17,11 +17,11 @@ from khufu.adapters.ledger_location import prepare
 from khufu.adapters.ledger_reader import SQLiteReader
 from khufu.adapters.ledger_schema import (
     CONTROL_VERSION,
-    CONTROLS,
     CURRENT_VERSION,
     EVENT_VERSION,
     HISTORY_VERSION,
     IMAGES,
+    INSTALL_CONTROLS,
     TABLES,
     WORKER_EVENTS,
     WORKER_VERSION,
@@ -200,6 +200,9 @@ class _Store(SQLiteReader, ImageRecords, Ledger):
             " ".join(("INSERT INTO", table.name, f"VALUES ({placeholders})")), values
         )
 
+        if isinstance(record, model.Job):
+            control_records.register(self._db, record)
+
     def worker(self, job: Digest) -> Worker | None:
         """Read the newest attempt, for example store.worker(job).
 
@@ -224,6 +227,10 @@ class _Store(SQLiteReader, ImageRecords, Ledger):
     def request_cancel(self, job: Digest) -> None:
         """Record cancellation, for example store.request_cancel(job)."""
         control_records.request_cancel(self._db, job)
+
+    def clear_cancel(self, job: Digest) -> None:
+        """Clear a pending request, for example store.clear_cancel(job)."""
+        control_records.clear_cancel(self._db, job)
 
     def discard(self, job: Digest) -> None:
         """Prune selected job detail, for example store.discard(done)."""
@@ -299,7 +306,7 @@ def _migrate(db: sqlite3.Connection, extension: tuple[str, ...]) -> None:
         extension if current < HISTORY_VERSION else (),
         (WORKERS,) if current < WORKER_VERSION else (),
         (WORKER_EVENTS,) if current < EVENT_VERSION else (),
-        (CONTROLS,) if current < CONTROL_VERSION else (),
+        INSTALL_CONTROLS if current < CONTROL_VERSION else (),
         (IMAGES,),
     ):
         db.execute(statement)
@@ -308,12 +315,7 @@ def _migrate(db: sqlite3.Connection, extension: tuple[str, ...]) -> None:
 
 @contextlib.contextmanager
 def _opening() -> cabc.Generator[None]:
-    """Translate only setup failures before control passes to the caller.
-
-    Yields
-    ------
-    None
-        A bounded adapter-owned operation.
+    """Translate setup failures before yielding control to the caller.
 
     Raises
     ------

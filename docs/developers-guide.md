@@ -684,15 +684,16 @@ At the composition boundary, call
 `khufu.adapters.ledger.read_ledger(directory)` for observers. It supplies
 `LedgerReader` queries over a SQLite `mode=ro` connection, rejects missing
 storage and never runs a migration. Both access modes enable and verify foreign
-keys on every connection. A reader requires the complete version 2 schema,
-including the job history table and index. Use a writer to upgrade version 1
-before observing jobs. A reader refuses an initialized database using a
-rollback journal. SQLite may initialize auxiliary WAL and shared-memory files
-on a cold open. Never use immutable mode here because concurrent writers can
-publish new frames. Reads leave the database and existing WAL contents
-unchanged. The internal `ledger_reader.SQLiteReader` shares typed queries
-between both access modes. Use the context managers for connection setup and
-schema verification.
+keys on every connection. A reader requires the complete version 5 schema,
+including the job history and control indexes. Use the
+[writer upgrade procedure](users-guide.md#upgrade-a-version-4-job-ledger)
+before observing jobs from an earlier ledger. A reader refuses an initialized
+database using a rollback journal. SQLite may initialize auxiliary WAL and
+shared-memory files on a cold open. Never use immutable mode here because
+concurrent writers can publish new frames. Reads leave the database and
+existing WAL contents unchanged. The internal `ledger_reader.SQLiteReader`
+shares typed queries between both access modes. Use the context managers for
+connection setup and schema verification.
 
 For writes, open `khufu.adapters.ledger.ledger(directory)` as a context
 manager. It supplies both capabilities through `Ledger`. Pass only
@@ -950,9 +951,12 @@ Existing version 3 stop records remain readable without invented event IDs.
 Use `application.job_controls.mutation` around the worker's effect window.
 Supply `EnvironmentLocks` rooted at the same private directory as the ledger.
 The worker checks the durable attempt before and after the bounded lock wait.
-Keep the SQLite writer free during the wait. Leave lock files in place so that
-all contenders open the same inode. A process exit releases the kernel lock
-when the last descriptor closes.
+The worker uses a five-second lock budget and reserves exit 5 for contention.
+Until an executor is installed, an acquired lock alone cannot establish
+success. The worker refuses the operation with exit 7. Keep the SQLite writer
+free during the wait. Leave lock files in place so that all contenders open the
+same inode. A process exit releases the kernel lock when the last descriptor
+closes.
 
 Observers use `observe` with a separate ledger connection. An expired wait
 returns `None` and leaves the worker untouched. For listing, pass the last
@@ -975,12 +979,20 @@ retention methods. Schema version 5 preserves the version 4 worker event table
 and adds controls in the same forward migration transaction.
 
 `NamePage` in `khufu.cli.paging` serves both profile names and job identifiers.
-The ordered public names form the cursor revision. The common response writer
-still owns byte limits, stream selection, and interruption handling. The
-process test waits for the observer to open the private ledger before sending
-SIGINT. It checks the original invocation again after each observer exit. See
-the [job control ExecPlan](execplans/roadmap-2.2.5.md) for the installed-wheel
-qualification commands.
+Use `list_window` for job requests. The v2 cursor carries the last returned key.
+`SQLiteReader.job_page` returns the revision and up to the requested limit
+plus one identifier using a partial index. The latest control sequence supplies
+a fresh revision on registration or pruning. An idle marker is null, a
+cancellation request is zero and a tombstone is one. Clearing a pending request
+leaves the revision unchanged. This unpublished version 5 shape supersedes the
+earlier development schema. Older version 5 drafts are refused unchanged.
+Retain their writer or restore a version 4 backup before upgrade.
+
+The common response writer owns byte limits, stream selection, and interruption
+handling. The process test waits for the observer to open the private ledger
+before sending SIGINT. It checks the original invocation again after each
+observer exit. See the [job control ExecPlan](execplans/roadmap-2.2.5.md) for
+the installed-wheel qualification commands.
 
 ## Freezing image inputs
 

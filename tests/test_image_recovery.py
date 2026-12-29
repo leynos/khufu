@@ -8,7 +8,7 @@ import pytest
 
 from khufu.adapters.frozen import Frozen, freeze
 from khufu.adapters.ledger import ledger, read_ledger
-from khufu.application.jobs import record_change
+from khufu.application.jobs import record_change, recover
 from khufu.domain.image_receipts import ImageReceipt, Phase
 from khufu.domain.images import Inputs, StaleBuildError
 from tests import job_fixture as graph
@@ -71,7 +71,7 @@ def test_recovery_snapshot(tmp_path: Path, stage: Frozen) -> None:
                 outcome = result.observation(step)
                 assert outcome, "Missing test outcome"
                 with writer.transaction():
-                    record_change(writer, job, outcome)
+                    record_change(writer, job, recover(writer, job), outcome)
                     writer.save_image(job, step, result)
                 verify(job, step, receipt)
 
