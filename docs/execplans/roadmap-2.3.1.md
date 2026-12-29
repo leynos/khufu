@@ -2001,3 +2001,38 @@ unchanged. The lease receipt is `ep-prime.PPbWWEl7/qualification.txt`.
 
 The test-only coverage correction passed all nine gates with 1,787 tests and
 ten snapshots. The package tree remains identical to `458d2f5`.
+
+### EP-M1 review amendment for installed builds and lock contention
+
+Following assessment 8182812366, the lead accepts the Wyvern and architecture
+reviews. Keep the supervised build as the only execution path. A caller must
+never select its own local engine identity or supply an arbitrary workspace.
+Preserve the single reconciliation transaction. No cluster loading, public
+command, tracing backend, dependency or alternate engine belongs here.
+
+Allow 550 further net Python lines for automated installed qualification, 160
+for lock diagnostics and recovery controls, 90 for module documentation and 40
+further guide lines. Measure each against `cbe6bb3` independently. Keep the
+configuration ceiling unchanged. The resulting total ceilings are 5,125 Python
+lines and 345 guide lines. Stop and revise if the limits are exceeded.
+
+1. Exercise the installed wheel outside the source tree using the existing
+   wheel fixture conventions. Require a real local rootless Podman build from a
+   minimal offline context twice with distinct attempts. Check the actual
+   inspected identities, ledger outcomes and absence of unintended effects
+   after stage drift. Reject root, remote selectors and invalid reservations. A
+   wrong inspection result cannot qualify an image. Use only owned tags and
+   private staging. On uncertain ownership retain the resource and fail. Run
+   the explicit host test with
+   `uv run --locked pytest -q tests/manual/installed_image_build.py`. Missing
+   prerequisites must fail this invocation. Keep real consumer qualification
+   separate. Corrupt the expected identity to prove failure.
+2. Emit a bounded lock contention reason without changing the exception or
+   dispatching. Exercise a refusing sink. Assert that reopening a receipt
+   requires neither a write nor a child. Remove the signal in an isolated copy
+   to prove the test fails. Run
+   `uv run --locked pytest -q tests/test_*image*.py`.
+3. Clarify module responsibilities, migration and private diagnostic limits.
+   Run all nine gates in the order above. Repeat both hosted checks and
+   CodeScene. Revert each increment separately on a regression and retain only
+   bounded evidence. Do not mark the roadmap complete.
