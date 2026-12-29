@@ -780,3 +780,96 @@ export/cancellation cleanup. It supersedes the earlier local-image availability
 statement while preserving the live-target and driver limitations. M1 and M5
 remain blocked, and M2–M4 still require authenticated dispatch and durable
 recovery integration.
+
+### M4 implementation on 29 December 2026
+
+At `ea7666e` with image parent `958489e`, CodeGraph confirmed that schema v6
+already supports a job-owned step, typed cleanup intent, observation and
+event-linked artefacts. No schema migration is necessary. For each job and
+image attempt use a distinct cleanup step and a non-replayable intent. Its
+inputs commit to the verified worker invocation, parent device and inode, path
+and image ID. Its observer commits to the file device, inode and fresh creation
+marker. An artefact binds measured export bytes to this event. Separate
+conflict evidence retains the pending intent without replacing the primary
+failure. A successful cleanup observation confirms absence. The existing
+unresolved-effect guard prevents premature pruning.
+
+A spawned worker dies before publication, before the intent, during a write,
+after a measured export or after unlink. Each child must reach its deliberate
+exit code. The parent reopens SQLite twice to check ownership, final absence
+and no replay. Controls replace the inode, change its marker without changing
+the inode, substitute a symlink, withhold manager evidence, cancel during a
+failed unlink and present a stale invocation. The ordinary resume control
+failed first because the job became indeterminate. It now remains reconciling
+for targeted recovery under the environment mutation lock.
+
+The following focused run passed 167 cases in 10.42 seconds with private
+temporary and Hypothesis directories after an earlier generated-tree deadline
+failure. The deadline was unchanged. Scoped Ruff, ty, Pylint, DF12, duplication
+and the staged CodeScene check passed.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_archive_recovery.py tests/test_job_recovery.py \
+  tests/test_import_boundaries.py tests/test_image_archive.py tests/test_image_receipts.py \
+  tests/test_job_controls.py --tb=short
+```
+
+This verifies the internal supervised boundary using actual process exits,
+controlled service observations and a supplied frozen reservation. It does not
+prove automatic reconstruction of that reservation, installed worker dispatch,
+service loss on a live cluster or authenticated node import. The mutation lock
+serializes cooperating workers. The filesystem checks do not guarantee atomic
+conditional unlink against a malicious same-user writer. Retain the integrated
+worker, host and live acceptance obligations.
+
+### Installed archive qualification and concrete adapter control
+
+Staged tree `469a462c518fa7dea5c22c71c59dbb6b939c3b07` contained package
+`87dda89ef03644becc0f26dd27a2d34b9b2520ba`. Its `uv.lock` SHA-256 was
+`65a4c6911c4999157429f1c8998a3e38ceb38e03061ea5f48eafcc98bea9f059`. The wheel
+SHA-256 was `a71796a5cf306c08b9599e354c189907af1deb0de14a46aba07e28663bfe3886`.
+All 82 package files matched source, wheel and installed bytes on CPython
+3.14.7. From the leased `wheel83-469a462c` area, the following commands built
+the wheel and ran 71 tests outside the source tree in 8.01 seconds.
+
+```sh
+cd src
+uv build --wheel --no-sources --out-dir ../wheel
+UV_PROJECT_ENVIRONMENT=../env uv sync --locked --no-install-project
+uv pip install --python ../env/bin/python --no-deps ../wheel/*.whl
+cd ../run
+../env/bin/python -I verify.py
+../env/bin/python -m pytest -q tests/test_archive_recovery.py tests/test_image_archive.py \
+  tests/test_image_receipts.py tests/test_job_recovery.py --tb=short
+```
+
+The same installed package ran two warm builds and exports with rootless Podman
+5.8.2 and restricted systemd user services. Each build checked the actual
+invocation and the source fingerprint. Each export used `managed` and verified
+the measured platform config against the built image identity. The retained
+receipt has SHA-256
+`25c765820d0e8029f50844657d62060a5d5a90eb8366e1db4d629fca10f198d5`.
+
+- Episodic `93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c` built image
+  `sha256:5f07476edf87cc59d68c461389ff03194e3bbea0f09d1205e95dfa4312deef83`.
+  The 116,431,360-byte archive had SHA-256
+  `90c98b860ee45d6bd374cb5e1ac5f8831f1ca59f0ead7d9e407a8acfb2e7cdae`.
+- Ghillie `fcd348bb52c7dd934aeca7973ce43e4a443657ae` built image
+  `sha256:d16ae889d14b1aee27446200eb8715a6117882cfac20aa5af00da56fb29a8f21`.
+  The 66,342,912-byte archive had SHA-256
+  `78618ab4b97712ea78d139cad2317d7b175b6834e4d5be085d0510b75b077c06`.
+
+Both services exited zero. Independent readers reopened the cleanup outcome and
+export evidence. Both owned tags, stages and archives were absent and the four
+base image digests were unchanged. Process-loss tests used controlled
+observations. Live worker loss, installed CLI dispatch, cold builds,
+authenticated node import, application operations and cluster teardown remain
+unqualified. No platform lock or release was promoted.
+
+Skylos reported the concrete `Archive.publish` and `Archive.resolve` methods as
+unused behind the transfer protocol. The new adapter control passes a foreign
+invocation against the exact published file. It requires the file and pending
+intent to survive until the original owner closes the window. The same four
+suites passed 72 cases in a separate source snapshot with this control. Pinned
+Skylos and duplication checks passed without suppressions. This test and record
+leave the installed package unchanged.

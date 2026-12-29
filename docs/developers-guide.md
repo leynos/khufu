@@ -1191,3 +1191,22 @@ requires fresh target verification. Production dispatch remains unwired until
 that guard and supervised recovery are integrated. The in-memory receipt does
 not survive process loss. Path checks assume exclusive control of the private
 staging directory while external tools open the file by name.
+
+### Recovering a worker-owned image archive
+
+For supervised transfers, use `application.archive_cleanup.managed` with the
+verified worker, build step and `adapters.image_archive.Archive`. The transient
+`reserve` context used in local transport tests has no durable job and cannot
+qualify worker recovery. The `ports.archive.Transfer` and `Journal` protocols
+connect this application service to the existing ledger and filesystem. Reuse
+them only for the single-use image archive. The adapter owns descriptors and
+names. The service owns job history, lock admission and worker checks.
+
+The private directory must support unnamed temporary files, user extended
+attributes and descriptor-relative hard links. Missing support refuses the
+operation before export. The ledger stores commitments to ownership and
+content, never the private path or marker. After verified service loss, supply
+the same frozen reservation and build receipt to `recover_cleanup`. A generic
+resume leaves an interrupted archive in reconciliation until the dedicated
+operation records absence. A conflict retains evidence and the unresolved
+intent. Do not retry by deleting a pathname directly.

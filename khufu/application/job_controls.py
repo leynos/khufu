@@ -13,7 +13,14 @@ import typing as typ
 
 from khufu.application.jobs import record_change, recover
 from khufu.domain.job_transitions import transition
-from khufu.domain.jobs import Effect, Phase, Result, State, TransitionError
+from khufu.domain.jobs import (
+    Effect,
+    Phase,
+    Result,
+    State,
+    TransitionError,
+    pending_archive,
+)
 from khufu.domain.ledger import Job
 
 if typ.TYPE_CHECKING:
@@ -242,6 +249,8 @@ def reconcile(
         The persisted result. A missing observer leaves the effect uncertain.
     """
     run = recover(store, job)
+    if pending_archive(run):
+        return run.state
     changes = _observations(store, job, run, observers)
     with store.transaction():
         current = recover(store, job)

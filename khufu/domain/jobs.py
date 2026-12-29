@@ -183,3 +183,30 @@ def effect_event(job: Digest, change: Intent | Observation) -> Event:
     kind = EventKind.INTENT if isinstance(change, Intent) else EventKind.OUTCOME
     identity = job.value + change.step.value + change.attempt.value + bytes([kind])
     return Event(Digest.of(identity), change.step, kind)
+
+
+def archive_attempt(step: Digest) -> Digest:
+    """Identify a cleanup reserved for supervised local file removal.
+
+    Returns
+    -------
+    Digest
+        For example, an archive intent for this step always has this attempt.
+    """
+    return Digest.of(b"cleanup" + step.value)
+
+
+def pending_archive(run: Run) -> bool:
+    """Keep local removal outside generic read-only effect observation.
+
+    Returns
+    -------
+    bool
+        True for example after an interrupted export before its unlink.
+    """
+    return any(
+        item.phase is Phase.NEEDS_RECONCILIATION
+        and item.intent.effect is Effect.CLEANUP
+        and item.intent.attempt == archive_attempt(item.intent.step)
+        for item in run.attempts
+    )
