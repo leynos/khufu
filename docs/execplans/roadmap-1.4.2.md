@@ -475,7 +475,7 @@ Raise the approved code and fixture allowance to 1610 lines to cover the
 generated partial binding, channel controls and installed probes. The measured
 delta against `9ffba48` is 1573 net lines. The focused protocol and registry
 suite passed 179 tests including four snapshots. Ruff, ty, Pylint, DF12 and
-duplication checks passed. Full gates remain pending.
+duplication checks passed. See the integrated results below.
 
 The isolated sequence above on staged tree
 `b0260dc2f3f86e381cb7fdffb196d4740ad7c279` produced wheel SHA-256
@@ -512,4 +512,109 @@ fixture delta is 1,609 net lines against `9ffba48`, within the existing
 `063b3e84d68d253a6b55eb881fe308df886e04cf` produced wheel SHA-256
 `e48f7a8d4ae97485f5a8470a536c80e0aa4eb2c6edc2c1e14f0f18b51bf36c91`. The
 closed-input probe exited zero outside the checkout for both consumer bindings,
-invalid input and generated help. Full gates remain pending.
+invalid input and generated help. See the integrated results below.
+
+### Integrated gate results on 27 December 2026
+
+PR #64 head `f4fe5fa0460a599618f0d446cf7076a70ce7b8e1` has tree
+`4b449f8726607a327dd73d0b66684e1645d7f7c8`. The local run began on
+`8501427d23e877efa2c3caebae3edb57db4fa9af`. Only paragraph wrapping in this
+plan changed between that tree and the commit. The logs are in
+`/tmp/<target>-khufu-roadmap-1.4.2-8501427.out`.
+
+All nine commands exited zero in sequence.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+make test PYTEST_XDIST_WORKERS=1
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+Pytest passed 572 tests in 33.57 seconds and four snapshots. The audit excluded
+the unpublished local package `khufu-cli` 0.1.0.
+
+[CI](https://github.com/leynos/khufu/actions/runs/52150169801) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52150169781)
+passed on merge `c9c845034f1b4a4c8bb46f8c8483d098b4291242` with 572 tests and
+84 workflow cases across the two runs. GitHub used base
+`17599a7d9d2860f1c892385efd755b874f132266`. The current base
+`9ffba4872c81f6a962b3e1796c8e3b015415e2c8` differs only in the 1.4.1 plan.
+Refresh the developer documentation and domain architecture warnings and verify
+the actual landing candidate after formal review.
+
+## Collected child-process checks on 29 December 2026
+
+The review of `91abde7` found a gap. The installed-wheel probe checked real
+pipes manually, but ordinary pytest did not run that probe. The approved
+amendment allows 75 net test lines and 30 plan lines. It also refreshes the
+developer guide's account of implemented and planned boundaries.
+
+Share the existing isolated Python runner, closed standard input, ten-second
+deadline and bounded test vectors between the wheel probe and the collected
+tests. The wheel probe retains its installation check. The new tests select the
+checkout explicitly and invoke the real protocol with the same test binding.
+They exercise generated help, rejected input and both consumer requests. They
+introduce no application entry point.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_protocol*.py --tb=short
+```
+
+All 119 cases and three snapshots passed, including four child-process cases.
+In a disposable copy, redirecting diagnostics to stdout failed only the
+invalid-input channel assertion. Returning an empty result from the binding
+failed both consumer assertions. Restoring the harness passed all four cases.
+Scoped Ruff and ty passed. The two test files use 75 net additional lines. The
+installed-wheel check remains separate from this source evidence.
+
+The separate isolated probe on tree `9e9430fd` passed both consumer bindings,
+invalid input and help with closed stdin. The wheel SHA-256 was
+`e48f7a8d4ae97485f5a8470a536c80e0aa4eb2c6edc2c1e14f0f18b51bf36c91`. All nine
+gates passed with 576 tests before integrating parent `17599a7`.
+
+### Coverage and timeout control on 29 December 2026
+
+Hosted run 52497854233 on `d67b20e` passed the tests and measured 96.94%
+coverage against a 96.99% floor. The approved repair allows 65 additional test
+lines and 25 plan lines. Importing the manual wheel probe from the collected
+test also instrumented its unused installation checks. Separate the
+standard-library runner into `tests/protocol_child.py`. The installed probe
+retains its origin check and imports the helper from its own directory.
+
+In a private checkout with SlipCover 1.1.0, run the focused check as follows.
+
+```sh
+python -m slipcover --branch --xml --out ../final.xml -m pytest -q -n 1 tests/test_protocol_process.py
+```
+
+The previous wheel module measured 36.47% line coverage. All five cases now
+pass. The runner and collected test module each measured 100% line and branch
+coverage with one pytest import rewrite warning. The new case checks that a
+sleeping child is reaped on a short deadline. Omitting the wait after kill left
+the status unset and failed the assertion before event loop shutdown. The
+isolated wheel above passed both bindings, input and help again. This focused
+measurement leaves the hosted project coverage decision open.
+
+### Integrated protocol qualification on 29 December 2026
+
+At `2bdb6bbc9a0d246c99e8bfbf2b9a3544a2766a84` on
+`17599a7d9d2860f1c892385efd755b874f132266`, all nine local gates passed with
+577 tests and four snapshots. Hosted runs 52499098953 and 52499098922 passed. A
+fresh CPython 3.14 installation following the developer guide reproduced wheel
+SHA-256 `e48f7a8d4ae97485f5a8470a536c80e0aa4eb2c6edc2c1e14f0f18b51bf36c91`. The
+isolated probe passed both consumer bindings, rejected invalid input and
+verified generated help with closed stdin.
+
+The operation callable belongs to the CLI adapter. It translates application
+outcomes into envelope records. Application services must not import it.
+Expected parse errors are classified in `_dispatch`. Unexpected ordinary errors
+from parser construction, operations and rendering need the same bounded
+internal response. The private observer receives the stage and canonical
+command only alongside the fixed code. It may fail independently. Never expose
+exception text or write an additional response.

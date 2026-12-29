@@ -2,12 +2,19 @@
 
 Examples are argv tokens without the executable name. Schema references
 identify logical contracts for later schema generation.
+
+Validation stays beside the catalogue because both construction and preflight
+use the same frozen parameters and submission controls. A second vocabulary
+could diverge from the options that the generated parser accepts. Unbalanced
+quotes in a path or example raise ValueError while building this module's
+token tuples, before descriptor validation or parser allocation.
 """
 
 import dataclasses as dc
 import enum
 import re
 import shlex
+from types import MappingProxyType
 
 from khufu.cli.examples import Bindings, Example, aligned, example
 
@@ -81,7 +88,7 @@ _PARAMETERS = (
     _option("limit", int),
     Parameter("suite", "--suite", choices=("contract", "smoke", "integration")),
 )
-VOCABULARY = {item.name: item for item in _PARAMETERS}
+VOCABULARY = MappingProxyType({item.name: item for item in _PARAMETERS})
 COMMON = ("json", "no_input")
 _OBSERVE = ("wait", "wait_timeout")
 SUBMISSION = (*_OBSERVE, "timeout", "idempotency_key", "dry_run")

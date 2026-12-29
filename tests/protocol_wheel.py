@@ -70,42 +70,21 @@ def _verify(name: str) -> None:
     print(name, "smoke")
 
 
-async def capture(
-    *argv: str | Path, env: dict[str, str] | None = None
-) -> tuple[int, str, str]:
-    """Exercise installed dispatch on real pipes with no available input.
-
-    Returns
-    -------
-    tuple[int, str, str]
-        Exit status, standard output and diagnostics for a fixed test vector.
-    """
-    child = await asyncio.create_subprocess_exec(
-        *argv,
-        env=env,
-        stdin=asyncio.subprocess.DEVNULL,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
-    try:
-        out, err = await child.communicate()
-    finally:
-        if child.returncode is None:
-            child.kill()
-            await child.wait()
-    return await child.wait(), out.decode(), err.decode()
-
-
 async def _child(*argv: str) -> tuple[int, str, str]:
-    """Run a fresh installed interpreter for one invocation.
+    """Exercise installed dispatch, for example await _child("doctor", "-h").
 
     Returns
     -------
     tuple[int, str, str]
-        The status, output and diagnostic from the real pipes.
+        Exit status and both captured streams.
     """
-    async with asyncio.timeout(10):
-        return await capture(sys.executable, "-I", __file__, "--child", *argv)
+    # Isolated Python omits the script directory. Expose only test helpers.
+    sys.path.insert(0, str(Path(__file__).parent))
+    try:
+        from protocol_child import run_child
+    finally:
+        sys.path.pop(0)
+    return await run_child(__file__, "--child", *argv)
 
 
 def _input_error(status: int, out: str, err: str) -> bool:
