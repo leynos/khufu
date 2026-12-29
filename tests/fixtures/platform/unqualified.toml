@@ -1,0 +1,130 @@
+# Synthetic documents only. No artefact in this file is qualified.
+format = "1"
+platform = "linux/amd64"
+evidence = "1457981a-86df-42c6-a8f5-040bd69ffa69"
+
+[tools.kind]
+repository = "https://example.invalid/synthetic/tools-kind"
+revision = "83f0e403e0832ba7d3f15b3031852c65400abba9"
+sha256 = "37b9c43be61919877e61cfb6a366b4612aa5459bb37446155a84d54595114a48"
+version = "1.2.3"
+
+[tools.podman]
+repository = "https://example.invalid/synthetic/tools-podman"
+revision = "10605841ee78810f0a1b07ae6f02baee54d9df96"
+sha256 = "85003ab1537d2776277e0ae95c8334f96a75676557f2655b7f4ec9ea1337652d"
+version = "1.2.3"
+
+[tools.helm]
+repository = "https://example.invalid/synthetic/tools-helm"
+revision = "dd329186e5c0bc9381eeb3a3990f8bc4db3ca723"
+sha256 = "6872eab81ced1f5a298d38716a767437d5f487997c0ba0e2e7b465143ce88b6f"
+version = "1.2.3"
+
+[tools.kubectl]
+repository = "https://example.invalid/synthetic/tools-kubectl"
+revision = "abe98b99a20fc25e9b0b2a434e994cd39fffee43"
+sha256 = "7d1ae3cb1696a7605c8a0526e0096c73486c001cf0991d66f6b7543bf8a25949"
+version = "1.2.3"
+
+[images.node]
+repository = "https://example.invalid/synthetic/images-node"
+revision = "99d0d9f612a25966150ad3e305b1222e302a8650"
+sha256 = "9d8b3c78b3669e7e863b5c133c9b009f8320b5c241c285b1fb957650d002bcfb"
+image = "registry.invalid/unit/node"
+version = "1.2.3"
+
+[images.storage]
+repository = "https://example.invalid/synthetic/images-storage"
+revision = "258e299fb711d0ba7ffed74e586d82c968355ce6"
+sha256 = "12a89a17743f533e204abd27c53d6ae34656dabc7643fb883cce51f1412447e5"
+image = "registry.invalid/unit/storage"
+version = "1.2.3"
+
+[images.postgresql]
+repository = "https://example.invalid/synthetic/images-postgresql"
+revision = "7a56241f8189cb9d1435042d787bed6ada823a1a"
+sha256 = "254c7d1b6d3e2a1f416b7e0534645fa67f24a01261aad35a86132b9db3bbc618"
+image = "registry.invalid/unit/postgresql"
+version = "1.2.3"
+
+[images.valkey]
+repository = "https://example.invalid/synthetic/images-valkey"
+revision = "4ef7e9fb08f4c58df872e4d7a56743f4a8f78241"
+sha256 = "8a47a2ac16ec5d3931540343ee68df0814991a1efe29d056dbc13f5e680549b0"
+image = "registry.invalid/unit/valkey"
+version = "1.2.3"
+
+[images.cnpg_controller]
+repository = "https://example.invalid/synthetic/images-cnpg_controller"
+revision = "7192c15435087e147d2a266cac0ddf7b2399aa3e"
+sha256 = "d14d223d6d18b25c160f36bfe0549156c19a0cad2aa4fc355b507a4f9ba0e8c0"
+image = "registry.invalid/unit/cnpg_controller"
+version = "1.2.3"
+
+[images.valkey_controller]
+repository = "https://example.invalid/synthetic/images-valkey_controller"
+revision = "bbf974a19d77a322371fd70c873482ccfd31a278"
+sha256 = "9fab825cb95d0b47edeab531e916d09fa7cea3e94c2400f00341485624772aa9"
+image = "registry.invalid/unit/valkey_controller"
+version = "1.2.3"
+
+[charts.episodic]
+repository = "https://example.invalid/synthetic/charts-episodic"
+revision = "fc0c43672660c486ba1282b70f68447154c9ca49"
+sha256 = "bc5448a73897b9d3439750da65168525b960ef693a184acb509ff1bbe24e25e0"
+version = "1.2.3"
+kube_version = ">=1.0.0"
+
+[charts.ghillie]
+repository = "https://example.invalid/synthetic/charts-ghillie"
+revision = "7099ff274db00e40871e1615693768b167dd7ca2"
+sha256 = "755e9ba7d2d6c4158407ef33f5aa67d3189cca04f7c230f499ce3e947f6c2e5c"
+version = "1.2.3"
+kube_version = ">=1.0.0"
+
+[charts.corbusier]
+repository = "https://example.invalid/synthetic/charts-corbusier"
+revision = "36ecb989a024257edce65de4033f8090194134ef"
+sha256 = "bdbb7605af0cfb8a48da8f5c2175f2dabfb3370513587cda50710911b6934f55"
+version = "1.2.3"
+kube_version = ">=1.0.0"
+
+[charts.wildside]
+repository = "https://example.invalid/synthetic/charts-wildside"
+revision = "c766f5f697620d303d79f5450421570c0fa1c158"
+sha256 = "bf15d985895b64ee5b8f4623351c5086b28d2d1817beb5a592e053d4913f289b"
+version = "1.2.3"
+kube_version = ""
+
+[charts.cnpg]
+repository = "https://example.invalid/synthetic/charts-cnpg"
+revision = "2b161fda705009090bfc9887aca57823c371c946"
+sha256 = "93c9cca627aab6d3f80b5bdca070c4dbb2b66e103ebc6484e9c99596869a9bd9"
+version = "1.2.3"
+kube_version = ">=1.0.0"
+
+[charts.valkey]
+repository = "https://example.invalid/synthetic/charts-valkey"
+revision = "b865cdc4ed5e6be37b11a6a028a3913373d3de56"
+sha256 = "b801773090312ae344f29becf435fddac2f119f4f9cc8fe5a0a2c2f2d99e1085"
+version = "1.2.3"
+kube_version = ">=1.0.0"
+
+[schemas."postgresql.cnpg.io/v1/Cluster"]
+repository = "https://example.invalid/synthetic/schemas-postgresql-cnpg-io-v1-Cluster"
+revision = "3bbb749cb6ca7ea21610d6da5c0e0268d3ee630f"
+sha256 = "fd9849fc9cab3b5cc1dc6359fb7a57f5735d5155fef4c9b62b5cc586cdcb05ca"
+
+[schemas."hyperspike.io/v1/Valkey"]
+repository = "https://example.invalid/synthetic/schemas-hyperspike-io-v1-Valkey"
+revision = "e3cb30ce075e892f55df4355183355bfdf818de7"
+sha256 = "ccb2a500164ad79ee1201ddee43403b3e1868381cfed1c23c456460fea68181d"
+
+[fixtures]
+repository = "https://example.invalid/synthetic/fixtures"
+revision = "d7094063ba8ccc24621be19ff551516cfcdf58f0"
+sha256 = "5b4818f81c7256e686ba2e0537258c852c6f5c3e646e84f9625f8744ede6a8f8"
+schema_sha256 = "6c8b4535ccc87f19061c4646189e33d78f01c8b63dc4e3cb2f630b1796ee93b6"
+bundle_id = "urn:nile-valley:fixture-specifications:1.0.0"
+schema_id = "urn:nile-valley:fixture-specifications:schema:1.0.0"
