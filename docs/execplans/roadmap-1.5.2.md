@@ -735,3 +735,9 @@ Ignoring the supplied wheel, returning only the first contract, removing the
 reader marker and duplicating it later in the guide each failed the reader
 test. Eight loader controls include an unterminated fence and an absent
 identifier. Scoped Ruff, ty, Pylint, DF12, Nose and CodeScene checks passed.
+
+The nine sequential gates passed on `ecf61c307125baa9c45e7bb1462e082cf080f667`.
+One worker passed 908 tests and six snapshots. The merge of `3800608` changed
+only the parent plan. It adds installed checks of both consumers' image
+bindings and proves that the external overlay exists before discovery refuses
+the link.
