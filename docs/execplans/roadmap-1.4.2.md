@@ -660,3 +660,81 @@ late allocation independently in isolated exports and require failures. Repeat
 the installed protocol probe, all nine gates and hosted checks. If machine
 output changes or a canary reaches a sink, withhold publication and revert the
 repair. Reconcile callers when restacking dependent branches.
+
+#### Fault correlation checkpoint
+
+The outer schema specifies a string without a length bound. Limit only the
+injected invocation ID to 1 through 128 unreserved ASCII characters. This
+bounds the private observer field while preserving existing identifiers such as
+`r`, `req_sample` and `req_fixed`. The factory is trusted and independent of
+raw arguments. Bind the observer only after successful validation. Preserve the
+same public failure document and reuse the ID on success.
+
+All 11 new identity cases failed against the earlier binding. After repair
+`uv run --locked pytest -q tests/test_protocol*.py` passed 151 tests and three
+snapshots. In an isolated index export, moving allocation and observer binding
+immediately before rendering failed ten identity cases. The rendering fault
+alone still had an ID. Scoped Ruff formatting, lint and ty passed. CodeScene
+still reports 8.95 on the protocol module, including the complexity of
+`_help_path`. At this checkpoint the amendment uses 270 net Python lines and
+nine net guide lines against `1afad43`, leaving 60 and 41 respectively.
+
+On restack, pass the same ID through page selection, rendering and the private
+observer for storage and response bounds. Reconcile
+`tests/test_bounds.py::test_observe_render_fault`,
+`tests/test_profiles_bdd.py::test_private_inventory_diagnostic` and
+`tests/test_profiles_cli_failures.py::test_private_storage_diagnostics` with
+the fourth observer argument. Repeat `tests/test_page_identity.py` to verify
+the final encoded width and cursor replay. Installed, full and hosted checks
+remain pending for this amendment.
+
+#### Help and installed protocol checkpoint
+
+Before repair ten mixed-case help cases failed with exit 2 while 128 cases
+passed. The generated parser now selects the command chain. The registry
+recovers canonical names and validates partial arguments. Root and group help
+retain global controls. The terminal and JSON cases trap operation dispatch,
+check errors on the correct stream and preserve option value case. The canary
+test uses a scoped `mock.patch.object` replacement.
+
+The public records, invocation, encoder and argument validator now document
+their parameters. Retain the single-line private summaries and required
+sections. Removing those sections from existing helpers produced 15 Ruff DOC201
+findings and one DOC501 in the protocol, envelope and channel tests. Removing
+the new helper's return documentation also triggered DOC201.
+
+At `7ed089b4`, CodeScene reported complexity 11 for `_help_path`, two nested
+blocks and mean module complexity 4.36. After separating registry matching from
+control routing, `cs delta f311f84 --error-on-warnings` reported no issues
+across 11 eligible files. Scoped Ruff, ty and DF12 passed. The protocol suite
+passed 151 tests and three snapshots. Restoring the literal path lookup in an
+isolated export failed 12 of 20 help tests.
+
+The developer guide's isolated wheel probe passed on CPython 3.14.7 from tree
+`ead88912daa9abe4604976b86b8901a0fd1e9b50` with package tree
+`454738dd4c9e55337a46fe5c5a14884bb8b48a53`. Wheel SHA-256 was
+`696292af73b4f3957094be94b5bb05038a49b7b01cfd393aa79e3b39b41b5274`. It checked
+both consumer smoke bindings, invalid input and generated help with closed
+stdin. The installed parser also resolved mixed-case application, plan and
+doctor help without dispatch. These are binding checks only. The amendment uses
+292 net Python lines and 16 net guide lines against `1afad43`. Full and hosted
+gates remain pending.
+
+#### Repair gate findings at `c8787318`
+
+Vulture flagged three assignments to mock side effects. Supply them through the
+constructors while retaining the ordered call assertion. The isolated late
+allocation control still failed ten identity tests. The duplication check then
+found three matches in invalid help tests. Reuse `assert_input_refused` to
+check the full error schema, the single output line, the absence of private
+text and the operation trap.
+
+Spelling rejected the exact `Success` parameter in its documentation. The local
+exception matches only that complete line. Regenerate `typos.toml` with the
+pinned builder. Scoped spelling passed and changing the documented tuple
+element to an integer in scratch caused the expected spelling failure.
+
+The 151 protocol tests and three snapshots passed, as did scoped Ruff, ty,
+DF12, Vulture, duplication and the CodeScene comparison. Against `1afad43`, the
+amendment uses 288 net Python lines, three spelling configuration lines and 14
+net guide lines. Full and hosted gates remain pending.

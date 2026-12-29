@@ -252,10 +252,12 @@ def test_observe_internal(observer_fault: Exception | None) -> None:
     reporter = mock.Mock(side_effect=observer_fault)
     operation = mock.Mock(side_effect=RuntimeError("private"))
     out, err = io.StringIO(), io.StringIO()
-    context = Invocation(operation, report_error=reporter)
+    context = Invocation(operation, lambda: "req_test", reporter)
     status = invoke(["app", "get", "private"], context, stdout=out, stderr=err)
     operation.assert_called_once()
-    reporter.assert_called_once_with("INTERNAL_ERROR", "app.get", "operation")
+    reporter.assert_called_once_with(
+        "INTERNAL_ERROR", "app.get", "operation", "req_test"
+    )
     assert status == 70, "Wrong failure status"
     assert not out.getvalue(), "Partial result"
     assert err.getvalue().count("\n") == 1, "Additional diagnostics"
