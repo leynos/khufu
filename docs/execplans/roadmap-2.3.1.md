@@ -2095,3 +2095,8 @@ and all nine gates. If a counterexample exposes different selection semantics,
 record it before revising the shared subset. Keep engine verification inside
 the command adapter. A caller-selectable guard could skip the fresh local check
 and is outside the approved extension surface.
+
+All three properties passed in the checkout and an isolated staged export.
+Searching forward instead of taking the last match failed the literal-order
+assertion. Omitting unsupported-rule rejection failed the ambiguous-path
+assertion. Both mutations ran separately and exited one.
