@@ -1,7 +1,7 @@
 # 2.2.5. Keep interrupted creation pending without readiness
 
-Status: Hosted checks passed on `c3c8f77`. The review amendment passed local
-and installed checks. Renew hosted and formal review and qualify after landing.
+Status: Hosted checks passed on `52ab4d4`. Address the observability warning,
+renew review and repeat qualification after landing.
 
 ## Purpose / big picture
 
@@ -233,3 +233,26 @@ The amended state machine at `0a8ff3a6` passed all nine gates with 2,500 tests
 and eleven snapshots. The isolated wheel and lock digests remained unchanged.
 All 294 installed cases and two snapshots passed without skips, failures or
 errors. The isolated export and probe were removed.
+
+### Review amendment for held creation diagnostics
+
+The pre-merge warning identified a silent hold. Architecture and test review
+approved a best-effort diagnostic through the existing sink after the writer
+commits. This is the only additional effect. A hold moves an interrupted
+attempt to `INDETERMINATE`. It cannot prove readiness. Operators must
+investigate the original attempt before taking further action.
+
+- [ ] Extend the existing reconciliation coverage before changing the service.
+  Run `uv run --locked pytest -q tests/test_creation_reconciliation.py`.
+  Require one publication attempt for a newly committed hold with either or
+  both reserved markers. Replay, rollback and ordinary deployment stay silent.
+- [ ] Pass the optional sink through the observer context. Publish a fixed
+  `creation` event for reconciliation with outcome `held_pending_readiness`.
+  Check the complete serialized event and exclude all job and attempt
+  identifiers. A refusing or throwing sink must preserve the outcome and
+  durable evidence. Never call the generic observer for this hold.
+- [ ] Document the operator boundary and actual wiring. Do not promise
+  delivery across crashes or add a new public output channel. Remove and
+  duplicate the publication in isolated controls and require both to fail.
+  Repeat the nine gates and installed checks above. Revert this increment
+  independently if diagnostics interfere with reconciliation.
