@@ -977,5 +977,10 @@ Episodic record after restoration, then successfully added Ghillie and observed
 different snapshot bytes.
 
 Scoped Ruff formatting and lint, ty and CodeScene passed. This adds 56 test
-lines, bringing the net Python count against `90e6b98` to 2,627 lines. The full
-gates and hosted checks remain pending.
+lines, bringing the net Python count against `90e6b98` to 2,627 lines.
+
+On `4ccec69af1f2c64d0aff8e3e8213ca7234dd1279` against `90e6b98` the nine gates
+above passed with 978 tests and seven snapshots. Hosted runs `52552281878` and
+`52552281672` passed. CodeScene found no issues. The four directory-specific
+controls cover the gap identified at review. Formal review and requalification
+on the landed stack remain open.
