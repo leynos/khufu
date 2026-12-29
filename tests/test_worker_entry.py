@@ -2,6 +2,7 @@
 
 import contextlib
 import os
+import secrets
 import sqlite3
 import sys
 import typing as typ
@@ -18,6 +19,7 @@ from khufu.application.ledger import append
 from khufu.domain import ledger as m
 from khufu.domain.jobs import State
 from khufu.domain.supervision import Attempt, Verdict, Worker
+from tests.supervision_diagnostics import check_event
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -213,3 +215,42 @@ def test_invalid_environment_identity(
         group.return_value = f"0::/app/{service_argv.unit_name(attempt)}"
         assert_worker_exit(7)
         access.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("action", "reason"),
+    [
+        ("run", "CGROUP_MISMATCH"),
+        ("run", "INVALID_IDENTITY"),
+        ("run", "RECEIPT_DEADLINE"),
+        ("run", "CLAIM_REFUSED"),
+        ("finalize", "IDENTITY_MISMATCH"),
+        ("finalize", "FINALIZER_STALE"),
+        ("finalize", "FINALIZER_REJECTED"),
+    ],
+)
+def test_private_worker_refusal(tmp_path: Path, action: str, reason: str) -> None:
+    """Distinguish exit-7 causes without exposing process data to the handler."""
+    canary = secrets.token_hex(16)
+    attempt = reserve(tmp_path, None if reason == "RECEIPT_DEADLINE" else _ID)
+    if reason == "FINALIZER_STALE":
+        attempt = Attempt(attempt.job, 2)
+    argv = worker_argv(tmp_path, attempt, action)
+    identity = {"INVALID_IDENTITY": "/" + canary, "IDENTITY_MISMATCH": canary}
+    sink = mock.Mock()
+    with (
+        worker_process(argv, identity.get(reason, _ID)) as group,
+        mock.patch.object(worker, "time", Clock(adapter.START_SECONDS + 1)),
+        mock.patch.object(adapter.UserServices, "inspect", return_value=None),
+    ):
+        os.environ["SERVICE_RESULT"] = canary
+        if reason != "CGROUP_MISMATCH":
+            group.return_value = f"0::/{canary}/{service_argv.unit_name(attempt)}"
+        if reason == "FINALIZER_REJECTED":
+            assert_worker_exit(0)
+        assert worker.main(sink=sink) == 7, "Refusal exit changed"
+    assert canary not in sink.emit.call_args.args[0], "Private data reached sink"
+    if action == "run":
+        check_event(sink, reason, "worker", "refused")
+    else:
+        check_event(sink, reason, "finalize", "rejected")

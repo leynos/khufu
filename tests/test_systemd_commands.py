@@ -124,8 +124,8 @@ def test_start(
     ("error", "expected"),
     [
         ("Access denied", Start.DENIED),
-        ("Disconnected", Start.UNCERTAIN),
-        ("untrusted Access denied detail", Start.UNCERTAIN),
+        ("Disconnected", Start.MANAGER_EXIT),
+        ("untrusted Access denied detail", Start.MANAGER_EXIT),
     ],
 )
 def test_start_failure(error: str, expected: Start) -> None:
@@ -203,7 +203,7 @@ def test_untrusted_receipt(output: str) -> None:
     with CmdMox() as mox:
         mox.mock("systemd-run").returns(stdout=output, exit_code=0)
         mox.replay()
-        assert _HOST.start(_TASK) is Start.UNCERTAIN, "Invented a receipt"
+        assert _HOST.start(_TASK) is Start.INVALID_RECEIPT, "Invented a receipt"
 
 
 def test_supervisor_capabilities() -> None:

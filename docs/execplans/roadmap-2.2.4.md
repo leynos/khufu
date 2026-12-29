@@ -1020,3 +1020,77 @@ supervisor observations with the domain enums.
   tests/test_systemd_commands.py tests/test_worker_{entry,supervision}.py \
   tests/test_import_boundaries.py tests/test_ledger_schema.py --tb=short --maxfail=4
 ```
+
+### M6d private supervision observations
+
+On 29 December 2026 PR #63 remained open at
+`d58b9ddaffe09e00b01e7ce117415a2bf8349c0b`, the exact second parent of
+`0153298`. Its serializer, publication service, sink port and adapter matched
+the integrated files. Python tree `7bca4cf612d16813c14e28da6ad44f310ac20804`
+adds 325 net lines against `4bc9fff`. Across M6a to M6d the correction uses 15
+non-plan files, 949 net Python lines and 48 guide lines against `f4ab3d2`,
+excluding the diagnostic prerequisite. This includes the final formatting of
+the M6c guide.
+
+The application owns the reason vocabulary. Two internal start classifications
+distinguish non-zero manager exit and invalid receipt from transport loss. All
+three remain uncertain. The adapter takes only a directory. Callers bind a
+private sink to the service or worker entry. With no sink the ordinary
+functions remain silent. The ordinal is bounded and scoped to one job. There
+are no metric labels or durable diagnostic receipts. See the developers' guide
+for reasons and exit mapping.
+
+The following run passed 305 tests. Ruff, ty, both pinned Pylint
+configurations, Nose and the staged CodeScene check passed. The cases exercise
+all 15 reasons, including stale inspection with and without a reserved worker.
+A raising sink preserved definite denial and uncertain starts on replay without
+redispatch. A rejecting sink received no generated path, stdout or stderr
+canary and left both process streams empty.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_supervision_{processes,replay,state_machine,wheel}.py \
+  tests/test_systemd_commands.py tests/test_worker_{entry,supervision}.py \
+  tests/test_import_boundaries.py tests/test_ledger_schema.py \
+  tests/test_diagnostics{,_bdd,_properties}.py --tb=short --maxfail=4
+```
+
+In five separate staged-tree copies of the reporter, substituting the generated
+`SERVICE_RESULT` canary for each of the four fields and then the message failed
+`test_private_worker_refusal` at its handler assertion. Restored reporter bytes
+matched the staged file. The previous combined 2.1.1 witness distinguished
+lingering warnings from manager availability. It simulated no logout. Repeat
+installed qualification after integration. These tests do not establish it.
+
+### M6e installed wheel on the supervision candidate
+
+On 29 December 2026 a private checkout of staged tree
+`23136b3576236cd2e08d90a518eccf5ec16cf7f4` used package tree
+`ba69af04ad58f6f0e8018d34a9d95eea5192c934` and lock SHA-256
+`8ba0c4abcdd325940dcbaf4c96265c10af4b1e45bf572407e38d342d4ee4954f`. The
+installed witness commands above used a new private scratch directory inside
+the lease. CPython 3.14.7 loaded wheel SHA-256
+`eba3451debad4e7affcaac2d431c97d15873bf75cbaadad162dcf92377d372f6`. All 48
+Python modules matched across the source, wheel and isolated install.
+
+Systemd 257 was reachable and degraded. The witness verified delegation,
+service type, cgroup and collection mode. Service
+`khufu-job-f7ec34f1e657a87a5c8dc6284eee5440816b7f86777554caa534e187b63e134e-a1.service`
+retained invocation `9eca41d6c61d45f1a973aff1969e33be` after observer exit
+`-15`. The reopened ledger showed success and exit zero for event
+`e5e2458d605747199f3dd1f03ce6d991`. Missing and foreign receipts, an empty
+manager identity and replacement invocation `6027146f3c07489cbcaf286ccf70b182`
+were rejected. The witness exited zero and removed the fixture. The guide's
+read-only commands confirmed both service and timer absent and inactive. The
+bounded journal query counted three records.
+
+Lingering was enabled before and after the test. This run did not exercise
+doctor, change policy, simulate logout or qualify landed parents. The separate
+combined doctor evidence above still requires repetition after integration.
+
+The subsequent Vulture repair on the replay tests changed no package,
+dependency or witness files. The throwing sink is configured at construction
+and the noisy launch checks that the command boundary was awaited once. All 12
+replay tests, pinned Vulture, both Pylint configurations, Ruff, ty, Nose and
+the staged CodeScene check passed. The complete M6 correction uses 15 non-plan
+files, 951 net Python lines and 99 guide lines, excluding the diagnostic
+prerequisite.

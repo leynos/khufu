@@ -143,9 +143,10 @@ def _launch_result(
     if reply is None:
         return Start.UNCERTAIN
     if reply.exit_code == 0:
-        return _receipt(attempt, reply.stdout or "")
+        receipt = _receipt(attempt, reply.stdout or "")
+        return receipt if isinstance(receipt, Accepted) else Start.INVALID_RECEIPT
     message = (reply.stderr or "").strip()
-    return Start.DENIED if message == "Access denied" else Start.UNCERTAIN
+    return Start.DENIED if message == "Access denied" else Start.MANAGER_EXIT
 
 
 def _parse(output: str) -> Observation | None:
