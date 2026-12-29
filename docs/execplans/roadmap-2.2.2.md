@@ -685,3 +685,11 @@ generated histories against version 2 as well as their original schema.
 
 The combined tree `8643404d` passed all nine gates with 981 tests and five
 snapshots. The parent remains open.
+
+### Concurrent creation integration
+
+Integrate the reviewed first-open repair from #71 at `c2c8ffd`. The automatic
+merge produced tree `d621fae6` before this note. Confirm schema version 2
+retains the losing writer diagnostic and untouched winner in both collision
+windows. Repeat all nine gates. If the schema changes the outcome, withhold
+publication until the existing assertions pass.
