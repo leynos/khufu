@@ -629,3 +629,34 @@ unpublished local project. CodeScene found no issues against this parent. Both
 [hosted tests](https://github.com/leynos/khufu/actions/runs/52511470410) and
 [workflow validation](https://github.com/leynos/khufu/actions/runs/52511470438)
 passed. Repeat qualification against the landed registry.
+
+### Review 6547036306. Match parser help and correlate faults
+
+The parser accepts command case variants that the literal help lookup rejects.
+Resolve command tokens with the generated Cyclopts application before
+validating supplied help arguments. Preserve option values, delimiter
+semantics, canonical help names and closed input diagnostics. Do not execute an
+operation for help. Keep one registry and the same public wire schema. Use
+scoped mock replacement and document the public parameters and private helpers
+identified in the six review threads.
+
+The operation callback belongs to the CLI. Keep wire fields outside application
+services and document this dependency direction. Allocate and validate an
+opaque identifier before the operation. Reuse it for successful rendering and
+correlate internal faults through the injected observer. Keep the public
+failure envelope stable. Never forward raw arguments, exception names or
+messages. An invalid identifier must not reach the observer or operation.
+Observer failure must preserve the primary failure. Explain where the observer
+is bound and the absence of persistence without that binding.
+
+Allow 330 additional net code and fixture lines and 50 guide lines against
+`1afad43`. Preserve file limits. Run
+`uv run --locked pytest -q tests/test_protocol*.py` before and after repair.
+Compare mixed-case group and leaf help to canonical output with supplied
+arguments, root help, malformed and unknown inputs, both streams and a trapped
+operation. Exercise success, factory failure, operation and rendering failure,
+and a throwing observer with generated canaries. Restore literal comparison and
+late allocation independently in isolated exports and require failures. Repeat
+the installed protocol probe, all nine gates and hosted checks. If machine
+output changes or a canary reaches a sink, withhold publication and revert the
+repair. Reconcile callers when restacking dependent branches.
