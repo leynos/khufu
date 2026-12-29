@@ -556,6 +556,14 @@ both modules 10.00. Against `0675b29` the change uses 1,443 net code and
 fixture lines and 52 documentation lines outside this plan. Requalify all nine
 gates and both hosted checks on the integrated revision.
 
+### Integrated mask qualification
+
+At `2dc7dadab77bc3496cf78a9e5c13893f3546e63f` against `0675b29`, all nine local
+gates passed with 564 tests. Hosted runs `52553897699` and `52553897683`
+passed. CodeScene found no issues. The 104 focused cases and five mutation
+controls above cover the completed text and serialized record. Formal review
+and requalification on the landed parent remain outstanding.
+
 [^1]: <https://github.com/leynos/khufu/actions/runs/52143715311>
 [^2]: <https://github.com/leynos/khufu/actions/runs/52143715296>
 [^3]: <https://github.com/leynos/khufu/actions/runs/52508572070>
