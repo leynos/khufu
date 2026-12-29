@@ -91,7 +91,7 @@ class Archive:
         try:
             with self.reserve():
                 path = self._validated_path()
-                with archive_file.directory(path) as root:
+                with archive_file.directory(path, self._file) as root:
                     claim = archive_file.scope(
                         root, path, invocation, self.build.identity or ""
                     )
@@ -147,7 +147,7 @@ class Archive:
             For example, the parent directory has been replaced.
         """
         path = self._validated_path()
-        with archive_file.directory(path) as root:
+        with archive_file.directory(path, self._file) as root:
             scope = archive_file.scope(
                 root, path, invocation, self.build.identity or ""
             )
@@ -228,10 +228,11 @@ class Archive:
         Returns
         -------
         bool
-            True only after the writer and both descriptors have settled.
+            True only after the writer, readers and all descriptors have settled.
         """
         return (
             self._file.closed
+            and not self._file.directory_failed
             and not self._writer.active
             and self._writer.released
             and not self._load_pending
@@ -244,7 +245,7 @@ class Archive:
             return
         with contextlib.suppress(OSError, ImageMismatchError):
             path = self._validated_path()
-            with archive_file.directory(path) as root:
+            with archive_file.directory(path, self._file) as root:
                 archive_file.require_empty(root, path.name)
             self.cleanup = Cleanup.ABSENT
 

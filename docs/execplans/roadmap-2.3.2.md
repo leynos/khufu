@@ -1693,3 +1693,50 @@ Allow 260 additional Python lines and 20 guide lines against `080130d`. Keep
 the schema, command surface and reader guard unchanged. On failure withhold the
 repair and leave unresolved intents pending. No new cluster operations or
 production dispatch are authorized by this increment.
+
+### M4 directory close evidence
+
+The handle now retains a directory failure independently of its anonymous file
+close result. The reservation owner, publishing frame, final inspection and
+scope check share that handle. A failed close keeps release unconfirmed without
+retrying a descriptor number or replacing a primary failure.
+
+The initial controls failed ten cases. Applying all 21 final tests to an
+isolated export of `0432a1a` reproduced 14 failures. The tests capture the
+actual cleanup intent returned by the journal, inject one error on either side
+of the real close and verify the same pending intent after replay. The probe
+closes only an intercepted descriptor still owned by the test. It verifies the
+kernel rejected access after close. Successful publication without a fault
+confirms all four directory lifetimes and one outcome.
+
+Run the directory command above in separate staged exports. Replace the
+assignment to `handle.directory_failed` with `handle.closed = False` in
+`_close_directory`. This loses both publication failures when the file closes.
+In fresh exports remove just the handle argument from `directory` in each of
+`publish`, `hold_archive`, `_finish_reservation` and `_check_scope`. The four
+mutations failed two, six, six and six cases respectively. The scope mutation
+lost failure state even though the initial error still stopped acknowledgement.
+Each mutant exited 1. The unmodified suite passed all 21.
+
+The increment uses 203 net Python lines and six net guide lines against
+`080130d`. Scoped Ruff, ty, Python 3.14 Pylint and Nose passed. CodeScene
+reported no new issues against `93e80e5`. All three Python files scored 10.
+
+The focused archive selection passed 145 cases on staged tree
+`403b47be0ebc01a2cc395d30dfb5d6612c9f50bb` before this receipt. Installed and
+hosted qualification remain separate.
+
+### Installed directory release evidence
+
+Staged tree `2084b12f` produced wheel SHA-256
+`ddadb4430cc73c7ddc760079e43c35fbaac02bb202c18511d9980f41ab725aad`. All 95
+package members matched package tree
+`a040edd5c2436145abb293c9e6f1b4781dc1a623`. The installed archive selection
+passed 145 cases. This controlled run did not import an image into live kind.
+
+The first lint run flagged two close-function assignments under DF12 C9105.
+Direct imports preserve the original functions during fault injection. The
+package tree remains identical. The full DF12 rule selection on all three
+changed Python files, Ruff, ty and scoped Nose passed. The directory,
+settlement and writer selection passed 59 cases. Formatting left the guide
+increment at five net lines.

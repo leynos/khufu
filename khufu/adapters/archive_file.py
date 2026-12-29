@@ -77,7 +77,7 @@ def _close_directory(
         os.close(fd)
     except OSError:
         if handle is not None:
-            handle.closed = False
+            handle.directory_failed = True
         if primary is None:
             raise
         primary.add_note("Archive directory close failed")
@@ -139,10 +139,11 @@ class Ownership:
 
 @dc.dataclass(slots=True)
 class Handle:
-    """Hold one anonymous inode and the result of its single close attempt."""
+    """Track the anonymous file and its independent directory close obligations."""
 
     owner: Ownership | None = None
     closed: bool = False
+    directory_failed: bool = False
     _stream: io.BufferedReader | None = None
 
     @contextlib.contextmanager

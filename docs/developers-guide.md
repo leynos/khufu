@@ -1617,8 +1617,10 @@ the descriptor stays open through export and import. `O_TMPFILE | O_EXCL` and
 the zero-link check prevent publishing the inode through a procfs link. A
 pre-existing archive path refuses the reservation. A conflicting entry during
 use or cleanup remains untouched. Read `archive.cleanup` after leaving the
-context, including on cancellation. Descriptor closure confirms release of the
-archive inode. It does not prove Podman's scratch files were removed.
+context, including on cancellation. The handle records file and directory
+release independently. The first failed directory close blocks settlement even
+if a later close succeeds. Never retry a close by descriptor number. Check
+Podman's scratch files separately.
 
 The Cuprum adapter checks the local tag and streams an OCI image archive to a
 duplicate of the reserved descriptor. It disables capture and rejects
@@ -1664,15 +1666,18 @@ The private directory must support anonymous temporary files and user extended
 attributes. Missing support refuses the operation before export. The ledger
 stores commitments to ownership and content, never the private path or marker.
 Anonymous reservations use a distinct scope from historical named archives.
-Only the original publisher can acknowledge a newly completed cleanup. The
-local descriptor must close and any tracked load must have returned or been
-refused before launch. Interrupted loads retain the intent. After worker loss,
-`recover_cleanup` can replay an existing success. It cannot infer release from
-a missing path, a stopped unit or reconstructed inputs. A new success would
-require proof that the exact invocation admits no more readers and all its
-descendants have exited. The current adapter has no such proof. Leave the
-intent unresolved, blocking dispatch and pruning. Never delete a rediscovered
-pathname.
+Only the original publisher can acknowledge a newly completed cleanup. Require
+confirmed release of the original descriptor, its writer duplicate and every
+directory opened during reservation, publication and verification. An active
+writer or a failed directory close leaves the cleanup intent open. An actual
+load handoff also retains the intent, even on exit zero, because the command
+result cannot establish reader closure. A selector rejected before launch has
+no reader. After worker loss, `recover_cleanup` can replay an existing success.
+It cannot infer release from a missing path, a stopped unit or reconstructed
+inputs. A new success would require proof that the exact invocation admits no
+more readers and all its descendants have exited. The current adapter has no
+such proof. Leave the intent unresolved, blocking dispatch and pruning. Never
+delete a rediscovered pathname.
 
 Keep the pending archive check before generic image and effect observation. An
 interrupted job must remain in reconciliation while descriptor cleanup is
