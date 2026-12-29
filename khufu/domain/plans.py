@@ -10,6 +10,7 @@ import json
 import re
 import typing as typ
 
+from khufu.domain.checks import valid_source_revision
 from khufu.domain.image_receipts import ImageReceipt
 from khufu.domain.jobs import Effect
 from khufu.domain.ledger import Digest
@@ -272,7 +273,7 @@ def _valid_inputs(inputs: Inputs) -> bool:
         _identifier(inputs.application),
         isinstance(inputs.contract, Digest),
         isinstance(inputs.settings, Digest),
-        re.fullmatch(r"[0-9a-f]{40}", inputs.revision),
+        valid_source_revision(inputs.revision),
         inputs.suite in {"contract", "smoke", "integration"},
         all(
             re.fullmatch(r"[0-9a-f]{64}", pin)

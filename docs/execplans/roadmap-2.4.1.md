@@ -1132,11 +1132,11 @@ They are independent of Helm revisions. The lead approves 1,650 net Python
 lines, 23 non-plan files and 100 guide lines against `6424043` for alignment
 and its regression tests. No DDL, envelope or public command changes.
 
-- [ ] Share one pure domain predicate for all three boundaries. Preserve
+- [x] Share one pure domain predicate for all three boundaries. Preserve
   every character in approvals and canonical bytes. Keep version 1 and schema
   8. Earlier unpublished readers cannot read the longer identifiers. Document
   that limit. Preserve a 40-character body and digest unchanged.
-- [ ] Exercise both lengths through planning, freezing, storage and reopened
+- [x] Exercise both lengths through planning, freezing, storage and reopened
   reads. Distinguish two revisions with a common 40-character prefix and reject
   stale grants. Reject nearby lengths, uppercase, non-hex, a final newline and
   non-strings. Recompute the digest of malformed bodies to isolate reader
@@ -1146,3 +1146,67 @@ and its regression tests. No DDL, envelope or public command changes.
   approval and permissive read controls to fail. Requalify the installed
   handover and the nine gates. If rolling back, retain longer bodies for a
   compatible reader. Do not truncate or rewrite saved identities.
+
+### Source revision evidence on 29 December 2026
+
+The first malformed-body fixture referred to a nonexistent plan attribute.
+After correcting that harness error, the baseline at `7aff207` failed six cases
+and passed 25. Two valid long revisions failed at freezing and four non-string
+inputs raised `TypeError` instead of a bounded input refusal. Share the pure
+`valid_source_revision` check across the three boundaries. Neither the
+canonical encoder nor approval equality required changes.
+
+```sh
+uv run --locked pytest -q tests/test_plan_revision.py --tb=short
+uv run --locked pytest -q tests/test_plan_storage.py
+uv run --locked pytest -q tests/test_plan*.py tests/test_checks.py tests/test_check_constraints.py \
+  tests/test_import_boundaries*.py --tb=short
+```
+
+On tree `1cdd16471cbe832e567d5daeb50020fc29c96ab5`, the combined revision and
+storage selection passed 54 cases. Storage alone passed 23 and the wider
+selection passed 322 with one snapshot. The Episodic fixture at revision
+`93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c` retained all 1,402 bytes from the
+pre-change witness and digest
+`7478ba7feb0c8d7d68aca0ad0e2ae9c4fa7bf9b8008b8d0da014d30dc3772827`. The long
+identifiers are synthetic format controls.
+
+In separate index exports, check the imported module path and run the
+corresponding case from `tests/test_plan_revision.py` with each single change.
+
+- Require length 40 in the planner, freezer and reader in turn.
+  `test_reviewed_revision` failed on the longer ID at the corresponding
+  boundary each time. The short case passed in all three exports.
+- Slice the serialized revision to 40 characters. The same test detected the
+  truncated readback.
+- Compare approval revisions by the first 40 characters while retaining the
+  full remaining approval comparison. `test_shared_prefix` detected acceptance
+  of the stale grant.
+- Admit strings of length 41 in the stored validator.
+  `test_invalid_stored_revision` failed for 41 hexadecimal characters and for
+  40 followed by a newline. Each body had a matching recomputed digest.
+
+All six controls exited 1. Scoped Ruff, ty, Nose and CodeScene delta checks
+passed. On tree `a005528d`, the installed handover passed but `make lint`
+exited 2. The full Nose check identified similar code in
+`valid_source_revision` and the public ID predicate `_identifier`. The two
+grammars differ. Check the two permitted lengths before matching hexadecimal
+digits. This bounds the regular expression input and keeps the accepted lengths
+explicit. Full-tree `make duplication` then passed without suppressions, as did
+the focused 322 tests and one snapshot. Against `6424043` the change uses 1,355
+net Python lines, 88 guide lines and 23 non-plan files.
+
+Repeat the installed handover above using `git checkout-index` exports of
+`6424043` and staged tree `bd35484a` (package tree `acab871e`). On Python
+3.14.7 all 105 and 108 respective package members matched source and installed
+files. The candidate wheel SHA-256 was
+`3c67a50e16851b886e73675881221cd9cc088a705db333951a5acd18a8023823`. The v7 to
+v8 migration preserved ownership, job identity and supervised mode. A separate
+reader reopened the exact 1,402-byte pre-amendment body and two different
+1,426-byte bodies whose revisions shared 63 leading digits. All 76 installed
+plan tests passed without skips. The private database was removed. The nine
+gates remain pending on the corrected tree.
+
+On `708e7b7a` eight gates passed. Ruff rejected tuple membership in the new
+length guard. Use a set of the same two allowed lengths and repeat installed
+qualification and all gates before publication.

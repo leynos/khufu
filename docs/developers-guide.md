@@ -1876,6 +1876,19 @@ those exact bytes. This internal projection has version 1. It is independent of
 response pagination, display and storage metadata. No `plan create` or
 `plan get` handler is registered by this increment.
 
+Use `khufu.domain.checks.valid_source_revision` for the application source
+object ID across check planning, freezing and stored plan validation. Supply
+exactly 40 or 64 lowercase hexadecimal characters. Preserve every character in
+host approvals, the canonical body and its digest input. A common prefix does
+not transfer approval. This syntax check cannot prove the object exists or that
+the checkout matches it.
+
+This widens the accepted source field in internal plan version 1 without
+changing the ledger schema (version 8 here). Existing 40-character plans retain
+their bytes. Earlier unpublished readers reject 64-character bodies. Keep a
+compatible reader available on rollback. Never truncate a revision or rewrite
+the stored body to accommodate an older reader.
+
 Pass opaque digests of the validated contract and effective workspace and
 profile settings. Preserve the source revision, ordered chart overlays and
 public Secret bindings. For example, an Episodic binding uses
