@@ -2,6 +2,8 @@
 
 Treat incomplete or changing information as unavailable. Only the version flag
 can be launched after the configuration, process and store checks succeed.
+
+Supply doctor with preflight readings from host_files and host_storage.
 """
 
 import os
@@ -168,10 +170,24 @@ def _configured(roots: tuple[Path, ...], pid: str) -> preflight.Readings:
     return result
 
 
+def _pause_pid(runtime: Path) -> str:
+    """Read the verified runtime's pause process identifier.
+
+    Returns
+    -------
+    str
+        Empty when the process metadata is unavailable.
+    """
+    return read(runtime / "libpod/tmp/pause.pid") or ""
+
+
 def observe(
-    home: Path, runtime: Path, env: cabc.Mapping[str, str], roots: tuple[Path, ...]
+    home: Path,
+    runtime: Path | None,
+    env: cabc.Mapping[str, str],
+    roots: tuple[Path, ...],
 ) -> preflight.Readings:
-    """Read the selected engine's existing metadata after passive admission.
+    """Read local settings and restrict store access to a verified runtime.
 
     Returns
     -------
@@ -180,8 +196,10 @@ def observe(
     """
     store = Path(env.get("XDG_DATA_HOME", home / ".local/share")) / "containers/storage"
     user = Path(env.get("XDG_CONFIG_HOME", home / ".config")) / "containers"
+    if runtime is None:
+        return _configured((*roots, user), "")
     result: preflight.Readings = {"STORAGE": _storage(store)}
-    pid = read(runtime / "libpod/tmp/pause.pid") or ""
+    pid = _pause_pid(runtime)
     if pid.isdecimal():
         result["PODMAN_ROOTLESS"] = True
     return result | _configured((*roots, user), pid)

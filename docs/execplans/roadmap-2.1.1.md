@@ -5,9 +5,9 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current.
 
-Status: IN PROGRESS. Integrated the qualified parent `82eb4b9` locally. Local
-gates passed for `cc8e05a`. Renew gates and coverage on the review repair.
-Isolated host qualification remains open.
+Status: IN PROGRESS. Renew gates after the pre-merge controls. The installed
+candidate passed cold namespace controls. Strict isolated-host qualification
+remains open.
 
 Branch: `roadmap-2.1.1`
 
@@ -110,12 +110,12 @@ logging frameworks.
 - [x] Implement pure finding evaluation and read-only probe orchestration.
 - [x] Verify the controlled command inventory and cold installed behaviour.
 - [x] Record the active engine observations and host qualification limits.
-- [ ] Qualify versions and capacity against the actual platform lock.
+- [ ] Track platform-lock qualification separately under 3.1.1.
 - [x] Preserve profile and context routing when adding doctor dispatch.
 - [x] Repeat installed warm and cold host observations on the integrated tree.
 - [x] Renew integrated gates and coverage on `060b956` after the host tests.
 - [x] Repeat ordinary integrated gates after assessment 8126257352.
-- [ ] Renew integrated gates and coverage after assessment 8127136289.
+- [x] Renew integrated gates and coverage through `bd5da77`.
 - [ ] Establish strict host isolation separately from shared-host observations.
 
 ## Surprises & discoveries
@@ -150,28 +150,37 @@ Every §8.1 observation must map to a bounded source. Commands below are exact
 read-only forms; typed builders may add fixed safe options but must not accept
 arbitrary argv.
 
-| Observation                                                 | Read-only probe or source                                                                                                             | Required finding                                               |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| Linux and effective UID                                     | Python `sys.platform` and `os.geteuid()`                                                                                              | `PLATFORM_UNSUPPORTED`, `ROOTFUL_USER`, or supported values    |
-| Subordinate UID/GID mappings                                | Parse the invoking UID's entries in `/etc/subuid` and `/etc/subgid`                                                                   | Separate missing/invalid mapping codes                         |
-| Executable availability                                     | Resolve fixed `podman`, `kind`, `kubectl`, and `helm` paths without executing                                                         | One stable missing-executable code per tool                    |
-| Supported versions                                          | `podman version --format json`, `kind version`, `kubectl version --client`, `helm version --short`                                    | One stable unsupported/unavailable code per tool               |
-| Podman locality, rootless state, storage and cgroup manager | After rejecting remote effective connection settings, `podman info --format json`; inspect typed fields only                          | Separate locality, rootless, storage, and cgroup-manager codes |
-| Cgroup v2 and delegation                                    | Read `/proc/self/mountinfo` and `/proc/self/cgroup`; inspect relevant cgroup files and controllers without writes                     | Separate version and delegation codes                          |
-| PID limits                                                  | Read `/proc/sys/kernel/pid_max` and applicable cgroup `pids.max`                                                                      | `PID_CAPACITY_UNAVAILABLE` or below-supported-capacity code    |
-| Inotify limits                                              | Read `/proc/sys/fs/inotify/max_user_instances`, `max_user_watches`, and `max_queued_events`                                           | Separate unavailable/below-supported-limit codes               |
-| User systemd manager reachability                           | Check existing user bus socket and use typed read-only `systemctl --user show` only after confirming the manager is already reachable | `USER_MANAGER_UNAVAILABLE`; never start or activate it         |
-| Lingering and `UserStopDelaySec=`                           | Typed `loginctl show-user UID -p Linger`; read-only `loginctl show-user` properties for effective manager stop delay                  | Separate unavailable/disabled guarantee codes                  |
-| Delegated controllers                                       | Read-only user manager `systemctl --user show` properties and cgroup controller files                                                 | `DELEGATED_CONTROLLERS_UNAVAILABLE`                            |
-| XDG runtime, state, cache writability                       | Inspect ownership/mode and existing directory metadata; do not create a file or directory                                             | Separate missing, unsafe, and non-writable codes               |
-| Disk headroom                                               | `statvfs` for existing XDG paths and relevant filesystem                                                                              | `DISK_HEADROOM_UNAVAILABLE` or low-headroom code               |
-| Network prerequisites                                       | Read-only kernel proc/sys network settings and local interface/route state; no DNS lookup, socket connect, or traffic probe           | Separate unavailable/unsupported network codes                 |
-| Rootless kind log-driver hazard                             | Parse the typed Podman info log-driver field and compare with supported value                                                         | `LOG_DRIVER_UNSUPPORTED` or unavailable code                   |
+| Observation                                                 | Read-only probe or source                                                                                                                                     | Required finding                                                                     |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Linux and effective UID                                     | Python `sys.platform` and `os.geteuid()`                                                                                                                      | `PLATFORM_UNSUPPORTED`, `ROOTFUL_USER`, or supported values                          |
+| Subordinate UID/GID mappings                                | Parse the invoking UID's entries in `/etc/subuid` and `/etc/subgid`                                                                                           | Separate missing/invalid mapping codes                                               |
+| Executable availability                                     | Resolve fixed `podman`, `kind`, `kubectl`, and `helm` paths without executing                                                                                 | One stable missing-executable code per tool                                          |
+| Observed versions                                           | `podman --version` only for a verified local active rootless store with supported storage, `kind version`, `kubectl version --client`, `helm version --short` | One observed or unavailable finding per tool                                         |
+| Podman locality, rootless state, storage and cgroup manager | Inspect connection settings, pause identity and scope, storage paths, immutable SQLite graph metadata and mount device                                        | Separate locality, store, rootless, storage and manager codes                        |
+| Cgroup v2 and delegation                                    | Read `/proc/self/mountinfo` and `/proc/self/cgroup`; inspect relevant cgroup files and controllers without writes                                             | Separate version and delegation codes                                                |
+| PID limits                                                  | Read `/proc/sys/kernel/pid_max` and applicable cgroup `pids.max`                                                                                              | `PID_CAPACITY_UNAVAILABLE` or below-supported-capacity code                          |
+| Inotify limits                                              | Read `/proc/sys/fs/inotify/max_user_instances`, `max_user_watches`, and `max_queued_events`                                                                   | Separate unavailable/below-supported-limit codes                                     |
+| User systemd manager reachability                           | Existing bus and private manager sockets, then `systemctl --user show --property=SystemState`                                                                 | Separate presence and reachability findings                                          |
+| Lingering and `UserStopDelaySec=`                           | Inspect the local account marker under `/var/lib/systemd/linger`. Read effective delay through the fixed busctl call below.                                   | Separate lingering and stop-delay findings                                           |
+| Delegated controllers                                       | Read cgroup controller files                                                                                                                                  | `DELEGATED_CONTROLLERS_UNAVAILABLE`                                                  |
+| XDG runtime, state, cache writability                       | Inspect ownership/mode and existing directory metadata; do not create a file or directory                                                                     | Separate missing, unsafe, and non-writable codes                                     |
+| Disk headroom                                               | `statvfs` for existing XDG paths and relevant filesystem                                                                                                      | Separate disk observations per XDG directory                                         |
+| Network prerequisites                                       | Read-only kernel proc/sys network settings and local interface/route state; no DNS lookup, socket connect, or traffic probe                                   | Separate unavailable/unsupported network codes                                       |
+| Rootless kind log-driver hazard                             | Read unambiguous local containers configuration independently of the active store                                                                             | `LOG_DRIVER_TAIL_RISK` for journald, otherwise supported, unsupported or unavailable |
+
+The session catalogue includes a `loginctl` builder for controlled tests.
+Doctor excludes it from dispatch. For an existing local session and verified
+logind process, the delay query disables service activation.
+
+```sh
+busctl --system --auto-start=no get-property org.freedesktop.login1 \
+  /org/freedesktop/login1 org.freedesktop.login1.Manager UserStopDelayUSec
+```
 
 Use supported thresholds from the accepted design/platform qualification, not
 new guesses. Include supported value and remediation for pass, fail, and
 unavailable results. No `kubectl get`, cluster context discovery, Helm status,
-DNS query, socket connection, service activation, `systemd-run`, transient
+DNS query, network connection, service activation, `systemd-run`, transient
 scope, or write test is allowed in doctor.
 
 ## Verification plan
@@ -381,12 +390,9 @@ and stable finding codes with actionable remediation in the message.
 Both #61 and #63 target `529931eb137668f33d00e1c690b7aa3b6991e7dc`. The shared
 catalogue keeps the existing project and adds one project for systemctl and
 loginctl. The locked CmdMox 0.2.0 development wheel adds one manifest line and
-24 lock lines. The session vectors are
-`systemctl --user show --property=SystemState` and
-`loginctl show-user UID -p Linger -p UserStopDelayUSec`. The latter may omit
-the delay. The adapter reports that absence without substituting a default. The
-manager's private socket and the session bus are independent evidence. Check
-for an existing logind process and avoid calling loginctl if absent.
+24 lock lines. The initial session vector proposal was superseded by the
+passive linger marker and the non-activating busctl query in the catalogue
+above. The manager's private socket and session bus are independent evidence.
 
 ## EP-M2 and EP-M3 observations
 
@@ -919,3 +925,133 @@ CodeScene passed. Staged package tree
 `f38518e54ffe0a41d8ec76d3ed380ba39431f267debafe6097c687c15b2e97cf`. The same
 isolated warm trace and passive permission and SQL controls passed again under
 `pr80-releases/doctor`. The installed doctor still returned exit 3.
+
+### Collector assessment 8174205431
+
+At `c909ae9` all three collector controls lost the explicit journal warning
+when storage was inactive or uncertain or the runtime unavailable. Retain
+unambiguous local configuration in each case. Pass a runtime to the passive
+adapter only after store verification. Each control requires an available
+Podman executable, verifies that dispatch excludes it and checks that no graph
+query occurs. The focused run passed 232 tests and one snapshot. After
+extracting the pause PID read, all 36 engine and rootless tests passed. Ruff,
+ty and CodeScene passed. The delta uses 2,700 net code and fixture lines.
+
+The offline procedure produced wheel SHA-256
+`d38a8b5ce34034adc96dde197310ded6ed3d647c1bb56e401827e95b1e2eee29` from package
+tree `2f36100c98ae39fb61303c963856ecdc29409222`. In lease `doctor-passive-8174`,
+`venv/bin/python -I check.py` verified the installed collector against a
+temporary home with explicit journald and no store. It reported
+`LOG_DRIVER_TAIL_RISK`, withheld the available Podman executable and left only
+the configuration directory. Fixture removal succeeded. Full isolated-host and
+traced cold-start qualification remain outstanding.
+
+### Assessment 8174563950 and renewed installed traces
+
+The nine local gates passed for `bd5da77ce7f3f788e38a00f6818fffbfadae385f`. The
+logs at `/tmp/*-khufu-roadmap-2.1.1-9a0cbed8.out` include 927 passing tests and
+eight snapshots. Hosted
+[Act validation](https://github.com/leynos/khufu/actions/runs/52450435989) and
+[lint-test](https://github.com/leynos/khufu/actions/runs/52450436037) passed.
+The latter reported 97.13% coverage against a 97.99% baseline, a decrease of
+0.86 percentage points. Recheck review and merge requirements separately.
+Platform-lock qualification belongs to 3.1.1.
+
+The package tree matches the preceding collector receipt. Rechecked the wheel
+digest and used its installation in `doctor-passive-8174`. Linux
+`6.12.0-211.62.1.el10_2.x86_64`, CPython 3.14.7, Bubblewrap 0.10.0 and strace
+6.12 were used. Run `venv/bin/python -I renew.py` for the preceding warm trace
+with the installed path adjusted. It passed, including the verified active
+store and Podman version assertions.
+
+Run `bash cold.sh` twice from the lease. Each run uses a read-only root,
+private PID, IPC and network namespaces, fresh proc and dev mounts, empty
+temporary filesystems at `/run` and `/tmp`, and an empty home. Clear the
+environment except for HOME, the system and user tool path, and disabled
+bytecode writes. Repeat once outside Bubblewrap with a new empty home.
+
+```sh
+mkdir cold-home
+env -i HOME="$PWD/cold-home" PATH="/usr/bin:$HOME/.local/bin" PYTHONDONTWRITEBYTECODE=1 \
+  "$PWD/venv/bin/python" -I cold.py
+rmdir cold-home
+```
+
+The harness traces the installed `khufu doctor --json` with closed stdin. Keep
+the trace in a memory file and fail on truncation. All three runs returned exit
+3, empty stdout and undecorated JSON on stderr. The isolated reports measured
+6,083 bytes each and the shared-host report 6,023 bytes. Each reported missing
+runtime, unavailable manager access and unavailable Podman version. Only Khufu,
+kind, kubectl and Helm executed successfully. No write-capable open, traced
+filesystem mutation, bind, connect or message send appeared. The empty home and
+its modification time were unchanged.
+
+The namespace controls hide the host runtime and isolate network access. They
+share a kernel and do not establish service or process continuity on a
+dedicated host with a functioning rootless session. Keep EP-M3 open.
+
+### Pre-merge controls from comment 8125552829
+
+On `d5af3f9298717f5ed205e0aa8c16863a0f88d1b7` the hosted
+[Act validation](https://github.com/leynos/khufu/actions/runs/52452028162) and
+[lint-test](https://github.com/leynos/khufu/actions/runs/52452028176) passed.
+Coverage remained 97.13% against a 97.99% baseline. The lead approved a ceiling
+of 2,900 net code and fixture lines and 27 non-plan files for these requests.
+The existing wheel harness and its feature require two additional paths. The
+revised delta uses 2,893 lines and 27 files against `82eb4b9`.
+
+Document module responsibilities and consumers across the reviewed surface. The
+installed protocol scenario retains the original wheel qualification and adds
+two closed-input doctor requests. A discoverable marker executable detects
+engine launches. Require exit 3, empty stdout, bounded JSON without the
+endpoint, a classified remote refusal and an untouched home. CmdMox covers
+exact-limit and overflowing successful responses with a valid first line. A
+generated gate matrix varies runtime, storage and locality for every UID class
+and active-store state. Real directory modes cover shared writes.
+
+Pass `Evidence.uid` into command validation. The storage configuration control
+first returned false for unreadable evidence. It now returns unknown. The
+bounded text helper intentionally projects both absent and unreadable records
+to unavailable where the distinction is immaterial. Callers needing absence
+first inspect metadata through `present`, `marker` or `directory`. A file
+disappearing after a successful metadata lookup cannot authorize default
+storage. Keep these distinctions at the observation boundary.
+
+The proposed replacement host interface combines process execution, clocks,
+kernel metadata and filesystem access. That would add a general production
+substitution surface to a fixed substrate. Retain the concrete Linux adapters,
+fixed command catalogue, timeout and typed evidence boundary. Storage, pause
+and settings already have independent functions. The existing
+`test_linux_metadata` uses filenames. Converted the remaining ordered capacity
+and engine read doubles to path-based observations. Preserve the cancellation
+assertion because a second launch after cancellation is itself a defect. The
+review did not identify a behavioural change requiring further module splits.
+
+In the `doctor-guards-78` lease, removing directory mode validation, storage
+admission, runtime admission and overflow rejection separately failed the new
+tests. Each mutant exited 1. The restored focused command passed 252 tests and
+one snapshot. Ruff, ty and CodeScene passed on the edited modules.
+
+```sh
+uv run --locked pytest -q tests/test_doctor*.py tests/test_host_engine.py tests/test_command_builders*.py \
+  tests/test_console_context.py tests/test_protocol_wheel.py --tb=short
+```
+
+Staged package tree `c1cdfd40ae1942a50aab60b9470a42b59eeb60ea` produced wheel
+SHA-256 `d8a1ef353ee1fe676f4bf389700668fa6f0bbd07f9781772a9bde13612e51ab8`. In
+the same lease the prior warm trace and one namespace cold trace passed again.
+The latter returned exit 3, empty stdout and 6,083 stderr bytes with zero
+write-capable opens. Dedicated-host qualification remains outstanding.
+
+The next local run exposed duplicate CmdMox setup and an annotation that
+pytest-bdd evaluated at runtime. The initial fix registered cleanup before
+installation and returned a runtime `Path`. The good, failed and malformed
+probes now share a parametrized command test. The 14 affected cases passed.
+Ruff, ty, CodeScene and the pinned duplication check passed. Repeat full gates
+before publication.
+
+Pylint R1732 required a context manager for the temporary directory. The step
+now yields from inside that context. A lazy iterator type alias keeps
+pytest-bdd annotation inspection independent of typing-only imports. The
+installed scenario passed again, as did Ruff, ty and both Pylint 4.0.9 passes,
+including the pinned DF12 plug-in.

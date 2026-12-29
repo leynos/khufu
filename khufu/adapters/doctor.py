@@ -1,4 +1,7 @@
-"""Collect host evidence without creating a runtime or activating a manager."""
+"""Collect host evidence without creating a runtime or activating a manager.
+
+Combine host_engine and host_session with commands.probes for application.doctor.
+"""
 
 import asyncio
 import os
@@ -133,14 +136,15 @@ def collect(uid: int, env: cabc.Mapping[str, str]) -> Evidence:
     result["USER_MANAGER_RUNNING"] = marker(
         Path(f"/run/user/{uid}/systemd/private"), stat.S_IFSOCK
     )
-    result["PODMAN_LOCAL"] = local_engine(home, env)
+    result["PODMAN_LOCAL"] = local_engine(home, env, _ROOTS)
     session: set[str] = set()
     active = None
     if result["XDG_RUNTIME"] is True:
         session = host_session.existing_session(uid, runtime, env)
         active = active_store(home, runtime, uid, env)
-        if all((uid, active, result["PODMAN_LOCAL"] is True)):
-            result.update(host_engine.observe(home, runtime, env, _ROOTS))
+    if uid and result["PODMAN_LOCAL"] is True:
+        verified = runtime if active is True else None
+        result.update(host_engine.observe(home, verified, env, _ROOTS))
     available = _available(uid, env, result)
     return Evidence(uid, result, session, active, available)
 
@@ -167,5 +171,7 @@ async def inspect_async(source: Evidence) -> Readings:
     allowed = permitted(source)
     selected = tuple(c for c in probes(source.uid) if c.program in allowed)
     return (
-        source.readings | await query(selected) | {"PODMAN_STORE": source.active_store}
+        source.readings
+        | await query(selected, uid=source.uid)
+        | {"PODMAN_STORE": source.active_store}
     )

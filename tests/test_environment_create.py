@@ -13,12 +13,13 @@ import os
 import typing as typ
 from unittest import mock
 
+import cmd_mox
 import pytest
-from cmd_mox import CmdMox
 from hypothesis import example, given
 from hypothesis import strategies as st
 
-from khufu.adapters.commands import creation
+from khufu.adapters.commands import ClusterTarget, creation, creation_host
+from khufu.adapters.commands.worker_inputs import Account, Worker, worker_environment
 from khufu.domain import environment
 from khufu.domain.preflight import assess
 
@@ -172,7 +173,7 @@ def test_run(status: int, capfd: pytest.CaptureFixture[str]) -> None:
         PRIVATE,
         "--retain",
     )
-    with CmdMox() as mox:
+    with cmd_mox.CmdMox() as mox:
         kind = (
             mox
             .mock("kind")
@@ -186,12 +187,7 @@ def test_run(status: int, capfd: pytest.CaptureFixture[str]) -> None:
         mox.replay()
         keys = {"PATH", "CMOX_IPC_SOCKET", "CMOX_IPC_TIMEOUT"}
         controlled = {key: os.environ[key] for key in keys}
-        with (
-            mock.patch.dict(os.environ, controlled, clear=True),
-            mock.patch.object(creation, "check_worker") as verify,
-        ):
-            result = asyncio.run(creation.create(_request(), PRIVATE))
-    verify.assert_awaited_once_with(_request())
+        result = _controlled_run(controlled)
     assert len(kind.invocations) == 1, "No observed command"
     call = kind.invocations[0]
     assert call.env.get("KIND_EXPERIMENTAL_PROVIDER") == "podman", "Provider drift"
@@ -270,7 +266,7 @@ def test_interrupt(tmp_path: Path, *, cancel: bool) -> None:
             clear=True,
         ),
         mock.patch.object(creation, "_DEADLINE", 1),
-        mock.patch.object(creation, "check_worker"),
+        mock.patch.object(creation, "probe_and_revalidate"),
     ):
         asyncio.run(interrupt())
     with pytest.raises(ProcessLookupError):
@@ -363,8 +359,30 @@ def test_untyped_request() -> None:
     """Prevent structurally similar caller data from entering the adapter."""
     payload: typ.Any = dc.asdict(_request())
     with (
-        mock.patch.object(creation, "check_worker") as verify,
+        mock.patch.object(creation, "current_worker") as verify,
         pytest.raises(ValueError, match="request"),
     ):
         asyncio.run(creation.create(payload, PRIVATE))
-    verify.assert_not_awaited()
+    verify.assert_not_called()
+
+
+def _controlled_run(controlled: dict[str, str]) -> int:
+    """Supply controlled worker readings and allow only the intercepted command.
+
+    Returns
+    -------
+    int
+        The actual pipeline exit.
+    """
+    account = Account(1000, "alice", "/home/alice")
+    env = worker_environment(account)
+    worker = Worker(account, env, env["PATH"], "linux/amd64")
+    probe = mock.AsyncMock(return_value=_facts())
+    target = ClusterTarget(PRIVATE, "kind-preview")
+    with (
+        mock.patch.dict(os.environ, controlled, clear=True),
+        mock.patch.object(creation_host, "identities", return_value=()),
+    ):
+        result = asyncio.run(creation._create(_request(), target, worker, probe))
+    probe.assert_awaited_once_with(worker)
+    return result

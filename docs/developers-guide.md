@@ -455,6 +455,12 @@ and the host observation function. It rejects changed settings on both sides of
 that probe. Treat `WorkerPolicyError` as a refusal and `WorkerInspectionError`
 as an inability to read host evidence.
 
+Use `creation.create` as the process boundary. It resolves the actual worker
+and host probe and passes both explicitly into the private command unit. The
+unit revalidates the live worker mapping before and after the probe.
+`creation.check_worker` remains available for standalone preflight. Never reuse
+a preflight result as authorization to run a pipeline.
+
 The adapter checks ownership, permissions and symbolic links in executable
 paths and compares file identities across fresh doctor probes. This assumes the
 owner and system administrator are trusted. These metadata checks cannot
@@ -781,7 +787,9 @@ advisory evidence for the instant sampled, never a transactional snapshot of a
 running engine. Match the filesystem device to mount information, inspect the
 pause scope, and use explicit log settings. A missing setting cannot be
 replaced with a distribution guess. Isolate configuration, database and process
-reads so an unavailable graph driver leaves the logging diagnosis intact.
+reads so an unavailable graph driver leaves the logging diagnosis intact. Pass
+no runtime to `host_engine.observe` until the store is verified. This retains
+unambiguous local settings without reading store or process state.
 
 Use `host_metadata.directory` for ownership checks and `host_metadata.marker`
 for typed Linux markers. Only a missing entry proves absence. A failed metadata

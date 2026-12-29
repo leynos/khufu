@@ -1,4 +1,7 @@
-"""Compose installed operations at the shared protocol boundary."""
+"""Compose installed operations at the shared protocol boundary.
+
+Dispatch doctor through host collection, diagnosis and CLI redaction.
+"""
 
 import json
 import os

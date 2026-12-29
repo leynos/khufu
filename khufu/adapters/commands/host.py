@@ -1,9 +1,11 @@
-"""Decode only bounded public fields from the fixed host command catalogue."""
+"""Decode only bounded public fields from the fixed host command catalogue.
+
+Validate commands.probes for doctor and discard private child output.
+"""
 
 import asyncio
 import contextlib
 import io
-import os
 import re
 import typing as typ
 
@@ -132,7 +134,7 @@ async def _observe(command: cuprum.SafeCmd) -> Readings:
     return {}
 
 
-async def query(commands: tuple[cuprum.SafeCmd, ...]) -> Readings:
+async def query(commands: tuple[cuprum.SafeCmd, ...], *, uid: int) -> Readings:
     """Execute only host-only vectors reconstructed from the catalogue.
 
     Returns
@@ -145,7 +147,7 @@ async def query(commands: tuple[cuprum.SafeCmd, ...]) -> Readings:
     ValueError
         If any vector is outside the doctor catalogue.
     """
-    allowed = {c.argv_with_program: c for c in probes(os.geteuid())}
+    allowed = {c.argv_with_program: c for c in probes(uid)}
     keys = [c.argv_with_program for c in commands]
     if not set(keys).issubset(allowed):
         msg = "Unexpected doctor command"

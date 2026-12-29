@@ -25,6 +25,8 @@ from khufu.adapters.commands.worker_inputs import (
 from khufu.domain.environment import Creation
 
 if typ.TYPE_CHECKING:
+    import collections.abc as cabc
+
     from khufu.domain.preflight import Readings
 
 
@@ -102,7 +104,25 @@ async def create(request: Creation, private: str) -> int:
         msg = "Unexpected worker environment or creation request"
         raise ValueError(msg)
     target = ClusterTarget(private, "kind-" + request.environment_id)
-    await check_worker(request)
+    return await _create(request, target, current_worker(), host_readings)
+
+
+async def _create(
+    request: Creation,
+    target: ClusterTarget,
+    worker: Worker,
+    probe: cabc.Callable[[Worker], cabc.Awaitable[Readings]],
+) -> int:
+    """Revalidate the supplied worker before invoking the fixed pipeline.
+
+    For example, a changed host reading prevents even the printf stage.
+
+    Returns
+    -------
+    int
+        The first failing stage status, or zero pending authentication.
+    """
+    await probe_and_revalidate(request, worker, probe)
     command = _kind(
         "create",
         "cluster",

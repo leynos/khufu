@@ -1,4 +1,7 @@
-"""Exercise rootless admission without starting an engine or loading modules."""
+"""Exercise rootless admission without starting an engine or loading modules.
+
+Check doctor admission using temporary stores and simulated sessions.
+"""
 
 import os
 import typing as typ
@@ -14,7 +17,7 @@ from khufu.adapters import host_files as files
 from khufu.domain.preflight import assess
 
 
-def _warm_tools(*, locality: bool | None, active: bool) -> set[str]:
+def _warm_tools(*, locality: bool | None, active: bool | None) -> set[str]:
     """Qualify the engine with an otherwise usable runtime and storage driver.
 
     Returns
@@ -135,7 +138,7 @@ def test_storage_configuration(tmp_path: Path) -> None:
     assert not host_storage.default_storage(tmp_path, {}, (tmp_path,)), "Unknown"
     config.unlink()
     config.mkdir()
-    assert not host_storage.default_storage(tmp_path, {}, (tmp_path,)), "Unreadable"
+    assert host_storage.default_storage(tmp_path, {}, (tmp_path,)) is None, "Unreadable"
 
 
 def test_pause_identity(tmp_path: Path) -> None:
@@ -240,3 +243,29 @@ def test_linger_metadata(tmp_path: Path, problem: type[OSError], code: str) -> N
         result = files.local(1000, tmp_path, {})
     findings = {item.code for item in assess(result)}
     assert code in findings, "Incorrect lingering advice"
+
+
+@pytest.mark.parametrize(
+    ("runtime", "active"), [(True, False), (True, None), (False, None)]
+)
+def test_passive_logging(tmp_path: Path, *, runtime: bool, active: bool | None) -> None:
+    """Retain local configuration without inspecting an unverified store."""
+    config = tmp_path / ".config/containers"
+    config.mkdir(parents=True)
+    (config / "containers.conf").write_text(
+        '[containers]\nlog_driver="journald"', encoding="utf-8"
+    )
+    with (
+        mock.patch.object(doctor, "_ROOTS", ()),
+        mock.patch.object(doctor, "local", return_value={"XDG_RUNTIME": runtime}),
+        mock.patch.object(doctor, "active_store", return_value=active),
+        mock.patch.object(doctor.shutil, "which", return_value="/usr/bin/tool"),
+        mock.patch.object(doctor.host_engine, "graph_driver") as graph,
+    ):
+        evidence = doctor.collect(1000, {"HOME": str(tmp_path)})
+    assert evidence.readings["PODMAN_LOCAL"] is True, "Unexpected connection"
+    codes = {item.code for item in assess(evidence.readings)}
+    assert "LOG_DRIVER_TAIL_RISK" in codes, "Explicit logging lost"
+    assert "podman" in evidence.available, "Missing executable control"
+    assert "podman" not in doctor.permitted(evidence), "Unsafe engine launch"
+    graph.assert_not_called()
