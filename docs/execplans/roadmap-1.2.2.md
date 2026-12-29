@@ -420,3 +420,9 @@ failed all five name cases. Independently omitting ServiceAccount, ConfigMap
 and Ingress from both sides of the comparison failed exactly the three
 corresponding cases each time. All failures reached the assertion requiring
 rejection. The lease records the four logs in `identity59.YOEmqPb1`.
+
+At `2c85fa4028d303ba757d3b4bcbe16afd89bcafde`, the full local suite passed 320
+tests. The pinned Corbusier render passed with `make test-corbusier-render`
+using the local bare Corbusier repository as `CORBUSIER_REPO`. Hosted lint-test
+and Act validation passed. This proves render parity and inventory rejection.
+Live operator deployment and downstream adoption remain separate work.
