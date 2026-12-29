@@ -705,3 +705,33 @@ each digest independently raised `TOOLCHAIN_PIN_MISMATCH` at the matching
 `/toolchain/wheel_sha256` or `/toolchain/release_lock_sha256` pointer.
 Restoring the selection recovered both contracts. The private exports and
 installations were removed. Repeat this check after #66 lands.
+
+### Published workspace reader regression
+
+[Review 5088969843](https://github.com/leynos/khufu/pull/69#discussion_r5088969843)
+identified a gap between the installed experiment and the ordinary suite. The
+reader already had a marker. The old mapping test split the Markdown locally
+and never invoked the documented Python function. The documentation style guide
+requires a shared loader and refusal of ambiguous examples.
+
+Use `tests.guide_examples.example` for both the behaviour scenario and the
+integration test. It checks every fence before returning the requested language
+and source. The initial test rejected the unmarked guide. Mark the six
+remaining fences without changing their bodies. Reverse the order of the
+published workspace mappings to preserve the original scenario's ordering
+control. The reader runs with prepared sibling checkouts, checks both consumer
+binding paths and refuses an independently changed wheel. This exercises the
+two workspace examples. It does not qualify unrelated planned commands, a live
+deployment or an installed release.
+
+On tree `4f40ff559a2c068780847f357e6c3721e3f898d7`, the following selection
+passed 71 cases and one snapshot after restoring four isolated mutations.
+
+```sh
+python -m pytest -q tests/test_guide_examples.py tests/test_workspace*.py
+```
+
+Ignoring the supplied wheel, returning only the first contract, removing the
+reader marker and duplicating it later in the guide each failed the reader
+test. Eight loader controls include an unterminated fence and an absent
+identifier. Scoped Ruff, ty, Pylint, DF12, Nose and CodeScene checks passed.

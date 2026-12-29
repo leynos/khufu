@@ -6,6 +6,7 @@ ordering and containment against the consumer contracts on disk.
 """
 
 import dataclasses as dc
+import runpy
 import secrets
 import typing as typ
 from pathlib import Path
@@ -28,6 +29,7 @@ from khufu.domain.workspace import (
 from khufu.schemas.contract_fields import ContractError
 from khufu.schemas.envelope import encode
 from khufu.schemas.workspace import WorkspaceError, decode
+from tests.guide_examples import example
 from tests.test_workspace import PIN, document
 
 if typ.TYPE_CHECKING:
@@ -210,9 +212,7 @@ def siblings(tmp_path: Path) -> WorkspaceFile:
         _prepare(tmp_path, name)
     file = tmp_path / "estate/khufu.workspace.toml"
     file.parent.mkdir()
-    file.write_bytes(
-        document(mappings='ghillie = "../ghillie"\nepisodic = "../episodic"')
-    )
+    file.write_text(example("workspace-v1", "toml"), encoding="utf-8")
     return WorkspaceFile(file)
 
 
@@ -276,11 +276,7 @@ def check_refusal(issue: ContractError) -> None:
 
 def test_workspace_example() -> None:
     """The documented illustrative workspace must parse with both consumer IDs."""
-    guide = Path(__file__).resolve().parents[1] / "docs/users-guide.md"
-    example = guide.read_text(encoding="utf-8").split(
-        "<!-- tested-example: workspace-v1 -->"
-    )[1]
-    source = example.split("```toml\n")[1].split("```")[0]
+    source = example("workspace-v1", "toml")
     parsed = decode(source.encode())
     expected = (("episodic", "../episodic"), ("ghillie", "../ghillie"))
     assert parsed.applications == expected, "Example mappings changed"
@@ -356,3 +352,17 @@ def test_mapping_order(names: dict[str, str]) -> None:
         assert [item.application for item in contracts] == sorted(names), (
             "Discovery order changed"
         )
+
+
+def test_published_reader(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The guide reads both siblings and rejects a different selected wheel."""
+    siblings(tmp_path)
+    script = tmp_path / "reader.py"
+    script.write_text(example("workspace-reader", "python"), encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    reader = runpy.run_path(str(script))["read_estate"]
+    contracts = reader(**dc.asdict(PIN))
+    check_observations(contracts)
+    with pytest.raises(PinMismatchError) as caught:
+        reader(**dc.asdict(dc.replace(PIN, wheel_sha256="c" * 64)))
+    assert caught.value.field == "wheel_sha256", "Wrong example refusal"
