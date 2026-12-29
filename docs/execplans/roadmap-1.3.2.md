@@ -141,6 +141,22 @@ No release or adoption is implied.
 
 Initial scope fixes the nine package locations and static import contract.
 
+## Pre-merge initializer documentation correction
+
+On 29 December 2026 the pre-merge review for PR #60 identified that the nine
+package initializers named below described their contents without explaining
+their utility or allowed dependency direction. Expanded only those module
+docstrings. The domain remains pure. Application services consume domain and
+port contracts, adapters implement ports, the TUI alone may use espressoTUI,
+and machine layers do not depend on terminal presentation. Each initializer now
+points to `tests/import_boundaries.py` for the enforced package edges.
+
+The two focused package tests passed. CodeGraph inspection of the staged export
+confirmed the checker rejects outward imports and isolates espresso. For
+platform, schemas and skills, isolation from the inspector is enforced. Their
+additional design guidance describes intended use. The AST comparison confirmed
+that only docstrings changed in the nine initializers.
+
 Peer review added explicit tests for `from khufu import adapters`,
 `from .. import adapters`, machine imports of espresso and the indirect route
 through `khufu.tui`. Reject static imports of that package from outside the
