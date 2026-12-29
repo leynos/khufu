@@ -1001,3 +1001,21 @@ All nine gates passed, including 946 tests. The published tree is
 [CI](https://github.com/leynos/khufu/actions/runs/52520452324) and
 [Act Validation](https://github.com/leynos/khufu/actions/runs/52520452490)
 passed at `364ae00`. Earlier installed evidence remains scoped to its wheel.
+
+### Repeat installed planning after integration
+
+CPython 3.14.7 loaded the installed wheel built at
+`91cd4535830fbcd5b0ed86af30185ddb6542a1eb`. Its SHA-256 digest was
+`63b50ce8b5252a315f0a341fbf765f5d7226dc9b259c4b2214ad9a6a76450c07`. The
+isolated procedure above passed with these source archives:
+
+- Episodic `93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c` preserved the refusal
+  pointer and approved order. The numeric aliases `required=1` and
+  `deadline_seconds=180.0` each raised `INVALID_APPROVAL`.
+- Ghillie `bbdfa6177783d620ec905c1f3171669bdb07c6a1` preserved the
+  deterministic report declaration and the `GHILLIE_DATABASE_URL` reference.
+
+Both rejected malformed fields and orphan declarations. The responses contained
+no canaries and measured 360 and 217 bytes for Episodic and 354 and 217 bytes
+for Ghillie. Command execution and rootless kind remain outside this planning
+check. Repeat qualification after #66 lands.
