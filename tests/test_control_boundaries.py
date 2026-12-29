@@ -130,3 +130,37 @@ def test_lock_link(tmp_path: Path) -> None:
     with pytest.raises(LedgerError, match="environment lock unavailable"):
         assert_rejected(locks.hold(environment, 0), "Accepted substituted lock")
     assert target.read_bytes() == b"untouched", "Changed unrelated target"
+
+
+def test_cancel_after_receipt_before_reservation(tmp_path: Path) -> None:
+    """A fresh receipt cannot dispatch after a concurrent queued cancellation."""
+    from khufu.application import supervision
+    from khufu.application.jobs import recover
+    from khufu.application.lifecycle import cancel
+    from khufu.application.submission import submit
+    from khufu.domain.jobs import State
+    from khufu.domain.submission import Refusal
+    from khufu.domain.supervision import Verdict
+    from tests.submission_fixture import MANAGER, REQUEST, seed
+
+    host = mock.Mock()
+    host.probe.return_value = MANAGER
+    with ledger(tmp_path) as store:
+        seed(store)
+        receipt = submit(store, REQUEST, MANAGER, MANAGER)
+        assert not isinstance(receipt, Refusal), "Expected durable submission"
+        assert receipt.created, "Replay would bypass reservation"
+        job = receipt.job.job
+        stop = mock.Mock()
+        with ledger(tmp_path) as writer:
+            assert cancel(writer, job, stop) is State.CANCELLED, "Not cancelled"
+        stop.assert_not_called()
+        # Resume the original caller at the return from its completed submit.
+        with mock.patch.object(supervision, "submit", return_value=receipt):
+            assert (
+                supervision.supervise(store, host, REQUEST, MANAGER) is Verdict.UNKNOWN
+            ), "Invented a service verdict"
+        host.start.assert_not_called()
+        host.inspect.assert_not_called()
+        assert store.worker(job) is None, "Reserved a worker after cancellation"
+        assert recover(store, job).state is State.CANCELLED, "Lost cancellation"

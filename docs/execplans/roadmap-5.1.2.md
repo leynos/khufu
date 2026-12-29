@@ -761,3 +761,39 @@ refusal controls on tree `af40f0ffdd4e84415adb0c0775a1db6694f04d44`.
 Ruff and ty passed on the fixture. The change remains at 590 net Python lines
 against the new parent. Foreground execution remains disabled. Full gates and
 hosted checks on this integration are outstanding.
+
+### Integrate the split generated controls and updated supervisor
+
+On `fcdd8007d1cce06d3358ef96e8b4eb7d7e25f6b9`,
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52460137506)
+passed but [CI](https://github.com/leynos/khufu/actions/runs/52460137507) timed
+out in the combined generated controls. Integrated predecessor
+`8812501c3dc09ee799cf64a31377a865e2a3f6c2` with its split tests unchanged. No
+deadlines or example counts were overridden.
+
+Keep the artefact index in fresh storage and the exact schema check. Retain the
+version 5 controls and population step, version 6 image receipts and version 7
+ownership. Preserve the predecessor's scoped key assertions, broken-reference
+refusal and worker rechecks after inspection. Check the persisted mode and
+session before dispatch or inspection. Jobs with unknown ownership remain
+protected. Foreground execution stays disabled.
+
+The merged submission path exceeded the return limit. Extracted session
+selection and reused the controls module for the clock type and default. On tree
+`1c35bf8efc25e084de68d7bb9786a4c8e338a6f4`, the focused runs below passed 169
+tests with two snapshots and four instrumented cases respectively.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_foreground*.py tests/test_ledger_schema.py \
+    tests/test_worker_supervision.py tests/test_supervision_replay.py tests/test_submission*.py \
+    tests/test_job_{controls,recovery,listing}.py tests/test_image_recovery.py --tb=short
+uv run --locked --offline --with slipcover==1.1.0 python -m slipcover --branch --xml \
+    --out "$d/86-881/final.xml" -m pytest -q tests/test_jobs_stateful.py --durations=8 --tb=short
+```
+
+Here `d` is the leased scratch root. SlipCover reported one assertion rewrite
+warning. The get, preview, list and evolving job cases took 12.81, 10.09, 8.86
+and 6.25 seconds. Ruff, ty, pinned Pylint and DF12, Nose and CodeScene passed.
+No Python file changed against either parent exceeds 400 lines. The task uses
+594 net Python lines against the new predecessor. Repeat the full gates and
+hosted checks before accepting this integration.

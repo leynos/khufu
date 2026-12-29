@@ -196,6 +196,15 @@ When values conflict, precedence from highest to lowest is: explicit flags,
 application contract, and packaged defaults. The platform lock is a hard
 compatibility constraint, not a layer in that order.
 
+### First use of host profiles
+
+No import or conversion is needed. Leave existing automation unchanged to keep
+using explicit flags and environment variables. To adopt a profile, create it
+once and check the winning sources with `profile get --json`. Clients reading
+`agent-context` should follow each `next_cursor` until null to discover all
+profile names. The storage and exit rules below apply to the first use as well
+as later changes.
+
 ### Saving and inspecting host settings
 
 Use a public name of up to 32 lower-case ASCII letters, digits and internal
@@ -239,11 +248,14 @@ until it is null. Restart from the first page if the profile inventory changes.
 
 Khufu uses `$XDG_CONFIG_HOME/khufu/profiles.json` or
 `$HOME/.config/khufu/profiles.json` when the configured root is absent or
-relative. Keep the Khufu directory private (0700) and its file private (0600).
-The complete file may contain at most 256 KiB. Invalid input exits with 2, a
-missing name with 4, a conflict with 5 and unsafe storage with 6. After exit
-10, inspect the named profile or list before retrying. Replacement succeeded
-but its durability is uncertain.
+relative. If `HOME` is unset, the installed command tries the current account's
+home directory. A relative `HOME` or an unresolvable home without an absolute
+XDG root makes profile and inventory requests fail with exit 6. Khufu never
+uses the working directory as a fallback. Keep the Khufu directory private
+(0700) and its file private (0600). The complete file may contain at most 256
+KiB. Invalid input exits with 2, a missing name with 4, a conflict with 5 and
+unsafe storage with 6. After exit 10, inspect the named profile or list before
+retrying. Replacement succeeded but its durability is uncertain.
 
 Updating or deleting a missing name leaves storage unchanged, even before the
 first profile exists. If the inventory cannot be read safely, `agent-context`
@@ -423,7 +435,10 @@ changes under an unchanged revision. If an individual record cannot fit,
 retains its shell category and drops excessive detail. A producer that attempts
 to return an unusable cursor fails with `CONTINUATION_UNAVAILABLE` (exit 70).
 Both exit 70 codes also reach the private diagnostic observer when configured.
-No partial JSON is written.
+For profile storage the optional observer distinguishes `PROFILE_UNSAFE`,
+`PROFILE_IO` and `PROFILE_UNCERTAIN`. It receives a fixed code, command and
+stage only. Khufu creates no diagnostic file for these events. No partial JSON
+is written.
 
 ## Durable jobs
 

@@ -53,6 +53,21 @@ def _reserve(
         return Receipt(job, created=True)
 
 
+def _select(
+    observed: Manager | Session | None, expected: Manager, request: Request
+) -> Mode | None:
+    """Normalize verified manager evidence before applying session policy.
+
+    Returns
+    -------
+    Mode | None
+        A candidate ownership mode or no safe admission.
+    """
+    if isinstance(observed, Manager):
+        observed = Session(observed.environment, observed.uid, Status.REACHABLE)
+    return observed.select(expected, request) if observed is not None else None
+
+
 def submit(
     store: Ledger,
     request: Request,
@@ -66,14 +81,7 @@ def submit(
     Receipt | Refusal
         Committed identity or a classified failure. No worker starts.
     """
-    if observed is None:
-        return Refusal.USER_MANAGER_UNAVAILABLE
-    session = (
-        observed
-        if isinstance(observed, Session)
-        else Session(observed.environment, observed.uid, Status.REACHABLE)
-    )
-    mode = session.select(expected, request)
+    mode = _select(observed, expected, request)
     if mode is None:
         return Refusal.USER_MANAGER_UNAVAILABLE
     try:
@@ -83,5 +91,7 @@ def submit(
             return _reserve(store, request, mode, reread=True)
     except m.LedgerBusyError:
         return Refusal.LEDGER_BUSY
+    except m.LedgerReferenceError:
+        return Refusal.LEDGER_BROKEN_REFERENCE
     except m.LedgerError:
         return Refusal.LEDGER_FAILURE

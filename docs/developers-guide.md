@@ -303,6 +303,37 @@ bump, never as a local copy of the rules. The command exits 0 when every clause
 holds, 1 with one `clause: message` line per violation, and 2 when the tree or
 the configuration cannot be read.
 
+## Manually recheck the Episodic preview
+
+The [preview record](../tests/fixtures/baseline/episodic/preview.toml) pins one
+run on Rocky Linux 10.2 x86_64, kernel 6.12.0-211.62.1.el10_2.x86_64, systemd
+257, rootless Podman 5.8.2, kind 0.32.0, kubectl 1.36.2, Helm 4.1.1, CPython
+3.14.7 and uv 0.13.2. Live replay requires cgroup v2, user scope delegation,
+loopback forwards and registry access.
+
+Start at the Khufu repository root. Set `MIGRATION` to the clean Episodic
+checkout at `deployment.migration_revision` with its locked Python environment.
+Use fresh exports of `application` as `SOURCE` and `comparison` as `LEGACY`.
+Follow the
+[manual checks](execplans/roadmap-1.2.1.md#formal-review-6522002321-and-6522002727)
+to verify five inputs and run the real pricing catalogue. Missing inputs block
+verification. Ordinary CI checks the record and runs creation guards against
+isolated stubs. It never needs an Episodic checkout or cluster.
+
+For live replay follow the plan and the record's ordered instructions. Create a
+fresh private target, verify its authenticated identity before each mutation
+and use the
+[read-only observation](execplans/roadmap-1.2.1.md#live-observation) after
+profile creation and again after migration. Keep only the observed status codes
+and equality results. Never save tokens or response bodies. Record teardown
+separately. The temporary file check proved a successful write only. The
+profile list demonstrated readback and persistence across migration.
+
+For a replay, require the temporary file to close successfully. A buffered
+write can report success before a flush fails. The record tests use the
+development dependency tomli-w to write altered witnesses and pass them to
+`verify_preview(path)`. Keep this helper confined to evidence tests.
+
 ## Qualifying runtime wheels
 
 Use a fresh environment and empty uv cache to check the locked runtime on Linux
@@ -477,6 +508,15 @@ is retained. An observer failure cannot replace the public outcome. Never send
 tracebacks, exception names or argument contents to the observer or write
 diagnostics to the result streams.
 
+Profile failures use the same observer at stage `storage` with the canonical
+command. The fixed categories are `PROFILE_UNSAFE` for a policy or validation
+failure, `PROFILE_IO` for an operating system error and `PROFILE_UNCERTAIN` for
+a failed directory sync after publication. The internal `StorageFault` enum
+classifies these failures. `StorageFailure` carries the classification outside
+the serialized envelope. Keep the public `PROFILE_STORAGE` and
+`CONTEXT_INVENTORY_UNAVAILABLE` diagnostics independent of these categories. No
+observer is installed by default.
+
 After protocol changes run the focused suite.
 
 ```sh
@@ -487,6 +527,12 @@ Review the stable snapshots and the independent classifications in those tests.
 The isolated wheel probe in `tests/protocol_wheel.py` checks both consumer
 bindings, two-page listing and report reconstruction, terminal cursors,
 generated help and rejection of invalid input without running a job.
+
+Paging classifies an invalid limit or cursor as `INVALID_PAGE` (exit 2), a
+changed source revision as `STALE_PAGE` (exit 5), an indivisible oversized
+response as `RESPONSE_TOO_LARGE` (exit 70), and an unavailable continuation as
+`CONTINUATION_UNAVAILABLE` (exit 70). The revision remains producer-owned; a
+cursor checksum detects accidental changes but does not authorize a read.
 
 The pytest case in `tests/test_protocol_wheel.py` runs this probe as part of
 `make test`. It builds a wheel in a temporary directory under `build`, installs
@@ -551,19 +597,38 @@ hidden records cannot appear in the summary.
 
 ## Reusing host profiles
 
-Compose `application.profiles.Profiles` with the `ProfileStore` port in the
-console. Resolve the host configuration root there and pass it to the file
-adapter. The adapter serializes cooperating editors using an exclusive lock on
-the private directory. Each change starts from a fresh bounded snapshot and
-replaces it atomically. Readers get detached values. Keep the versioned storage
-codec private to the adapter. The list revision covers sorted names because no
-other content appears in a page.
+Use `khufu.profile_host` to compose `application.profiles.Profiles` with the
+`ProfileStore` port. Its `profile_root` selects the absolute XDG root or the
+supplied absolute home plus `.config`. The console entry point binds the
+environment once per invocation. When the process has no absolute XDG root and
+`HOME` is unset, it supplies the standard account home if available. Call
+`dispatch(request, env=mapping)` to use only an injected mapping. An injected
+environment never consults ambient account information. The adapter serializes
+cooperating editors using an exclusive lock on the private directory. Each
+change starts from a fresh bounded snapshot and replaces it atomically. Readers
+get detached values. Keep the versioned storage codec private to the adapter.
+The list revision covers sorted names because no other content appears in a
+page.
+
+The `FileProfiles` constructor accepts a byte source for staging identities.
+Production uses `secrets.token_bytes` for 16 random bytes. The adapter owns the
+prefix and hexadecimal encoding. Use deterministic bytes in collision tests
+only. Never let a contract supply staging filenames or identities.
+
+The exclusive staging descriptor stays open throughout publication and cleanup.
+If the initial descriptor stat fails, the adapter attempts to identify that
+same open inode through Linux `/proc/self/fd`. It removes an unpublished name
+only if the directory entry still matches. If both identity checks fail, the
+adapter closes the descriptor and leaves the unverified entry alone.
+Investigate it before any manual cleanup.
 
 The console passes its environment explicitly to separate inspection and
 profile handlers. Inspection reads names only and maps unsafe storage to an
 inventory failure. Only creation can initialize the directory. Update and
 delete pass `create=False` to the store and check the target under the same
-writer lock as the edit.
+writer lock as the edit. Keep inventory and get in the query path of
+`cli.profiles` and edits in the command path. Only the terminal presenter
+builds the list summary after pagination.
 
 Use `cli.profiles.effective` to interpret a parsed profile inspection or a
 future plan or run request. The service accepts sparse typed workspace and
@@ -571,6 +636,28 @@ application settings as separate layers for future readers. Always reuse
 `domain.profiles.resolve`. It validates even shadowed values before returning
 each winning value with its source. Unset budgets stay absent. The platform
 lock remains outside this map. Avoid storing secrets in names or settings.
+
+Keep diagnostic pointers at the CLI boundary. In `khufu.cli.registry`,
+`argument_pointer` identifies an allowlisted field after a parser error and
+`setting_pointer` maps a recognized setting to its public location. For
+example, a failed `--cpu` conversion points to `/cpu`. Omit the pointer for an
+unknown setting so rejected text cannot enter a diagnostic.
+
+Keep collection-specific pagination in `khufu.cli.context_page`. Each entry
+names its destination array. Both byte accounting and rendering use that name
+so an application and a profile can share an identifier. Reuse the shared page
+selector for limits and cursors. The console binds
+`khufu.skills.workflow.skill_path` as its locator. Tests can pass a callable to
+`main` or `dispatch` and use `workflow.require_skill` with an isolated path to
+exercise real file metadata errors without altering module globals.
+
+The installed inspector has no configured private diagnostic destination. Keep
+the optional observer unset until the roadmap 1.3.3 femtologging adapter can
+route redacted fields to a private handler and flush it on shutdown. A standard
+logger can fall back to stderr and corrupt the error envelope. For
+`skill-path`, missing files yield `SKILL_UNAVAILABLE`. Other filesystem
+exceptions remain internal errors because they do not prove absence and may
+contain private paths.
 
 ## Selecting bounded records
 
@@ -650,11 +737,16 @@ The immutable values in `khufu.domain.contract` preserve overlay order and sort
 environment bindings by name. Do not treat successful discovery as a durable
 authorization to use a path.
 
-The v1 schema owns the version, service references, codec pairings, instance
-counts and paired ingress fields. Direct construction of the immutable data
-classes does not validate these rules. Chart bindings describe application
-requirements and carry no Helm execution behaviour. Discovery uses the same
-pure decoder as in-memory validation.
+Use the domain constructors for in-memory requirements. They enforce the v1
+version, service references, codec pairings, instance counts, paired ingress
+fields and lexical path rules. The decoder shares these predicates and
+vocabularies so it can locate an invalid leaf before construction. Direct
+construction raises a fixed ValueError without the rejected value. Preserve the
+distinction between the static types `CheckoutPath` and `ContainerPath` when
+passing requirements to adapters. Their string representations retain the
+original spelling. Only the checkout adapter verifies physical containment.
+Chart bindings describe application requirements and carry no Helm execution
+behaviour. Discovery uses the same pure decoder as in-memory validation.
 
 The filesystem adapter checks containment and translates access failures to
 `SourceError` at the `ContractSource` port. Discovery reports an
@@ -740,6 +832,15 @@ event, discover its evidence with `store.artefacts(event.event)`. Use
 enumerate each environment's references. These four two-digest relations share
 a private reader for child and parent pairs in the closed schema. Use a
 separate reader when ordering depends on sequence, as for events.
+
+For event evidence, `store.artefacts(event_id)` searches the covering
+`artefacts_by_event` index on `(event, digest)`. It returns only matching
+references in digest order. Primary lookup keeps the original `(digest, event)`
+argument order. The index belongs to the initial version 1 schema. A database
+made by an earlier unpublished build without the index fails verification.
+Preserve that database and its sidecars for inspection. Use a fresh private
+directory for a new development ledger. Opening a ledger never silently repairs
+a missing or altered index.
 
 Inventory lookup requires both identities, as in
 `store.lookup(Inventory, resource, environment)`. Two environments can
@@ -877,15 +978,59 @@ has no committed transition to observe. Handle the refusal at the calling
 boundary. Replaying a history must never emit a fresh transition for each
 previously committed change.
 
+### Observing committed job changes
+
+Task 2.2.2 provides durable history and read-only recovery. It emits no
+transition logs, metrics or traces. Lifecycle reporting is deferred to the
+callers that own submission (2.2.3) and worker supervision (2.2.4). Use the
+following boundaries when integrating those callers.
+
+- At submission, the transaction that creates the queued job and associates
+  its scoped key establishes the initial state. Report a new job only after
+  that commit. If the reply is lost, a matching retry returns the existing job
+  identity. A conflicting plan leaves history unchanged. Neither case creates a
+  second queued event.
+- At supervision, start the unit only after the job and attempt are durable.
+  After a lost start reply, reconcile the unit name and recorded invocation
+  identity before classifying the worker. A name match alone cannot establish
+  ownership. Use committed changes from `advance` for lifecycle reporting,
+  including interruption, reconciliation and indeterminate outcomes. A unit
+  exit alone cannot establish whether an external effect completed.
+
+A caller reporting a committed change should use the operation, job digest,
+applicable step and attempt digests, previous and new state, and phase. A
+refused transition or ledger error belongs at the caller as a bounded error
+category. A failed migration leaves the state unavailable to that reader. Keep
+identifiers out of metric labels. Use only bounded states or phases for counts.
+Never report raw inputs, evidence, credentials or exception text. A process can
+exit after commit but before reporting. Recover from the ledger even if a
+notification is missing.
+
 ### Internal job submission
 
-Use `khufu.application.submission.submit` for reservation and replay. The
-caller supplies the registered plan, the submitting descriptor's canonical path
-and a digest of the caller key. For example, both Episodic and Ghillie use
-`("run", "create")`, hashed as `run.create`. Their environment digests keep the
-key spaces independent. The manager evidence is a trusted input from the
-caller. Absent evidence or a mismatch in user or environment returns
-`USER_MANAGER_UNAVAILABLE` before storage access.
+The pure domain module `khufu.domain.submission` owns `Request`, `Manager`,
+`Decision`, `Receipt`, `Refusal` and `decide`. Given a request and the
+previously mapped plan or `None`, `decide` selects creation, replay or conflict
+without reading or writing storage. For a registered plan and a verified
+caller, use the application service as follows.
+
+```python
+from khufu.application.submission import submit
+from khufu.domain.submission import Manager, Request
+
+request = Request(plan, ("run", "create"), key_digest)
+expected = Manager(plan.environment, owner_uid)
+outcome = submit(store, request, expected, observed)
+```
+
+Pass `None` as `observed` when no manager probe result exists. Otherwise pass
+the independently observed `Manager`. The caller supplies the registered plan,
+the submitting descriptor's canonical path and a digest of the caller key. For
+example, both Episodic and Ghillie use `("run", "create")`, hashed as
+`run.create`. Their environment digests keep the key spaces independent. The
+manager evidence is a trusted input from the caller. Absent evidence or a
+mismatch in user or environment returns `USER_MANAGER_UNAVAILABLE` before
+storage access.
 
 A new receipt represents a committed queued job. An identical request returns
 the same job with `created=False`. The injected ledger provides
@@ -900,8 +1045,18 @@ use `khufu.cli.submission.acknowledgement` to encode a receipt as `accepted` and
 separately to determine its outcome. A changed plan yields
 `IDEMPOTENCY_CONFLICT` (exit 5). A busy writer returns retryable `LEDGER_BUSY`.
 A uniqueness collision without a resolvable winner returns `LEDGER_INTEGRITY`.
-Both storage failures use exit 7. The service performs no manager probe or
+A missing job or plan, or a job from another environment, returns
+`LEDGER_BROKEN_REFERENCE`. Other transaction failures return `LEDGER_FAILURE`.
+All four storage refusals use exit 7. The service performs no manager probe or
 dispatch and has no public command in this increment.
+
+For `LEDGER_BROKEN_REFERENCE`, stop retries and preserve the ledger. Open
+`read_ledger(directory)` privately. Use `lookup` to follow the `Idempotency`
+record by environment, scope and key digest, then the `Job` by its ID. Verify
+the environment before looking up the `Plan` by plan digest and environment.
+Report only the failure category. Keep paths, keys and record contents private.
+Use the task 1.3.3 logging adapter for supplementary diagnostics when
+available. The ledger remains the evidence for the reservation.
 
 ### Supervising a committed job
 
@@ -910,6 +1065,12 @@ The internal `khufu.application.supervision.supervise` service calls
 permits one start after the worker intent commits. A replay only inspects the
 deterministic unit. A crash before dispatch leaves an uncertain reservation.
 Never infer permission to launch from a missing service.
+
+Use `Worker.confirmed_loss` to distinguish evidence of loss from an uncertain
+service result. Keep manager calls outside writer transactions. Recheck the
+worker record and job state before applying an inspection. The existing denial
+flag survives a failed inspection, so replay can finish the failure path after
+confirming absence without starting another service.
 
 Version 3 adds the `workers` table to the existing ledger, preserving versions
 1 and 2 through additive migration. Back up the database before upgrading. Keep
@@ -988,6 +1149,13 @@ Observers use `observe` with a separate ledger connection. An expired wait
 returns `None` and leaves the worker untouched. For listing, pass the last
 digest from the previous page as `after` to `job_ids`. Each page holds at most
 100 job identities.
+
+Use the same `application.job_controls.Clock` for observer polling and
+finalizer waits. Inject a monotonic counter and sleeper together in tests. The
+console supplies the system clock. Resume returns a state before the caller
+opens a separate reader for optional waiting. Use `lifecycle.inspect_ownership`
+for pruning. An unavailable inspection and an observed orphan both prevent
+deletion, with different retry advice.
 
 Use `application.lifecycle` for explicit control requests. Cancellation records
 the request before calling the stop adapter. Resume checks the saved job and

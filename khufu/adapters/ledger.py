@@ -123,7 +123,7 @@ class _Store(SQLiteReader, ImageRecords, Ledger):
 
         Raises
         ------
-        LedgerError
+        LedgerReferenceError
             If storage cannot substantiate the mapping.
         """
         env = request.plan.environment
@@ -133,10 +133,10 @@ class _Store(SQLiteReader, ImageRecords, Ledger):
         job = self.lookup(model.Job, key.job)
         message = "broken submission reference"
         if job is None or job.environment != env:
-            raise model.LedgerError(message)
+            raise model.LedgerReferenceError(message)
         plan = self.lookup(model.Plan, job.plan, env)
         if plan is None:
-            raise model.LedgerError(message)
+            raise model.LedgerReferenceError(message)
         return job, plan
 
     @staticmethod
@@ -296,7 +296,12 @@ def _configure(db: sqlite3.Connection, store: _Store) -> None:
 
 @contextlib.contextmanager
 def _opening() -> cabc.Generator[None]:
-    """Translate setup failures before yielding control to the caller.
+    """Translate only setup failures before control passes to the caller.
+
+    Yields
+    ------
+    None
+        A bounded adapter-owned operation.
 
     Raises
     ------

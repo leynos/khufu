@@ -439,3 +439,77 @@ unset PYTHONPATH
 cd /
 timeout 15 "$out/.venv/bin/python" -I "$root/tests/protocol_wheel.py" </dev/null
 ```
+
+### Registry integration at d29b286
+
+PR #64 candidate `d29b286ab8bc8fd2f079c8e94c57e5715a608e86` integrated parent
+`9ffba4872c81f6a962b3e1796c8e3b015415e2c8`. The reported local gate sequence
+passed with 559 tests, workflow contracts, audit, Markdown and Mermaid checks.
+The audit excluded the unpublished local project. Hosted act-validation run
+52144098581 and lint-test run 52144098591 both passed.
+
+To resolve review 8126153188, repeat the isolated sequence above with a fresh
+`build/protocol-wheel-d29b286` output directory. The clean candidate produced
+`khufu_cli-0.1.0-py3-none-any.whl` with SHA-256
+`8c206de6abdcb04c08274d526308b5bf15d94be8b529184307b0b80fe1868aa1`. This
+independently rebuilt wheel matches the previous digest. The new CPython 3.14.7
+environment used the integrated lock. From outside the checkout, the isolated
+interpreter loaded the protocol from site-packages. The probe exited zero with
+closed stdin, verified both Episodic and Ghillie smoke parser bindings,
+rejected invalid input and verified generated help. These checks do not qualify
+live applications. The worktree remained clean until this evidence update.
+
+### Help after arguments on PR #64
+
+Review 5066767670 exposed a path lookup that included operands. At `88bcf41`
+the new controls produced five failures, including partial plan input in both
+output modes and duplicate help switches. Resolve the registered prefix first.
+For arguments preceding help, reuse the registry's generated Cyclopts leaf with
+required names cleared. Missing operation inputs are allowed, while a supplied
+flag still needs its value. Catching a missing argument alone could hide
+unknown flags and invalid choices. Only global controls can follow help. The
+original app still renders help and binds ordinary requests. After the
+delimiter, a help spelling remains a literal identifier.
+
+Raise the approved code and fixture allowance to 1610 lines to cover the
+generated partial binding, channel controls and installed probes. The measured
+delta against `9ffba48` is 1573 net lines. The focused protocol and registry
+suite passed 179 tests including four snapshots. Ruff, ty, Pylint, DF12 and
+duplication checks passed. Full gates remain pending.
+
+The isolated sequence above on staged tree
+`b0260dc2f3f86e381cb7fdffb196d4740ad7c279` produced wheel SHA-256
+`8d4ebe52fb78a04a73a815c9c458675009a58d8cb88277df9c6f2d81574f92c7`. The probe
+exited zero and verified both consumer smoke bindings, rejection of invalid
+input, and help for `app get episodic -h` and
+`plan create --app ghillie --help` without dispatch. An additional isolated
+`app get episodic --help` check confirmed the identifier stayed out of usage
+and the operation received no calls. This evidence covers parser behaviour.
+
+### CodeScene repair on PR #64
+
+The comparison of `9ffba48` with `3cb656f` flagged complexity 12 for
+`_help_path` and 10 for `_pipes`. Separate control recognition and switch
+position validation from the existing registered-prefix lookup. Keep the
+delimiter, assigned controls, rejected suffixes and partial binding rules
+unchanged. Check Episodic help in its own child assertion and retain the
+Ghillie check and invalid-input stream assertions.
+
+The protocol and registry selection passed 179 tests and four snapshots. Ruff
+and ty passed. Repeat with the current staged candidate using the following
+commands. The staged comparison takes one base because the index provides the
+other endpoint.
+
+```sh
+uv run --locked pytest -q tests/test_protocol*.py tests/test_command_registry.py tests/test_registry_validation.py
+cs check khufu/cli/protocol.py tests/protocol_wheel.py
+cs delta --staged --error-on-warnings 9ffba48
+```
+
+Both files scored 10.00. The staged delta reported no new issues. The code and
+fixture delta is 1,609 net lines against `9ffba48`, within the existing
+1,610-line allowance. The isolated wheel sequence above on source tree
+`063b3e84d68d253a6b55eb881fe308df886e04cf` produced wheel SHA-256
+`e48f7a8d4ae97485f5a8470a536c80e0aa4eb2c6edc2c1e14f0f18b51bf36c91`. The
+closed-input probe exited zero outside the checkout for both consumer bindings,
+invalid input and generated help. Full gates remain pending.

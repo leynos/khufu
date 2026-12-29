@@ -10,7 +10,6 @@ import pytest
 from khufu.adapters.ledger import ledger
 from khufu.application.jobs import recover
 from khufu.application.ledger import append
-from khufu.application.submission import submit
 from khufu.application.supervision import claim, finalize, supervise
 from khufu.domain.jobs import State
 from khufu.domain.ledger import Digest, Environment, Plan
@@ -197,18 +196,6 @@ def test_lost_finalizer(host: ManagerFixture, claimed: Attempt) -> None:
         assert not finalize(store, attempt, _ID, success), "Replaced missing fields"
 
 
-def test_replay_before_dispatch(host: ManagerFixture) -> None:
-    """A crash between receipt and dispatch does not authorize a second start."""
-    with ledger(host.path) as store:
-        receipt = submit(store, _REQUEST, _OWNER, _OWNER)
-        assert not isinstance(receipt, Refusal), "Reservation failed"
-        observed = Attempt(receipt.job.job)
-        host.calls.append(observed)
-        assert _launch(store, host) is Verdict.UNKNOWN, "Guessed outcome"
-        assert host.calls == [observed], "Replayed dispatch after crash"
-        assert store.worker(observed.job) is None, "Invented a service"
-
-
 def test_migration(host: ManagerFixture) -> None:
     """Preserve v2 rows across the additive migration and a second open."""
     with contextlib.closing(sqlite3.connect(host.path / "ledger.db")) as db:
@@ -351,26 +338,54 @@ def test_replacement_during_inspection(host: ManagerFixture, claimed: Attempt) -
         assert recover(store, claimed.job).state is State.RUNNING, "Stale interruption"
 
 
-def test_cancel_after_receipt_before_reservation(host: ManagerFixture) -> None:
-    """A fresh receipt cannot dispatch after a concurrent queued cancellation."""
-    from khufu.application import supervision
-    from khufu.application.lifecycle import cancel
+@pytest.mark.parametrize("recorded", [False, True])
+def test_claim_during_absence(host: ManagerFixture, *, recorded: bool) -> None:
+    """A claim between inspection and reconciliation invalidates prior absence."""
+    from khufu.domain.supervision import Worker
 
+    host.reply = Accepted(_ID) if recorded else Start.UNCERTAIN
+    host.seen = _ACTIVE if recorded else _ABSENT
     with ledger(host.path) as store:
-        receipt = submit(store, _REQUEST, _OWNER, _OWNER)
-        assert not isinstance(receipt, Refusal), "Expected durable submission"
-        assert receipt.created, "Replay would bypass reservation"
-        job = receipt.job.job
-        stop = mock.Mock()
-        with ledger(host.path) as writer:
-            assert cancel(writer, job, stop) is State.CANCELLED, "Not cancelled"
-        stop.assert_not_called()
-        # Resume the original caller at the return from its completed submit.
-        with mock.patch.object(supervision, "submit", return_value=receipt):
-            assert _launch(store, host) is Verdict.UNKNOWN, "Invented a service verdict"
-        assert not host.calls, "Dispatched a cancelled job"
-        assert store.worker(job) is None, "Reserved a worker after cancellation"
-        assert recover(store, job).state is State.CANCELLED, "Lost cancellation"
+        assert _launch(store, host) is Verdict.UNKNOWN, "Unexpected initial claim"
+        (attempt,) = host.calls
+
+        def delayed_absence(task: Attempt) -> Observation:
+            """Return the earlier observation only after a competing claim.
+
+            Returns
+            -------
+            Observation
+                Absence before dispatch or claim.
+            """
+            with ledger(host.path) as worker:
+                if not recorded:
+                    with worker.transaction():
+                        worker.save_worker(Worker(task, _ID))
+                assert claim(worker, task, _ID, _ACTIVE), "Competing claim failed"
+            return _ABSENT
+
+        with mock.patch.object(host, "inspect", side_effect=delayed_absence):
+            assert _launch(store, host) is Verdict.UNKNOWN, "Stale observation trusted"
+        assert store.history(attempt.job) == (State.RUNNING,), "Live job interrupted"
+
+
+def test_denial_without_inspection(host: ManagerFixture) -> None:
+    """Persist refusal before an unavailable inspection and reconcile on replay."""
+    host.reply = Start.DENIED
+    with (
+        ledger(host.path) as store,
+        mock.patch.object(host, "inspect", return_value=None),
+    ):
+        assert _launch(store, host) is Verdict.UNKNOWN, "Unavailable treated as absent"
+    (attempt,) = host.calls
+    with ledger(host.path) as reader:
+        host.seen = _ACTIVE
+        assert _launch(reader, host) is Verdict.ORPHAN, "Foreign service accepted"
+        assert not reader.history(attempt.job), "Foreign service caused a transition"
+        host.seen = _ABSENT
+        assert _launch(reader, host) is Verdict.DENIED, "Definite denial lost"
+        assert recover(reader, attempt.job).state is State.FAILED, "Denial unresolved"
+        assert len(host.calls) == 1, "Denied start retried"
 
 
 def test_foreground_replay(host: ManagerFixture) -> None:
