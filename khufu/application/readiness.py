@@ -3,6 +3,8 @@
 import typing as typ
 
 from khufu.application import jobs as history
+from khufu.application.diagnostics import Event
+from khufu.application.publication import publish_diagnostic
 from khufu.domain import bootstrap, jobs
 from khufu.domain import ledger as m
 from khufu.domain import submission as policy
@@ -10,6 +12,7 @@ from khufu.domain.submission import Request
 
 if typ.TYPE_CHECKING:
     from khufu.domain.environment import Creation
+    from khufu.ports.diagnostics import DiagnosticSink
     from khufu.ports.supervision import RetentionStore
 
 
@@ -75,6 +78,16 @@ def requires_readiness(job: m.Digest, pending: jobs.Intent) -> bool:
         True, for example, for an interrupted creation missing its request.
     """
     return pending.step == _step(job) or pending.observer == _OBSERVER
+
+
+def report_hold(sink: DiagnosticSink | None) -> None:
+    """Offer a committed hold, for example after an interrupted creation."""
+    if sink is not None:
+        fields: dict[str, object] = {
+            "phase": "reconciliation",
+            "outcome": "held_pending_readiness",
+        }
+        publish_diagnostic(None, Event("creation", fields), sink)
 
 
 def intent(job: m.Job, key: m.Digest) -> jobs.Intent:

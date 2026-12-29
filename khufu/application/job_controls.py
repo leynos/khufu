@@ -1,8 +1,7 @@
 """Coordinate execution and observation against existing durable job history.
 
-The observer never reserves the environment. The verified worker owns the
-mutation lock for its whole effect window and rechecks its durable identity
-after waiting, before handing control to the operation.
+Only the verified worker holds the mutation lock. It rechecks its identity
+after waiting and keeps the lock throughout the effect.
 """
 
 import contextlib
@@ -31,6 +30,7 @@ if typ.TYPE_CHECKING:
     from khufu.domain.image_receipts import ImageReceipt
     from khufu.domain.ledger import Digest
     from khufu.domain.supervision import Worker
+    from khufu.ports.diagnostics import DiagnosticSink
     from khufu.ports.ledger import LedgerReader
     from khufu.ports.mutation_lock import MutationLocks
     from khufu.ports.supervision import ControlStore
@@ -184,8 +184,8 @@ class Observers:
         cabc.Callable[[supervision.Attempt], supervision.Observation | None] | None
     ) = None
     observe: cabc.Callable[[jobs.Intent], jobs.Observation | None] | None = None
-
     image: cabc.Callable[[ImageReceipt], ImageReceipt | None] | None = None
+    sink: DiagnosticSink | None = None
 
     def gone(self, owner: Worker) -> bool:
         """Check for verified loss outside the writer transaction.
@@ -252,12 +252,15 @@ def reconcile(
     run = recover(store, job)
     if pending_archive(run):
         return run.state
-    changes = _observations(store, job, run, observers)
+    changes, held = _observations(store, job, run, observers)
     with store.transaction():
         current = recover(store, job)
         if current != run or store.worker(job) != owner:
             return current.state
-        return _settle(store, job, owner, _record_outcomes(store, job, run, changes))
+        state = _settle(store, job, owner, _record_outcomes(store, job, run, changes))
+    if held and state is State.INDETERMINATE:
+        readiness.report_hold(observers.sink)
+    return state
 
 
 type _Evidence = tuple[jobs.Observation, ImageReceipt | None]
@@ -265,28 +268,30 @@ type _Evidence = tuple[jobs.Observation, ImageReceipt | None]
 
 def _observations(
     store: ControlStore, job: Digest, run: jobs.Run, observers: Observers
-) -> list[_Evidence]:
+) -> tuple[list[_Evidence], bool]:
     """Collect typed observations without holding a SQLite writer reservation.
 
     Returns
     -------
-    list[_Evidence]
-        Evidence in original attempt order, limited to unresolved intents.
+    tuple[list[_Evidence], bool]
+        Ordered evidence and whether a creation still requires readiness.
     """
     changes: list[_Evidence] = []
+    held = False
     for attempt in run.attempts:
         if attempt.phase is not Phase.NEEDS_RECONCILIATION:
             continue
         intent = attempt.intent
         if readiness.requires_readiness(job, intent):
+            held = True
             continue
         prior = _pending_image(store, job, intent)
         # Discard receipts committed after the history read.
         if prior is not None and _history_changed(store, job, run):
-            return []
+            return [], False
         if evidence := _evidence(observers, intent, prior):
             changes.append(evidence)
-    return changes
+    return changes, held
 
 
 def _history_changed(store: ControlStore, job: Digest, run: jobs.Run) -> bool:
@@ -376,10 +381,7 @@ def _record_outcomes(
 
 
 def _settle(
-    store: ControlStore,
-    job: Digest,
-    owner: Worker | None,
-    run: jobs.Run,
+    store: ControlStore, job: Digest, owner: Worker | None, run: jobs.Run
 ) -> State:
     """Record the final decision in the same reservation as the evidence.
 

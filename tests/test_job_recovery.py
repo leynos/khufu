@@ -92,11 +92,12 @@ def test_observed_resume(
         assert state is State.INTERRUPTED, "Lost external effect"
         assert store.cancelling(JOB), "Cancellation forgotten before recovery"
         observer = mock.Mock(return_value=observed(result))
+        sink = mock.Mock()
+        checks = Observers(lambda _: _ABSENT, observer, sink=sink)
         for _ in range(2):
-            assert (
-                resume(store, running, observers=Observers(lambda _: _ABSENT, observer))
-                is expected
-            ), "Recovery not durable"
+            actual = resume(store, running, observers=checks)
+            assert actual is expected, "Wrong recovery"
+        sink.emit.assert_not_called()
         observer.assert_called_once_with(intent)
         assert not store.cancelling(JOB), "Leaked attempt cancellation"
         assert recover(store, JOB).attempts[0].outcome == observed(result), (

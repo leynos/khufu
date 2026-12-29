@@ -1,7 +1,7 @@
 # 2.2.5. Keep interrupted creation pending without readiness
 
-Status: Hosted checks passed on `52ab4d4`. Address the observability warning,
-renew review and repeat qualification after landing.
+Status: The observability amendment passed local and installed checks. Hosted
+and formal review and qualification after landing remain separate gates.
 
 ## Purpose / big picture
 
@@ -242,17 +242,49 @@ commits. This is the only additional effect. A hold moves an interrupted
 attempt to `INDETERMINATE`. It cannot prove readiness. Operators must
 investigate the original attempt before taking further action.
 
-- [ ] Extend the existing reconciliation coverage before changing the service.
+- [x] Extend the existing reconciliation coverage before changing the service.
   Run `uv run --locked pytest -q tests/test_creation_reconciliation.py`.
   Require one publication attempt for a newly committed hold with either or
   both reserved markers. Replay, rollback and ordinary deployment stay silent.
-- [ ] Pass the optional sink through the observer context. Publish a fixed
+- [x] Pass the optional sink through the observer context. Publish a fixed
   `creation` event for reconciliation with outcome `held_pending_readiness`.
   Check the complete serialized event and exclude all job and attempt
   identifiers. A refusing or throwing sink must preserve the outcome and
   durable evidence. Never call the generic observer for this hold.
-- [ ] Document the operator boundary and actual wiring. Do not promise
+- [x] Document the operator boundary and actual wiring. Do not promise
   delivery across crashes or add a new public output channel. Remove and
   duplicate the publication in isolated controls and require both to fail.
-  Repeat the nine gates and installed checks above. Revert this increment
+- [x] Repeat the nine gates and installed checks above. Revert this increment
   independently if diagnostics interfere with reconciliation.
+
+On `1931808`, the nine new or extended reconciliation cases first failed
+because the observer context lacked the sink. With only that field added, eight
+hold cases failed at the missing notification and rollback stayed silent. The
+final implementation passed all nine. A separate reader in the handler saw the
+committed `INDETERMINATE` state even when the handler rejected the offer or
+raised. Repeating resume did not add a notification.
+
+The following focused selection passed another 77 cases, including ordinary
+deployments, which retained their observation and emitted no creation event.
+
+```sh
+uv run --locked pytest -q tests/test_creation_sequences.py tests/test_creation_diagnostics.py \
+  tests/test_creation_readiness.py tests/test_job_recovery.py tests/test_control_boundaries.py --tb=line
+```
+
+In an isolated export, remove the `readiness.report_hold` call, repeat it
+twice, then move it inside the writer in three separate trials. Each trial
+failed all eight hold cases. The failures reported zero calls, two calls and a
+still-reconciling ledger respectively. The lease records the controls in
+`creationdiag.CIbjKQ3P/mutate.py`, `missing`, `duplicate` and `early`. Scoped
+Ruff and ty checks passed. CodeScene scored each changed Python file 10. The
+library caller owns the optional sink. No CLI channel was added.
+
+All nine gates exited zero on the amendment staged at `8f97438b` over
+`1931808`, including 2,501 tests and eleven snapshots. Only guide and plan
+formatting changed during the gates. Repeating the installed selection above in
+`installed225.XfFdJt2K` passed 295 tests with two snapshots and zero skips. All
+118 installed Python modules matched the export. The wheel SHA-256 was
+`75771c956ed8bd7dd665b0bc01cd25b1c376b030dcb4ac15d3c18a6bbb4e1d89`. The lease
+retains the receipt and JUnit results. The private source export and
+installation were removed.
