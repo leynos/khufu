@@ -1,6 +1,6 @@
 # 1.4.1. Generate Cyclopts registration from command descriptors
 
-Status: Local and hosted gates passed for the 9ffba48 increment. Formal review
+Status: Local and hosted gates passed for the 75def28 increment. Formal review
 and integration after PR #60 lands remain open.
 
 ## Purpose
@@ -385,3 +385,16 @@ Hosted
 head. PR #60 has since advanced. Require its merge first, then verify the
 landed base, integrated head, local gates, required hosted checks and formal
 review before merging this increment.
+
+### Requalification against the import boundary revision
+
+Head `75def282cca99d94736b165f40b31847f9e381f5` integrates parent
+`0675b299f879a721eaedbc3262102650b0702e4c`. Both guide sections survived
+conflict resolution. All nine local gates passed on tree
+`0b0c13b8bfc1c2e7836961dcc4d28a0096af3642`, including 524 tests, one snapshot
+and 145 boundary checks. Audit excluded the unpublished local package.
+[Hosted tests](https://github.com/leynos/khufu/actions/runs/52506002577) and
+[workflow validation](https://github.com/leynos/khufu/actions/runs/52506002823)
+passed. CodeScene found no issues against this parent. Approval 6543698583
+covered the earlier head `17599a7`. Repeat qualification and obtain current
+review after #60 lands.
