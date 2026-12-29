@@ -71,7 +71,7 @@ class ArchiveJournal:
             For example, a newer service attempt has superseded this worker.
         """
         worker = self.store.worker(self.job)
-        if worker is None:
+        if worker is None or not job_controls.is_supervised(self.store, self.job):
             raise jobs.TransitionError
         if any((
             not self.owner.invocation,
@@ -208,13 +208,42 @@ def recover_cleanup(
     owner = store.worker(archive.job)
     if job is None or owner is None:
         return False
+    if not job_controls.is_supervised(store, archive.job):
+        return False
     if not lost.checks.gone(owner):
+        return False
+    if not job_controls.is_supervised(store, archive.job):
         return False
     with worker.locks.hold(job.environment, worker.timeout):
         resolved = _locked_recovery(journal, archive, owner)
     if resolved is Reason.CLEANUP_UNRESOLVED:
         image_diagnostics.report(lost.checks.sink, Reason.CLEANUP_UNRESOLVED, owner)
     return resolved is True
+
+
+def _begin_recovery(
+    journal: ArchiveJournal, archive: Transfer, owner: Worker
+) -> tuple[jobs.Run, jobs.Attempt] | None:
+    """Recheck ownership and resume the exact interrupted attempt atomically.
+
+    Returns
+    -------
+    tuple[jobs.Run, jobs.Attempt] | None
+        The current history and attempt, or None for an ineligible replay.
+    """
+    store = journal.store
+    with store.transaction():
+        if not job_controls.is_supervised(store, archive.job):
+            return None
+        run = journal.verify()
+        if store.worker(archive.job) != owner:
+            return None
+        attempt = run.latest(journal.step)
+        if attempt is None:
+            return None
+        if run.state is jobs.State.INTERRUPTED:
+            run = record_change(store, archive.job, run, jobs.State.RECONCILING)
+    return run, attempt
 
 
 def _locked_recovery(
@@ -227,16 +256,10 @@ def _locked_recovery(
     bool | Reason
         A reason only when a verified pending attempt failed to settle.
     """
-    store = journal.store
-    with store.transaction():
-        run = journal.verify()
-        if store.worker(archive.job) != owner:
-            return False
-        attempt = run.latest(journal.step)
-        if attempt is None:
-            return False
-        if run.state is jobs.State.INTERRUPTED:
-            run = record_change(store, archive.job, run, jobs.State.RECONCILING)
+    current = _begin_recovery(journal, archive, owner)
+    if current is None:
+        return False
+    run, attempt = current
     if attempt.outcome:
         return attempt.outcome.result is jobs.Result.SUCCESS
     if run.state not in {jobs.State.RUNNING, jobs.State.RECONCILING}:

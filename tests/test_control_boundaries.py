@@ -15,7 +15,7 @@ from khufu.application.supervision import claim
 from khufu.domain.jobs import TransitionError
 from khufu.domain.ledger import Digest, Job, LedgerError
 from khufu.domain.supervision import Attempt, Stop, Worker
-from tests.job_fixture import JOB, STEP, enqueue
+from tests.job_fixture import JOB, STEP, enqueue, enqueue_supervised
 from tests.rejected_effect import assert_rejected
 from tests.service_fixture import active_service
 
@@ -35,7 +35,7 @@ def owner(tmp_path: Path) -> Worker:
     attempt = Attempt(JOB)
     invocation = "e" * 32
     with ledger(tmp_path) as store:
-        enqueue(store)
+        enqueue_supervised(store)
         with store.transaction():
             store.save_worker(Worker(attempt, invocation))
         seen = active_service(invocation)
