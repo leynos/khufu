@@ -1,7 +1,7 @@
 # 1.4.5. Persist host profiles and explain effective settings
 
 PR #70 integrated #67 at `90e6b98`. Local and hosted verification passed at
-`e07ab41`. Formal review and qualification after landing remain open.
+`1275e7a`. Formal review and qualification after landing remain open.
 
 ## Purpose and conformance basis
 
@@ -900,3 +900,8 @@ In an isolated export of the revised index, the same mutation failed
 `uv run --locked pytest -q tests/test_profiles.py --tb=short`. Scoped Ruff
 formatting, lint and ty passed. This adds one net test line. Repeat integrated
 qualification after #65 and #67 land.
+
+The repaired test at `1275e7a` passed all nine gates with 970 tests, both
+hosted workflows and CodeScene. The earlier focused run covered 58 profile
+cases. The missing open flag was detected only by the revised control. Repeat
+qualification after the open predecessors land.
