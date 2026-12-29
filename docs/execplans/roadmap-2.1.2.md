@@ -1061,3 +1061,91 @@ uv run --locked --with slipcover==1.1.0 python -m slipcover --branch --xml \
   --out build/check80b.xml -m pytest -n 1 tests/test_creation_recovery.py \
   tests/test_identity_codec.py tests/test_bootstrap.py --tb=short -q
 ```
+
+## EP-M2b2. Bind a create observation to the supervised invocation
+
+The 29 December 2026 review of `f41b5b5` (assessment 8177715416) leaves request
+reconstruction, worker dispatch, origin, authenticated readiness and cleanup
+open. The codec passed all nine gates and 1,900 tests. A coverage overlay timed
+out in the installed protocol helper. With coverage tools installed into a
+separate locked environment the unchanged helper passed in 8.21 seconds. The
+full isolated run passed 1,900 tests and covered 18,262 of 18,796 lines. Both
+hosted checks passed.
+
+### Evidence and decision
+
+The [kind v0.32.0 Podman provider][kind-run] invokes Podman with a run
+operation and does not return a container ID to Khufu. The
+[Podman 5.8.2 event fields][podman-create] include type, action and object ID.
+The [system journal][journal-fields] supplies trusted process metadata. The
+payload alone cannot prove which process emitted it. Treat this as a
+conditional observation on a qualified host under the existing cooperating
+worker model. Do not change host configuration, enable more verbose logging or
+accept untrusted client-provided journal data.
+
+On the rootless host, `podman info --format '{{.Host.EventLogger}}'` returned
+`journald`. A private probe started two unique transient user units with
+delegation. Each ran a single detached Podman container from the local BusyBox
+image `aaef90e06523` with networking disabled, no pulls and a one-second sleep.
+Each complete container ID independently matched one create event, its unit,
+invocation, UID and executable. Swapping the invocations failed both
+comparisons. A separate create-only pair lacked the executable for one event.
+The strict check refused that case. All four containers were removed by full ID
+and absence verified. The lease retains `origin80.juTt4lCi` and
+`origin80.71rgtsmb` with the commands and results. This proves neither reliable
+journal delivery nor attribution through kind.
+
+[kind-run]: https://raw.githubusercontent.com/kubernetes-sigs/kind/v0.32.0/pkg/cluster/internal/providers/podman/provision.go
+[podman-create]: https://docs.podman.io/en/v5.8.2/markdown/podman-events.1.html
+[journal-fields]: https://www.freedesktop.org/software/systemd/man/latest/systemd.journal-fields.html
+
+### Reviewed contract and limits
+
+Implement the bounded adapter decoder first. It receives a private selected
+journal projection and independently established expected values. Check the
+exact UID, executable, user unit, current non-zero invocation, container create
+action and full lowercase container ID against the independently inspected
+node. Decline missing executable evidence even though one probe did not supply
+it. The failure reduces availability without authorizing the wrong resource.
+Neither a name nor matching labels nor a pair of namespace UIDs can replace
+this check. Do not return an authenticated origin or infer prior absence from a
+decoded event alone.
+
+The abstract model is a bounded sequence of creation events after a cursor
+taken immediately before the single supervised operation. Accept exactly one
+well-formed matching item. Any extra create, mismatch, malformed projection,
+timeout, lost cursor or truncation preserves uncertainty. The adapter owns
+journal field spelling and JSON. Keep the existing domain `Origin` and
+`confirm_agreement` as the only bootstrap contract. Reject duplicate keys,
+multi-valued fields and raw message payloads. Bound bytes before parsing. Do
+not log event contents, credentials or command output.
+
+The subsequent live reader must select only required fields and every container
+create for that invocation within the window, without filtering away a
+conflicting ID. It must establish cursor continuity, capture a complete bounded
+window and refuse missing evidence. Only a locked worker with confirmed prior
+absence, independent full-ID inspection and matching backend may combine this
+with live identity checks. Recheck the worker inside the readiness transaction
+without external I/O. No new ledger version, public command, cleanup, host
+mutation or production dispatch belongs in the decoder checkpoint. Reconcile
+the shared migration order with PRs 86 and 88 before implementing storage.
+
+### Verification and rollback
+
+Use pytest and Hypothesis to vary each field independently, including
+cross-invocation, missing executable, duplicate and oversized observations,
+same-name foreign nodes, false prior absence and altered IDs. Remove the
+invocation check and then the extra-event guard in isolated copies and require
+the corresponding tests to fail. The reader checkpoint will need CmdMox argv
+and process controls, cursor-loss and real service probes. Only a separate
+installed kind test can qualify integration.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_creation_origin.py tests/test_bootstrap.py
+```
+
+Run the nine standard gates before publication. The lead approves three more
+non-plan files and 390 net Python lines for the decoder and tests, taking the
+cumulative ceiling to 29 files and 3,390 lines. Record the adapter reuse
+boundary in the developer guide. Revert the decoder and tests together if the
+contract fails. No database or host rollback applies.
