@@ -205,7 +205,9 @@ def test_invalid_document(record: bytes, profiles: Profiles, tmp_path: Path) -> 
 def test_unsafe_storage(kind: str, profiles: Profiles, tmp_path: Path) -> None:
     """Refuse path substitutions and special files without touching a sentinel."""
     sentinel = tmp_path / "sentinel"
-    sentinel.write_bytes(b"untouched")
+    document = b'{"version":1,"profiles":{"episodic":{"cpu":2}}}'
+    sentinel.write_bytes(document)
+    sentinel.chmod(0o600)
     root = tmp_path / "khufu"
     if kind == "directory":
         root.symlink_to(tmp_path)
@@ -217,14 +219,13 @@ def test_unsafe_storage(kind: str, profiles: Profiles, tmp_path: Path) -> None:
         elif kind == "file":
             path.symlink_to(sentinel)
         elif kind == "hardlink":
-            sentinel.chmod(0o600)
             path.hardlink_to(sentinel)
         else:
-            path.touch()
+            path.write_bytes(document)
             path.chmod(0o644)
     with pytest.raises(UnsafeStorageError):
         _create_empty(profiles)
-    assert sentinel.read_bytes() == b"untouched", "Sentinel changed"
+    assert sentinel.read_bytes() == document, "Sentinel changed"
 
 
 @pytest.mark.parametrize("index", range(6))

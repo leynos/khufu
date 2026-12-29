@@ -885,3 +885,18 @@ directory override, passed 970 cases. Logs for the first four targets use
 [CI](https://github.com/leynos/khufu/actions/runs/52520861294) and
 [Act Validation](https://github.com/leynos/khufu/actions/runs/52520861316)
 passed. Requalify after the predecessors land.
+
+### Profile link refusal control
+
+Review 8185781868 identified that invalid JSON could mask a followed file link.
+Removing only `O_NOFOLLOW` in `_open_snapshot` from an isolated export of
+`cdee948` still passed `test_unsafe_storage[file]`. The revised control uses a
+valid Episodic profile with mode `0600` and verifies unchanged bytes. The
+hard-link and public-mode cases also use valid input.
+
+In an isolated export of the revised index, the same mutation failed
+`test_unsafe_storage[file]` because the write no longer raised
+`UnsafeStorageError`. The unmodified adapter passed all 58 cases with
+`uv run --locked pytest -q tests/test_profiles.py --tb=short`. Scoped Ruff
+formatting, lint and ty passed. This adds one net test line. Repeat integrated
+qualification after #65 and #67 land.
