@@ -1,8 +1,9 @@
 # 1.4.5. Persist host profiles and explain effective settings
 
-Status: PR #70 passed all nine local gates with 733 tests at `d748543`. Both
-hosted workflows passed on merge `fa826e1`. Reconcile both predecessors after
-PRs #65 and #67 land. Final verification and formal review remain open.
+PR #70 passed all nine local gates with 739 tests and seven snapshots for
+revision `33109b0` on `3715843`. Both hosted workflows passed. Reconcile the
+landed revisions of PRs #65 and #67 before final qualification. The
+documentation review and formal review remain open.
 
 ## Purpose and conformance basis
 
@@ -827,8 +828,9 @@ Integrated predecessor `37158433daeb3225b35f57d70830227ebdb23a4e`. Resolved the
 conflict in design §10.5 by retaining the validated inventory boundary, skill
 error handling and capability limits together with profile pagination. The
 merge changed documentation alone. The following focused run passed 167 tests
-and two snapshots in 28.14 seconds. See `/tmp/r70-3715843-focused.out`. Fresh
-integrated gates and hosted checks remain outstanding.
+and two snapshots in 28.14 seconds. See `/tmp/r70-3715843-focused.out`. The
+subsequent revision `33109b0` documented the module responsibilities and passed
+the integrated gates and hosted checks recorded above.
 
 ```sh
 .venv/bin/python -m pytest -q tests/test_agent_context.py \
