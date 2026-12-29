@@ -7,13 +7,13 @@ current.
 
 Status: IN PROGRESS. The installed supervised adapter reproduced the warm
 Episodic build, the pristine Ghillie failure and the repaired Ghillie build.
-All nine gates passed with 1,791 tests and ten snapshots. At `f4525d8`,
-[hosted lint and tests](https://github.com/leynos/khufu/actions/runs/52508348240)
+All nine gates passed with 1,795 tests and ten snapshots. At `4214313`,
+[hosted lint and tests](https://github.com/leynos/khufu/actions/runs/52516621570)
 and
-[workflow validation](https://github.com/leynos/khufu/actions/runs/52508348123)
-passed. The explicit isolated wheel test built two minimal offline contexts
-using the direct freeze path. Separate tests cover supervised staging. Cold
-builds and qualification after the predecessor lands remain open.
+[workflow validation](https://github.com/leynos/khufu/actions/runs/52516621544)
+passed. The earlier explicit isolated wheel test built two minimal offline
+contexts using the direct freeze path. Separate tests cover supervised staging.
+Cold builds and qualification after the predecessor lands remain open.
 
 Branch: `roadmap-2.3.1`
 
@@ -2114,3 +2114,12 @@ witness. A committed insert must trip it and remain visible afterwards. Run
 `uv run --locked pytest -q tests/test_image_{observer,ignore_properties}.py`
 and all nine gates. All four focused cases passed. Keep the hosted threshold
 unchanged. Roll back both test changes together if the control is unreliable.
+
+The initial lint rejected a multi-statement exception assertion. Moving the
+independent commit to a single helper fixed the assertion. Two runners then
+overlapped and wrote to the same logs. Discard both runs. A single runner
+repeated all nine gates in order on tree
+`903f7053bb3fdd1a5b91a7282adebee8af277e2f`. Each exited zero. The test gate
+passed 1,795 cases and ten snapshots with one worker in 193.69 seconds. The
+clean logs use `/tmp/<gate>-khufu-roadmap-2.3.1-903f7053-clean.out`. Both
+hosted checks linked above passed on `4214313`. Recheck after #82 lands.
