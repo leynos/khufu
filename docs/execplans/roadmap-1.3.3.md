@@ -481,6 +481,34 @@ suffix alone in independent exports. Require failures and repeat the nine gates
 and hosted checks. On failure withhold publication, never resume with an
 unverified alias.
 
+### Alias verification after `60ac3c0`
+
+The initial handler run failed all ten new cases, including assessment
+8190091859's route collision. With only `#2` registered, the two masked route
+keys now retain both values using the base and `#3`. Check the worker input and
+both streams. The next control exposed a literal match starting in the last
+lowercase digit of an escape. Compare raw views as well as normalized ones. An
+additional case separates ordinary decoding from plus decoding.
+
+The first exhaustion test missed a 65-attempt mutation because a shorter
+registration also blocked the next number. Reserve 2 through 65 and block 66
+through 129 instead. Candidate 130 would succeed if reached. With only 63
+unsafe candidates the last permissible attempt succeeds. With 64 or a prefix
+blocking all suffixes, the sink receives no call and the original outcome
+survives.
+
+In isolated exports, removing the guard failed twelve cases. Checking the
+suffix alone failed nine. Removing literal, normalized, ordinary decoded or
+plus decoded checks individually failed their respective controls. Changing the
+limit to 63 or 65 failed the corresponding boundary test. Restoration passed
+all 20 fidelity tests. See `dr133.9vvg27ah/alias-mutants.log`.
+
+The focused command `uv run --locked pytest tests/test_diagnostic*.py -q`
+passed 87 tests with tracebacks disabled. Ruff, ty, both Pylint passes and
+pinned duplication passed. CodeScene scored both Python modules 10.00. Against
+`0675b29` the delta uses 1,353 net code and fixture lines and 43 documentation
+lines. Repeat full gates and hosted checks before publication.
+
 [^1]: <https://github.com/leynos/khufu/actions/runs/52143715311>
 [^2]: <https://github.com/leynos/khufu/actions/runs/52143715296>
 [^3]: <https://github.com/leynos/khufu/actions/runs/52508572070>

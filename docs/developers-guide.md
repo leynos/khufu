@@ -436,7 +436,12 @@ All other fields retain their encounter order within each object. When keys
 collide after masking, literal keys keep their values. The serializer reserves
 every sanitized name before adding numbered suffixes starting at `#2`. For
 example, a literal `[redacted]#2` makes the next collision use `[redacted]#3`.
-Aliases never include the original credential as a suffix.
+Check the complete alias against registered forms, including matches across the
+join. Compare literal and normalized percent escapes before and after ordinary
+and plus decoding. Skip reserved names without using the safety budget. After
+64 unsafe candidates for one collision, serialization raises a fixed
+`ValueError`. Publication then preserves the original outcome and reports
+rejection without calling the sink.
 
 Serialize access and call `close()` in a finally block. The adapter flushes,
 detaches and closes its own stderr handler. A successful enqueue cannot prove

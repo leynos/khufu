@@ -148,7 +148,51 @@ def _contains_encoded(result: str, forms: list[str]) -> bool:
     return any(form in text for text in decoded for form in forms)
 
 
-def _field_names(entries: list[tuple[str, bool, object]]) -> cabc.Iterator[str]:
+def _unsafe_alias(alias: str, forms: list[str]) -> bool:
+    """Check across the join between a sanitized key and a generated suffix.
+
+    Returns
+    -------
+    bool
+        Whether a registered spelling would reappear in any supported view.
+    """
+    views = (alias, urls.unquote(alias), urls.unquote_plus(alias))
+    if any(form in view for form in forms for view in views):
+        return True
+    normalized = tuple(_normalize_escapes(view) for view in views)
+    return any(
+        _normalize_escapes(form) in view for form in forms for view in normalized
+    )
+
+
+def _next_alias(
+    name: str, number: int, reserved: set[str], forms: list[str]
+) -> tuple[str, int]:
+    """Skip occupied names independently of the unsafe candidate limit.
+
+    Returns
+    -------
+    tuple[str, int]
+        The safe alias and the next number for this name.
+
+    Raises
+    ------
+    ValueError
+        If every attempt would disclose a registered spelling.
+    """
+    for _ in range(64):
+        while (alias := f"{name}#{number}") in reserved:
+            number += 1
+        number += 1
+        if not _unsafe_alias(alias, forms):
+            return alias, number
+    msg = "No safe diagnostic alias"
+    raise ValueError(msg)
+
+
+def _field_names(
+    entries: list[tuple[str, bool, object]], forms: list[str]
+) -> cabc.Iterator[str]:
     """Reserve literal keys and allocate aliases in encounter order.
 
     Yields
@@ -165,10 +209,7 @@ def _field_names(entries: list[tuple[str, bool, object]]) -> cabc.Iterator[str]:
             claimed.add(name)
             yield name
             continue
-        number = numbers.get(name, 2)
-        while (alias := f"{name}#{number}") in reserved:
-            number += 1
-        numbers[name] = number + 1
+        alias, numbers[name] = _next_alias(name, numbers.get(name, 2), reserved, forms)
         reserved.add(alias)
         yield alias
 
@@ -198,7 +239,9 @@ def _fields(
             entries.append((name, name == key, child))
     return {
         name: _clean(child, forms)
-        for name, (_, _, child) in zip(_field_names(entries), entries, strict=True)
+        for name, (_, _, child) in zip(
+            _field_names(entries, forms), entries, strict=True
+        )
     }
 
 
