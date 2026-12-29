@@ -105,6 +105,7 @@ IMAGES = (
     " CHECK(phase='failed' OR exit_code IS NULL),"
     " CHECK((phase='succeeded')=(identity IS NOT NULL))) STRICT"
 )
+ARTEFACT_INDEX = "CREATE INDEX artefacts_by_event ON artefacts(event,digest)"
 HISTORY_VERSION = 2
 WORKERS = (
     "CREATE TABLE workers (job BLOB NOT NULL REFERENCES jobs,"
@@ -117,6 +118,31 @@ WORKERS = (
     " CHECK(NOT finalized OR invocation IS NOT NULL),"
     " PRIMARY KEY(job,attempt)) STRICT"
 )
+
+
+def _expected_schema(version: int, extension: tuple[str, ...]) -> set[str]:
+    """Collect declarations for one recorded version, including its indexes.
+
+    Returns
+    -------
+    set[str]
+        Exact schema statements, for example an empty set for version zero.
+    """
+    expected = set(map(_Table.ddl, TABLES.values())) if version else set()
+    if version:
+        expected.add(ARTEFACT_INDEX)
+    if version >= HISTORY_VERSION:
+        expected.update(extension)
+    additions = {
+        WORKER_VERSION: (WORKERS,),
+        EVENT_VERSION: (WORKER_EVENTS,),
+        CONTROL_VERSION: CONTROLS,
+        CURRENT_VERSION: (IMAGES,),
+    }
+    for since, declarations in additions.items():
+        if version >= since:
+            expected.update(declarations)
+    return expected
 
 
 def verify(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
@@ -137,19 +163,16 @@ def verify(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
         row[0]
         for row in db.execute("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL")
     }
-    expected = set(map(_Table.ddl, TABLES.values())) if version else set()
-    if version >= HISTORY_VERSION:
-        expected.update(extension)
-    additions = {
-        WORKER_VERSION: (WORKERS,),
-        EVENT_VERSION: (WORKER_EVENTS,),
-        CONTROL_VERSION: CONTROLS,
-        CURRENT_VERSION: (IMAGES,),
+    supported = {
+        0,
+        1,
+        HISTORY_VERSION,
+        WORKER_VERSION,
+        EVENT_VERSION,
+        CONTROL_VERSION,
+        CURRENT_VERSION,
     }
-    for since, declarations in additions.items():
-        if version >= since:
-            expected.update(declarations)
-    if version not in {0, 1, HISTORY_VERSION, *additions} or actual != expected:
+    if version not in supported or actual != _expected_schema(version, extension):
         message = "unsupported ledger schema"
         raise model.LedgerError(message)
     return version

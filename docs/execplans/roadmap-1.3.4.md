@@ -1,6 +1,7 @@
 # 1.3.4. Build approved command vectors with cuprum
 
-Status: IMPLEMENTED. Review corrections in progress. PR #60 remains open.
+Status: Local and hosted gates passed for the 7f8671f increment. Formal review
+and integration after PR #60 lands remain open.
 
 ## Purpose
 
@@ -44,8 +45,8 @@ deployment, logging, cancellation or release claims.
 
 ## Tolerances (exception triggers)
 
-Measure staged additions minus deletions against `529931e` with
-`git diff --cached --numstat 529931e`. Exclude ExecPlans. Allow 480 code lines.
+Measure staged additions minus deletions against `d2ac7a2` with
+`git diff --cached --numstat d2ac7a2`. Exclude ExecPlans. Allow 480 code lines.
 The original 420 left one line after integration. The review identified two
 missing verification obligations. Retain the 419 lines and allow 20 for the
 Episodic release vector, 30 for generated invalid names and 11 contingency.
@@ -239,3 +240,24 @@ guard failed all three targeted tests. The unmodified suite passed all 35
 focused cases. Sharing the conflicting ambient config setup resolved the pinned
 duplication check. The revised code and test delta is 479 of 480 lines. The
 integrated parent remains a merge prerequisite.
+
+### Integration with the lockfile correction
+
+The combination of `23f94bd` and `d2ac7a2` passed all nine local gates,
+including 428 tests. The audit excluded the unpublished package.
+
+Against the integrated parent `d2ac7a2`, the net change excluding this plan is
+479 lines of implementation and tests, 27 lines of documentation and zero
+configuration lines. Use the reviewed parent for measurements until the stack
+is integrated again.
+
+### Hosted verification at `7f8671f`
+
+The assessed head was `7f8671f165b45ee93e39c3e40ed33a27cc13fd2f` against
+`d2ac7a214064dac583ff5890de0b99d4f6a4581c`. The local suite passed 428 tests.
+Hosted
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52142999056) and
+[CI](https://github.com/leynos/khufu/actions/runs/52142999046) passed on that
+head. PR #60 has since advanced. Require its merge first, then verify the
+landed base, integrated head, local gates, required hosted checks and formal
+review before merging this increment.

@@ -210,3 +210,31 @@ def pending_archive(run: Run) -> bool:
         and item.intent.attempt == archive_attempt(item.intent.step)
         for item in run.attempts
     )
+
+
+def _failed(run: Run) -> bool:
+    """Check only the latest outcome of each step, excluding superseded failures.
+
+    Returns
+    -------
+    bool
+        Whether a current step failed definitively.
+    """
+    latest = {item.intent.step: item.outcome for item in run.attempts}
+    return any(item and item.result is Result.FAILURE for item in latest.values())
+
+
+def interrupted_outcome(run: Run, stop_result: str | None) -> State:
+    """Choose a safe terminal result when no executor can continue the job.
+
+    Returns
+    -------
+    State
+        For example, an unresolved attempt stays indeterminate even when
+        a timeout ended the worker.
+    """
+    if any(item.phase is Phase.NEEDS_RECONCILIATION for item in run.attempts):
+        return State.INDETERMINATE
+    if stop_result in {"signal", "exit-code", "timeout"}:
+        return State.FAILED
+    return State.FAILED if _failed(run) else State.INDETERMINATE

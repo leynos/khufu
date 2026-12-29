@@ -33,8 +33,12 @@ def _invoke(
     """
     out = io.StringIO()
     err = io.StringIO()
-    status = invoke(args, lambda _: outcome, stdout=out, stderr=err)
+    observer = mock.Mock()
+    context = Invocation(lambda _: outcome, report_error=observer)
+    status = invoke(args, context, stdout=out, stderr=err)
     assert status == expected, "Unexpected exit"
+    if expected != Exit.INTERNAL:
+        observer.assert_not_called()
     selected, other = (err, out) if status else (out, err)
     assert not other.getvalue(), "Mixed result and error streams"
     wire = selected.getvalue()

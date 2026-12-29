@@ -1298,3 +1298,56 @@ variable limit left all 16 recovery checks green. Focused Ruff, ty, Pylint and
 CodeScene delta checks passed. Net changes against `98d2119` are 2,798 Python
 lines and 154 guide and design lines. Repeat full gates, installed consumer
 qualification and review before closing this task.
+
+## Reconcile a competing receipt and reject ambiguous paths
+
+Assessment 8175541611 identified two defects at `958489e`. Both new tests
+failed before repair. The recursive pattern `**/foo` let the freezer omit a
+file below a directory named `line` followed by a newline and `break`. A direct
+rootless Podman 5.8.2 build with that rule, `FROM scratch` and `COPY . /`
+included the file. The exported container from image
+`195e0e2467570548095c7cf5db7a248be78327890f78804f3bce1788a9fd1e00` contained
+the literal newline path. The probe used `--network=none`, `--pull=never` and
+`--no-cache`. After comparing the unique tag with the ID file, remove the
+created container and the tag with `image rm --no-prune`. Both removals
+succeeded and the tag was absent. Staging now refuses newline paths before
+invoking the builder. The earlier real consumer witnesses do not establish
+installed qualification of this revision.
+
+The second test commits a failed receipt and outcome on another connection
+between history and receipt reads. The stale observer ran before repair.
+Recheck the history before offering an image receipt to the observer and retain
+the final check under the writer reservation. This keeps callbacks outside
+transactions. The test verifies the competing commit happened, the stale
+callback was never called and the failed receipt survived.
+
+The preceding focused command passed 125 tests. After extracting the history
+check, all 18 recovery tests passed. Scoped Ruff, ty, DF12 Pylint and staged
+CodeScene checks passed. Net Python growth is 2,873 against `98d2119`. Repeat
+all gates and installed qualification before completion.
+
+## Integrate the revised job controls and ledger
+
+Hosted run 52458590194 failed on the synthetic merge of the image branch.
+Pylint C0302 reported 401 lines in `khufu/application/job_controls.py`.
+Integrating `ed3f6fa` into `825b65d` preserves both checks around observation
+and shortens the explanatory comment. Both that module and the ledger writer
+now occupy 400 lines. Net Python growth against `ed3f6fa` is 2,885 lines.
+
+The merged writer installs the artefact index on initialization, migrates
+controls only below version 5 and installs image receipts at version 6.
+Verification requires the index in every non-empty predecessor. The first
+focused run exposed a stale fault injection against the old writer import.
+Patching `khufu.adapters.ledger_schema.IMAGES` now injects invalid SQL during
+the version 5 upgrade. The test verifies rollback, then retries and checks
+worker identity and cancellation.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_image*.py tests/test_job_controls.py \
+    tests/test_frozen_images.py tests/test_job_migration.py \
+    tests/test_ledger_schema.py --tb=short
+```
+
+All 142 cases passed. The pinned Nose 0.20.0 check passed, as did both Pylint
+4.0.9 configurations on changed Python files. Full gates, hosted checks and
+installed qualification remain outstanding for this integration.

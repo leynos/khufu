@@ -873,3 +873,30 @@ intent to survive until the original owner closes the window. The same four
 suites passed 72 cases in a separate source snapshot with this control. Pinned
 Skylos and duplication checks passed without suppressions. This test and record
 leave the installed package unchanged.
+
+### Integrating image recovery and job controls
+
+Hosted run 52461901952 exposed a 409-line `application/job_controls.py` when
+integrating `535b0fbaad8c2e305aa5b0756c71a0a6be819a2b` with
+`8812501c3dc09ee799cf64a31377a865e2a3f6c2`. Tree `48125594` reproduced the
+excess. Move the pure interrupted-job outcome decision and latest-step failure
+check into `domain.jobs`. The service still selects the recorded worker result,
+rechecks history and ownership in the writer transaction, and records the
+validated transition. Unresolved effects take precedence over worker failure.
+The archive barrier still prevents generic replay.
+
+The resulting job controls file has 383 lines. All tracked Python files except
+the exempt vendored gate fit the 400-line limit. Qualifying the lifecycle store
+annotations through the supervision port module removed the integrated
+duplication finding without changing dispatch. Scoped Ruff, ty, Pylint, DF12,
+Nose and the staged CodeScene delta passed. The installed wheel receipts above
+apply to the earlier package. Repeat installed qualification on the integrated
+candidate.
+
+The integrated focused run passed 183 cases in 49.40 seconds.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_archive_recovery.py tests/test_job_recovery.py \
+  tests/test_image_recovery.py tests/test_job_controls.py tests/test_image_archive.py \
+  tests/test_import_boundaries.py tests/test_jobs_stateful.py --tb=short
+```

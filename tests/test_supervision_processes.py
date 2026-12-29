@@ -51,6 +51,9 @@ def test_observer_disconnect(tmp_path: Path, termination: Stop) -> None:
     host = adapter.UserServices(tmp_path)
     owner = Manager(m.Digest(b"episodic"), 1001)
     running: list[futures.Future[None]] = []
+    pending = Observation("loaded", "inactive", "success", "")
+    replacement = Observation("loaded", "active", "success", "9" * 32)
+    reports: list[Observation] = []
 
     def launch(attempt: Attempt) -> Accepted:
         """Submit one task to a bounded executor.
@@ -72,7 +75,8 @@ def test_observer_disconnect(tmp_path: Path, termination: Stop) -> None:
             The selected unit or its absence after completion.
         """
         assert attempt.number == 1, "Unexpected retry"
-        return _GONE if running[0].done() else _LIVE
+        current = _GONE if running[0].done() else _LIVE
+        return reports.pop(0) if reports else current
 
     def properties(command: cuprum.SafeCmd, seconds: int) -> object:
         """Provide independently checked manager-side properties.
@@ -82,8 +86,16 @@ def test_observer_disconnect(tmp_path: Path, termination: Stop) -> None:
         object
             A successful property response for exactly the requested unit.
         """
+        if "--collect" in command.argv:
+            assert command.argv[-3:] == ("--", "/usr/bin/sleep", "3"), "Unsafe fixture"
+            assert seconds == adapter.START_SECONDS, "Unbounded fixture launch"
+            reports.extend([pending] * 2 + [replacement] * 3 + [_GONE])
+            return mock.Mock(exit_code=0)
         _, action, unit, fields = command.argv
         assert action == "show", "Unexpected manager action"
+        if unit.endswith(".timer"):
+            assert fields == "--property=LoadState", "Unexpected timer query"
+            return mock.Mock(exit_code=0, stdout="LoadState=not-found")
         assert fields == "--property=Type,ControlGroup,CollectMode", "Missing property"
         assert seconds == adapter.INSPECT_SECONDS, "Unbounded read"
         return mock.Mock(
@@ -94,9 +106,7 @@ def test_observer_disconnect(tmp_path: Path, termination: Stop) -> None:
     with (
         futures.ThreadPoolExecutor(max_workers=1) as pool,
         mock.patch.object(adapter.UserServices, "probe", return_value=owner),
-        mock.patch.object(
-            adapter.UserServices, "start", side_effect=launch
-        ) as dispatched,
+        mock.patch.object(adapter.UserServices, "start", side_effect=launch) as start,
         mock.patch.object(adapter.UserServices, "inspect", side_effect=inspect),
         mock.patch.object(adapter, "_run", side_effect=properties),
     ):
@@ -105,7 +115,7 @@ def test_observer_disconnect(tmp_path: Path, termination: Stop) -> None:
         else:
             with pytest.raises(AssertionError, match="Wrong stop result"):
                 witness._exercise(host, owner.uid)
-        dispatched.assert_called_once()
+        start.assert_called_once()
         running[0].result(timeout=2)
     assert (tmp_path / "observing").is_file(), "Observer did not read the ledger"
 
