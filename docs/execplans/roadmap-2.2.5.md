@@ -1041,3 +1041,28 @@ job state and wheel. The production worker has no application handler and
 public resume has no effect observer. This qualifies job controls only. Live
 application continuation, cluster parity and qualification on the landed
 predecessors remain open.
+
+### Integrate the ledger location and snapshot repairs
+
+Merging `0c91cc4` into `d5b04eb` produced implementation tree
+`530a2222d32c5ff5824cc1612a661ef2faea4c46`. Keep the mount classifier in
+`ledger_mount` and the existing ancestor walk in `ledger_location`.
+Coordination files still use `verify_directory` without creating a database.
+Use a single database existence check and report a competing exclusive creation
+as busy. Keep the parent snapshot wrapper around the version 5 schema checks. A
+version 4 job survives migration without gaining an invented control or
+cancellation. Version 6 remains a downstream concern.
+
+The first selection passed 301 cases and two snapshots. In a private export,
+adding another existence check before creation made both inspection races open
+the winner. The two exclusive collision cases still passed. Restoring the
+source passed all 55 cases in the second selection.
+
+```sh
+uv run --locked --no-sync pytest -q -k 'ledger or migration or worker or control or recovery or submission'
+python -m pytest -q tests/test_ledger_locations.py tests/test_ledger_observer.py \
+    tests/test_job_migration.py tests/test_ledger_schema.py
+```
+
+Repeat all gates before publication. Retain the previous branch on failure.
+These controls do not establish live cluster behaviour.

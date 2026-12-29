@@ -134,6 +134,25 @@ def verify(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
     int
         Supported schema version.
 
+    For example, migration retains its immediate writer reservation.
+    """
+    if db.in_transaction:
+        return _verify_snapshot(db, extension)
+    db.execute("BEGIN")
+    try:
+        return _verify_snapshot(db, extension)
+    finally:
+        db.rollback()
+
+
+def _verify_snapshot(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
+    """Compare the version and declarations in the same transaction.
+
+    Returns
+    -------
+    int
+        The schema version visible at the first read.
+
     Raises
     ------
     LedgerError

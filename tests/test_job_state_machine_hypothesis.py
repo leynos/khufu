@@ -16,7 +16,7 @@ from hypothesis.stateful import (
     run_state_machine_as_test,
 )
 
-from khufu.adapters.ledger import ledger
+from khufu.adapters.ledger import ledger, read_ledger
 from khufu.application import jobs as service
 from khufu.domain import jobs as j
 from khufu.domain.ledger import Digest, EventKind
@@ -191,8 +191,16 @@ def test_maximum_identity_prefix() -> None:
     """Check all branches at the largest identity before the next job starts."""
     machine = JobMachine()
     try:
-        machine.queue(list(reversed(_SCENARIOS)), 255)
-        assert not machine.accepted, "Previous job history leaked into the next job"
-        machine.check_history()
+        schedule = list(reversed(_SCENARIOS))
+        machine.queue(schedule, 255)
+        retry = machine.root / str(schedule.index(j.Result.FAILURE))
+        with read_ledger(retry) as persisted:
+            expected = dc.replace(FIRST, attempt=Digest.of(b"\xff"))
+            assert persisted.history(JOB)[-1] == expected, "Maximum retry identity lost"
+            assert service.recover(persisted, JOB).attempts[-1].intent == expected, (
+                "Replay diverged"
+            )
+        with read_ledger(machine.root / "random") as fresh:
+            assert service.recover(fresh, JOB) == j.Run(), "Fresh job was not queued"
     finally:
         machine.teardown()
