@@ -257,6 +257,14 @@ KiB. Invalid input exits with 2, a missing name with 4, a conflict with 5 and
 unsafe storage with 6. After exit 10, inspect the named profile or list before
 retrying. Replacement succeeded but its durability is uncertain.
 
+`PROFILE_STORAGE` (exit 6) can mean that the storage policy refused access or
+that an operating system operation failed. At the selected configuration root,
+check free space, free inodes, ownership and write permissions. Keep the
+private modes above. Try `khufu profile list --json` to check reading. A
+successful read does not prove that Khufu can write a replacement. Only a
+configured private observer receives the `PROFILE_IO` classification. If the
+observer reports `PROFILE_UNCERTAIN`, follow the exit 10 advice above.
+
 Updating or deleting a missing name leaves storage unchanged, even before the
 first profile exists. If the inventory cannot be read safely, `agent-context`
 exits with 6 and reports `CONTEXT_INVENTORY_UNAVAILABLE`. It leaves the
