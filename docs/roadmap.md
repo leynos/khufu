@@ -74,7 +74,7 @@ Its outcome seeds the platform lock and the golden-path assertions, so later
 extraction can be judged by parity rather than memory. See khufu-design.md §3,
 §7.1, and §16.
 
-- [ ] 1.2.1. Capture Episodic's working local validation path as a baseline
+- [x] 1.2.1. Capture Episodic's working local validation path as a baseline
   record under `tests/fixtures/baseline/episodic/`.
   - Requires 1.1.2.
   - Record host prerequisites, tool, image, and chart versions, the kind
@@ -85,6 +85,10 @@ extraction can be judged by parity rather than memory. See khufu-design.md §3,
   - Success: the record lists every command and version needed to reproduce
     the demonstrated run, and each divergence from the inspected source is
     annotated.
+  - Live replay is manual. The
+    [run record](../tests/fixtures/baseline/episodic/preview.toml)
+    identifies the owned, deleted cluster `khufu-dasc6r6c`. Ordinary tests
+    verify that record without provisioning a cluster.
 - [ ] 1.2.2. Capture Corbusier's operator-hosting model as a baseline record
   under `tests/fixtures/baseline/corbusier/`.
   - Requires 1.1.2.
@@ -202,7 +206,7 @@ This step answers whether application contracts can express each consumer's
 needs while rejecting infrastructure selection. Its outcome is the schema set
 that discovery and planning consume. See khufu-design.md §6 and §13.1.
 
-- [x] 1.5.1. Implement the `.khufu.toml` application contract schema and
+- [ ] 1.5.1. Implement the `.khufu.toml` application contract schema and
   read-only discovery.
   - Requires 1.4.2.
   - Reject unknown fields and versions with JSON Pointer locations and the
@@ -212,7 +216,7 @@ that discovery and planning consume. See khufu-design.md §6 and §13.1.
   - See khufu-design.md §§6.1-6.2 and §4.2.
   - Success: Hypothesis-generated contracts with injected forbidden fields
     are always rejected with the offending pointer.
-- [x] 1.5.2. Implement the `khufu.workspace.toml` schema and exact toolchain
+- [ ] 1.5.2. Implement the `khufu.workspace.toml` schema and exact toolchain
   pin validation.
   - Requires 1.5.1.
   - Success: a floating or non-matching toolchain pin fails with a stable

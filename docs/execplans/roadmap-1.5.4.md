@@ -962,3 +962,25 @@ The integrated revision `2cd28c6` passed all nine local gates, including 867
 tests and ten snapshots, with one pytest worker. Hosted runs 52458991574 and
 52458991563 passed. This result supplements the focused receipt above. Repeat
 on the landed parents before final qualification.
+
+### Integrate the refreshed context predecessor
+
+Merge `5187598a678e57560dffcfb9b1ca287fc94936aa` from `roadmap-1.5.4-base` into
+`7489b0b`. Keep the discovery workspace and consumer checks. Supply the real
+module search path to the installed test double so the isolated protocol helper
+can import its sibling. Verify both consumer fixtures and the protocol probe
+without changing runtime dispatch.
+
+The shared `use_local_workspace` helper already changes to the private
+directory. Keep that single change of directory for both probes. Scoped Ruff
+and ty passed on the installed test. On staged tree
+`97a0d1401c6d999a412e4a861768aa47a0f17dfb`, the following two tests passed in
+19.83 seconds, including the consumer fixtures and tamper checks.
+
+```sh
+uv run --locked pytest -s -q tests/test_installed_context.py \
+  tests/test_protocol_wheel.py::test_installed_protocol --tb=short
+```
+
+The net Python change against `5187598` is 398 production and 954 test lines.
+Repeat all nine gates before committing this merge.

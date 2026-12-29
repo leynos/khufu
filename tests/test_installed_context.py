@@ -10,6 +10,7 @@ import asyncio
 import contextlib
 import hashlib
 import json
+import sys
 import tempfile
 import typing as typ
 from pathlib import Path
@@ -63,7 +64,9 @@ def test_installed_context(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
         probe = _builder(str(python))("-I", str(ROOT / "tests/protocol_wheel.py"))
         _require_success(probe, tmp_path)
 
-        runtime = SimpleNamespace(prefix=str(python.parents[1]), executable=str(python))
+        runtime = SimpleNamespace(
+            path=sys.path, prefix=str(python.parents[1]), executable=str(python)
+        )
         monkeypatch.setattr(protocol_wheel, "sys", runtime)
         _check_installed_controls(tmp_path, python.parents[1])
         _verify_candidate(python, monkeypatch, tmp_path)

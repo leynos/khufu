@@ -1,8 +1,7 @@
 # 1.5.2. Validate local workspaces against the selected Khufu toolchain
 
-Status: IMPLEMENTED. The combined candidate `1f7298a` passed all nine local
-gates, including 631 tests and six snapshots. Both hosted checks and the
-installed discovery witness passed. Formal review remains separate.
+Status: Integrated discovery at `e7873fa`. All nine local gates and both hosted
+checks passed. Formal review and qualification after #66 lands remain open.
 
 ## Purpose / big picture
 
@@ -673,3 +672,19 @@ both contracts (exit 0, `/tmp/khufu-152-1f7298a-wheel.out`). The installed
 `workspace-reader` example also returned both contracts with the expected
 writable path and runtime variable (exit 0,
 `/tmp/khufu-152-1f7298a-guide.out`). Publication and adoption remain separate.
+
+### Integrate the current discovery contract
+
+Merge #66 at `31ca66e` into `851af6a`. The zero-context diff for `khufu` and
+`tests` has the same stable patch ID before and after the integration,
+`541a1ecdb4c4fbccf8592c9f4dd4e504fa3e41ce`. Run all nine gates against the
+combined implementation. Keep 1.5.2 open pending qualification after #66 lands.
+If integration fails, keep the published branch intact while repairing the
+candidate.
+
+Local gates began on staged tree `25a73c5c`. The formatter updated this plan.
+All nine gates passed, including 899 tests. The published tree is
+`6eb227875bcea88752621e9c51b8a1fa19db3af0`.
+[CI](https://github.com/leynos/khufu/actions/runs/52520518174) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52520518220)
+passed at `e7873fa`. Earlier installed evidence remains scoped to its wheel.

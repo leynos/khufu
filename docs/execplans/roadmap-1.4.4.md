@@ -1,10 +1,7 @@
 # 1.4.4. Expose command metadata and the installed workflow skill
 
-PR #67 remains open on `roadmap-1.4.3`. The implementation passed the nine
-local gates at `fe3212a`. The documentation revisions at `1dd49f6` and
-`3715843` passed formatting, format checking, Markdown lint and Nixie. Hosted
-runs 52453840065 and 52453840137 passed for the latter revision. Review and
-integration after PR #65 lands remain open.
+PR #67 integrated #65 at `516a057`. The nine local gates and both hosted checks
+passed at `90e6b98`. Review and reconciliation after #65 lands remain open.
 
 ## Purpose
 
@@ -919,3 +916,38 @@ This revision reconciles the opening status and tolerances with the review
 record. The capability inventory describes command effects. Enforcement belongs
 to the executing services. Delivery to a private diagnostic handler still
 depends on the integration of task 1.3.3.
+
+### Integrate the shared process helper
+
+Integrate PR #65 at `516a057` into `f4478fe`. Retain both registry
+documentation changes. Reuse the predecessor's bounded process capture for both
+the isolated protocol child and the installed console. Exercise both paths with
+the installed and source tests before repeating the nine gates. Recount the
+unchanged tolerances against this parent.
+
+The merge retained both console and isolated script invocation through the
+shared capture helper. Against `516a057`, the net change comprises 497
+production Python lines, 1,003 test and fixture lines and 131 guide and skill
+lines. The 31 design and three roadmap lines are unchanged from `f4478fe`. The
+merged descriptor module has 399 lines.
+
+```sh
+uv run --locked pytest -q tests/test_{console_context,protocol_channels,installed_context,protocol_wheel}.py
+uv run --locked pytest -q tests/test_{command_registry,registry_validation}.py
+uv run --locked pytest -q tests/test_installed_context.py tests/test_protocol_wheel.py::test_installed_protocol
+```
+
+Running the first two selections together passed 219 cases. The installed
+context double lacked the module search path required for the helper import.
+The separate wheel probe exceeded its 20-second timeout. After supplying the
+interpreter path list to the double, both installed tests passed in 43.26
+seconds. The latter took 14.80 seconds with its original timeout. Scoped Ruff
+and ty checks passed. Repeat all nine gates on this integration.
+
+The nine sequential gates passed with 865 tests, six snapshots and 145 boundary
+cases. Logs use `/tmp/<gate>-khufu-roadmap-1.4.4-staged-543b60ac.out`.
+Formatting the plan changed the staged tree `543b60ac` to the published tree
+`9f8ccfa219b26f86e32c941ea39463c518ecc088`.
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52518823359) and
+[CI](https://github.com/leynos/khufu/actions/runs/52518823301) passed on
+`90e6b98`. The earlier installed evidence remains scoped to its wheel.
