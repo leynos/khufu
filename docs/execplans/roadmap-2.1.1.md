@@ -1172,3 +1172,21 @@ configuration. The warm probe verified the local rootless store and Podman
 version. Forwarding and four unloaded packet-filter modules still prevent host
 qualification. No host configuration changed. The receipt in
 `evidence/khufu-78-ba470f0e-doctor` records the observations and cleanup.
+
+### Review amendment for empty home selectors
+
+Review 8189262919 exposed inconsistent handling of empty state and cache
+selectors. Existing default directories were reported missing. Independent
+checks found the same discrepancy for the data root. A relative configuration
+root could also redirect remote selection checks into the current directory.
+The lead approves 3,260 net code lines, 190 guide lines and 30 non-plan files
+for these related checks. Keep configuration and architecture limits unchanged.
+
+- [ ] Require empty and absent state, cache and data selectors to use the
+  home defaults without creating directories. Check missing and unsafe defaults
+  and explicit absolute overrides. Keep runtime checks strict and refuse
+  ambiguous relative engine configuration and data roots.
+- [ ] Use a decoy working directory. Exercise each lookup independently in
+  the focused doctor suite above and remove the fallback to establish red
+  controls. Keep the environment guard, installed probes, nine gates and
+  rollback obligations of the previous amendment.
