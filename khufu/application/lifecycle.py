@@ -12,6 +12,7 @@ from khufu.application.job_controls import Observers, reconcile
 from khufu.application.jobs import recover
 from khufu.domain.jobs import Phase, Run, State
 from khufu.domain.ledger import Digest, Idempotency, Job, Plan
+from khufu.domain.submission import Mode
 from khufu.domain.supervision import Attempt, Verdict, Worker
 
 if typ.TYPE_CHECKING:
@@ -98,6 +99,17 @@ def _cancel_unclaimed(store: ControlStore, job: Digest, state: State) -> State:
     return state
 
 
+def _managed(store: ControlStore, job: Digest) -> bool:
+    """Authorize systemd observations only for explicitly supervised jobs.
+
+    Returns
+    -------
+    bool
+        False for legacy records even if a worker receipt survives.
+    """
+    return store.execution_mode(job) is Mode.SUPERVISED
+
+
 def cancel(
     store: ControlStore,
     job: Digest,
@@ -115,6 +127,8 @@ def cancel(
     with store.transaction():
         run = recover(store, job)
         if run.state not in {State.QUEUED, State.RUNNING}:
+            return run.state
+        if not _managed(store, job):
             return run.state
         owner = store.worker(job)
         store.request_cancel(job)
@@ -161,6 +175,9 @@ def resume(
         The current state or a reconciliation barrier. No effect is replayed.
     """
     job = expected.job
+    if not _managed(store, job):
+        _verify_resume(store, expected)
+        return recover(store, job).state
     owner = store.worker(job)
     gone = owner is None or observers.gone(owner)
     with store.transaction():

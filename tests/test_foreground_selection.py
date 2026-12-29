@@ -76,7 +76,9 @@ def test_no_session(
         assert session.status is status, "Session evidence collapsed"
         selected = Mode.FOREGROUND if status is Status.ABSENT else None
         assert session.select(MANAGER, REQUEST) is selected, "Unsafe selection"
-        assert observed is None, "Fabricated manager"
+        assert observed == (session if status is Status.ABSENT else None), (
+            "Unsafe probe"
+        )
         result = submit(store, REQUEST, MANAGER, observed)
         assert result is Refusal.USER_MANAGER_UNAVAILABLE, "Unexpected dispatch"
         assert snapshot(tmp_path) == before, "Foreground execution enabled early"
@@ -175,3 +177,68 @@ def test_absent_replay(tmp_path: Path, mode: Mode) -> None:
             denied = submit(store, REQUEST, MANAGER, unsafe)
             assert denied is Refusal.USER_MANAGER_UNAVAILABLE, "Unverified replay"
         assert snapshot(tmp_path) == before, "Replay changed durable state"
+
+
+@pytest.mark.parametrize("interrupted", [False, True])
+def test_migrated_controls(tmp_path: Path, *, interrupted: bool) -> None:
+    """A missing unit cannot authorize cancellation or recovery of an old job."""
+    from khufu.application.job_controls import Observers
+    from khufu.application.jobs import advance
+    from khufu.application.lifecycle import cancel, resume
+    from khufu.domain.jobs import State
+    from khufu.domain.supervision import Attempt, Observation, Worker
+
+    with ledger(tmp_path) as store:
+        seed(store)
+        reply = submit(store, REQUEST, MANAGER, MANAGER)
+        assert isinstance(reply, Receipt), "Missing submitted job"
+        job = reply.job.job
+        with store.transaction():
+            store.save_worker(Worker(Attempt(job), "b" * 32))
+        advance(store, job, State.RUNNING)
+        if interrupted:
+            advance(store, job, State.INTERRUPTED)
+    with contextlib.closing(sqlite3.connect(tmp_path / "ledger.db")) as db:
+        db.execute("DROP TABLE execution_modes")
+        db.execute("PRAGMA user_version=6")
+    inspect = mock.Mock(return_value=Observation("not-found", "inactive", "", ""))
+    stop = mock.Mock(return_value=False)
+    with ledger(tmp_path) as migrated:
+        before = snapshot(tmp_path)
+        if interrupted:
+            state = resume(
+                migrated, reply.job, key=REQUEST.key, observers=Observers(inspect)
+            )
+            assert state is State.INTERRUPTED, "Guessed service loss"
+        else:
+            assert cancel(migrated, job, stop, inspect=inspect) is State.RUNNING, (
+                "Cancelled legacy job"
+            )
+        stop.assert_not_called()
+        inspect.assert_not_called()
+        assert snapshot(tmp_path) == before, "Legacy control mutated the ledger"
+
+
+def test_replay_through_absent_probe(tmp_path: Path) -> None:
+    """Route verified absence through the detached adapter without dispatch."""
+    from khufu.application.supervision import supervise
+    from khufu.domain.supervision import Verdict
+    from tests.submission_fixture import pending_job
+
+    original = pending_job(tmp_path)
+    with ledger(tmp_path) as store:
+        before = snapshot(tmp_path)
+        with (
+            mock.patch.dict(os.environ, {}, clear=True),
+            mock.patch.object(os, "getuid", return_value=MANAGER.uid),
+            mock.patch.object(os, "lstat", side_effect=FileNotFoundError),
+            mock.patch.object(UserServices, "inspect") as inspect,
+            mock.patch.object(UserServices, "start") as start,
+        ):
+            result = supervise(store, UserServices(tmp_path), REQUEST, MANAGER)
+        assert result is Verdict.UNKNOWN, "Exact replay refused"
+        assert store.find_submission(REQUEST) == (original, REQUEST.plan), "Job lost"
+        assert store.execution_mode(original.job) is Mode.SUPERVISED, "Mode changed"
+        inspect.assert_not_called()
+        start.assert_not_called()
+        assert snapshot(tmp_path) == before, "Second effect recorded"

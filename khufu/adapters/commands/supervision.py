@@ -104,18 +104,18 @@ class UserServices:
     directory: Path
 
     @staticmethod
-    def probe(environment: Digest) -> Manager | None:
+    def probe(environment: Digest) -> Manager | Session | None:
         """Check reachability, for example host.probe(environment).
 
         Returns
         -------
-        Manager | None
-            A degraded manager is still usable.
+        Manager | Session | None
+            A reachable manager, confirmed absence for replay, or no proof.
         """
         session = UserServices.session(environment)
         if session.status is Status.REACHABLE:
             return Manager(environment, session.uid)
-        return None
+        return session if session.status is Status.ABSENT else None
 
     @staticmethod
     def session(environment: Digest) -> Session:

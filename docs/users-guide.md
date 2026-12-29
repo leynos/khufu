@@ -812,6 +812,10 @@ confirmed. A definite failure can settle as `failed`. Missing evidence or an
 unavailable continuation leaves the result `indeterminate`. No unresolved
 application operation is replayed automatically.
 
+For a legacy job without a recorded execution mode, cancellation and resume
+leave the job unchanged. A missing service cannot prove that the original
+worker stopped.
+
 Use `khufu jobs prune --job "$JOB"` to remove one completed job's local detail.
 Omitting the selection or selecting active or uncertain work returns a policy
 refusal. A foreign service returns `JOB_ORPHAN` and exit 6. If Khufu cannot

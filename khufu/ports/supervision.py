@@ -6,15 +6,15 @@ from khufu.ports.ledger import Ledger, LedgerReader
 
 if typ.TYPE_CHECKING:
     from khufu.domain.ledger import Digest
-    from khufu.domain.submission import Manager
+    from khufu.domain.submission import Manager, Session
     from khufu.domain.supervision import Accepted, Attempt, Observation, Start, Worker
 
 
 class Supervisor(typ.Protocol):
     """Expose no arbitrary commands or service control by string."""
 
-    def probe(self, environment: Digest) -> Manager | None:
-        """Return evidence for the reachable local user manager."""
+    def probe(self, environment: Digest) -> Manager | Session | None:
+        """Return a reachable manager or verified session evidence for replay."""
         ...
 
     def start(self, attempt: Attempt) -> Start | Accepted:

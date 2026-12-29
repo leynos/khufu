@@ -44,3 +44,16 @@ def observed(result: j.Result) -> j.Observation:
         A synthetic typed result.
     """
     return j.Observation(STEP, FIRST.attempt, result, m.Digest.of(b"evidence"))
+
+
+def enqueue_supervised(store: Ledger) -> None:
+    """Reserve a controlled job and step with explicit managed ownership."""
+    from khufu.domain.submission import Mode, Request
+
+    env = m.Digest.of(b"environment")
+    plan = m.Plan(m.Digest.of(b"plan"), env)
+    append(store, m.Environment(env), plan)
+    request = Request(plan, ("run", "create"), m.Digest.of(b"key"))
+    with store.transaction():
+        store.reserve_submission(request, JOB, Mode.SUPERVISED)
+        store.insert(m.Step(STEP, JOB))

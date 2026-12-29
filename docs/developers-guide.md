@@ -933,13 +933,17 @@ matching reader for rollback. Never change a version marker by hand.
 no session environment or overrides, a missing canonical runtime directory
 provides evidence of absence. A directory that exists but cannot be inspected,
 an unexpected address or a failed manager probe cannot authorize foreground
-work. The detached adapter exposes only verified reachability through `probe`.
-New submissions require supervised ownership. An explicit `Session` with
-confirmed absence and matching user and environment can replay an existing key
-through `submit`. It cannot create a job. A missing probe result alone does not
-establish absence. Read the stored mode through `LedgerReader`. Supervision
-returns uncertainty before service inspection when a legacy job lacks that
-mode, even if an old worker record survives.
+work. The detached adapter returns a manager for reachability, an explicit
+session for verified absence and no evidence for unsafe or ambiguous
+observations. New submissions require supervised ownership. An explicit
+`Session` with confirmed absence and matching user and environment can replay
+an existing key through `submit`. It cannot create a job. A missing probe
+result alone does not establish absence. Read the stored mode through
+`LedgerReader`. Supervision returns uncertainty before service inspection when
+a legacy job lacks that mode, even if an old worker record survives.
+Cancellation and resume do not consult systemd without a persisted supervised
+mode. Verified absence allows exact replay through the supervisor without
+dispatch or inspection.
 
 Use the same private directory for `ledger(directory)` and
 `UserServices(directory)`. The adapter uses the installed interpreter and the

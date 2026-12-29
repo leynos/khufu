@@ -476,6 +476,8 @@ user records.
 - [x] Record the gates for `dc67787` and integrate `a587dc6` locally.
 - [x] Record full gates and hosted checks on `f67c4b4`.
 - [x] Verify explicit session replay and integrate `ada2a94` locally.
+- [x] Record gates on `27ad910` and test supervisor replay with controlled
+  session absence and migrated job controls.
 - [ ] Repeat gates and qualify manager-change replay through the live path.
 - [ ] EP-M2. Verify loss and report semantics.
 - [ ] EP-M3. Qualify real sessions and the integrated report.
@@ -695,3 +697,42 @@ Foreground execution remains disabled. The detached probe does not convey
 confirmed absence. Live replay across manager changes, foreground lifetime
 ownership, process death, cancellation, report and consumer qualification
 remain outstanding under EP-M2 and EP-M3. Repeat gates on this integration.
+
+### Assessment 8175401061 and legacy job controls
+
+At `27ad9107a291c0016570a8dfbf9c099c1ef601db` the nine local gates passed with
+1,313 tests and eight snapshots. The CodeScene delta was clean.
+[CI](https://github.com/leynos/khufu/actions/runs/52455481316) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52455481292)
+passed. These receipts precede this repair.
+
+Three new controls initially failed. After migrating a version 6 job with a
+worker receipt, cancellation and resume treated missing systemd evidence as
+worker loss. Both now require a persisted supervised mode before using the
+service. Otherwise they preserve the current state without recording a
+cancellation, binding a resume key, inspecting a unit or attempting a stop. The
+tests compare complete logical snapshots. Recovery tests that exercise
+supervised ownership now reserve a supervised job explicitly.
+
+The third control submitted an exact replay through the supervisor after
+simulating a missing canonical runtime directory without overrides. The adapter
+previously discarded confirmed absence. It now passes the verified session to
+submission and keeps unknown and unsafe evidence distinct from confirmed
+absence. The supervisor returns uncertainty after recovering the original job
+without dispatch or inspection. The stored mode and job identity are unchanged.
+This test controls the filesystem observation. It does not qualify a real
+manager-absent host.
+
+The broader job and supervision suite passed 190 tests before the final helper
+extraction. The following focused run passed 90 on test tree
+`b2d451e16e8ec8021c2f3e4b67c1f2a6fe746134`.
+
+```sh
+uv run --locked pytest -q tests/test_foreground*.py tests/test_job_{controls,recovery}.py \
+    tests/test_worker_supervision.py tests/test_systemd_commands.py --tb=short
+```
+
+Ruff, ty, Nose and CodeScene passed. The task uses 590 net Python lines against
+`ada2a94`. Foreground execution stays disabled. The live host, ownership,
+interruption, cancellation and integrated reporting obligations remain open.
+Repeat all gates on the repaired candidate.

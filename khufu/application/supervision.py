@@ -9,11 +9,11 @@ from khufu.application.lifecycle import unresolved
 from khufu.application.submission import submit
 from khufu.domain.job_transitions import transition
 from khufu.domain.jobs import State
-from khufu.domain.submission import Mode, Refusal
+from khufu.domain.submission import Manager, Mode, Refusal, Session, Status
 from khufu.domain.supervision import Accepted, Attempt, Start, Verdict, Worker
 
 if typ.TYPE_CHECKING:
-    from khufu.domain.submission import Manager, Request
+    from khufu.domain.submission import Request
     from khufu.domain.supervision import Observation, Stop
     from khufu.ports.supervision import Supervisor, WorkerStore
 
@@ -146,6 +146,20 @@ def _start_new(
     return reply
 
 
+def _can_observe(observed: Manager | Session | None, mode: Mode | None) -> bool:
+    """Require a reachable manager and persisted supervision before inspection.
+
+    Returns
+    -------
+    bool
+        False for a confirmed-absence replay or an unresolved owner.
+    """
+    reachable = isinstance(observed, Manager) or (
+        isinstance(observed, Session) and observed.status is Status.REACHABLE
+    )
+    return reachable and mode is Mode.SUPERVISED
+
+
 def supervise(
     store: WorkerStore, host: Supervisor, request: Request, expected: Manager
 ) -> Verdict | Refusal:
@@ -156,11 +170,12 @@ def supervise(
     Verdict | Refusal
         Classified observation or pre-dispatch failure.
     """
-    receipt = submit(store, request, expected, host.probe(request.plan.environment))
+    observed = host.probe(request.plan.environment)
+    receipt = submit(store, request, expected, observed)
     if isinstance(receipt, Refusal):
         return receipt
     job = receipt.job.job
-    if store.execution_mode(job) is not Mode.SUPERVISED:
+    if not _can_observe(observed, store.execution_mode(job)):
         return Verdict.UNKNOWN
     attempt = Attempt(job)
     reply = _start_new(store, host, attempt) if receipt.created else Start.UNCERTAIN
