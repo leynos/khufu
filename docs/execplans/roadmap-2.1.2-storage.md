@@ -955,4 +955,15 @@ package files matched the wheel and tree
 `coverage89.4KiTzO4a` holds the `seq-build` receipt and sequence logs. Focused
 Ruff, ty, Pylint, DF12 lint, Nose, CodeScene and Skylos passed. The amendment
 uses 293 net Python lines and seven guide additions. The combined diff contains
-33 non-plan files. The full gate run remains pending.
+33 non-plan files. All nine gates passed as recorded below.
+
+At `47422ede50542cdb30a9152a51613b8ec1f754f0` the qualified tree was
+`08c5f44f4ea575fc56a70685b0074f7ee4ce1565`. Each command exited zero, in order,
+for `make fmt`, `make check-fmt`, `make typecheck`, `make lint`, `make test`,
+`make test-workflow-contracts`, `make audit`, `make markdownlint` and
+`make nixie`. The suite passed 2,488 tests and eleven snapshots. Audit excluded
+the unpublished local project. The logs use
+`/tmp/<gate>-khufu-roadmap-2.1.2-storage-354b2bc3.out`. Both
+[hosted tests](https://github.com/leynos/khufu/actions/runs/52510613234) and
+[workflow validation](https://github.com/leynos/khufu/actions/runs/52510612258)
+passed. The storage qualification remains separate from live ownership.
