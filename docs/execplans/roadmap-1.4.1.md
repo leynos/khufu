@@ -418,3 +418,8 @@ design section 5.3. No new dependency or interface.
   `uv run --locked pytest -q tests/test_registry_validation.py tests/test_command_registry.py`
   and all nine gates. If registration semantics change, revert this increment
   and retain the failing example.
+
+The reviewed amendment used 58 net Python lines and 19 design lines. All 68
+focused tests and one snapshot passed. Replacing the immutable vocabulary with
+a mutable mapping, dropping length equality and bypassing preflight validation
+each failed the intended test in an isolated copy.

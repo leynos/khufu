@@ -1,4 +1,11 @@
-"""Generate a Cyclopts parser without invoking application operations."""
+"""Generate a Cyclopts parser without invoking application operations.
+
+The build_app factory calls validate from khufu.cli.descriptors on COMMANDS
+or a supplied tuple of Command descriptors before allocating a Cyclopts app.
+Each Parameter contributes one binding. The parse_request adapter returns a
+Request. The matches helper in khufu.cli.examples checks parsed values against
+the independent expectations in the catalogue.
+"""
 
 import dataclasses as dc
 import inspect
