@@ -50,6 +50,9 @@ class Archive:
     _status: TransferStatus = dc.field(
         init=False, default_factory=TransferStatus, repr=False
     )
+    _writer: image_transfer.WriterLifetime = dc.field(
+        init=False, default_factory=image_transfer.WriterLifetime, repr=False
+    )
     _export_claimed: bool = dc.field(init=False, default=False, repr=False)
     _load_pending: bool = dc.field(init=False, default=False, repr=False)
     _export: Export | None = dc.field(init=False, default=None, repr=False)
@@ -99,9 +102,7 @@ class Archive:
         finally:
             if intent is not None:
                 try:
-                    if not self._file.closed or not self.resolve(
-                        journal, invocation, intent
-                    ):
+                    if not self.resolve(journal, invocation, intent):
                         self._record_transfer_failure(
                             image_export.TransferFailure.RELEASE
                         )
@@ -116,9 +117,7 @@ class Archive:
         bool
             False for example on a replaced archive.
         """
-        if self._load_pending:
-            return False
-        if self.owner is not None and not self._file.closed:
+        if self.owner is not None and not self._released():
             return False
         self.cleanup = Cleanup.RETAINED
         try:
@@ -223,10 +222,25 @@ class Archive:
         handle = self._file
         return handle.owned_stream(self.job, self.build, self._validated_path())
 
+    def _released(self) -> bool:
+        """Check release while the original publisher still has authority.
+
+        Returns
+        -------
+        bool
+            True only after the writer and both descriptors have settled.
+        """
+        return (
+            self._file.closed
+            and not self._writer.active
+            and self._writer.released
+            and not self._load_pending
+        )
+
     def _finish_reservation(self) -> None:
         """Confirm release only after close, even during cancellation."""
         self.cleanup = Cleanup.RETAINED
-        if self._load_pending or not self._file.closed:
+        if not self._released():
             return
         with contextlib.suppress(OSError, ImageMismatchError):
             path = self._validated_path()
@@ -290,10 +304,13 @@ class Archive:
             self._export_claimed = True
             plan = self.frozen.plan
             identity = self.build.identity or ""
-            await image_transfer.inspect(plan, identity)
-            self._require_idle_reader()
-            self._owned()
-            await image_transfer.save(plan, self._owned())
+            self._writer.active = True
+            try:
+                await image_transfer.inspect(plan, identity)
+                self._require_idle_reader()
+                await image_transfer.save(plan, self._owned(), self._writer)
+            finally:
+                self._writer.active = False
             stream = self._owned()
             digest = oci_archive.measure(stream)
             manifest = oci_archive.decode(stream, plan.name)

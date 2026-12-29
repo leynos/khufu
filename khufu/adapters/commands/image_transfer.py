@@ -5,6 +5,8 @@ Neither kind's exit status nor the cluster name proves ownership or readiness.
 """
 
 import asyncio
+import contextlib
+import dataclasses as dc
 import io
 import os
 import typing as typ
@@ -75,7 +77,55 @@ def _discard() -> io.TextIOWrapper:
     return Path(os.devnull).open("w", encoding="utf-8")
 
 
-async def save(plan: ImagePlan, stream: io.BufferedReader) -> None:
+@dc.dataclass(slots=True)
+class WriterLifetime:
+    """Track one publisher's save independently of the borrowed stream wrappers."""
+
+    active: bool = False
+    released: bool = True
+
+
+@contextlib.contextmanager
+def _duplicate(owner: WriterLifetime, stream: io.BufferedReader) -> cabc.Generator[int]:
+    """Own the duplicate before a wrapper constructor can fail.
+
+    Yields
+    ------
+    int
+        A borrowed descriptor for the binary sink.
+    """
+    fd = os.dup(stream.fileno())
+    owner.released = False
+    try:
+        yield fd
+    finally:
+        os.close(fd)
+        owner.released = True
+
+
+@contextlib.contextmanager
+def _sinks() -> cabc.Generator[contextlib.ExitStack]:
+    """Close wrappers and their duplicate without masking command failure.
+
+    Yields
+    ------
+    contextlib.ExitStack
+        Register the owner first so its borrowers close before it.
+    """
+    with contextlib.ExitStack() as sinks:
+        try:
+            yield sinks
+        except BaseException as primary:
+            try:
+                sinks.close()
+            except OSError:
+                primary.add_note("Archive sink close failed")
+            raise
+
+
+async def save(
+    plan: ImagePlan, stream: io.BufferedReader, lifetime: WriterLifetime | None = None
+) -> None:
     """Write a single named image into the pre-created private file.
 
     Raises
@@ -97,11 +147,11 @@ async def save(plan: ImagePlan, stream: io.BufferedReader) -> None:
         raise ImageMismatchError(msg)
     async with asyncio.timeout(300):
         images.require_local()
-        with (
-            _Writer(os.dup(stream.fileno()), "wb") as writer,
-            io.TextIOWrapper(writer, encoding="latin-1") as sink,
-            _discard() as discard,
-        ):
+        with _sinks() as sinks:
+            fd = sinks.enter_context(_duplicate(lifetime or WriterLifetime(), stream))
+            writer = sinks.enter_context(_Writer(fd, "wb", closefd=False))
+            sink = sinks.enter_context(io.TextIOWrapper(writer, encoding="latin-1"))
+            discard = sinks.enter_context(_discard())
             context = cuprum.ExecutionContext(stdout_sink=sink, stderr_sink=discard)
             result = await command.run(capture=False, echo=True, context=context)
     stream.seek(0)

@@ -1588,3 +1588,55 @@ Allow up to 1,180 net Python lines for this lifetime repair and its failure
 controls. Recheck the file limit and keep binary sink behaviour unchanged. This
 allowance supersedes 900. External reader containment and automatic
 reconstruction after worker loss remain open.
+
+### Writer lifetime evidence
+
+Run `uv run --locked pytest -q tests/test_archive_writer.py --tb=short`. On
+`4025888`, both detached cases observed a completion call while the duplicate
+still named the same inode as the original archive. The three constructor cases
+observed zero close attempts. A separate diagnostic sink control reproduced
+cancellation being replaced by a close error.
+
+The archive adapter now owns one writer lifetime per reservation. Its active
+interval starts before inspection. The transfer owns the duplicate before
+constructing the binary writer. The wrapper borrows it with `closefd=False`.
+Only a successful explicit close proves release. A failed close leaves the
+duplicate unconfirmed whether or not its number has become invalid. Preserve
+the primary exception and add only a bounded note about a secondary failure. An
+exit after the publishing scope ends cannot acknowledge the lost intent.
+
+The first focused run exposed missing conflict evidence for a replaced parent
+after restart. Deferring the entire check until after directory inspection then
+broke all three parent close controls. A local owner now checks release before
+opening the directory again. A reconstructed observer still checks scope for
+conflict evidence and cannot complete without the original pending reservation.
+
+In separate exports of the repair, omitting only the active writer check failed
+the paused inspection control. Removing the duplicate release check failed six
+cases covering errors before and after the kernel close, with and without a
+primary timeout or cancellation. The tests release only controlled descriptors
+that the simulated pre-close failure left open. No supervisor state, external
+process or live cluster is involved in these ownership tests.
+
+The focused archive selection passed 124 cases on staged tree
+`a8d37eb9795dc10300dc00044f011467473059b3`, including all 16 writer controls
+and the existing evidence failure and binary stream tests. Scoped Ruff, ty,
+Python 3.14 Pylint and Nose passed. The staged CodeScene comparison against
+`f4525d8` exited zero. All three Python files scored 10 and remain within 400
+lines. This increment adds 315 net Python lines for a cumulative 1,180 of
+1,180. Run the nine local gates before publishing the repair.
+
+Skylos reported the duplicate context manager as unused on the first lint run.
+An explicit local type annotation did not resolve the finding. Moving the two
+descriptor operations to private module functions with an explicit lifetime
+parameter passed the Skylos scan without an exception. The 44 writer,
+settlement, binary stream and replaced-parent cases passed on the revision with
+the simplified command double. The revised increment uses 312 net Python lines
+for a cumulative 1,177 of 1,180.
+
+The duplication gate then identified overlapping release helpers. Register the
+duplicate owner first on the existing sink stack. Its single `finally` runs
+after the borrowers close. The stack already preserves the command failure if
+cleanup raises. All 44 focused cases passed again. Scoped Nose reported zero
+families, Ruff and ty passed and both revised files scored 10. The final
+increment uses 302 net Python lines for a cumulative 1,167 of 1,180.
