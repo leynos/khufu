@@ -1,13 +1,12 @@
 # 1.5.3. Declare checks and enforce host trust
 
+Status: Integrated discovery at `364ae00`. All nine local gates and both hosted
+checks passed. Formal review and qualification after #66 lands remain open.
+
 This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 `Progress`, `Surprises & discoveries`, `Decision log`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current.
-
-Status: All nine local gates (710 tests) and both hosted runs passed for the
-numeric approval repair at `8da3c6f`. Formal review and verification of the
-landing candidate remain open.
 
 Branch: `roadmap-1.5.3`
 
@@ -995,3 +994,10 @@ constructors together, including both consumer declarations. Run all nine local
 gates. Keep the roadmap open until 1.5.1 lands and the exact combined candidate
 passes final qualification. If a disagreement appears, preserve the existing
 check trust requirements and the stricter application contract.
+
+Local gates began on staged tree `3379725a`. The formatter updated this plan.
+All nine gates passed, including 946 tests. The published tree is
+`2047e9d14d0c9b4046046b0e27f07827b2358cc5`.
+[CI](https://github.com/leynos/khufu/actions/runs/52520452324) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52520452490)
+passed at `364ae00`. Earlier installed evidence remains scoped to its wheel.
