@@ -60,9 +60,13 @@ class ClusterTarget:
             raise ValueError(msg)
         config = PurePosixPath(path)
         # pathlib folds dots and repeated separators but preserves a double root.
-        canonical = config.root == "/" and str(config) == path
-        has_file = bool(config.name) and ".." not in config.parts
-        if not all((canonical, has_file)):
+        requirements = (
+            config.root == "/",
+            str(config) == path,
+            bool(config.name),
+            ".." not in config.parts,
+        )
+        if not all(requirements):
             msg = "Invalid kubeconfig file path"
             raise ValueError(msg)
         if _invalid_text(self.context, _CONTEXT):
