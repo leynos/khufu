@@ -2070,3 +2070,28 @@ observation pairs this UID with the separately read public CA. This assumes a
 trusted newly provisioned node. It cannot prove which CA the admin file used.
 The independent private-client observation, agreement, repeated verification
 and readiness transaction are still required before use.
+
+### Compare private-client and node-admin markers
+
+Both consumers share `node_marker.inspect_markers`. The caller must hold
+`EnvironmentLocks.hold` through observation and any subsequent dispatch. The
+adapter starts with the private selector and freshly checks the node, image,
+route, CA and administrator. It then reads the same namespace through the
+host's kubectl with the recorded absolute path and explicit context. The
+command builder shares only argument formatting with the node-local query. A
+kubeadm admin context never widens the private context grammar. Ordinary
+namespace queries retain their existing output contract.
+
+`private_kubeconfig.select_stamp` records the device, inode, size, change and
+modification times from the descriptor used to decode the endpoint and CA. The
+stamp contains those public fields and the selected context. It remains
+internal. The adapter reselects before and after the client query. Persistent
+replacement, including identical bytes on another inode, invalidates the
+observation. This cannot exclude a hostile same-user process racing the path
+lookup and restoring the original between checks.
+
+The client read repeats worker and tool validation. Both queries use bounded
+capture and reject stderr and nonzero status. `bootstrap.require_markers`
+compares the CA and canonical namespace UID. A successful result contains two
+typed observations. Readiness still requires independent provenance, repeat
+observation and the application's transaction.

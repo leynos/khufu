@@ -12,7 +12,7 @@ import typing as typ
 import cuprum
 
 from khufu.adapters import client_document, private_kubeconfig, trust_anchor
-from khufu.adapters.commands import _podman
+from khufu.adapters.commands import _namespace_args, _podman
 from khufu.adapters.commands.creation import current_worker
 from khufu.adapters.commands.creation_host import check_worker
 from khufu.adapters.commands.creation_window import ByteSink
@@ -25,6 +25,7 @@ if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
     from khufu.adapters.commands import ClusterTarget
+
 
 _LIMIT = 16384
 _CONTAINER = "{{.Id}} {{.Image}} {{.ImageDigest}}"
@@ -66,21 +67,13 @@ def _arguments(kind: str | Creation, identifier: str) -> tuple[str, ...]:
         For example, the admin context comes from the creation request.
     """
     if isinstance(kind, Creation):
-        return (
-            "exec",
-            identifier,
-            "kubectl",
-            "get",
-            "namespace",
-            "kube-system",
-            "--kubeconfig",
+        query = _namespace_args(
             "/etc/kubernetes/admin.conf",
-            "--context",
             f"kubernetes-admin@{kind.environment_id}",
-            "--request-timeout=3s",
-            "--output",
-            "jsonpath={.metadata.uid}",
+            "kube-system",
+            uid_only=True,
         )
+        return ("exec", identifier, "kubectl", *query)
     if kind == "ca":
         return ("exec", identifier, "cat", "/etc/kubernetes/pki/ca.crt")
     resource, template = _PROJECTIONS[kind]
@@ -95,12 +88,36 @@ async def _read(uid: int, platform: str, kind: str | Creation, identifier: str) 
     str
         Empty on inconsistent host or process evidence.
     """
+    if not _worker_matches(uid, platform):
+        return ""
+    command = _podman("--remote=false", *_arguments(kind, identifier))
+    return await _capture(command)
+
+
+def _worker_matches(uid: int, platform: str) -> bool:
+    """Revalidate the worker and its tools before every query.
+
+    Returns
+    -------
+    bool
+        False on a changed user or platform.
+    """
     worker = current_worker()
     check_worker(worker)
     if uid != worker.account.uid or platform != worker.platform:
-        return ""
+        return False
     identities(uid, worker.search_path)
-    command = _podman("--remote=false", *_arguments(kind, identifier))
+    return True
+
+
+async def _capture(command: cuprum.SafeCmd) -> str:
+    """Capture a bounded public command result.
+
+    Returns
+    -------
+    str
+        Empty on stderr, overflow or unsuccessful exit.
+    """
     out, err = ByteSink(_LIMIT), ByteSink(_LIMIT)
     context = cuprum.ExecutionContext(
         stdout_sink=out, stderr_sink=err, encoding="latin-1", cancel_grace=0
@@ -298,17 +315,31 @@ async def inspect_ca(
     -------
     str | Failure
         A shared DER digest or a selector failure before the first command.
-
-    Raises
-    ------
-    bootstrap.TargetMismatchError
-        For example, a replacement anchor invalidates a matching route.
+    For example, a replacement anchor invalidates a matching route.
     """
     selected = private_kubeconfig.select_anchor(
         target, inherited, context=f"kind-{request.environment_id}"
     )
     if isinstance(selected, Failure):
         return selected
+    return await _verified_ca(request, origin, selected)
+
+
+async def _verified_ca(
+    request: Creation, origin: bootstrap.Origin, selected: client_document.Selection
+) -> str:
+    """Bind the selected endpoint and anchor to the attributed node.
+
+    Returns
+    -------
+    str
+        The agreed public fingerprint.
+
+    Raises
+    ------
+    bootstrap.TargetMismatchError
+        On absent or inconsistent evidence.
+    """
     facts = await _verified_route(request, origin, selected.endpoint)
     try:
         observed = await _read(
@@ -334,15 +365,29 @@ async def inspect_admin(
     -------
     bootstrap.Administrator | Failure
         The node's public CA and observed UID, or a selection refusal.
-
-    Raises
-    ------
-    bootstrap.TargetMismatchError
-        For example, two concatenated UIDs cannot identify a namespace.
+    For example, two concatenated UIDs cannot identify a namespace.
     """
     digest = await inspect_ca(request, origin, target, inherited)
     if isinstance(digest, Failure):
         return digest
+    return await _admin(request, origin, digest)
+
+
+async def _admin(
+    request: Creation, origin: bootstrap.Origin, digest: str
+) -> bootstrap.Administrator:
+    """Read the fresh node's namespace.
+
+    Returns
+    -------
+    bootstrap.Administrator
+        The public observation.
+
+    Raises
+    ------
+    bootstrap.TargetMismatchError
+        On absent evidence.
+    """
     container = origin.created_container
     try:
         uid = await _read(origin.backend.uid, request.platform, request, container)

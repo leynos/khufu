@@ -46,16 +46,16 @@ membership of a previous cluster or mark either task done.
 ## Milestones and acceptance
 
 - [x] Review the existing selector, admin observation and typed command.
-- [ ] Establish red tests with both consumer names. Check explicit vectors,
+- [x] Establish red tests with both consumer names. Check explicit vectors,
   order, fresh reads and two matching markers. Change one UID, CA, endpoint,
   file identity and worker at a time. Exercise an invalid first selection,
   wrong ambient context, replacement after admin, replacement during the client
   read, malformed results, timeout, cancellation and repeated calls. Assert a
   failed prerequisite prevents subsequent commands. Exercise both paths with
   inert files and cleared environments.
-- [ ] Implement the shared observation and guide. Remove each equality check
+- [x] Implement the shared observation and guide. Remove each equality check
   separately in private exports and demonstrate the corresponding test fails.
-  Recheck the installed wheel outside the checkout and record identities.
+- [x] Recheck the installed wheel outside the checkout and record identities.
 - [ ] Run the following gates in order. Resolve parent changes and repeat
   qualification before review. Live acceptance requires a fresh dedicated
   rootless cluster and remains distinct from controlled output.
@@ -86,3 +86,43 @@ cannot enforce that precondition. Do not enable dispatch here.
 Add the timeout and UID projection at the typed command boundary. Preserve
 existing namespace query behaviour for ordinary callers. Check the exact argv
 and allowed environment and revalidate the worker on the client effect.
+
+## Implementation evidence
+
+The initial marker module was absent. With an empty module, all 20 original
+cases failed. The first attempt at sharing an explicit client target also
+failed eight cases because the kubeadm context uses an at sign. Sharing
+argument formatting alone preserves the existing private context grammar.
+
+Python tree `18fbae2792737698700fd96df0d9e891f191f8bf` passed scoped Ruff, ty,
+Pylint, DF12 Python Lints, Nose and individual CodeScene checks. The following
+command passed 210 cases in an isolated export.
+
+```sh
+python -m pytest -q tests/test_node_marker.py tests/test_node_admin.py \
+  tests/test_node_ca.py tests/test_private_kubeconfig.py tests/test_command_builders_bdd.py \
+  tests/test_bootstrap.py tests/test_node_inspection.py tests/test_node_route.py
+```
+
+The first mutation run did not detect the last of several equal-sized changes
+to stamp comparison. Discard that run. A fresh export with bytecode writes
+disabled detected all ten changes separately. Bypassing either reselection,
+worker validation, UID equality or CA equality failed the corresponding case.
+Excluding any one of the five metadata fields from comparison failed its
+isolated case. Restoring the source passed all 39 marker and admin cases. Both
+consumer names used inert private files and controlled commands. No live query,
+dispatch or readiness write occurred.
+
+### Initial installed verification
+
+All nine sequential gates exited zero on tree
+`d1325a54fdd0f53c35ea6625ea97245229ec42f0`. One worker passed 2,871 tests and
+11 snapshots. The CPython 3.14.7 wheel had SHA-256
+`bc4566d107763d3caf1de6d80ac25b2a2a4a3febc921c21cf1a6830f748372eb`. All 128
+installed package files matched the wheel and archive. The initial regression
+selection named a policy test only present on the newer parent and stopped
+before collection. The corrected selection passed 280 tests without skips,
+including 26 marker, 13 admin, 27 CA and 47 route cases. The receipt has SHA-256
+`f800c2be84168cce096fcdb96dc4bdaeea8ada9a41fb264224bf7ef050710ec1`. Repeat
+qualification after integrating the updated parents. These tests used
+controlled observations and did not contact a cluster.

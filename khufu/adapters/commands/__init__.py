@@ -159,7 +159,9 @@ def kind_version() -> cuprum.SafeCmd:
     return _kind("version")
 
 
-def namespace_query(target: ClusterTarget, namespace: str) -> cuprum.SafeCmd:
+def namespace_query(
+    target: ClusterTarget, namespace: str, *, uid_only: bool = False
+) -> cuprum.SafeCmd:
     """Inspect one namespace on an explicit target.
 
     Returns
@@ -174,13 +176,36 @@ def namespace_query(target: ClusterTarget, namespace: str) -> cuprum.SafeCmd:
     """
     _check_query(target, namespace)
     return _kubectl(
+        *_namespace_args(
+            target.kubeconfig, target.context, namespace, uid_only=uid_only
+        )
+    )
+
+
+def _namespace_args(
+    path: str, context: str, namespace: str, *, uid_only: bool
+) -> tuple[str, ...]:
+    """Format a checked client target or fixed node-local admin selection.
+
+    Returns
+    -------
+    tuple[str,...]
+        For example, UID reads request only the namespace metadata field.
+    """
+    projection = (
+        ("--request-timeout=3s", "--output", "jsonpath={.metadata.uid}")
+        if uid_only
+        else ()
+    )
+    return (
         "get",
         "namespace",
         namespace,
         "--kubeconfig",
-        target.kubeconfig,
+        path,
         "--context",
-        target.context,
+        context,
+        *projection,
     )
 
 
