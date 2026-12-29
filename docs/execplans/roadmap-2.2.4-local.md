@@ -5,7 +5,7 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current.
 
-Status: Repair verified at `1bc84d8`. All nine local gates, instrumented
+Status: Joined repair verified at `547c8c9`. All nine local gates, instrumented
 coverage, installed qualification and both hosted workflows passed. Formal
 review and qualification after the predecessors land remain open.
 
@@ -506,3 +506,20 @@ no active service or timer. The lease retains the receipt in
 Type checking and test collection exposed an obsolete capture import in the
 local storage test. Switch it to `tests.protocol_child.capture` and require the
 full run to include that module. This changes only the test harness.
+
+### Joined qualification on 29 December 2026
+
+At `547c8c9960ed6d90d8797a7b39d751669189d240` against `83be47d` all nine local
+gates passed with 2,945 tests and 11 snapshots. Hosted runs `52545626508` and
+`52545626494` passed. The first isolated SlipCover run passed 2,944 tests but
+timed out after 20 seconds running the installed protocol probe. That result
+failed qualification. The isolated test passed in 8.94 seconds on replay
+without changing the deadline.
+
+Repeat the coverage command above using a fresh locked environment outside the
+checkout with SlipCover 1.1.0, one worker and no exclusions. The full replay on
+the unchanged revision passed all 2,945 tests and 11 snapshots in 263.14
+seconds, including the installed probe. Pytest reported one plugin rewrite
+warning. The XML at `build/check91isolated-replay.xml` reported 28,455 of
+29,302 lines (97.11%) and 3,203 of 3,491 branches (91.75%). Formal review and
+requalification on the landed parents remain outstanding.
