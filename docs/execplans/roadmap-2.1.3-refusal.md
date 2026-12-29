@@ -291,7 +291,12 @@ satisfy an earlier authorization or rollback assertion.
 
 The following selection passed all 159 cases both at source and in a copy
 without the source package using the M3 wheel. The production package tree is
-unchanged. The new tests and documentation require fresh repository gates.
+unchanged. All nine local gates passed with 2,690 tests and eleven snapshots on
+tree `e638e2a6df75b74f587aa03e414aa65d72399d97`. The audit excluded the
+unpublished local project. At `63329a5d5338c1cb64cd3ad9b5ab777b1a22abe9`,
+[hosted tests](https://github.com/leynos/khufu/actions/runs/52509864740) and
+[workflow validation](https://github.com/leynos/khufu/actions/runs/52509864949)
+passed. CodeScene found no issues against `ee385b6`.
 
 ```sh
 .venv/bin/python -m pytest -q tests/test_target_refusal*.py tests/test_target_{worker,verification}.py \
