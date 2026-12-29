@@ -460,6 +460,27 @@ scored both edited Python modules 10.00. The delta against `0675b29` uses 1,225
 net code and fixture lines and 38 documentation lines outside this plan. Renew
 repository gates and hosted checks on the integrated revision.
 
+### Follow-up 5087456795. Protect generated aliases
+
+At `79bc00d` all nine gates passed with 535 tests. Both hosted checks passed. A
+generated suffix can nevertheless reproduce a registered spelling. Check the
+complete proposed key before publishing it, including normalized percent
+escapes, ordinary decoding and plus decoding. Skip reserved names separately
+from unsafe candidates. Keep the per-name counter monotonic. Limit unsafe
+attempts to 64 per collision. On exhaustion use a constant serialization error
+before calling any handler. Preserve the primary outcome. Keep safe literal
+keys and existing field values unchanged.
+
+Allow 1,370 net code and fixture lines against `0675b29` for the extra guard
+and real handler coverage. Retain the other limits. Run
+`uv run --locked pytest -q tests/test_diagnostic_fidelity.py` before and after.
+Use a registered suffix, an occupied next key, a spelling spanning the join,
+mixed escapes and a prefix that rules out every suffix. Require both values on
+success and no handler calls on exhaustion. Remove the guard and then check the
+suffix alone in independent exports. Require failures and repeat the nine gates
+and hosted checks. On failure withhold publication, never resume with an
+unverified alias.
+
 [^1]: <https://github.com/leynos/khufu/actions/runs/52143715311>
 [^2]: <https://github.com/leynos/khufu/actions/runs/52143715296>
 [^3]: <https://github.com/leynos/khufu/actions/runs/52508572070>
