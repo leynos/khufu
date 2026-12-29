@@ -713,3 +713,58 @@ conflicting identities for invocation `a09501e29e0c4386a773890ba333d86f`. The
 scratch directory was removed. All 22 replay and worker tests passed against
 the isolated installation. Full gates and the combined PR 78 warning witness
 remain outstanding.
+
+### CodeScene review and combined doctor witness
+
+The lead recorded nine successful local gates with 1,003 tests for
+`637cff5ff71b86beda9d0afa8b65681339e363b3`. CodeScene compared that head with
+`63a4e8e`. It identified two nested blocks in `_migrate` and complexity nine in
+`verify`. The lead approved a revised ceiling of 2,485 net Python lines for
+extracting the initial schema creation and the expected declarations for a
+recorded version. Keep transaction ownership and the exact schema comparison at
+the existing boundaries.
+
+A separate private integration applied the doctor changes from
+`bd5da77ce7f3f788e38a00f6818fffbfadae385f` to the staged PR 76 tree
+`543152fa1b11071e86d926e95d4335511d047fd1`. The first combined catalogue exposed
+`systemd-run` to the doctor project. The installed probe test rejected the
+extra authority. Keeping that command in the supervision project and sharing
+only the existing `systemctl` binding preserved both allowlists. The combined
+guides and locked dependencies yielded tree
+`4666484886f18a5c2b0b30314eacd6bfb9da48a4`. Its lock SHA-256 was
+`8ba0c4abcdd325940dcbaf4c96265c10af4b1e45bf572407e38d342d4ee4954f`. The
+isolated CPython 3.14.7 wheel SHA-256 was
+`e20f41d4a7bbf6ec90f5f67eb071b6518f0854f0e2ac241a3428bbefc67e0d0a`. The
+installed doctor, replay, worker and systemd suites passed 90 tests and one
+snapshot.
+
+With closed stdin, `khufu doctor --json` returned 43 findings and empty stdout.
+The real manager was reachable. Lingering remained enabled before and after the
+run. Redirecting only the marker directory inside the installed process produced
+`LINGERING_DISABLED` for absence and `LINGERING_UNAVAILABLE` for inaccessible
+metadata, both warnings. A regular marker and the real host produced
+`LINGERING_OK`. Every run exited 3 because forwarding was disabled and four
+kernel modules were unloaded. No logout or host policy change took place. The
+installed service retained invocation `b32ad068eb3446a3ab48b25d0a035f95` after
+observer termination. Finalizer `15b0164a98414ab79edd69ad479b8fee` recorded
+success and exit zero. The service was collected. Replacement invocation
+`ffc582628fa844bcb33a06dcafad18ad` was rejected. This private combination is
+separate from the published branches. Repeat against the eventual integrated
+candidate before qualification.
+
+The private integration used Git 2.52.0 with the recursive common base of
+`4f0f1c61` and `23f94bdd`. The marathon lease retains the combined patch, probe
+scripts and receipts under `wit7678-543152fa`. In an unused alternate Git
+index, read the staged tree above with `git read-tree`, apply `combined.patch`
+with `git apply --cached` and compare `git write-tree` with the recorded
+combined tree. This reproduction matched. Run `uv lock --check` and
+`uv build --wheel --out-dir ../b` in the archived source, then run
+`bash repeat.sh` from its parent with fresh fixture directories.
+
+The focused refactor adds 14 net Python lines for 2,469 against `63a4e8e`. The
+two helpers remain private to SQLite initialization and verification. Tree
+`13d8ed9c036fa1e321dffda717a73cb0e4f15ca0` passed the 191 focused tests above
+and both snapshots. Ruff formatting, Ruff checks, ty and
+`cs delta --staged --error-on-warnings` passed. Direct `cs review` scored both
+ledger modules 10.0 without findings. The earlier full gates and combined wheel
+predate this refactor.

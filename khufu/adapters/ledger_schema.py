@@ -102,6 +102,26 @@ WORKERS = (
 )
 
 
+def _expected_schema(version: int, extension: tuple[str, ...]) -> set[str]:
+    """Collect declarations for one recorded version, including its indexes.
+
+    Returns
+    -------
+    set[str]
+        Exact schema statements, for example an empty set for version zero.
+    """
+    expected = set(map(_Table.ddl, TABLES.values())) if version else set()
+    if version:
+        expected.add(ARTEFACT_INDEX)
+    if version >= HISTORY_VERSION:
+        expected.update(extension)
+    if version >= WORKER_VERSION:
+        expected.add(WORKERS)
+    if version == CURRENT_VERSION:
+        expected.add(WORKER_EVENTS)
+    return expected
+
+
 def verify(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
     """Reject alien schema objects, including triggers, before enabling WAL.
 
@@ -120,19 +140,8 @@ def verify(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
         row[0]
         for row in db.execute("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL")
     }
-    expected = set(map(_Table.ddl, TABLES.values())) if version else set()
-    if version:
-        expected.add(ARTEFACT_INDEX)
-    if version >= HISTORY_VERSION:
-        expected.update(extension)
-    if version >= WORKER_VERSION:
-        expected.add(WORKERS)
-    if version == CURRENT_VERSION:
-        expected.add(WORKER_EVENTS)
-    if (
-        version not in {0, 1, HISTORY_VERSION, WORKER_VERSION, CURRENT_VERSION}
-        or actual != expected
-    ):
+    supported = {0, 1, HISTORY_VERSION, WORKER_VERSION, CURRENT_VERSION}
+    if version not in supported or actual != _expected_schema(version, extension):
         message = "unsupported ledger schema"
         raise model.LedgerError(message)
     return version

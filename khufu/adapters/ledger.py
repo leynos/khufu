@@ -275,15 +275,20 @@ def _configure(db: sqlite3.Connection, store: _Store) -> None:
         _migrate(db, extension)
 
 
+def _create_base(db: sqlite3.Connection) -> None:
+    """Create the version 1 tables and evidence index under the migration lock."""
+    for table in TABLES.values():
+        db.execute(table.ddl())
+    db.execute(ARTEFACT_INDEX)
+
+
 def _migrate(db: sqlite3.Connection, extension: tuple[str, ...]) -> None:
     """Recheck version under the writer lock before additive migration."""
     current = verify(db, extension)
     if current == CURRENT_VERSION:
         return
     if not current:
-        for table in TABLES.values():
-            db.execute(table.ddl())
-        db.execute(ARTEFACT_INDEX)
+        _create_base(db)
     if current < HISTORY_VERSION:
         for statement in extension:
             db.execute(statement)
