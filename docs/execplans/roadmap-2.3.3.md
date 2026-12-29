@@ -627,3 +627,20 @@ tree `3f28529` matches the published commit. Helm 4.1.1 rendered Episodic
 `93d0a3b` and Ghillie `fcd348b` with default and nondefault Secret names. Four
 ignored image tag and Secret overrides were refused. Image observations were
 controlled. Live deployment remains open.
+
+### Integrate archive reader retention
+
+Merge #83 at `bda2a9b` into `e5a0570`. Keep the archive diagnostic guidance
+with the image section, followed by direct Helm ownership. The zero-context
+patch ID for `khufu` and `tests` remains
+`fd4ee007c304c9af0573393b322768a2414eae2c`. Repeat all nine gates and installed
+chart previews. Neither change qualifies a live install.
+
+All nine gates passed on `6826d458` with 2,018 tests and ten snapshots. The
+formatter updated this plan. The wheel SHA-256 was
+`a25f08b55c2220cf37a8f94c3f326fc1aaa1c116561ddd5a47af2116a99cb634`. All 98
+installed files matched package tree `d7f480ef`. Helm 4.1.1 reproduced the four
+preview digests above on Episodic `93d0a3b` and Ghillie `fcd348b`. Each chart
+rejected both ignored image and ignored Secret overrides. The probe removed its
+private trees. Image observations were controlled and the preview contacted no
+cluster.

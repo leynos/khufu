@@ -6,6 +6,7 @@ and rejects a changed archive even after a successful transport command.
 """
 
 import dataclasses as dc
+import enum
 import re
 import typing as typ
 
@@ -14,6 +15,21 @@ from khufu.domain.ledger import Digest
 
 if typ.TYPE_CHECKING:
     from khufu.domain.image_receipts import ImageReceipt
+
+
+class TransferFailure(enum.Enum):
+    """Distinguish failures within one supervised archive reservation."""
+
+    EXPORT = enum.auto()
+    LOAD = enum.auto()
+    RELEASE = enum.auto()
+
+
+@dc.dataclass(slots=True)
+class TransferStatus:
+    """Keep the first transport failure separate from durable evidence."""
+
+    first: TransferFailure | None = None
 
 
 class ImageMismatchError(ValueError):

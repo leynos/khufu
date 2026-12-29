@@ -224,7 +224,7 @@ def _failed(run: Run) -> bool:
     return any(item and item.result is Result.FAILURE for item in latest.values())
 
 
-def interrupted_outcome(run: Run, stop_result: str | None) -> State:
+def interrupted_outcome(run: Run, *, worker_failed: bool) -> State:
     """Choose a safe terminal result when no executor can continue the job.
 
     Returns
@@ -235,6 +235,6 @@ def interrupted_outcome(run: Run, stop_result: str | None) -> State:
     """
     if any(item.phase is Phase.NEEDS_RECONCILIATION for item in run.attempts):
         return State.INDETERMINATE
-    if stop_result in {"signal", "exit-code", "timeout"}:
+    if worker_failed:
         return State.FAILED
     return State.FAILED if _failed(run) else State.INDETERMINATE

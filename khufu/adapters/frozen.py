@@ -17,6 +17,7 @@ from khufu.domain.images import (
     BuildFailedError,
     ImagePlan,
     Inputs,
+    PostBuildDriftError,
     StaleBuildError,
 )
 
@@ -75,6 +76,19 @@ class Frozen:
             msg = "Build input changed"
             raise StaleBuildError(msg)
 
+    def _verify_after_dispatch(self) -> None:
+        """Distinguish late drift when a command may already have run.
+
+        Raises
+        ------
+        PostBuildDriftError
+            The completed command no longer matches the plan.
+        """
+        try:
+            self.verify()
+        except StaleBuildError as exc:
+            raise PostBuildDriftError(*exc.args) from exc
+
     def build(self) -> str:
         """Run one verified build and independently confirm its local ID.
 
@@ -89,7 +103,9 @@ class Frozen:
         Raises
         ------
         StaleBuildError
-            The reservation already holds a result or the stage changed.
+            The reservation already holds a result.
+        PostBuildDriftError
+            The command ran but inputs changed before verification.
         BuildFailedError
             Podman returned a definite non-zero status.
 
@@ -105,11 +121,19 @@ class Frozen:
         result = command.run_sync(capture=False)
         if before != image_snapshot.changes(self.stage):
             msg = "Build stage changed during execution"
-            raise StaleBuildError(msg)
-        self.verify()
+            raise PostBuildDriftError(msg)
+        self._verify_after_dispatch()
         if result.exit_code:
             raise BuildFailedError(result.exit_code)
         return images.verify_identity(self.plan, iid)
+
+
+@dc.dataclass(frozen=True, slots=True)
+class _Allocation:
+    """Bind the reservation allocator and its optional first-copy release."""
+
+    allocate: cabc.Callable[[], uuid.UUID]
+    release: cabc.Callable[[], None] | None = None
 
 
 def freeze(
@@ -125,6 +149,22 @@ def freeze(
     -------
     Frozen
         A verified staged plan for one asynchronous job.
+    """
+    return _freeze(source, workspace, settings, _Allocation(allocate))
+
+
+def _freeze(
+    source: Path,
+    workspace: Path,
+    settings: Inputs,
+    reservation: _Allocation,
+) -> Frozen:
+    """Share the exact copier and verifier with the supervised child.
+
+    Returns
+    -------
+    Frozen
+        One verified reservation after any required acknowledgement.
 
     Raises
     ------
@@ -136,15 +176,17 @@ def freeze(
     if workspace.is_relative_to(source):
         msg = "Workspace inside context"
         raise ValueError(msg)
-    owner = workspace / allocate().hex
+    owner = workspace / reservation.allocate().hex
     owner.mkdir(mode=0o700)
     complete = False
     try:
         temporary = owner / "pending"
-        temporary.mkdir()
+        temporary.mkdir(mode=0o700)
         rules, required = image_ignore.rules(source, settings, image_snapshot.read_file)
         image_snapshot.copy_entries(
-            temporary, image_snapshot.entries(source, rules, required)
+            temporary,
+            image_snapshot.entries(source, rules, required),
+            release_after_first_copy=reservation.release,
         )
         digest = image_snapshot.digest(temporary, settings, staged=True)
         frozen = Frozen(
@@ -162,5 +204,5 @@ def freeze(
         complete = True
         return frozen
     finally:
-        if not complete:
+        if not complete and reservation.release is None:
             shutil.rmtree(owner)

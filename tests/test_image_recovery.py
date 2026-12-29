@@ -8,6 +8,7 @@ import pytest
 
 from khufu.adapters.frozen import Frozen, freeze
 from khufu.adapters.ledger import ledger, read_ledger
+from khufu.application import job_controls
 from khufu.application.job_controls import Observers
 from khufu.application.jobs import advance, record_change, recover
 from khufu.application.lifecycle import resume
@@ -318,3 +319,40 @@ def test_builder_selection(
     actual = probes.intersection(p.name for p in copied.iterdir())
     expected = probes if include_foo else probes - {"foo"}
     assert actual == expected, "Frozen inputs diverged from builder selection"
+
+
+def test_resume_requires_terminal_image(tmp_path: Path, stage: Frozen) -> None:
+    """A legal successor without an outcome must never reach the history writer."""
+    directory = tmp_path / "db"
+    prior = ImageReceipt.reserve(stage.plan)
+    pending = prior.advance(Phase.DISPATCHING)
+    assert pending.observation(graph.STEP) is None, "Unexpected terminal evidence"
+    observer = mock.Mock(return_value=pending)
+    checks = Observers(inspect=lambda _: ABSENT_SERVICE, image=observer)
+    with ledger(directory) as store:
+        start_worker(store)
+        job = store.lookup(Job, graph.JOB)
+        assert job, "Missing worker job"
+        intent = prior.intent(graph.STEP)
+        with store.transaction():
+            record_change(store, graph.JOB, recover(store, graph.JOB), intent)
+            store.save_image(graph.JOB, graph.STEP, prior)
+        advance(store, graph.JOB, State.INTERRUPTED)
+        # A late rejection would raise the same error. Distinguish it by call count.
+        with (
+            mock.patch.object(
+                job_controls, "_record_outcomes", side_effect=TransitionError
+            ) as writer,
+            pytest.raises(TransitionError),
+        ):
+            resume(store, job, observers=checks)
+        observer.assert_called_once_with(prior)
+        writer.assert_not_called()
+    with read_ledger(directory) as reader:
+        assert reader.image_receipt(graph.JOB, graph.STEP, prior.attempt) == prior, (
+            "Nonterminal observation replaced the reservation"
+        )
+        latest = recover(reader, graph.JOB).latest(graph.STEP)
+        assert latest, "Missing intent"
+        assert latest.intent == intent, "Attempt changed"
+        assert latest.outcome is None, "Recorded an unconfirmed outcome"

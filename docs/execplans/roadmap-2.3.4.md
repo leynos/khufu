@@ -634,3 +634,14 @@ receipt `ep87-pg16.pcXVmTIw/RECEIPT` had SHA-256
 `0d9ca06600a88033b05a6d0464179676e761ee64da16b79ee4f75f7fa68f212b`. The cluster
 fixture, default driver and application operation still need joint
 qualification.
+
+### Integrate the verified chart previews
+
+Merge #85 at `72935ce` into `aec7849`. The zero-context patch ID for `khufu` and
+`tests` remains `b24fb9b52d79e3982c5aef711f83eaaa760735d2`. Repeat all nine
+gates. The host PostgreSQL and preview receipts remain specific to their own
+revisions. They do not prove live orchestration through this integrated
+candidate.
+
+The integrated tree `57029f82` passed all nine local gates with 2,063 tests and
+ten snapshots. Live fixture authentication and application parity remain open.
