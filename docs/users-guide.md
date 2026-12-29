@@ -813,11 +813,15 @@ remove clusters.
 
 Image builds use a private copy of the selected working directory. Review
 uncommitted and untracked files as well as tracked files. Use the effective
-Podman ignore file to exclude credentials, local caches and unrelated data. A
-changed input or damaged copy prevents the queued build from starting. Create a
-new plan for the changed content. If the private copy changes during the build,
-Khufu refuses the result. A recorded dispatch alone cannot establish that the
-image exists. Check the stored receipt before repeating work.
+Podman ignore file to exclude credentials, local caches and unrelated data.
+Khufu keeps the recipe and effective ignore file available to the builder.
+Avoid bracket classes beginning with `!` or `^`. Khufu rejects these ambiguous
+patterns before dispatch.
+
+A changed input or damaged copy prevents the queued build from starting. Create
+a new plan for the changed content. If the source or private copy changes
+during the build, Khufu refuses the result. A recorded dispatch alone cannot
+establish that the image exists. Check the stored receipt before repeating work.
 
 The worker uses local rootless Podman with a unique, fully qualified image tag.
 Base images must already be present. The source fingerprint identifies what was

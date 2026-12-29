@@ -9,8 +9,9 @@ from unittest import mock
 import pytest
 
 from khufu.adapters import frozen
+from khufu.adapters.image_declaration import argument_digest
 from khufu.adapters.image_records import ImageRecords
-from khufu.adapters.ledger import ledger
+from khufu.adapters.ledger import ledger, read_ledger
 from khufu.adapters.mutation_lock import EnvironmentLocks
 from khufu.application import jobs as job_service
 from khufu.application.images import ImageWorker, execute
@@ -60,17 +61,22 @@ def test_reopen(tmp_path: Path, staged: frozen.Frozen, identity: str | None) -> 
     directory = tmp_path / "db"
     with (
         ledger(directory) as store,
-        mock.patch.object(frozen.Frozen, "build", return_value=identity),
+        mock.patch.object(
+            frozen.Frozen,
+            "build",
+            return_value=identity,
+            side_effect=None if identity else BuildFailedError(125),
+        ),
     ):
         built = run_build(store, tmp_path / "db", staged)
         assert built == identity, "Wrong return value"
-    with ledger(directory) as reader:
+    with read_ledger(directory) as reader:
         attempt = job_service.recover(reader, graph.JOB).latest(graph.STEP)
         assert attempt, "Missing image attempt"
         receipt = reader.image_receipt(graph.JOB, graph.STEP, attempt.intent.attempt)
         assert receipt, "Missing receipt"
         assert receipt.identity == identity, "Lost image ID"
-        assert receipt.exit_code is None, "Invented a process status"
+        assert receipt.exit_code == (None if identity else 125), "Wrong exit"
         assert receipt.name == plan.name, "Lost qualified image name"
         assert receipt.fingerprint == plan.fingerprint, "Lost input fingerprint"
         assert receipt.nonce == staged.stage.parent.name, "Wrong reservation"
@@ -80,16 +86,22 @@ def test_reopen(tmp_path: Path, staged: frozen.Frozen, identity: str | None) -> 
             f'[["BUILD_ID","{_CANARY}"],["TARGET","preview"]]'.encode()
         )
         assert receipt.arguments == expected_args, "Wrong parameter digest"
-        assert receipt.matches_arguments(plan.parameters), "Reviewed arguments lost"
+        assert receipt.arguments == argument_digest(plan.parameters), (
+            "Reviewed arguments lost"
+        )
         reordered = dc.replace(
             plan.parameters, arguments=tuple(sorted(plan.parameters.arguments))
         )
-        assert receipt.matches_arguments(reordered), "Rejected reordered public options"
+        assert receipt.arguments == argument_digest(reordered), (
+            "Rejected reordered public options"
+        )
         changed = dc.replace(
             plan.parameters,
             arguments=(("TARGET", "preview"), ("BUILD_ID", "different")),
         )
-        assert not receipt.matches_arguments(changed), "Substituted arguments accepted"
+        assert receipt.arguments != argument_digest(changed), (
+            "Substituted arguments accepted"
+        )
         expected = "succeeded" if identity else "failed"
         assert receipt.phase.value == expected, "Wrong terminal phase"
         foreign = reader.image_receipt(graph.JOB, graph.STEP, Digest(b"other"))
@@ -126,7 +138,12 @@ def test_interrupted_write(tmp_path: Path, staged: frozen.Frozen, cut: Phase) ->
 
         with (
             mock.patch.object(store, "save_image", side_effect=crash),
-            mock.patch.object(frozen.Frozen, "build", return_value=result) as build,
+            mock.patch.object(
+                frozen.Frozen,
+                "build",
+                return_value=result,
+                side_effect=None if result else BuildFailedError(1),
+            ) as build,
             pytest.raises(InterruptedError),
         ):
             run_build(store, tmp_path / "db", staged)

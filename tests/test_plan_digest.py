@@ -14,6 +14,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from khufu.adapters.image_declaration import argument_digest, local_tag
 from khufu.domain import images, plans
 from khufu.domain.image_export import Manifest
 from khufu.domain.image_receipts import ImageReceipt, Phase
@@ -35,7 +36,14 @@ def witness(application: str = "episodic") -> plans.Inputs:
     """
     item = _RECORDS[application]
     parameters = images.Inputs("linux/amd64", "Dockerfile")
-    build = images.ImagePlan(item["fingerprint"], item["nonce"], parameters)
+    nonce = item["nonce"]
+    build = images.ImagePlan(
+        item["fingerprint"],
+        nonce,
+        parameters,
+        local_tag(nonce),
+        argument_digest(parameters),
+    )
     receipt = dc.replace(
         ImageReceipt.reserve(build), phase=Phase.SUCCEEDED, identity=item["identity"]
     )
@@ -92,22 +100,17 @@ def test_witness(app: str) -> None:
 def test_attempt_and_order(nonce: bytes, application: str) -> None:
     """Rebuilding or reordering mappings keeps the semantic bytes identical."""
     inputs = witness(application)
-    build = dc.replace(inputs.build, nonce=nonce.hex())
+    build = dc.replace(inputs.build, nonce=nonce.hex(), name=local_tag(nonce.hex()))
     receipt = dc.replace(inputs.receipt, name=build.name, nonce=build.nonce)
     order = dict(reversed(inputs.compatibility.ranges.items()))
+    rebuilt = dc.replace(inputs, build=build, receipt=receipt)
     changed = dc.replace(
-        inputs,
-        build=build,
-        receipt=receipt,
-        compatibility=dc.replace(inputs.compatibility, ranges=order),
+        rebuilt, compatibility=dc.replace(inputs.compatibility, ranges=order)
     )
     assert inputs.compatibility.ranges == order, "Changed requirements"
-    rebuilt = dc.replace(inputs, build=build, receipt=receipt)
     assert plans.freeze(inputs) == plans.freeze(rebuilt), "Nonce changed identity"
     assert plans.freeze(rebuilt) == plans.freeze(changed), "Key order entered hash"
-    assert plans.freeze(inputs) == plans.freeze(changed), (
-        "Execution metadata changed identity"
-    )
+    assert plans.freeze(inputs) == plans.freeze(changed), "Metadata entered hash"
 
 
 def variants(inputs: plans.Inputs) -> dict[str, plans.Inputs]:

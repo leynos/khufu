@@ -24,14 +24,18 @@ class FrozenBuild(typ.Protocol):
         """Refuse changed inputs before entering the effect boundary."""
         ...
 
-    def build(self) -> str | None:
+    def build(self) -> str:
         """Repeat verification and submit one local build.
-
-        Concrete Podman failures raise BuildFailedError with the exit status.
 
         Returns
         -------
-        str | None
-            Verified image ID or a definitive command failure.
+        str
+            Verified image ID.
+
+        Raises
+        ------
+        BuildFailedError
+            A definite non-zero process exit. Other exceptions leave the
+            outcome unconfirmed.
         """
         ...

@@ -622,6 +622,14 @@ the resulting image ID or Open Container Initiative (OCI) digest separately. An
 asynchronous job builds from a frozen build context or detects changes before
 execution; a Git SHA alone is not provenance for a dirty worktree.
 
+The adapter owns local tag formatting and the canonical digest of public
+arguments. The domain owns the reserved, dispatching and terminal build
+transitions. The worker commits dispatch before the command. Only a verified
+image ID or definite process failure justifies a terminal observation. Source
+drift after dispatch leaves the outcome unconfirmed. Read the receipt and its
+matching step history in one database snapshot to avoid combining observations
+from different commits.
+
 Podman builds and exports an archive to a unique temporary path; kind imports
 it into every scheduled node. The chart references exactly that qualified name
 and tag. Khufu removes temporary archives on success, failure, and

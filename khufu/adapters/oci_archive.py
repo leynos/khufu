@@ -4,11 +4,13 @@ Read named members without extracting paths. Bound metadata in memory, stream
 blob hashes and reject ambiguous references before handing bytes to kind.
 """
 
+import gzip
 import hashlib
 import json
 import re
 import tarfile
 import typing as typ
+import zlib
 
 from khufu.adapters.ledger_schema import restore_digest
 from khufu.domain.image_export import ImageMismatchError, Manifest
@@ -103,11 +105,22 @@ def _check_blobs(archive: tarfile.TarFile, files: dict[str, tarfile.TarInfo]) ->
         if name in {"index.json", "oci-layout"}:
             continue
         _require(bool(re.fullmatch(r"blobs/sha256/[0-9a-f]{64}", name)))
-        digest = hashlib.sha256()
         with _reader(archive, item) as stream:
-            while block := stream.read(1 << 20):
-                digest.update(block)
-        _require(digest.hexdigest() == name.rsplit("/", 1)[1])
+            _require(_sha256(stream) == name.rsplit("/", 1)[1])
+
+
+def _sha256(stream: io.Reader[bytes]) -> str:
+    """Hash a blob or its decompressed bytes with bounded working memory.
+
+    Returns
+    -------
+    str
+        Lowercase SHA-256 hexadecimal digits.
+    """
+    digest = hashlib.sha256()
+    while block := stream.read(1 << 20):
+        digest.update(block)
+    return digest.hexdigest()
 
 
 def _reader(archive: tarfile.TarFile, item: tarfile.TarInfo) -> typ.IO[bytes]:
@@ -127,6 +140,43 @@ def _reader(archive: tarfile.TarFile, item: tarfile.TarInfo) -> typ.IO[bytes]:
     if stream is None:
         raise ImageMismatchError
     return stream
+
+
+def _layer_id(
+    archive: tarfile.TarFile, files: dict[str, tarfile.TarInfo], descriptor: Document
+) -> str:
+    """Measure the uncompressed layer identity after checking the stored blob.
+
+    Returns
+    -------
+    str
+        For plain tar the already verified digest is itself the DiffID.
+    """
+    item = _blob(files, descriptor)
+    kind = descriptor["mediaType"]
+    if kind == _PREFIX + "layer.v1.tar":
+        return descriptor["digest"]
+    _require(kind == _PREFIX + "layer.v1.tar+gzip" and item.size > 0)
+    with (
+        _reader(archive, item) as raw,
+        gzip.GzipFile(fileobj=raw, mode="rb") as decoded,
+    ):
+        return "sha256:" + _sha256(decoded)
+
+
+def _check_layers(
+    archive: tarfile.TarFile,
+    files: dict[str, tarfile.TarInfo],
+    layers: list[Document],
+    root: Document,
+) -> None:
+    """Require one ordered DiffID per layer, including repeated layers."""
+    ids = root["diff_ids"]
+    _require(root["type"] == "layers")
+    _require(isinstance(ids, list) and isinstance(layers, list))
+    _require(len(layers) <= _MAX_MEMBERS)
+    for descriptor, expected in zip(layers, ids, strict=True):
+        _require(_layer_id(archive, files, descriptor) == expected)
 
 
 def _decode(archive: tarfile.TarFile, name: str) -> Manifest:
@@ -152,9 +202,8 @@ def _decode(archive: tarfile.TarFile, name: str) -> Manifest:
         and body["mediaType"] == descriptor["mediaType"]
     )
     _require(body["config"]["mediaType"] == _PREFIX + "config.v1+json")
-    for layer in body["layers"]:
-        _blob(files, layer)
     config = _document(archive, _blob(files, body["config"]))
+    _check_layers(archive, files, body["layers"], config["rootfs"])
     platform = config["os"] + "/" + config["architecture"]
     if "variant" in config:
         platform += "/" + config["variant"]
@@ -179,6 +228,9 @@ def decode(stream: io.BufferedReader, name: str) -> Manifest:
         with tarfile.open(fileobj=stream, mode="r:") as archive:
             return _decode(archive, name)
     except (
+        gzip.BadGzipFile,
+        EOFError,
+        zlib.error,
         tarfile.TarError,
         KeyError,
         ValueError,

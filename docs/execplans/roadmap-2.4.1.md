@@ -63,12 +63,12 @@ reopening them.
 Use the 2.3.1 frozen-source and image identity primitives as inputs once their
 exact candidate is integrated. Its `ImagePort.plan -> ImagePlan`, source
 fingerprint and image snapshot provide source/image facts; they are not a
-persisted plan API. Reuse the shared `PlanStore`, command descriptor registry,
-response writer, contract decoder, and profile/workspace resolution. Consume
-only an integrated, qualified platform-lock digest when one is available. If
-the required compatibility tuple has no such receipt, report it as blocked
-rather than fabricate a lock identity. Do not fork those abstractions or add a
-new public plug-in surface.
+persisted plan API. Reuse the shared command descriptor registry, response
+writer, contract decoder, and profile/workspace resolution. Consume only an
+integrated, qualified platform-lock digest when one is available. If the
+required compatibility tuple has no such receipt, report it as blocked rather
+than fabricate a lock identity. Do not fork those abstractions or add a new
+public plug-in surface.
 
 The current consumer witnesses are:
 
@@ -133,7 +133,7 @@ At 2.3.1 worktree head `46b9e81d077f087caf311815fa101361b8286e8a`, package tree
   changes during resolution, refuse or restart the whole resolution before
   persistence; never combine fields read from different source states.
 - `--dry-run` causes no persistent plan write or external effect. Ordinary
-  `plan create` may persist through the existing plan-store port. `plan get`
+  `plan create` needs the missing plan persistence capability. `plan get`
   returns the stored representation and never recomputes from changed source.
 - Do not add a dependency, public option, command alias, alternate provider,
   new source-freezing implementation or second response writer.
@@ -292,9 +292,9 @@ finite and generated-property tests are sufficient; no formal solver is
 warranted. Assumptions are that the validated contract decoder supplies only
 typed, closed data; the frozen-source/image receipt is authoritative for the
 recorded input; canonical serialization implementation follows its documented
-version; and SQLite/PlanStore returns committed bytes faithfully. This plan
-does not prove those dependencies internally or that a third-party image is
-safe. Record these assumptions explicitly in test evidence.
+version and the future storage layer returns committed bytes faithfully. This
+plan does not prove those dependencies internally or that a third-party image
+is safe. Record these assumptions explicitly in test evidence.
 
 ## Milestones and plateaus
 
@@ -329,10 +329,11 @@ public contract capability.
 
 Implement the application service for contract, workspace, profile, source,
 check/trust, artefact and compatibility resolution. Reuse the existing contract
-decoder, source freezer/fingerprinter, chart binding model, plan store, command
-descriptor registry, response writer and ledger schema. Define `plan create`
-persistence and `plan get` as read-only retrieval. Dry-run returns a computed
-preview without writes or infrastructure commands.
+decoder, source freezer/fingerprinter, chart binding model, command descriptor
+registry, response writer and ledger. Resolve the storage gap described below
+before implementing this service. Define `plan create` persistence and
+`plan get` as read-only retrieval. Dry-run returns a computed preview without
+writes or infrastructure commands.
 
 Exercise the pinned Episodic and corrected Ghillie contracts and images. For
 Episodic, preserve the `episodic-local` `DATABASE_URL` secret-key binding and
@@ -423,8 +424,8 @@ plan under the defined store identity or report a conflict, never silently
 overwrite a plan with changed semantic input. `plan get` is repeatable and
 read-only. A changed input produces a new plan; an existing plan remains
 unchanged. A failed preview leaves no plan row and no external effect. A
-partially failed persistence write must roll back atomically under the existing
-PlanStore transaction boundary.
+partially failed write must roll back atomically within the ledger transaction
+that records the plan reference.
 
 ## Artefacts and notes
 
@@ -438,12 +439,12 @@ credentials and unbounded logs out of the plan and evidence bundle.
 
 The pure domain owns the typed plan and canonical semantic digest. The
 application service resolves workspace/profile/contract/source/check/artefact
-inputs through existing ports and stores the result through the existing
-PlanStore. The CLI layer maps `plan create` and `plan get` through the shared
-descriptor registry and response writer. Adapters may perform read-only file,
-profile and ledger access as required by those services; they must not install
-infrastructure during planning. No new runtime or development dependencies are
-authorized.
+inputs through existing ports. Storing and retrieving the canonical bytes
+requires additional ledger support. The CLI layer maps `plan create` and
+`plan get` through the shared descriptor registry and response writer. Adapters
+may perform read-only file, profile and ledger access as required by those
+services; they must not install infrastructure during planning. No new runtime
+or development dependencies are authorized.
 
 ## Revision note
 
@@ -570,3 +571,36 @@ focused cases passed again. Repeating the installed replay on staged tree
 `1034cef4f848c64b097fc113ce8297a509ebb28b` produced wheel SHA-256
 `86eea36ec9f6f932d6fe9d27fd09c0243a38aaa19248d789f8e851f0877a0d37`. Both plan
 hashes matched the original witnesses.
+
+### Storage gap and integration with PR #85 at `2b1594d`
+
+CodeGraph at `fe098c6b0c0edb4b43c6ef36e6e841944fb6279a` confirmed that there is
+no existing `PlanStore`. The leased result `plan-port-fe098c6/port.json` shows
+that `khufu.domain.ledger.Plan` contains only a plan digest and an environment
+digest. `SQLiteReader.owned` enumerates these references by environment. A
+digest cannot reconstruct the reviewed bytes. Before EP-M2, review an extension
+to the existing ledger for immutable plan bytes, atomic reference creation,
+schema migration and readback with digest verification. Keep preview
+independent of writes. This integration introduces no storage, schema or
+service changes.
+
+The preceding head `fe098c6` passed 1379 local tests and eight snapshots in
+`/tmp/test-khufu-pr76-roadmap-2.4.1-6bc9b3a0.out`. The new worktree merge uses
+`2b1594d034bce2dada9bca3ef6852a518f906207`. Retain the chart preview's
+projection checks and the separate plan guide. All 18 plan cases initially
+failed because the upstream image plan now requires the local tag and build
+argument digest. Supply both through the existing image declaration helpers in
+the witnesses only. The pure plan and its image record remain unchanged.
+
+Ruff, ty and Nose passed. The focused run below passed 111 cases. The Python
+delta remains 598 lines. The isolated replay with the updated leased probe
+`static241-f369144/installed-2b1594d.py` on staged tree
+`91ece5b77de0a62f31082252bfebb8ab9248a39f` produced wheel SHA-256
+`6e3a1e60e57225db8b14fb56f4d1bd6fcdbcfe02d9e59381528fcd165c7175d4`. Both plan
+hashes reproduced unchanged. The real chart controls remain those of the parent
+PR. Full gates for this integration are pending.
+
+```sh
+uv run --locked pytest -q tests/test_plan_digest.py tests/test_plan_domain.py \
+  tests/test_image_receipts.py tests/test_image_identity.py tests/test_helm_deployment.py --tb=line
+```

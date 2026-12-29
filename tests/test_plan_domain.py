@@ -7,6 +7,7 @@ from urllib.parse import quote
 
 import pytest
 
+from khufu.adapters.image_declaration import argument_digest
 from khufu.domain import plans
 from khufu.domain.image_receipts import ImageReceipt
 from tests.test_plan_digest import witness
@@ -77,16 +78,12 @@ def test_no_argument_values() -> None:
     ]
     arguments = tuple((f"ARG_{n}", value) for n, value in enumerate(representations))
     parameters = dc.replace(case.build.parameters, arguments=arguments)
-    receipt = ImageReceipt.reserve(dc.replace(case.build, parameters=parameters))
-    assert receipt.arguments != case.receipt.arguments, (
-        "Canary never reached the receipt"
+    build = dc.replace(
+        case.build, parameters=parameters, argument_digest=argument_digest(parameters)
     )
-    updated = dc.replace(
-        case,
-        build=dc.replace(case.build, parameters=parameters),
-        receipt=dc.replace(case.receipt, arguments=receipt.arguments),
-    )
-    frozen = plans.freeze(updated)
+    receipt = dc.replace(case.receipt, arguments=build.argument_digest)
+    assert receipt.arguments != case.receipt.arguments, "Missing canary"
+    frozen = plans.freeze(dc.replace(case, build=build, receipt=receipt))
     assert frozen.digest != plans.freeze(case).digest, "Missing argument commitment"
     for value in representations:
         assert value.encode() not in frozen.encoding, "Argument value leaked"

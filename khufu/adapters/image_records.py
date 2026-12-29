@@ -1,20 +1,17 @@
 """Store image receipts on the same connection as their immutable job events."""
 
-import dataclasses as dc
-import typing as typ
+import sqlite3
 
 from khufu.adapters import job_history
+from khufu.adapters.image_declaration import local_tag
 from khufu.adapters.ledger_schema import bind_digest, restore_digest
 from khufu.domain import jobs
 from khufu.domain.image_receipts import ImageReceipt, Phase
 from khufu.domain.ledger import Digest, LedgerError
 
-if typ.TYPE_CHECKING:
-    import sqlite3
 
-
-class ImageRecords:
-    """Expose typed, single-attempt reads and guarded forward changes."""
+class ImageQueries:
+    """Read and verify a single image attempt on either ledger connection."""
 
     _db: sqlite3.Connection
 
@@ -28,12 +25,24 @@ class ImageRecords:
         ImageReceipt | None
             A verified declaration, or no receipt for the supplied identities.
 
-        Inconsistent declarations or missing events propagate LedgerError.
+        Raises
+        ------
+        LedgerError
+            For unavailable storage, inconsistent declarations or missing events.
         """
-        receipt = self._receipt(job, step, attempt)
-        if receipt is not None:
-            self._verify(job, step, receipt)
-        return receipt
+        # A savepoint pins one WAL snapshot without ending a caller's transaction.
+        try:
+            self._db.execute("SAVEPOINT image_read")
+            try:
+                receipt = self._receipt(job, step, attempt)
+                if receipt is not None:
+                    self._verify(job, step, receipt)
+                return receipt
+            finally:
+                self._db.execute("RELEASE image_read")
+        except sqlite3.Error:
+            message = "image receipt query failed"
+            raise LedgerError(message) from None
 
     def _receipt(
         self, job: Digest, step: Digest, attempt: Digest
@@ -73,7 +82,7 @@ class ImageRecords:
             )
         except ValueError:
             raise LedgerError(message) from None
-        if receipt.attempt != attempt:
+        if receipt.attempt != attempt or receipt.name != local_tag(receipt.nonce):
             raise LedgerError(message)
         return receipt
 
@@ -96,6 +105,10 @@ class ImageRecords:
         if relevant != tuple(item for item in expected if item is not None):
             message = "image receipt lacks matching history"
             raise LedgerError(message)
+
+
+class ImageRecords(ImageQueries):
+    """Apply guarded changes only on the writer connection."""
 
     def save_image(self, job: Digest, step: Digest, receipt: ImageReceipt) -> None:
         """Apply one transition, for example store.save_image(job,step,receipt).
@@ -127,11 +140,7 @@ class ImageRecords:
                 ),
             )
             return
-        prior = (
-            Phase.RESERVED if receipt.phase is Phase.DISPATCHING else Phase.DISPATCHING
-        )
-        expected = dc.replace(receipt, phase=prior, identity=None, exit_code=None)
-        if self._receipt(job, step, receipt.attempt) != expected:
+        if not receipt.follows(self._receipt(job, step, receipt.attempt)):
             message = "conflicting image receipt"
             raise LedgerError(message)
         self._db.execute(

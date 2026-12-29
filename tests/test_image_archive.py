@@ -12,6 +12,7 @@ import pytest
 from cmd_mox import CmdMox, Invocation
 from image_archive_fixture import image_tar
 
+from khufu.adapters.commands import image_transfer
 from khufu.adapters.frozen import freeze
 from khufu.adapters.image_archive import Archive, Cleanup
 from khufu.domain.image_export import ImageMismatchError
@@ -328,3 +329,40 @@ def test_recreated_after_unlink(archive: Archive) -> None:
         path.write_bytes(b"current")
     assert path.read_bytes() == b"next", "Removed another export"
     assert archive.cleanup is Cleanup.RETAINED, "Claimed absence"
+
+
+def test_simultaneous(archive: Archive, tmp_path: Path) -> None:
+    """Two active attempts for the same source must have disjoint ownership."""
+    other = freeze(archive.frozen.source, tmp_path, archive.frozen.plan.parameters)
+    build = ImageReceipt.reserve(other.plan).advance(Phase.DISPATCHING)
+    second = Archive(
+        archive.job,
+        other,
+        build.advance(Phase.SUCCEEDED, identity=archive.build.identity),
+    )
+    first_path = archive.frozen.archive
+    with archive.reserve():
+        first_path.write_bytes(b"first")
+        with second.reserve():
+            assert first_path != other.archive, "Shared path"
+            assert archive.owner != second.owner, "Shared receipt"
+            other.archive.write_bytes(b"second")
+        assert not other.archive.exists(), "Retained second"
+        assert first_path.read_bytes() == b"first", "Damaged first"
+    assert not first_path.exists(), "Retained first"
+
+
+def test_local_only(archive: Archive, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Reject inherited remote selection at all three dispatch boundaries."""
+    monkeypatch.setenv("CONTAINER_HOST", "tcp://invalid")
+    plan = archive.frozen.plan
+    path = archive.frozen.archive
+    node = Node("demo-worker", "a" * 64, "linux/amd64")
+    with mock.patch.object(cuprum.SafeCmd, "run") as run:
+        with pytest.raises(ValueError, match="rootless"):
+            asyncio.run(image_transfer.inspect(plan, "unused"))
+        with pytest.raises(ValueError, match="rootless"):
+            asyncio.run(image_transfer.save(plan, path))
+        with pytest.raises(ValueError, match="rootless"):
+            asyncio.run(image_transfer.load(plan, path, "demo", node))
+        run.assert_not_called()

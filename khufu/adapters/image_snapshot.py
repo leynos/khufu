@@ -86,7 +86,23 @@ def _raise(error: OSError) -> typ.Never:
     raise error
 
 
-def _selected(root: Path, rules: bytes) -> cabc.Iterator[Path]:
+def _controls(required: tuple[str, ...]) -> set[Path]:
+    """Retain the recipe and effective rules even below ignored directories.
+
+    Returns
+    -------
+    set[Path]
+        Required files and the paths needed to reach them.
+    """
+    selected = {Path(name) for name in required}
+    for control in required:
+        selected.update(Path(control).parents)
+    return selected
+
+
+def _selected(
+    root: Path, rules: bytes, required: tuple[str, ...]
+) -> cabc.Iterator[Path]:
     """Retain parents only when they or a descendant are selected.
 
     Yields
@@ -96,14 +112,14 @@ def _selected(root: Path, rules: bytes) -> cabc.Iterator[Path]:
     """
     compiled = image_ignore.patterns(rules)
     ordered = []
-    selected = set()
+    selected = _controls(required)
     for directory, dirs, files in root.walk(on_error=_raise):
         dirs.sort()
         for name in sorted(dirs + files):
             path = (directory / name).relative_to(root)
             relative = path.as_posix()
             ordered.append(path)
-            if image_ignore.include(relative, compiled):
+            if path in selected or image_ignore.include(relative, compiled):
                 selected.update(path.parents)
                 selected.add(path)
             elif name in dirs and not image_ignore.descend(relative, compiled):
@@ -111,7 +127,9 @@ def _selected(root: Path, rules: bytes) -> cabc.Iterator[Path]:
     yield from (path for path in ordered if path in selected)
 
 
-def entries(root: Path, rules: bytes) -> cabc.Iterator[Entry]:
+def entries(
+    root: Path, rules: bytes, required: tuple[str, ...] = ()
+) -> cabc.Iterator[Entry]:
     """Read selected records from the original directory.
 
     Yields
@@ -119,18 +137,12 @@ def entries(root: Path, rules: bytes) -> cabc.Iterator[Entry]:
     Entry
         One literal record per selected path.
     """
-    for path in _selected(root, rules):
+    for path in _selected(root, rules, required):
         yield _entry(root, path.as_posix())
 
 
-def copy_entries(stage: Path, entries: cabc.Iterable[Entry]) -> cabc.Iterator[Entry]:
-    """Hash the very same bytes written into the private stage.
-
-    Yields
-    ------
-    Entry
-        Each copied item.
-    """
+def copy_entries(stage: Path, entries: cabc.Iterable[Entry]) -> None:
+    """Finish the copy and restore directory modes before fingerprinting."""
     directories = []
     for item in entries:
         target = stage / item.path
@@ -143,7 +155,6 @@ def copy_entries(stage: Path, entries: cabc.Iterable[Entry]) -> cabc.Iterator[En
             case "file":
                 target.write_bytes(item.payload)
                 target.chmod(item.mode)
-        yield item
     for directory, mode in reversed(directories):
         directory.chmod(mode)
 
@@ -155,9 +166,13 @@ def digest(root: Path, settings: Inputs, *, staged: bool) -> str:
     -------
     str
         Exact versioned fingerprint.
+
+    Unreadable inputs propagate OSError. Invalid controls, patterns or
+    entry types propagate ValueError.
     """
-    rules = image_ignore.rules(root, settings, read_file)
-    return fingerprint(settings, rules, entries(root, b"" if staged else rules))
+    rules, required = image_ignore.rules(root, settings, read_file)
+    records = entries(root, b"" if staged else rules, required)
+    return fingerprint(settings, rules, records)
 
 
 def changes(stage: Path) -> dict[Path, int]:
