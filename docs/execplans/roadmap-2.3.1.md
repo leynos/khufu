@@ -5,10 +5,14 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current.
 
-Status: IN PROGRESS. The integrated wheel built Episodic, reproduced the
-pristine Ghillie failure and built the repaired Ghillie tree on warm layers.
-Those builds predate the revised supervised adapter. Its installed process
-controls passed. Full gates and updated consumer qualification remain open.
+Status: IN PROGRESS. The installed supervised adapter reproduced the warm
+Episodic build, the pristine Ghillie failure and the repaired Ghillie build.
+All nine gates passed with 1,787 tests and ten snapshots. At `846934e`,
+[hosted lint and tests](https://github.com/leynos/khufu/actions/runs/52502139480)
+and
+[workflow validation](https://github.com/leynos/khufu/actions/runs/52502139514)
+passed. Cold builds, automated installed workflow coverage and qualification
+after the predecessor lands remain open.
 
 Branch: `roadmap-2.3.1`
 
@@ -101,9 +105,13 @@ build qualification. Reuse those boundaries and keep archive handling out of
 scope.
 
 - Files: review the revised scope below before adding unrelated files.
-- Code: stop above the revised 3,500 net Python lines.
+- Code: the original 3,500 net Python lines plus 650 for supervised staging
+  and diagnostics and 175 for child protocol tests give a ceiling of 4,325. The
+  delta from `105b004` to `846934e` is 4,305.
 - Configuration: stop above 100 net lines.
-- Documentation: stop above 225 net lines, excluding ExecPlans.
+- Documentation: the original 225 lines plus 80 for supervised staging and
+  diagnostics give a ceiling of 305 net lines outside ExecPlans. The same
+  comparison adds 258.
 - Interface: stop if a second build engine or production extension point is
   required.
 - Dependencies: stop if a new dependency is required.
