@@ -398,3 +398,23 @@ and 145 boundary checks. Audit excluded the unpublished local package.
 passed. CodeScene found no issues against this parent. Approval 6543698583
 covered the earlier head `17599a7`. Repeat qualification and obtain current
 review after #60 lands.
+
+### Registry review amendment
+
+The lead accepts the architecture review of the remaining checks in
+8120951072. Preserve the existing token tuples and the single parameter
+vocabulary. Allow up to 140 further net Python lines and 50 design lines
+relative to `932477b`, confined to the five registry and test modules and
+design section 5.3. No new dependency or interface.
+
+- Publish a read-only view over a fresh vocabulary dictionary. Attempt to
+  replace an entry and prove the prior meaning remains unchanged.
+- Verify empty, equal and unequal lengths directly. Test both mismatch
+  directions before parser allocation. Remove the alignment guard and require a
+  focused case to fail before the registry reaches the parser.
+- Document classification of effects independently of submission, the module
+  responsibilities and tokenization failures during catalogue construction.
+  Keep validation next to the single catalogue. Run
+  `uv run --locked pytest -q tests/test_registry_validation.py tests/test_command_registry.py`
+  and all nine gates. If registration semantics change, revert this increment
+  and retain the failing example.
