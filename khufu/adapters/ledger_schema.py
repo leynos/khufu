@@ -87,7 +87,30 @@ TABLES: dict[type[model.Record], _Table] = {
 }
 
 
-CURRENT_VERSION = 8
+CURRENT_VERSION = 9
+PLAN_VERSION = 8
+CREATION_REQUESTS = (
+    "CREATE TABLE creation_requests ("
+    "job BLOB NOT NULL PRIMARY KEY CHECK(length(job)=32), "
+    "environment BLOB NOT NULL CHECK(length(environment)=32), "
+    "plan BLOB NOT NULL CHECK(length(plan)=32), "
+    "key BLOB NOT NULL CHECK(length(key)=32), "
+    "name BLOB NOT NULL CHECK(length(name) BETWEEN 1 AND 49), "
+    "body BLOB NOT NULL CHECK(length(body) BETWEEN 1 AND 16384), "
+    "UNIQUE(job,environment), "
+    "FOREIGN KEY(job,environment) REFERENCES jobs(job,environment), "
+    "FOREIGN KEY(plan,environment) REFERENCES plans(plan,environment)) STRICT"
+)
+READINESS = (
+    "CREATE TABLE readiness ("
+    "environment BLOB NOT NULL PRIMARY KEY CHECK(length(environment)=32), "
+    "job BLOB NOT NULL UNIQUE CHECK(length(job)=32), "
+    "resource BLOB NOT NULL CHECK(length(resource)=32), "
+    "identity BLOB NOT NULL CHECK(length(identity) BETWEEN 1 AND 16384), "
+    "FOREIGN KEY(job,environment) REFERENCES creation_requests(job,environment), "
+    "FOREIGN KEY(resource,environment) REFERENCES inventories"
+    "(resource,environment)) STRICT"
+)
 MODE_VERSION = 7
 PLAN_BODIES = (
     "CREATE TABLE plan_bodies (plan BLOB NOT NULL, environment BLOB NOT NULL,"
@@ -152,7 +175,8 @@ def _expected_schema(version: int, extension: tuple[str, ...]) -> set[str]:
         CONTROL_VERSION: CONTROLS,
         IMAGE_VERSION: (IMAGES,),
         MODE_VERSION: (MODES,),
-        CURRENT_VERSION: (PLAN_BODIES,),
+        PLAN_VERSION: (PLAN_BODIES,),
+        CURRENT_VERSION: (CREATION_REQUESTS, READINESS),
     }
     for since, declarations in additions.items():
         if version >= since:
@@ -193,6 +217,7 @@ def verify(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
         CONTROL_VERSION,
         IMAGE_VERSION,
         MODE_VERSION,
+        PLAN_VERSION,
         CURRENT_VERSION,
     }
     if version not in supported or actual != _expected_schema(version, extension):
@@ -300,7 +325,8 @@ def migrate(db: sqlite3.Connection, extension: tuple[str, ...]) -> None:
         INSTALL_CONTROLS if current < CONTROL_VERSION else (),
         (IMAGES,) if current < IMAGE_VERSION else (),
         (MODES,) if current < MODE_VERSION else (),
-        (PLAN_BODIES,),
+        (PLAN_BODIES,) if current < PLAN_VERSION else (),
+        (CREATION_REQUESTS, READINESS),
     ):
         db.execute(statement)
     db.execute(f"PRAGMA user_version={CURRENT_VERSION}")

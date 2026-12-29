@@ -16,7 +16,10 @@ from khufu.adapters.ledger import ledger, read_ledger
 from khufu.application.ledger import append
 from khufu.domain import ledger as m
 from khufu.domain.plans import MAX_PLAN_BYTES, freeze
-from tests.ledger_refusal import remove_mode_extensions, require_refusal
+from tests.ledger_refusal import (
+    remove_mode_extensions,
+    require_refusal,
+)
 from tests.submission_fixture import snapshot
 from tests.test_plan_digest import witness
 from tests.test_plan_domain import freeze_arguments
@@ -152,18 +155,21 @@ def _previous(path: Path, version: int) -> None:
     with ledger(path) as writer:
         append(writer, m.Environment(_ENV))
     with contextlib.closing(sqlite3.connect(path / "ledger.db")) as db:
-        remove_mode_extensions(db, keep_modes=version == schema.MODE_VERSION)
+        if version == schema.PLAN_VERSION:
+            remove_mode_extensions(db, keep_modes=True, keep_plans=True)
+        else:
+            remove_mode_extensions(db, keep_modes=version == schema.MODE_VERSION)
         db.execute(f"PRAGMA user_version={version}")
 
 
-@pytest.mark.parametrize("version", [6, 7])
+@pytest.mark.parametrize("version", [6, 7, 8])
 def test_failed_migration(tmp_path: Path, version: int) -> None:
     """Reject the last DDL and check that all preceding changes rolled back."""
     _previous(tmp_path, version)
     before = snapshot(tmp_path)
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(schema, "PLAN_BODIES", "invalid DDL")
-        require_refusal(tmp_path, "migration v8 transaction failed")
+        patch.setattr(schema, "READINESS", "invalid DDL")
+        require_refusal(tmp_path, "migration v9 transaction failed")
     with contextlib.closing(sqlite3.connect(tmp_path / "ledger.db")) as db:
         assert db.execute("PRAGMA user_version").fetchone() == (version,), (
             "Version leaked"
@@ -178,13 +184,21 @@ _OLD_CONTROLS = (
     "CREATE TABLE controls (job BLOB NOT NULL PRIMARY KEY REFERENCES jobs,"
     " pruned INTEGER NOT NULL CHECK(pruned IN (0,1))) STRICT;"
 )
-_COLLISION = "DROP TABLE execution_modes; PRAGMA user_version=7;"
+_COLLISION = (
+    "DROP TABLE readiness; DROP TABLE creation_requests; "
+    "DROP TABLE execution_modes; PRAGMA user_version=7;"
+)
 
 
 @pytest.mark.parametrize(
     "fault",
     [
         _OLD_CONTROLS + _COLLISION,
+        "PRAGMA user_version=10;",
+        "PRAGMA user_version=11;",
+        "DROP TABLE readiness;" + schema.READINESS.replace("16384", "16385"),
+        "DROP TABLE creation_requests;"
+        + schema.CREATION_REQUESTS.replace("UNIQUE(job,environment), ", ""),
         _COLLISION,
         "DROP INDEX artefacts_by_event;",
         "DROP TABLE plan_bodies;" + schema.PLAN_BODIES.replace("1048576", "1048577"),
@@ -205,7 +219,7 @@ def test_reject_ddl_drift(tmp_path: Path, fault: str) -> None:
         assert (path.read_bytes(), wal.read_bytes()) == before, "Foreign ledger changed"
 
 
-@pytest.mark.parametrize("version", [6, 7])
+@pytest.mark.parametrize("version", [6, 7, 8])
 def test_migration_between_reads(tmp_path: Path, version: int) -> None:
     """Commit a competing upgrade between the marker and schema queries."""
     from khufu.adapters import ledger as adapter

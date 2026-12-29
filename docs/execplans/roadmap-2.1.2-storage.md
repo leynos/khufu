@@ -1,6 +1,6 @@
 # 2.1.2 Persist creation requests and authenticated readiness
 
-Status: APPROVED for execution under the roadmap mandate.
+Status: IN PROGRESS under the roadmap mandate.
 
 ## Purpose / big picture
 
@@ -44,7 +44,7 @@ alone provides no authority to claim a resource.
 
 - [x] 2026-12-29. Inspected both parents together and reconciled the storage
   boundaries with the lead's architecture review.
-- [ ] EP-M1. Prove exact additive migration and bounded representation.
+- [x] EP-M1. Prove exact additive migration and bounded representation.
 - [ ] EP-M2. Prove atomic admission and reconstruction by claimed job.
 - [ ] EP-M3. Prove atomic authenticated completion and installed recovery.
 
@@ -339,3 +339,78 @@ The worker-loss controls now patch the qualified call. Both failed on the stale
 target and passed after the repair. No ledger semantics changed. The lead
 accepts the amended plan and the stated limits. This is a comparison branch.
 Reconcile both independently reviewed parents before merge.
+
+## EP-M1 implementation and verification
+
+On 29 December 2026 the storage checkpoint on `b3bf4bf` changed nine non-plan
+files by 234 net lines. The implementation tree before this receipt was
+`3cdbdb99ed2b24114cda004ce5d794ae89442bce`. The two new strict tables use the
+existing inventory primary key and an inline unique job and environment pair on
+creation requests. No extra explicit index was needed. A real paired insert
+passed `PRAGMA foreign_key_check`. Omitting inventory failed the insert. The
+database accepted exactly 49 bytes for the name and 16,384 for each body and
+refused both zero and one byte over each limit.
+
+The pinned topology permits exact byte comparison without parsing untrusted
+JSON. `environment.restore` validates the name separately. A restored request
+does not bypass doctor, claim or cancellation checks. The application service
+must enforce those before work. EP-M2 and EP-M3 must constrain type and length
+in SQL before projecting any stored body.
+
+The first focused run failed nine cases on missing storage and reconstruction.
+The repaired run used the following commands with exit zero. The first three
+commands covered the nine changed Python files before staging this receipt.
+
+```sh
+files=$(git diff --cached --name-only -- '*.py')
+.venv/bin/ruff format --check $files
+.venv/bin/ruff check $files
+.venv/bin/ty check $files
+.venv/bin/python -m pytest -q tests/test_creation_storage.py tests/test_ledger_schema.py \
+  tests/test_plan_storage.py tests/test_foreground_migration.py tests/test_image_receipts.py \
+  tests/test_ledger_artefacts.py tests/test_worker_supervision.py tests/test_job_migration.py \
+  tests/test_foreground_selection.py tests/test_identity_codec.py tests/test_environment_create.py \
+  tests/test_plan_digest.py --tb=line
+```
+
+All 248 cases passed. In a leased copy, bypassing the encoding comparison failed
+`test_invalid_bytes`. Reinstalling the v8 table unconditionally failed
+`test_v8_upgrade`. Each mutant exited 1. Restoring both files passed the nine
+new cases. The wheel helper's v4 fixture retained its job on upgrade. Hashing
+sorted non-null SQLite schema declarations separated by line feeds with no
+trailing separator gave these SHA-256 digests.
+
+- v8 retained 19 declarations and
+  `645fc791f6018ac1bbc549cb0c52720bdecd2c2c144a05dd7480a574385b0500`.
+- v9 had 21 declarations and
+  `c0050675083d9d01c0cae8e7e43ba5289bb5989d7d957793f56b93b2419c3124`.
+
+Revision on 29 December 2026 records the exact additive migration and the
+bounded reconstruction controls. Full gates, installed qualification, atomic
+admission and authenticated completion remain outstanding. Dispatch stays
+disabled.
+
+The duplication gate rejected two test patterns on `c51c9eea`. Consolidating
+the legacy fixture downgrade and checking the version on the still-open v8
+connection after observer refusal resolved both. Nose 0.20.0 passed without
+suppressions. The revised test also checks the job count after upgrade.
+
+### EP-M1 qualification on 29 December 2026
+
+Nose rejected duplicated test setup. After sharing the helpers all nine gates
+passed for tree `053bd3fc`, including 2387 tests and 11 snapshots. Audit
+excluded the unpublished local package. Logs under `/tmp` use the gate name and
+suffix `-khufu-roadmap-2.1.2-storage-053bd3fc.out`.
+
+Built v8 from `f817ef4` and v9 from that staged tree in isolated exports. For
+each, ran `uv build --wheel --no-sources`, installed locked dependencies with
+`uv sync --locked --no-install-project` and installed the wheel using
+`uv pip install --no-deps`. On CPython 3.14.7 all 91 and 117 package members
+respectively matched their sources. The v9 wheel had SHA-256
+`7c7c9a5d65630b127a474274c5415b55d6fa09492b9b3cd9805eee3f1415cac3`. The lease
+receipt `installed-v9.kekvSUkC/RECEIPT` records 114 installed tests and the
+handover. The reader refused v8 without mutation. Writer migration preserved
+four jobs with their modes, mappings and scoped plan bodies across two
+environments. No requests were backfilled. Foreign keys remained valid. These
+are Episodic and Ghillie fixtures. Admission, authenticated readiness and live
+consumer evidence remain open.

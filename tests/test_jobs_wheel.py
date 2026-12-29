@@ -134,6 +134,8 @@ def _legacy(directory: Path, environment: str) -> None:
         advance(store, job, State.RUNNING)
         advance(store, job, State.SUCCEEDED)
     with contextlib.closing(sqlite3.connect(directory / "ledger.db")) as db, db:
+        db.execute("DROP TABLE readiness")
+        db.execute("DROP TABLE creation_requests")
         db.execute("DROP TABLE plan_bodies")
         db.execute("DROP TABLE execution_modes")
         db.execute("DROP TABLE image_receipts")

@@ -52,7 +52,7 @@ def test_mode_upgrade(tmp_path: Path, staged: frozen.Frozen, version: int) -> No
     require_refusal(root, "unsupported ledger settings", read_only=True)
     fault = "MODES" if version == ledger_schema.WORKER_VERSION else "PLAN_BODIES"
     with mock.patch.object(ledger_schema, fault, "invalid DDL"):
-        require_refusal(root, "^ledger migration v8 transaction failed$")
+        require_refusal(root, "^ledger migration v9 transaction failed$")
     assert snapshot(root) == before, "Failed upgrade leaked changes"
     with ledger(root) as recovered:
         assert recovered.worker(graph.JOB) == OWNER, "Worker lost"
@@ -91,7 +91,7 @@ def test_refuse_development_shape(tmp_path: Path) -> None:
     """Refuse the obsolete mode-only version four without rewriting it."""
     pending_job(tmp_path)
     with closing(sqlite3.connect(tmp_path / "ledger.db")) as db, db:
-        db.execute("DROP TABLE plan_bodies")
+        remove_mode_extensions(db, keep_modes=True)
         remove_worker_extensions(db)
         db.execute("PRAGMA user_version=4")
     before = snapshot(tmp_path)

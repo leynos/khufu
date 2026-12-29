@@ -61,6 +61,8 @@ def test_schema(tmp_path: Path) -> None:
             db.execute("SELECT name,sql FROM sqlite_schema WHERE type='table'")
         )
         _check_history(db, tables.pop("job_history"))
+        for name in ("creation_requests", "readiness"):
+            assert tables.pop(name).endswith(" STRICT"), "Untyped creation data"
         assert tables.pop("plan_bodies").endswith(" STRICT"), "Untyped plan data"
         assert tables.pop("execution_modes").endswith(" STRICT"), "Mode type drift"
         expected_modes = [
