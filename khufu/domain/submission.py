@@ -77,6 +77,7 @@ class Refusal(enum.Enum):
     LEDGER_BUSY = enum.auto()
     LEDGER_INTEGRITY = enum.auto()
     LEDGER_FAILURE = enum.auto()
+    LEDGER_BROKEN_REFERENCE = enum.auto()
 
 
 class Decision(enum.Enum):

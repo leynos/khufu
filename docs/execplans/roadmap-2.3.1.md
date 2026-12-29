@@ -1325,3 +1325,29 @@ The preceding focused command passed 125 tests. After extracting the history
 check, all 18 recovery tests passed. Scoped Ruff, ty, DF12 Pylint and staged
 CodeScene checks passed. Net Python growth is 2,873 against `98d2119`. Repeat
 all gates and installed qualification before completion.
+
+## Integrate the revised job controls and ledger
+
+Hosted run 52458590194 failed on the synthetic merge of the image branch.
+Pylint C0302 reported 401 lines in `khufu/application/job_controls.py`.
+Integrating `ed3f6fa` into `825b65d` preserves both checks around observation
+and shortens the explanatory comment. Both that module and the ledger writer
+now occupy 400 lines. Net Python growth against `ed3f6fa` is 2,885 lines.
+
+The merged writer installs the artefact index on initialization, migrates
+controls only below version 5 and installs image receipts at version 6.
+Verification requires the index in every non-empty predecessor. The first
+focused run exposed a stale fault injection against the old writer import.
+Patching `khufu.adapters.ledger_schema.IMAGES` now injects invalid SQL during
+the version 5 upgrade. The test verifies rollback, then retries and checks
+worker identity and cancellation.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_image*.py tests/test_job_controls.py \
+    tests/test_frozen_images.py tests/test_job_migration.py \
+    tests/test_ledger_schema.py --tb=short
+```
+
+All 142 cases passed. The pinned Nose 0.20.0 check passed, as did both Pylint
+4.0.9 configurations on changed Python files. Full gates, hosted checks and
+installed qualification remain outstanding for this integration.

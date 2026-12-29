@@ -6,6 +6,7 @@ import tempfile
 from pathlib import Path
 from unittest import mock
 
+import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -201,13 +202,21 @@ def _mutate(path: Path, job: Job, state: State) -> set[str]:
     return {outcome}
 
 
-@settings(max_examples=4, deadline=None)
+_READS = ("get", "list", "preview")
+
+
+# Each pytest case exercises complete histories. Fixing the first read covers
+# every starting operation while leaving the other reads and state order free.
+@pytest.mark.parametrize("first", _READS)
+@settings(max_examples=2, deadline=None)
 @given(
     states=st.permutations(tuple(State)),
-    actions=st.permutations(("get", "list", "preview")),
+    order=st.permutations((0, 1)),
 )
-def test_generated_controls(states: list[State], actions: list[str]) -> None:
+def test_generated_controls(first: str, states: list[State], order: list[int]) -> None:
     """Require each generated history to reach every state and outcome category."""
+    remaining = [action for action in _READS if action != first]
+    actions = [first, *(remaining[index] for index in order)]
     absent = Observation("not-found", "inactive", "success", "")
     with (
         tempfile.TemporaryDirectory() as root,
@@ -215,6 +224,7 @@ def test_generated_controls(states: list[State], actions: list[str]) -> None:
         mock.patch.dict(os.environ, {"XDG_STATE_HOME": root, "XDG_CONFIG_HOME": root}),
     ):
         os.environ.pop("KHUFU_PROFILE", None)
+        (Path(root) / "cluster").write_bytes(os.urandom(16))
         path = Path(root) / "khufu"
         with ledger(path) as store:
             seed(store)
@@ -233,3 +243,40 @@ def test_generated_controls(states: list[State], actions: list[str]) -> None:
         )
         assert snapshot(path) == before, "Recovery key conflict changed history"
         assert outcomes == _QUALIFIED, "Skipped an outcome"
+
+
+@settings(max_examples=6, deadline=None)
+@given(commands=st.permutations(("get", "resume", "cancel", "list", "cancel")))
+def test_evolving_job(commands: list[str]) -> None:
+    """Mix controls on one job and verify every persisted prefix after reopening."""
+    absent = Observation("not-found", "inactive", "success", "")
+    with (
+        tempfile.TemporaryDirectory() as root,
+        mock.patch.object(UserServices, "inspect", return_value=absent),
+        mock.patch.dict(os.environ, {"XDG_STATE_HOME": root, "XDG_CONFIG_HOME": root}),
+    ):
+        os.environ.pop("KHUFU_PROFILE", None)
+        path = Path(root) / "khufu"
+        (path.parent / "cluster").write_bytes(os.urandom(16))
+        with ledger(path) as store:
+            seed(store)
+        job = _submit(path, State.QUEUED)
+        name = _name(job)
+        expected = State.QUEUED
+        for action in commands:
+            before = snapshot(path)
+            previous = expected
+            if action == "cancel":
+                expected = State.CANCELLED
+            if action == "list":
+                items = _call(0, "jobs", action)["result"]["items"]
+                assert items == [name], "Wrong visible job"
+            else:
+                assert _outcome(0, action, name) == expected.value, "Stale response"
+            if previous == expected:
+                assert snapshot(path) == before, "Unchanged job gained history"
+            with read_ledger(path) as reader:
+                history = () if expected is State.QUEUED else (State.CANCELLED,)
+                assert reader.history(job.job) == history, "Unexpected transition"
+        assert expected is State.CANCELLED, "Skipped cancellation"
+        assert "pruned" in _prune(path, name, expected), "Lost retention receipt"
