@@ -32,7 +32,29 @@ class Exit(enum.IntEnum):
 
 @dc.dataclass(frozen=True, slots=True)
 class Success:
-    """A completed result or an explicit submission acknowledgement."""
+    """A completed result or an explicit submission acknowledgement.
+
+    Parameters
+    ----------
+    result : dict[str, object]
+        Public operation payload.
+    status : str
+        Completion or acceptance status.
+    job_id : str, optional
+        Associated job identifier.
+    environment_id : str, optional
+        Associated environment identifier.
+    artifacts : tuple[str, ...]
+        Public artefact references.
+    warnings : tuple[str, ...]
+        Safe warnings for this request.
+    truncated : bool
+        Whether more records remain.
+    next_cursor : str, optional
+        Opaque token for the next page.
+    summary : str
+        Terminal-only description.
+    """
 
     result: dict[str, object]
     _: dc.KW_ONLY
@@ -48,7 +70,31 @@ class Success:
 
 @dc.dataclass(frozen=True, slots=True)
 class Failure:
-    """A classified failure containing only fields suitable for publication."""
+    """A classified failure containing only fields suitable for publication.
+
+    Parameters
+    ----------
+    exit : Exit
+        Non-zero shell classification.
+    code : str
+        Stable machine-readable diagnostic.
+    message : str
+        Safe human-readable explanation.
+    field : str, optional
+        Public field associated with the error.
+    received : str, optional
+        Safe description of the supplied value.
+    allowed : tuple[str, ...]
+        Accepted public values.
+    retryable : bool
+        Whether retrying may resolve the problem.
+    job_id : str, optional
+        Associated job identifier.
+    step : str, optional
+        Failed operation step.
+    suggested_argv : tuple[str, ...]
+        Safe command tokens for a follow-up action.
+    """
 
     exit: Exit
     code: str
@@ -151,6 +197,15 @@ def encode(outcome: Success | Failure, *, command: str, request_id: str) -> str:
 
     For example, encode(Success({}), command="doctor", request_id="r")
     includes a null next_cursor and an empty result.
+
+    Parameters
+    ----------
+    outcome : Success or Failure
+        Public record to validate and serialize.
+    command : str
+        Canonical command name for successful responses.
+    request_id : str
+        Opaque correlation identifier for successful responses.
 
     Returns
     -------

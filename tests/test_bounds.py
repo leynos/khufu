@@ -41,9 +41,9 @@ def _invoke(
         observer.assert_not_called()
     selected, other = (err, out) if status else (out, err)
     assert not other.getvalue(), "Mixed result and error streams"
-    wire = selected.getvalue()
-    assert len(wire.encode()) <= 65536, "Wire overflow"
-    assert wire.endswith("\n"), "Missing newline"
+    wire = selected.getvalue().encode()
+    assert len(wire) <= 65536, "Wire overflow"
+    assert wire.endswith(b"\n"), "Missing newline"
     return json.loads(wire)
 
 
@@ -385,10 +385,13 @@ def test_observe_render_fault(outcome: Page | Success, code: str) -> None:
     """A failed private observer cannot replace the bounded public error."""
     expected = _invoke(outcome, "doctor", expected=70)
     observer = mock.Mock(side_effect=RuntimeError("private"))
-    context = Invocation(lambda _: outcome, report_error=observer)
+    factory = mock.Mock(return_value=_REQUEST)
+    context = Invocation(lambda _: outcome, factory, observer)
     out, err = io.StringIO(), io.StringIO()
     status = invoke(["doctor"], context, stdout=out, stderr=err)
     assert status == 70, "Wrong internal failure category"
     assert not out.getvalue(), "Partial response"
-    observer.assert_called_once_with(code, "doctor", "render")
+    factory.assert_called_once_with()
+    observer.assert_called_once_with(code, "doctor", "render", _REQUEST)
+    assert _REQUEST not in err.getvalue(), "Private ID in public error"
     assert json.loads(err.getvalue()) == expected, "Observer changed public output"

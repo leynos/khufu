@@ -201,12 +201,19 @@ def test_private_skill_fault(
         "Could not produce a response.",
     ), "Filesystem failures require the fixed internal error"
     reporter = mock.Mock()
-    operation = functools.partial(console.dispatch, locator=lookup)
-    binding = Invocation(operation, report_error=reporter)
+    factory = mock.Mock(return_value="req_skill")
+    binding = Invocation(
+        functools.partial(console.dispatch, locator=lookup),
+        report_error=reporter,
+        request_id_factory=factory,
+    )
     out, err = io.StringIO(), io.StringIO()
     status = invoke(["skill-path", "--json"], binding, stdout=out, stderr=err)
     assert lookup.call_args_list == [mock.call(), mock.call()], "Observer missed lookup"
-    reporter.assert_called_once_with("INTERNAL_ERROR", "skill-path", "operation")
+    factory.assert_called_once_with()
+    reporter.assert_called_once_with(
+        "INTERNAL_ERROR", "skill-path", "operation", "req_skill"
+    )
     assert status == 70, "Observer changed status"
     assert not out.getvalue(), "Partial response"
     assert err.getvalue() == public, "Observer changed the public diagnostic"

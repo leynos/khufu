@@ -951,3 +951,17 @@ Formatting the plan changed the staged tree `543b60ac` to the published tree
 [Act Validation](https://github.com/leynos/khufu/actions/runs/52518823359) and
 [CI](https://github.com/leynos/khufu/actions/runs/52518823301) passed on
 `90e6b98`. The earlier installed evidence remains scoped to its wheel.
+
+### Integrate the repaired request observer
+
+Merge #65 at `cfc12d1` into `00b9b9b`. Tree `8fac11ca` before this note
+contains the reviewed parser and the invocation-level overflow observer. Repeat
+the installed protocol and schema tests and all nine gates. Preserve the
+original process deadlines, refusal outputs and schema snapshots. Do not
+publish on unexpected schema drift. Repeat on the landed parent.
+
+Both skill lookup fault cases still expected three observer arguments. The
+merged suite failed those two assertions while the installed protocol and
+schema cases passed. Use a counted ID factory and require its exact value in
+the fourth argument. Preserve the byte-for-byte comparison of public output
+with the unobserved call.

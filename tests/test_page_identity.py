@@ -6,7 +6,7 @@ from unittest import mock
 
 import pytest
 
-from khufu.cli.protocol import Invocation, invoke
+from khufu.cli import protocol
 from khufu.schemas.bounds import Page, select_page
 from khufu.schemas.envelope import Failure, Success, encode
 
@@ -23,9 +23,11 @@ def test_injected_page_identity() -> None:
     row = "x" * (65536 - len(empty.encode()) - 1)
     factory = mock.Mock(return_value=request_id)
     operation = mock.Mock(return_value=Page([row], "revision"))
-    context = Invocation(operation, request_id_factory=factory)
+    context = protocol.Invocation(operation, request_id_factory=factory)
     out, err = io.StringIO(), io.StringIO()
-    status = invoke(["report", "get", "report_a"], context, stdout=out, stderr=err)
+    status = protocol.invoke(
+        ["report", "get", "report_a"], context, stdout=out, stderr=err
+    )
     assert status == 0, "Fitting summary rejected"
     factory.assert_called_once_with()
     operation.assert_called_once()
@@ -35,17 +37,36 @@ def test_injected_page_identity() -> None:
     assert json.loads(wire)["request_id"] == request_id, "Identity changed"
 
 
+def test_malformed_page_identity() -> None:
+    """Reject an invalid ID even when its encoded width fits the page."""
+    operation = mock.Mock(return_value=Page(["head"], "revision"))
+    observer = mock.Mock()
+    factory = mock.Mock(return_value="x" * 19 + " ")
+    context = protocol.Invocation(operation, factory, observer)
+    out, err = io.StringIO(), io.StringIO()
+    status = protocol.invoke(["app", "list"], context, stdout=out, stderr=err)
+    factory.assert_called_once_with()
+    operation.assert_not_called()
+    observer.assert_not_called()
+    assert status == 70, "Invalid identity accepted"
+    assert not out.getvalue(), "Partial response emitted"
+    error = json.loads(err.getvalue())["error"]
+    assert error["code"] == "INTERNAL_ERROR", "Wrong failure"
+
+
 @pytest.mark.parametrize("invalid", ["short", "x" * 21, "x" * 19 + "é"])
 def test_identity_replay(invalid: str) -> None:
     """Reject changed encoded widths and allow replay with a fresh valid ID."""
     factory = mock.Mock(side_effect=[_FIRST, _FIRST, invalid, _LAST])
     empty = encode(Success({"items": [""]}), command="app.list", request_id=_LAST)
     row = "y" * (65536 - len(empty.encode()) - 1)
-    context = Invocation(lambda _: Page(["head", row], "r"), request_id_factory=factory)
+    context = protocol.Invocation(
+        lambda _: Page(["head", row], "r"), request_id_factory=factory
+    )
     args = ["app", "list", "--limit", "1"]
     for index in range(4):
         out, err = io.StringIO(), io.StringIO()
-        status = invoke(args, context, stdout=out, stderr=err)
+        status = protocol.invoke(args, context, stdout=out, stderr=err)
         if index == 2:
             assert status == 70, "Invalid request ID width accepted"
             assert not out.getvalue(), "Partial response emitted"
@@ -79,8 +100,8 @@ def _read_logs(
     if cursor:
         args.extend(("--cursor", cursor))
     out, err = io.StringIO(), io.StringIO()
-    context = Invocation(lambda _: page, request_id_factory=lambda: _FIRST)
-    status = invoke(args, context, stdout=out, stderr=err)
+    context = protocol.Invocation(lambda _: page, request_id_factory=lambda: _FIRST)
+    status = protocol.invoke(args, context, stdout=out, stderr=err)
     assert status == 0, "Fitting log page rejected"
     assert not err.getvalue(), "Unexpected diagnostic"
     wire = out.getvalue()
@@ -132,3 +153,16 @@ def test_indivisible_continuation() -> None:
     items, cursor, _ = _read_logs(Page([line], "rev"))
     assert items == [line], "Terminal line rejected"
     assert cursor is None, "Trailing cursor"
+
+
+def test_renderer_only_classifies_overflow() -> None:
+    """The renderer reports its final classification without observing a fault."""
+    identity = protocol._Identity("doctor", _FIRST)
+    outcome = Success({"items": ["x" * 65536]})
+    with mock.patch.object(protocol, "_observe") as observe:
+        rendered = protocol._render(identity, outcome, machine=True)
+    observe.assert_not_called()
+    status, message, code = rendered
+    assert status == 70, "Wrong overflow status"
+    assert code == "RESPONSE_TOO_LARGE", "Lost the final classification"
+    assert json.loads(message)["error"]["code"] == code, "Wrong public error"
