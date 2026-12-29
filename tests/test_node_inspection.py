@@ -211,6 +211,11 @@ def test_stop(first: str) -> None:
 )
 def test_image(second: str) -> None:
     """Require independent identity, digest, platform and pin checks."""
+    _reject_image(second)
+
+
+def _reject_image(second: str) -> None:
+    """Require refusal only after both inspection commands have run."""
     with (
         mock.patch.object(node, "_read", side_effect=[_FIRST, second]) as read,
         pytest.raises(TargetMismatchError),
@@ -321,3 +326,46 @@ def test_capture(size: int) -> None:
     assert deadline.call_args_list == [mock.call(5), mock.call(5)], (
         "Missing read deadline"
     )
+
+
+@pytest.mark.parametrize("first", [True, False])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Registry.example.com:5000/team/a__b---c.d",
+        "team/a_b",
+        "node",
+        "a" * 255,
+    ],
+)
+def test_repository_alias(name: str, *, first: bool) -> None:
+    """An unrelated valid alias never selects or replaces the required pin."""
+    alias = f"{name}@{_DIGEST}"
+    pins = [alias, _PIN, _ALIAS] if first else [_PIN, alias]
+    image = _SECOND + json.dumps(pins) + "\n"
+    with mock.patch.object(node, "_read", side_effect=[_FIRST, image]):
+        assert _run().repository_pin == _PIN, "Alias changed the verified pin"
+    missing = image.replace(_PIN, _PIN.replace("docker.io", "Docker.io"))
+    _reject_image(missing)
+
+
+@pytest.mark.parametrize("first", [True, False])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "registry.example/team/a..b",
+        "registry.example/team/a___b",
+        "registry.example/team/a-_b",
+        "registry.example/team/Upper",
+        "registry..example/team/node",
+        "-registry.example/team/node",
+        "registry.example:\u0661/team/node",
+        "a" * 256,
+    ],
+)
+def test_malformed_alias(name: str, *, first: bool) -> None:
+    """A malformed alias invalidates even a response containing the exact pin."""
+    alias = f"{name}@{_DIGEST}"
+    pins = [alias, _PIN] if first else [_PIN, alias]
+    image = _SECOND + json.dumps(pins) + "\n"
+    _reject_image(image)

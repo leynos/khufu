@@ -146,3 +146,32 @@ the exact endpoint in the parser control. This establishes refusal only. The
 container never started. Removal by full ID with volumes succeeded, the
 existence check exited 1 and the unchanged private file was removed. Receipt
 SHA-256 `a75e6976eb298bd0321c8a0f78ac1cdbfc4d1345b096af3c3b9fe642f275364b`.
+
+### Integrate the parent alias repair
+
+Checkpoint `18287fa` passed all nine gates with 2,805 tests and 11 snapshots on
+index tree `956ba1dc`. Integrate #96 at `609e174` before publishing the route
+increment for review. The combined tree `4c2b9c7e` includes the stricter
+repository name grammar. Repeat the nine gates, installed checks and stopped
+container experiment. Confirm that reaching the route comparison still requires
+a valid repository pin.
+
+The combined installed wheel from `4c2b9c7e` had SHA-256
+`511c9a57f45a49246965d5ea8bb0b7d14f45858fa60d998e670ed6ecbfc34597`. All 126
+members matched. CPython 3.14.7 passed 47 route and 101 regression cases
+without skips. Both real observations refused the stopped container despite
+matching bindings at port 42317. The container and inert private file were
+removed. Receipt SHA-256
+`387f4178162496ac16194874b5c5022aa595c6668bb62a22fda114de9cb555a3`.
+
+Eight gates passed on `922a1f38`. The suite passed 2,825 cases and failed four.
+Installed protocol and systemd receipt tests timed out. Keyword order exceeded
+its deadline and the submission sequence test reported inconsistent draws after
+a timeout. Recheck all four with the original limits and repeat the gates.
+
+The refreshed parent is `6e9657e`. Only documentation changed.
+
+The suite on `64d22ffb` passed 2,829 tests and 11 snapshots after an automation
+interruption. Formatting moved the parent reference to a line that Markdown
+lint interpreted as a heading. Reword it and rerun the documentation gates
+before the checkpoint.

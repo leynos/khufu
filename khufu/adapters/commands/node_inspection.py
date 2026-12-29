@@ -41,8 +41,13 @@ _PROJECTIONS = {
 }
 _ID = r"[0-9a-f]{64}"
 _NODE = re.compile(rf"({_ID}) ({_ID}) (sha256:{_ID})\n")
+# Podman limits the ASCII name before the digest. Registry labels may be
+# mixed case, but path components and the frozen pin are case sensitive.
+_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
+_REGISTRY = rf"{_LABEL}(?:\.{_LABEL})*(?::[0-9]+)?"
+_COMPONENT = r"[a-z0-9]+(?:(?:\.|__?|-+)[a-z0-9]+)*"
 _REPOSITORY = re.compile(
-    rf"[a-z0-9.-]+(?::[0-9]+)?(?:/[a-z0-9]+(?:[._-]+[a-z0-9]+)*)+@sha256:{_ID}"
+    rf"(?=.{{1,255}}@)(?:{_REGISTRY}/)?{_COMPONENT}(?:/{_COMPONENT})*@sha256:{_ID}"
 )
 
 

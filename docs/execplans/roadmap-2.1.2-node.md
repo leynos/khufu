@@ -1,6 +1,7 @@
 # Inspect the exact created node and its image (2.1.2)
 
-Status: Approved for implementation after review.
+Status: Installed inspection and local and hosted checks passed on `7c43cf6`.
+Live acceptance and qualification after the parent lands remain open.
 
 ## Purpose and context
 
@@ -72,7 +73,7 @@ the independent measurement tool into Khufu.
   Verify a replacement between reads cannot be mistaken for the original.
   Remove identity and membership checks separately and require the
   corresponding assertions to fail.
-- [ ] Verify installed module bytes in an isolated locked CPython 3.14
+- [x] Verify installed module bytes in an isolated locked CPython 3.14
   environment. Repeat the focused cases there and exercise the real local
   adapter with a dedicated disposable stopped container, preserving the
   distinction from a running authorized node. Record candidate, image,
@@ -174,3 +175,94 @@ another inspection raised `TargetMismatchError` without an image read. The CID
 file had already gone. Teardown verified absence. The receipt digest is
 `4c961191cbc8d79e2cca1eaa9201eff25f21f795cda5ebdcedade495a1d29f72`. This
 controlled origin supplies no backend attestation or readiness.
+
+### Integrated candidate verification
+
+The following sequential commands each exited 0 on the candidate with index tree
+`307555ec96d1c808135341e829db93b57bc5ff7e`. The test suite passed 2,758 cases
+and eleven snapshots with one worker.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+PYTEST_XDIST_WORKERS=1 make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+Formatting affected only documentation. The published tree was
+`26703ccea7a0300ccbe738f29bdba04325a1f2f8` at
+`7c43cf60e7b039c7f56bb24f88c03f89dcd3fb66`. Both
+[CI](https://github.com/leynos/khufu/actions/runs/52565633634) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52565633538)
+passed on that commit. The audit excludes the unpublished project itself.
+Repeat qualification on the landed stack.
+
+### Repository alias review 8192870127
+
+The
+[pinned Podman grammar](https://github.com/containers/podman/blob/v5.8.2/vendor/go.podman.io/image/v5/docker/reference/regexp.go)
+permits mixed-case registry labels and lowercase paths with one dot, one or
+two underscores or one or more dashes between alphanumeric components. The
+[name length limit](https://github.com/containers/podman/blob/v5.8.2/vendor/go.podman.io/image/v5/docker/reference/reference.go)
+is 255 bytes. Match these rules for repository names in the bounded SHA-256
+projection. Keep the existing canonical digest restriction. Require the exact
+frozen repository pin independently of any alias. Do not normalize case or
+broaden the set of accepted image identities.
+
+Allow up to 100 extra net Python lines for the parser and tests. Run the node
+suite before and after repair. Vary registry case and port, domain labels,
+repeated separators, mixed-case paths, name lengths 255 and 256 and the
+position of an unrelated alias. A malformed alias must reject even alongside a
+valid pin. A valid alias must not substitute for the expected pin. Keep pattern
+repetition unambiguous. Restore the former parser and require failures for both
+acceptance and rejection. Repeat installed checks, local operator probe and all
+nine gates above. Withhold publication on a changed identity or refusal
+regression.
+
+The previous grammar failed 16 of 24 alias cases. The new tests place a valid
+unrelated alias before and after the pin. They also verify that changing only
+the expected registry's case removes the exact match. The corrected
+implementation passed 68 node cases. Restoring the old parser in an isolated
+export failed the same 16 controls, including the mixed-case registry and
+repeated-dot path. Restoring the new parser passed all 24.
+
+The isolated export of `27fafcc4b0439725a2353e8564d1cb2f4504d2b3` produced
+wheel SHA-256
+`8c42b16b6d5417c1dcfb4b84d20085e80b201239d6169695f11eddb631b576f7`. All 126
+members matched, 68 node and 33 bootstrap and handover tests passed without
+skips. The operator procedure above inspected
+`65dedaa9795d636637d2766e7ee9f8a02cd7a3f3284499de9bed27bfbfa092e3` twice,
+matched all five fields, removed the stopped container and verified absence.
+The removed ID failed without an image lookup. Receipt SHA-256
+`05adb70b495bf6fca2ffb827759d2a74a3695d07d497394df8354c476e1d45ad`.
+
+### Repository alias verification
+
+The following sequential commands each exited 0 on the candidate with index tree
+`a57f3803d3c9cde2739f3eca69ee8c83d72991ba`. The test suite passed 2,782 cases
+and 11 snapshots with one worker.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+PYTEST_XDIST_WORKERS=1 make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+Formatting affected only documentation. The published tree was
+`a57f3803d3c9cde2739f3eca69ee8c83d72991ba` at
+`609e174d07bd9c4941dc119df7fec27682cfcb57`. Both
+[CI](https://github.com/leynos/khufu/actions/runs/52570964675) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52570964813)
+passed on that commit. The audit excludes the unpublished project itself.
+Repeat qualification on the landed stack.
