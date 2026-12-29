@@ -136,7 +136,7 @@ scope.
   caller-side controls at `8659692`.
 - [x] Implement the reviewed `a3ad3d7` repair and qualify the installed
   supervisor with real process exits.
-- [ ] Repeat all nine gates and hosted checks on the production repair.
+- [x] Repeat all nine gates and hosted checks on the production repair.
 - [x] Reproduce the SlipCover loader failure and verify the four repaired cases
   and the ownership mutation at `2002737`.
 - [ ] Requalify after the final predecessor lands.
@@ -1807,3 +1807,123 @@ Ghillie ran as UID 1000 and returned HTTP 200 without build tools. Its image
 still lacks asyncpg. The probe removed both tags, the container, ledgers,
 stages and private installation. Four base digests remained unchanged. Cold
 build, report behaviour and cluster parity remain separate obligations.
+
+### Review of the supervised copier
+
+All nine gates passed on the production repair in `e22770b`, as did hosted
+[lint-test](https://github.com/leynos/khufu/actions/runs/52490024295) and
+[Act](https://github.com/leynos/khufu/actions/runs/52490024299). The pristine
+Ghillie control at `bbdfa61` failed with Podman exit 1 and harness exit 7. A
+separate restricted diagnostic confirmed missing Git during installation after
+eight cache hits. Neither tag remained. The lease receipt is
+`wheel77-e22770b-pristine/qualification.txt`.
+
+The lead accepts the substantive findings in comment 8124605310 after the
+architecture review. Allow 650 further Python lines and 80 documentation lines
+for the following controls and corrections, preserving the existing substrate.
+
+- Exercise a legal reserved to dispatching observation without a terminal
+  result. Verify the observer receives the prior receipt once. Require refusal
+  before the outcome writer and prove the reopened receipt remains unchanged.
+  Removing the nonterminal guard must fail this test.
+- Separate descriptor pinning and peer transport from process ownership.
+  Keep a single coordinator and one acknowledgement after the first closed
+  copy. Preserve the fixed interpreter and production-only local guard.
+  Separate pure local validation from fresh identity and environment sampling
+  on every build and inspection. Reject a changed environment between calls.
+- Emit bounded failure reasons through the existing diagnostics service at
+  the owning command boundary after writer exit. Preserve the primary outcome
+  even if a sink refuses or raises. Test private canaries and unchanged public
+  output. No metrics provider is introduced.
+
+Gate each change with its focused controls and the nine standard gates. Revert
+a failed change independently. Do not retry an uncertain build or delete
+unverified data. Repeat installed controls after integration. The existing user
+upgrade instructions apply to these unreleased schema changes. There is no
+published previous Khufu release or ratified next release number for a
+release-to-release migration guide.
+
+### EP-M1 nonterminal observation control
+
+On `59aa961` the real resume service read an interrupted reservation and passed
+that receipt to the image observer exactly once. Advancing it from reserved to
+dispatching is legal but supplies no terminal observation. Resume raised
+`TransitionError` without calling the outcome writer. A fresh read-only
+connection found the original reservation, the same pending intent and no
+outcome.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_image_recovery.py tests/test_image_receipts.py tests/test_job_recovery.py
+.venv/bin/python -m pytest -q tests/test_image_recovery.py -k requires_terminal_image --tb=short
+```
+
+All 118 focused cases passed. In a disposable checkout, remove only the
+`not outcome` guard from `job_controls._confirmed` and repeat the second
+command. The writer spy rejects a late call with the same exception as the
+observer boundary. Its zero-call assertion caught exactly one invocation in the
+altered copy. The test therefore distinguishes an early refusal from an
+accidental downstream failure. Scoped Ruff, ty, Pylint, DF12, Nose and
+CodeScene checks passed. No runtime files changed.
+
+### EP-M1 supervised staging responsibilities and local observations
+
+On `06f40f4`, separate peer authentication and the release protocol in
+`stage_peer` from descriptor pinning and discard in `stage_handles`. Keep one
+process owner, fixed interpreter and private launch settings. The copier calls
+the release function once after closing the first regular file. Both the parent
+and the child use the same request bound.
+
+Keep the existing `require_local()` and `verify_identity(plan, iid)` calls.
+Sample UID and inherited connection overrides immediately before each process.
+Validate the observation separately. No caller may override the live guard.
+Receipt tests now use public transitions. Both absolute and relative escape
+controls require the exact link refusal and prove the recipe was read while the
+outside file was not.
+
+The following focused runs passed 246 ordinary cases and 14 instrumented cases
+respectively. SlipCover reported one assertion rewrite warning.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_frozen_images.py tests/test_image*.py \
+    tests/test_stage_recovery.py tests/test_import_boundaries.py --tb=short
+uv run --locked --offline --with slipcover==1.1.0 python -m slipcover --branch --xml \
+    --out "$d/stage77-06f4.xml" -m pytest -q -n 1 tests/test_stage_recovery.py tests/test_image_local.py --tb=short
+```
+
+Here `d` is the lease root. Removing the inspection guard in an isolated
+checkout initially reached a mismatched test callable. After tightening that
+control, both override cases failed specifically on the second process call.
+The original passed all four local-engine tests again. On tree
+`db92c4e170762c2e61409ca855cd3635e5ada160`, scoped Ruff, ty, Pylint, DF12 lint
+and CodeScene passed. This increment adds 189 net Python lines and 14 guide
+lines. Repeat full gates and installed qualification separately.
+
+### EP-M1 private image diagnostics
+
+Starting at `6a980ac`, the first focused test refused the new sink argument. An
+initial supervisor import also failed the dependency test. Staging now accepts
+a callback with no data, keeping publication in the application. The worker
+reports typed drift and identity failures or a committed build exit. Recovery
+reports an unresolved receipt only after committing its indeterminate result.
+No writer remains open during publication.
+
+The following focused command passed 273 tests.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_frozen_images.py tests/test_image*.py \
+    tests/test_stage_recovery.py tests/test_import_boundaries.py tests/test_job_controls.py --tb=short
+```
+
+The eleven diagnostic cases check empty public channels. The ten build variants
+record the exact event through an independent ledger writer before rejecting or
+raising. They reopen the ledger and exercise recovery for uncertain effects.
+The staging case drives a real failed handshake. Replacing the reason name with
+a constant in an isolated index export failed all eleven cases. The original
+passed. Scoped Ruff, ty, Pylint, DF12, Vulture, Nose and staged CodeScene
+checks passed.
+
+This increment adds 415 net Python lines and 36 guide and design lines. The
+cumulative amendment uses 649 of 650 Python lines and 50 of 80 prose lines
+outside this plan. Keep existing file read and decode exceptions. The internal
+sink is optional. Public dispatch, full gates and renewed installed
+qualification remain separate.

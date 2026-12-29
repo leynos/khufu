@@ -10,8 +10,8 @@ import math
 import time
 import typing as typ
 
+from khufu.application import image_diagnostics
 from khufu.application.jobs import record_change, recover
-from khufu.domain import supervision
 from khufu.domain.job_transitions import transition
 from khufu.domain.jobs import (
     Effect,
@@ -22,17 +22,17 @@ from khufu.domain.jobs import (
     pending_archive,
 )
 from khufu.domain.ledger import Job
-from khufu.domain.supervision import valid_invocation
+from khufu.domain.supervision import Outcome, valid_invocation
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
-    from khufu.domain import jobs
+    from khufu.domain import jobs, supervision
     from khufu.domain.image_receipts import ImageReceipt
     from khufu.domain.ledger import Digest
-    from khufu.ports import supervision as services
     from khufu.ports.ledger import LedgerReader
     from khufu.ports.mutation_lock import MutationLocks
+    from khufu.ports.supervision import ControlStore
 
 
 @dc.dataclass(frozen=True, slots=True)
@@ -94,7 +94,7 @@ def _wait(
         clock.sleep(min(remaining, 0.1))
 
 
-def _running_job(store: services.ControlStore, identity: Digest) -> Job:
+def _running_job(store: ControlStore, identity: Digest) -> Job:
     """Load an authorized job inside the mutation transaction.
 
     Returns
@@ -113,7 +113,7 @@ def _running_job(store: services.ControlStore, identity: Digest) -> Job:
     return job
 
 
-def _verified(store: services.ControlStore, owner: supervision.Worker) -> Job:
+def _verified(store: ControlStore, owner: supervision.Worker) -> Job:
     """Check the durable attempt, for example _verified(store, worker).
 
     Returns
@@ -137,7 +137,7 @@ def _verified(store: services.ControlStore, owner: supervision.Worker) -> Job:
 
 @contextlib.contextmanager
 def mutation(
-    store: services.ControlStore,
+    store: ControlStore,
     locks: MutationLocks,
     owner: supervision.Worker,
     *,
@@ -172,8 +172,8 @@ class Observers:
         cabc.Callable[[supervision.Attempt], supervision.Observation | None] | None
     ) = None
     observe: cabc.Callable[[jobs.Intent], jobs.Observation | None] | None = None
-
     image: cabc.Callable[[ImageReceipt], ImageReceipt | None] | None = None
+    sink: image_diagnostics.DiagnosticSink | None = None
 
     def gone(self, owner: supervision.Worker) -> bool:
         """Check for verified loss outside the writer transaction.
@@ -225,7 +225,7 @@ def settled(owner: supervision.Worker) -> bool:
 
 
 def reconcile(
-    store: services.ControlStore,
+    store: ControlStore,
     job: Digest,
     owner: supervision.Worker | None,
     observers: Observers,
@@ -240,42 +240,46 @@ def reconcile(
     run = recover(store, job)
     if pending_archive(run):
         return run.state
-    changes = _observations(store, job, run, observers)
+    changes, pending = _observations(store, job, run, observers)
     with store.transaction():
         current = recover(store, job)
         if current != run or store.worker(job) != owner:
             return current.state
-        return _settle(store, job, owner, _record_outcomes(store, job, run, changes))
+        state = _settle(store, job, owner, _record_outcomes(store, job, run, changes))
+    image_diagnostics.recovered(observers.sink, owner, state, pending=pending)
+    return state
 
 
 type _Evidence = tuple[jobs.Observation, ImageReceipt | None]
 
 
 def _observations(
-    store: services.ControlStore, job: Digest, run: jobs.Run, observers: Observers
-) -> list[_Evidence]:
+    store: ControlStore, job: Digest, run: jobs.Run, observers: Observers
+) -> tuple[list[_Evidence], bool]:
     """Collect typed observations without holding a SQLite writer reservation.
 
     Returns
     -------
-    list[_Evidence]
-        Evidence in original attempt order, limited to unresolved intents.
+    tuple[list[_Evidence], bool]
+        Ordered evidence and whether an image still lacks an observation.
     """
     changes: list[_Evidence] = []
+    pending = False
     for attempt in run.attempts:
         if attempt.phase is not Phase.NEEDS_RECONCILIATION:
             continue
         intent = attempt.intent
         prior = _pending_image(store, job, intent)
-        # Discard receipts committed after the history read.
         if prior is not None and _history_changed(store, job, run):
-            return []
+            return [], False
         if evidence := _evidence(observers, intent, prior):
             changes.append(evidence)
-    return changes
+        elif prior is not None:
+            pending = True
+    return changes, pending
 
 
-def _history_changed(store: services.ControlStore, job: Digest, run: jobs.Run) -> bool:
+def _history_changed(store: ControlStore, job: Digest, run: jobs.Run) -> bool:
     """Check that the receipt read belongs to the observed history.
 
     Returns
@@ -287,7 +291,7 @@ def _history_changed(store: services.ControlStore, job: Digest, run: jobs.Run) -
 
 
 def _pending_image(
-    store: services.ControlStore, job: Digest, intent: jobs.Intent
+    store: ControlStore, job: Digest, intent: jobs.Intent
 ) -> ImageReceipt | None:
     """Distinguish image reservations from legacy builds and unrelated effects.
 
@@ -342,7 +346,7 @@ def _confirmed(
 
 
 def _record_outcomes(
-    store: services.ControlStore, job: Digest, run: jobs.Run, changes: list[_Evidence]
+    store: ControlStore, job: Digest, run: jobs.Run, changes: list[_Evidence]
 ) -> jobs.Run:
     """Stop recording evidence at the first terminal transition.
 
@@ -361,7 +365,7 @@ def _record_outcomes(
 
 
 def _settle(
-    store: services.ControlStore,
+    store: ControlStore,
     job: Digest,
     owner: supervision.Worker | None,
     run: jobs.Run,
@@ -376,11 +380,11 @@ def _settle(
     if run.state is State.INDETERMINATE:
         return run.state
     stop = owner.stop if owner else None
-    result = supervision.Outcome(stop.result) if stop and stop.result else None
+    result = Outcome(stop.result) if stop and stop.result else None
     failed = result in {
-        supervision.Outcome.SIGNAL,
-        supervision.Outcome.EXIT_CODE,
-        supervision.Outcome.TIMEOUT,
+        Outcome.SIGNAL,
+        Outcome.EXIT_CODE,
+        Outcome.TIMEOUT,
     }
     outcome = interrupted_outcome(run, worker_failed=failed)
     target = transition(run, outcome).state

@@ -9,28 +9,11 @@ import pytest
 from cmd_mox import CmdMox
 
 from khufu.adapters.commands import image_transfer
-from khufu.adapters.frozen import freeze
 from khufu.domain.image_export import ImageMismatchError
-from khufu.domain.images import Inputs
+from tests.frozen_image import scratch_image
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
-
-    from khufu.domain.images import ImagePlan
-
-
-def _plan(tmp_path: Path) -> ImagePlan:
-    """Freeze the minimal source used by both command controls.
-
-    Returns
-    -------
-    ImagePlan
-        A single local image with a scratch recipe.
-    """
-    source = tmp_path / "source"
-    source.mkdir()
-    (source / "Dockerfile").write_bytes(b"FROM scratch")
-    return freeze(source, tmp_path, Inputs("linux/amd64", "Dockerfile")).plan
 
 
 @pytest.mark.parametrize("failure", ["none", "short", "full", "exit"])
@@ -38,7 +21,7 @@ def test_stream(
     tmp_path: Path, failure: str, capfd: pytest.CaptureFixture[str]
 ) -> None:
     """An incomplete save cannot authorize an import or echo either stream."""
-    plan = _plan(tmp_path)
+    plan = scratch_image(tmp_path).plan
     payload = "héllo\r\n" * 5
     with (
         CmdMox() as mox,
@@ -76,7 +59,7 @@ def test_stream(
 
 def test_observers(tmp_path: Path) -> None:
     """Line observers must never receive archive bytes."""
-    plan = _plan(tmp_path)
+    plan = scratch_image(tmp_path).plan
     with (
         mock.patch.object(image_transfer, "get_context") as context,
         (tmp_path / "source" / "Dockerfile").open("rb") as stream,

@@ -1349,6 +1349,13 @@ workspace, reservation and pending directory before releasing the child. Allow
 ten seconds for the initial handshake and thirty seconds for the child to
 receive release and for each wait. No asynchronous job uses this path yet.
 
+Keep child ownership in `supervised_stage`. The `stage_peer` adapter checks
+peer credentials and implements the one-shot acknowledgement. The copier
+invokes its release callback only after the first regular file closes.
+`stage_handles` pins the three directories and verifies their lineage. Keep the
+launch identifiers and deadlines private to the supervisor. They grant no
+independent authority to remove files.
+
 If the acknowledged child dies before release, await `ticket.wait_for_stager()`
 inside the context. Only an observed exit by `SIGKILL` permits an explicit
 one-shot `ticket.discard_partial()`. This checks the process result, all three
@@ -1444,6 +1451,42 @@ validate inputs without reading host state. The adapter checks local rootless
 execution immediately before each command. A build returns a verified ID or
 raises `BuildFailedError` on definite process failure. Other exceptions leave
 the outcome unconfirmed. Keep deterministic controls at these boundaries.
+
+The build and image inspection each call `require_local()` immediately before
+running Podman. `sample_local_engine()` reads the current effective UID and
+whether a connection override is present. The immutable observation checks
+these values without retaining connection strings. Never cache a successful
+check or allow callers to substitute process identity. Tests can isolate the
+sampler without replacing the operating system module.
+
+### Private image diagnostics
+
+Pass the existing private diagnostic sink to `ImageWorker` and `Observers` using
+`sink=`. Bind `supervise(on_refusal=stage_refusal(sink))` using
+`khufu.application.image_diagnostics`. The stage callback accepts no data.
+Omitting the sink keeps these internal services silent.
+
+An `image` event contains only operation, phase, reason, worker attempt when
+known and a build exit code from 1 to 255 when applicable. Interpret the reason
+alongside the durable receipt.
+
+- `PREFLIGHT_DRIFT` means verification refused an input before the command.
+  Review the plan before starting a fresh build.
+- `COMMAND_DRIFT` means the process ran and inputs changed. Preserve the
+  pending reservation for reconciliation.
+- `BUILD_EXIT` means the failed receipt was committed. Investigate the
+  bounded Podman exit before planning a new attempt.
+- `IDENTITY_UNAVAILABLE` means the ID was malformed or inspection failed.
+  `IDENTITY_MISMATCH` means the inspected ID differed. Neither proves success.
+  Preserve both the reservation and local evidence.
+- `UNRESOLVED` means recovery committed an indeterminate decision with
+  missing image evidence. Supply an authoritative observer before retrying.
+- `STAGE_REFUSED` records a failed staging operation. Only the live owning
+  supervisor may discard an interrupted copy after proving writer loss.
+
+Sink refusal and exceptions never authorize a retry. The ledger remains
+authoritative even when no event arrives. File access and decoding failures
+retain their original exceptions. The events do not cover every I/O error.
 
 ### Recovering image builds
 

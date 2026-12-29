@@ -9,22 +9,21 @@ from khufu.application.lifecycle import fail_start, interrupt
 from khufu.application.submission import submit
 from khufu.application.worker_diagnostics import Reason, report
 from khufu.domain.job_transitions import transition
-from khufu.domain.jobs import State
-from khufu.domain.submission import Refusal
+from khufu.domain.jobs import Run, State
+from khufu.domain.submission import Manager, Refusal, Request
 from khufu.domain.supervision import (
     Accepted,
     Attempt,
     Load,
+    Observation,
     Start,
+    Stop,
     Verdict,
     Worker,
     valid_invocation,
 )
 
 if typ.TYPE_CHECKING:
-    from khufu.domain.jobs import Run
-    from khufu.domain.submission import Manager, Request
-    from khufu.domain.supervision import Observation, Stop
     from khufu.ports.diagnostics import DiagnosticSink
     from khufu.ports.supervision import Supervisor, WorkerStore
 

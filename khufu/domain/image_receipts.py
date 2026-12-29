@@ -64,45 +64,28 @@ class ImageReceipt:
         """
         Inputs(self.platform, self.recipe)
         object.__setattr__(self, "attempt", Digest.of(self.name.encode()))
+        valid_exit = self.exit_code is None or (
+            self.phase is Phase.FAILED
+            and type(self.exit_code) is int
+            and 1 <= self.exit_code <= _MAX_EXIT_CODE
+        )
+        valid_identity = (
+            bool(re.fullmatch(r"sha256:[a-f0-9]{64}", self.identity or ""))
+            if self.phase is Phase.SUCCEEDED
+            else self.identity is None
+        )
         valid = (
             re.fullmatch(r"[a-f0-9]{64}", self.fingerprint),
             re.fullmatch(r"[a-f0-9]{32}", self.nonce),
             bool(self.name),
             isinstance(self.phase, Phase),
             isinstance(self.arguments, Digest),
-            self._valid_exit_code(),
+            valid_exit,
+            valid_identity,
         )
-        if not all(valid) or not self._valid_identity():
+        if not all(valid):
             message = "invalid image receipt"
             raise LedgerError(message)
-
-    def _valid_exit_code(self) -> bool:
-        """Accept only a definite nonzero command exit on failure.
-
-        Returns
-        -------
-        bool
-            Whether this status can accompany the receipt.
-        """
-        if self.exit_code is None:
-            return True
-        return (
-            self.phase is Phase.FAILED
-            and type(self.exit_code) is int
-            and 1 <= self.exit_code <= _MAX_EXIT_CODE
-        )
-
-    def _valid_identity(self) -> bool:
-        """Only verified success carries a full image ID.
-
-        Returns
-        -------
-        bool
-            Whether phase and image ID agree.
-        """
-        if self.phase is Phase.SUCCEEDED:
-            return bool(re.fullmatch(r"sha256:[a-f0-9]{64}", self.identity or ""))
-        return self.identity is None
 
     def advance(
         self, phase: Phase, *, identity: str | None = None, exit_code: int | None = None

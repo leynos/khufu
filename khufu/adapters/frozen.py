@@ -17,12 +17,12 @@ from khufu.domain.images import (
     BuildFailedError,
     ImagePlan,
     Inputs,
+    PostBuildDriftError,
     StaleBuildError,
 )
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
-    import socket
     from pathlib import Path
 
 
@@ -76,6 +76,19 @@ class Frozen:
             msg = "Build input changed"
             raise StaleBuildError(msg)
 
+    def _verify_after_dispatch(self) -> None:
+        """Distinguish late drift when a command may already have run.
+
+        Raises
+        ------
+        PostBuildDriftError
+            The completed command no longer matches the plan.
+        """
+        try:
+            self.verify()
+        except StaleBuildError as exc:
+            raise PostBuildDriftError(*exc.args) from exc
+
     def build(self) -> str:
         """Run one verified build and independently confirm its local ID.
 
@@ -90,7 +103,9 @@ class Frozen:
         Raises
         ------
         StaleBuildError
-            The reservation already holds a result or the stage changed.
+            The reservation already holds a result.
+        PostBuildDriftError
+            The command ran but inputs changed before verification.
         BuildFailedError
             Podman returned a definite non-zero status.
 
@@ -106,8 +121,8 @@ class Frozen:
         result = command.run_sync(capture=False)
         if before != image_snapshot.changes(self.stage):
             msg = "Build stage changed during execution"
-            raise StaleBuildError(msg)
-        self.verify()
+            raise PostBuildDriftError(msg)
+        self._verify_after_dispatch()
         if result.exit_code:
             raise BuildFailedError(result.exit_code)
         return images.verify_identity(self.plan, iid)
@@ -115,10 +130,10 @@ class Frozen:
 
 @dc.dataclass(frozen=True, slots=True)
 class _Allocation:
-    """Bind the reservation allocator and its optional supervisor channel."""
+    """Bind the reservation allocator and its optional first-copy release."""
 
     allocate: cabc.Callable[[], uuid.UUID]
-    channel: socket.socket | None = None
+    release: cabc.Callable[[], None] | None = None
 
 
 def freeze(
@@ -171,7 +186,7 @@ def _freeze(
         image_snapshot.copy_entries(
             temporary,
             image_snapshot.entries(source, rules, required),
-            channel=reservation.channel,
+            release_after_first_copy=reservation.release,
         )
         digest = image_snapshot.digest(temporary, settings, staged=True)
         frozen = Frozen(
@@ -189,5 +204,5 @@ def _freeze(
         complete = True
         return frozen
     finally:
-        if not complete and reservation.channel is None:
+        if not complete and reservation.release is None:
             shutil.rmtree(owner)

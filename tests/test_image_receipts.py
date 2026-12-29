@@ -45,13 +45,9 @@ def staged(tmp_path: Path) -> frozen.Frozen:
     (source / "Dockerfile").write_bytes(b"FROM scratch\n")
     with ledger(tmp_path / "db") as store:
         start_worker(store)
-    return frozen.freeze(
-        source,
-        tmp_path,
-        Inputs(
-            "linux/amd64", "Dockerfile", (("TARGET", "preview"), ("BUILD_ID", _CANARY))
-        ),
-    )
+    arguments = (("TARGET", "preview"), ("BUILD_ID", _CANARY))
+    settings = Inputs("linux/amd64", "Dockerfile", arguments)
+    return frozen.freeze(source, tmp_path, settings)
 
 
 @pytest.mark.parametrize("identity", [_ID, None])
@@ -316,14 +312,25 @@ def test_command_failure(tmp_path: Path, staged: frozen.Frozen) -> None:
                 dc.replace(receipt, exit_code=code)
 
 
+@pytest.fixture
+def dispatching(staged: frozen.Frozen) -> ImageReceipt:
+    """Reach the sole phase that admits terminal observations.
+
+    Returns
+    -------
+    ImageReceipt
+        A pending receipt with the staged declaration intact.
+    """
+    return ImageReceipt.reserve(staged.plan).advance(Phase.DISPATCHING)
+
+
 @pytest.mark.parametrize("exit_code", [1, 255])
-def test_terminal_evidence(staged: frozen.Frozen, exit_code: int) -> None:
+def test_terminal_evidence(dispatching: ImageReceipt, exit_code: int) -> None:
     """Accept status endpoints and keep failure data off verified successes."""
-    reserved = ImageReceipt.reserve(staged.plan)
-    failed = dc.replace(reserved, phase=Phase.FAILED, exit_code=exit_code)
-    success = dc.replace(reserved, phase=Phase.SUCCEEDED, identity=_ID)
-    assert ImageReceipt._valid_exit_code(failed), "Rejected a valid process exit"
-    assert ImageReceipt._valid_identity(success), "Rejected a verified image"
+    failed = dispatching.advance(Phase.FAILED, exit_code=exit_code)
+    success = dispatching.advance(Phase.SUCCEEDED, identity=_ID)
+    assert failed.exit_code == exit_code, "Lost process exit"
+    assert success.identity == _ID, "Lost verified image"
     with pytest.raises(LedgerError, match="invalid image receipt"):
         dc.replace(success, exit_code=exit_code)
     with pytest.raises(LedgerError, match="invalid image receipt"):
@@ -331,11 +338,10 @@ def test_terminal_evidence(staged: frozen.Frozen, exit_code: int) -> None:
 
 
 @pytest.mark.parametrize("status", [-1, 0, 256, True])
-def test_invalid_status(staged: frozen.Frozen, status: int) -> None:
+def test_invalid_status(dispatching: ImageReceipt, status: int) -> None:
     """A failed receipt can carry only an ordinary non-zero process status."""
-    reserved = ImageReceipt.reserve(staged.plan)
     with pytest.raises(LedgerError, match="invalid image receipt"):
-        dc.replace(reserved, phase=Phase.FAILED, exit_code=status)
+        dispatching.advance(Phase.FAILED, exit_code=status)
 
 
 def test_locked_build(tmp_path: Path, staged: frozen.Frozen) -> None:
