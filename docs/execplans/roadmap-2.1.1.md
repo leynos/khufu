@@ -1077,3 +1077,34 @@ and remote checks. Ruff lint, format checks and ty passed on the four affected
 modules. The delta against `ac1f8f1` uses 2,890 net code and fixture lines
 across 27 non-plan files. Renew the full gates and host evidence before
 claiming qualification of this integration.
+
+## Review amendment for process environment consistency
+
+All nine gates passed on the integration at `1d3be07` with 1,206 tests and
+eight snapshots. Both hosted checks passed. Assessment 8187850744 identified an
+admission mismatch. A warm synthetic store and two private version stubs
+reproduced it. The selected stub ran when environments agreed. A conflicting
+search path ran the ambient stub. Ambient remote and storage selectors reached
+the child despite their absence from the admitted environment.
+
+Architecture review confirmed that Cuprum overlays its settings on the process
+environment. Approve a bounded repair on the same base `ac1f8f1`. Allow up to
+3,100 net code and fixture lines and 29 non-plan files for the adapter checks
+and regressions, from 2,890 and 27 respectively. Allow 175 net documentation
+lines, from 154, to explain refusal and the process boundary. Keep the existing
+configuration and dependency limits. Do not mutate the process environment or
+record its contents in evidence.
+
+- [ ] Freeze the caller's mapping before collection. Keep profile defaults
+  separate. Require the admitted environment to match the effective inherited
+  one before each probe. Refuse drift without starting another process. Keep
+  environment values out of evidence objects and machine responses.
+- [ ] In `uv run --locked pytest -q tests/test_doctor.py`, use private stubs
+  to assert the intended invocation on agreement and zero unintended launches
+  on conflicting paths, remote and storage settings. Exercise drift between
+  probes and check canaries on both channels. Remove the guard in isolation and
+  require failure. Document the limit of pre-launch checks for concurrent
+  mutation in the embedding process.
+- [ ] Repeat the nine gates, installed controls and accounting. Keep the
+  dedicated host requirement open. On regression, withdraw the candidate and
+  preserve cold and remote refusal while revising the repair.
