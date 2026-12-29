@@ -693,3 +693,29 @@ merge produced tree `d621fae6` before this note. Confirm schema version 2
 retains the losing writer diagnostic and untouched winner in both collision
 windows. Repeat all nine gates. If the schema changes the outcome, withhold
 publication until the existing assertions pass.
+
+### Integrated candidate verification
+
+The following sequential commands each exited 0 on the candidate with index tree
+`9fc45b1f93a3c4276ed17d99f61d9ed0f980ef3b`. The test suite passed 986 cases
+and five snapshots with one worker.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+PYTEST_XDIST_WORKERS=1 make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+Formatting affected only documentation. The published tree was
+`5a846bf7dad62c67b5ee2225067024d9404a206e` at
+`9563e3a5810c2d33b10fb4a3f7e8ccf35dec76d3`. Both
+[CI](https://github.com/leynos/khufu/actions/runs/52563822434) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52563822469)
+passed on that commit. The audit excludes the unpublished project itself.
+Repeat qualification on the landed stack.
