@@ -378,19 +378,13 @@ def test_last_moment_replacement(archive: Archive) -> None:
     foreign = path.with_suffix(".foreign")
     foreign.write_bytes(b"other job")
     identity = foreign.stat()
-    unlink = type(path).unlink
-
-    def replace_before_delete(item: Path) -> None:
-        """Switch the directory entry after the last ownership check."""
-        foreign.replace(item)
-        unlink(item)
-
     with (
-        mock.patch.object(type(path), "unlink", replace_before_delete),
+        mock.patch.object(type(path), "unlink", autospec=True) as unlink,
         archive.reserve(),
     ):
-        if not path.exists():
-            foreign.replace(path)
+        assert not path.exists(), "Exposed a named reservation"
+        foreign.replace(path)
+    unlink.assert_not_called()
     assert path.exists(), "Deleted a replacement"
     assert os.path.samestat(identity, path.stat()), "Changed inode"
     assert path.read_bytes() == b"other job", "Changed contents"

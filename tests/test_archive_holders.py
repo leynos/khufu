@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import os
+import signal
 import sys
 import tempfile
 import typing as typ
@@ -189,11 +190,75 @@ def test_archive_replay(actions: list[str], *, committed: bool) -> None:
             _replay(directory, archive, action, committed=committed)
 
 
-if __name__ == "__main__":
-    if len(sys.argv) == 2:
-        _read(Path(sys.argv[1]))
+def _participant(*args: str) -> None:
+    """Run the reader or the publishing worker for one descriptor handoff."""
+    if len(args) == 1:
+        _read(Path(args[0]))
     else:
         from unittest import mock
 
         with mock.patch.object(recovery, "_export_fixture", _hold):
-            recovery._restart(Path(sys.argv[1]), sys.argv[2], "export")
+            recovery._restart(Path(args[0]), args[1], "export")
+
+
+def test_reader_unwind(
+    tmp_path: Path, prepared: Archive, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """A cooperative exit can acknowledge close even if the reader lost its pipe."""
+    from unittest import mock
+
+    directory = tmp_path / "db"
+    descriptors: list[Path] = []
+
+    def handoff(size: int) -> bytes:
+        """Use the published descriptor before the worker unwinds.
+
+        Returns
+        -------
+        bytes
+            End of input on the worker pipe.
+        """
+        assert size == 1, "Unbounded pipe read"
+        path = Path(capfd.readouterr().out.strip())
+        assert path.stat().st_nlink == 0, "Exposed a named file"
+        descriptors.append(path)
+        with mock.patch.object(sys, "stdin") as disconnected:
+            disconnected.buffer.read.return_value = b""
+            _participant(str(path))
+        assert capfd.readouterr().out == "ready\nstill readable\n", "Lost bytes"
+        return b""
+
+    control = mock.Mock()
+    control.buffer.read.configure_mock(side_effect=handoff)
+    with (
+        mock.patch.object(sys, "stdin", control),
+        mock.patch.object(os, "_exit", side_effect=SystemExit) as exit_process,
+        pytest.raises(SystemExit),
+    ):
+        _participant(str(directory), prepared.build.nonce)
+    exit_process.assert_called_once_with(os.EX_TEMPFAIL)
+    (descriptor,) = descriptors
+    assert not descriptor.exists(), "Worker descriptor still open"
+    with ledger(directory) as store:
+        _, cleanup = recover(store, graph.JOB).attempts
+        assert cleanup.outcome is not None, "Missing release after unwinding"
+        assert cleanup.outcome.result is jobs.Result.SUCCESS, "Failed release"
+
+
+def test_reap_blocked_reader(tmp_path: Path) -> None:
+    """Closing stdin cannot wake a child blocked opening an unrelated pipe."""
+    path = tmp_path / "unopened"
+    os.mkfifo(path)
+
+    async def blocked() -> None:
+        """Verify the child is reaped before reporting the timeout."""
+        with pytest.raises(TimeoutError):
+            async with _child(str(path)) as child:
+                assert child.returncode is None, "Missing live child"
+        assert child.returncode == -signal.SIGKILL, "Unreaped blocked reader"
+
+    asyncio.run(blocked())
+
+
+if __name__ == "__main__":
+    _participant(*sys.argv[1:])

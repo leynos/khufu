@@ -348,21 +348,15 @@ def test_open_directory_permissions(prepared: Archive) -> None:
 def test_recreated_during_cleanup(tmp_path: Path, prepared: Archive) -> None:
     """A recreated file must survive repeated recovery with one conflict record."""
     path = prepared.frozen.archive
-    unlink = os.unlink
-
-    def replace(name: str, *, dir_fd: int) -> None:
-        """Simulate a foreign writer at the final removal boundary."""
-        path.write_bytes(b"foreign")
-        unlink(name, dir_fd=dir_fd)
-
     worker = _worker(tmp_path / "db")
     with ledger(tmp_path / "db") as store:
         with (
-            mock.patch.object(os, "unlink", replace),
+            mock.patch.object(os, "unlink", wraps=os.unlink) as unlink,
             supervised(store, worker, graph.STEP, prepared),
         ):
-            if not path.exists():
-                path.write_bytes(b"foreign")
+            assert not path.exists(), "Published an anonymous reservation"
+            path.write_bytes(b"foreign")
+        unlink.assert_not_called()
         lost = LostWorker(worker, _GONE)
         assert not recover_cleanup(store, lost, graph.STEP, prepared), "False recovery"
         assert path.read_bytes() == b"foreign", "Deleted replacement"

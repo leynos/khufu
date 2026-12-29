@@ -1311,3 +1311,15 @@ exited zero. Verified tags, stages and units were absent and base identities
 unchanged. These runs did not exercise kind, cold builds or release adoption.
 The bounded receipt SHA-256 is
 `f3fef6d084cf8a78d216bd8a6c67c6409cf46e6a1c4d76a25623bb3c85761bcb`.
+
+### Coverage repair after integrating the image diagnostics
+
+The integrated `19c0789` passed 1,934 tests and all nine local gates. Hosted
+run 52509621881 reported 96.96% coverage against a 96.99% floor. The repair
+exercises reader EOF, child timeout and reap, absence of unlink attempts and
+reopening a committed result after losing the reply. The six-module SlipCover
+run passed 93 cases with 4,248 of 6,117 lines reached, compared with 90 cases
+and 4,172 of 6,060 previously. This focused comparison has 19 fewer missed
+statements. It cannot establish the hosted percentage. The three affected tests
+failed on deliberate unlink or replay mutations. The change adds 91 net Python
+lines for a cumulative 496 of 550.

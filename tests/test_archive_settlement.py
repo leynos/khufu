@@ -349,3 +349,41 @@ def test_quiet_replay(tmp_path: Path, prepared: Archive) -> None:
             _measured(prepared)
         assert cleanup.recover_cleanup(store, lost, STEP, prepared), "Replay failed"
     sink.emit.assert_not_called()
+
+
+def test_lost_ack_after_commit(tmp_path: Path, prepared: Archive) -> None:
+    """An interrupted reply cannot repeat a committed descriptor release."""
+    directory = tmp_path / "db"
+    worker = recovery._worker(directory)
+    complete = cleanup.ArchiveJournal.complete
+
+    def lose_reply(journal: cleanup.ArchiveJournal, intent: jobs.Intent) -> None:
+        """Commit before the simulated loss of the acknowledgement.
+
+        Raises
+        ------
+        LedgerError
+            The original publisher cannot observe its successful commit.
+        """
+        complete(journal, intent)
+        raise LedgerError
+
+    with (
+        ledger(directory) as store,
+        mock.patch.object(cleanup.ArchiveJournal, "complete", lose_reply),
+        recovery.supervised(store, worker, STEP, prepared),
+    ):
+        _measured(prepared)
+    assert prepared.cleanup is Cleanup.RETAINED, "Assumed acknowledgement"
+    with ledger(directory) as reopened:
+        prior = recover(reopened, JOB)
+        _, attempt = prior.attempts
+        assert attempt.outcome is not None, "Lost durable commit"
+        assert attempt.outcome.result is jobs.Result.SUCCESS, "Changed release"
+        lost = cleanup.LostWorker(worker, recovery._GONE)
+        with mock.patch.object(Archive, "resolve") as repeat:
+            assert cleanup.recover_cleanup(reopened, lost, STEP, prepared), (
+                "Lost replay"
+            )
+            repeat.assert_not_called()
+        assert recover(reopened, JOB) == prior, "Duplicate release"
