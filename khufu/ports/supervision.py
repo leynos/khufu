@@ -81,6 +81,16 @@ class JobIndex(typ.Protocol):
         ...
 
 
+class CreationFacts(typ.NamedTuple):
+    """Independent witnesses for admission and retention inside one writer."""
+
+    has_environment_readiness: bool
+    has_inventory: bool
+    has_readiness: bool
+    has_request: bool
+    has_create_scope: bool
+
+
 class ControlStore(WorkerStore, JobIndex, typ.Protocol):
     """Expose durable cancellation requests and retention under one writer."""
 
@@ -96,22 +106,32 @@ class ControlStore(WorkerStore, JobIndex, typ.Protocol):
         """Remove eligible detail while retaining replay identities."""
         ...
 
+
+class CreationReader(typ.Protocol):
+    """Expose typed creation evidence without granting mutation authority."""
+
     def creation_request(
         self, job: ledger.Job
     ) -> tuple[environment.Creation, ledger.Digest]:
         """Restore a bounded request and its original key."""
         ...
 
-    def readiness_record(self, job: ledger.Job) -> tuple[ledger.Digest, bytes]:
+    def readiness_record(
+        self, job: ledger.Job
+    ) -> tuple[ledger.Digest, bootstrap.Identity]:
         """Read a bounded identity with matching inventory."""
         ...
 
-    def requires_readiness(self, job: ledger.Job, *, succeeded: bool) -> bool:
-        """Check retained creation evidence before removing job details."""
+    def creation_facts(self, job: ledger.Job) -> CreationFacts:
+        """Read independent environment and job facts without inferring success."""
         ...
 
 
-class CreationStore(ControlStore, typ.Protocol):
+class RetentionStore(ControlStore, CreationReader, typ.Protocol):
+    """Check all independent creation witnesses before pruning job history."""
+
+
+class CreationStore(RetentionStore, typ.Protocol):
     """Retain the public request and guard a single creation effect."""
 
     def save_creation(
@@ -120,11 +140,11 @@ class CreationStore(ControlStore, typ.Protocol):
         """Record one admitted request inside its reservation."""
         ...
 
-    def creation_rivals(self, job: ledger.Job) -> cabc.Iterator[ledger.Digest]:
-        """Reject readiness and stream other creation intents."""
+    def creation_rivals(self, job: ledger.Job) -> cabc.Generator[ledger.Digest]:
+        """Stream competing creation jobs until exhausted or closed."""
         ...
 
-    def save_readiness(self, job: ledger.Job, body: bytes) -> None:
+    def save_readiness(self, job: ledger.Job, target: bootstrap.Identity) -> None:
         """Bind the inventory digest to the immutable identity."""
         ...
 

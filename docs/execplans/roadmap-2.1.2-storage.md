@@ -48,7 +48,7 @@ alone provides no authority to claim a resource.
 - [x] EP-M1. Prove exact additive migration and bounded representation.
 - [x] EP-M2. Prove atomic admission and reconstruction by claimed job.
 - [x] EP-M3. Prove atomic completion with controlled evidence and crash tests.
-- [x] EP-M3. Qualify the installed candidate and complete the full gates.
+  Qualify the installed candidate and complete the full gates.
 
 ## Surprises & discoveries
 
@@ -716,3 +716,279 @@ duplicate receipts, accepting Boolean status or committing inventory early each
 caused the corresponding test to fail. All 11 passed on restoration. Lease
 `coverage89.4KiTzO4a` holds the XML files and fault logs. Revert this test
 module and amendment together if the verification approach changes.
+
+### Storage qualification at 2da369d
+
+The full nine gates passed on tree `975f5db2`, including 2,470 tests and eleven
+snapshots. Vulture rejected the mock attribute assignment in the first version.
+The corrected test constructs the fault explicitly. All eleven new cases passed
+again under isolated imports from the installed wheel. Hosted action validation
+52497048501 and lint and test 52497048641 passed at
+`2da369d48a408b9aa2e776eee4377f22077b7156`, superseding the pending coverage
+result above. Assessment 8181989894 confirmed the three storage milestones on
+inspection. The guide now covers every supported earlier schema and the current
+migration diagnostic. Live ownership remains unproved.
+
+### Review amendment for the storage boundary
+
+Before declaring this increment ready, address the architecture findings
+against the unchanged package tree `9e0c70ce`. Keep schema v9 and preserve the
+transactional observations. Limit this amendment to 380 additional net Python
+lines and 60 guide lines. Gate each step with the existing nine gates.
+
+1. Return facts about competing jobs, readiness and inventory from the store.
+   Let the application refuse adoption and decide whether pruning would lose
+   evidence. Keep bounded projections and referential checks in the adapter.
+   Prove missing rows, aliases, orphan inventory and late competing work still
+   refuse inside the same transaction. Close cursors on every path.
+2. Keep canonical identity and fingerprint semantics in the domain. Decode
+   stored bytes and validate storage bounds and body digests in the adapter.
+   Expose typed values across the port. Repeat corruption and substitution
+   controls and verify an unchanged v9 database and installed wheel.
+3. Offer bounded failure classifications through the existing diagnostic
+   publication service after leaving locks and writers. Prove a throwing or
+   refusing sink cannot change the primary outcome or disclose canaries. Actual
+   worker composition remains part of the production dispatch work.
+
+Use the focused creation tests before and after each change. Remove the
+relevant guard in a disposable copy and require an assertion failure. Revert
+each increment independently on failure. No stored data conversion or change to
+the accepted identity contract is authorized here.
+
+### Review step 1 on 29 December 2026
+
+At `f738cbc`, the creation suite passed 263 cases. Two new controls then failed
+on the missing projection and a suspended rival stream. The store now reports
+independent job and environment facts in one bounded query. The application
+refuses a second creation on either readiness or inventory and checks retained
+links on any readiness row or a successful job with either creation witness.
+Keep the stream of rival identities inside the same writer and close it on
+early refusal. Every creation query uses a scoped cursor. There is no change to
+schema v9 or the public interface.
+
+Run `.venv/bin/python -m pytest -q tests/test_creation*.py --tb=line`. All 265
+cases passed, including aliases, late competing work and recovery. In
+disposable copies, removing either target witness, ignoring the original scope
+or leaving the stream open failed the corresponding assertion. After
+restoration all ten scope cases passed. Logs under `coverage89.4KiTzO4a` include
+`arch-after3.log`, `arch-mut3.log` and `arch-restored3.log`.
+
+Nose identified duplicate job lookup in the first test draft. Use the existing
+claim check instead. CodeScene flagged the larger intent method. Extract the
+admission decision into the creation service's private availability check. Both
+checks passed on revision. This step uses 61 net Python lines, leaving 319 for
+the remaining two steps. The full gates remain separate.
+
+### Review step 2 on 29 December 2026
+
+At `70539fb` the 265 creation tests passed. A new readback test then exposed
+raw identity bytes at the port. The SQLite adapter now handles bounded request
+reconstruction, identity encoding and decoding and stored digest verification.
+The domain constructs the pinned candidate and defines the inventory digest
+over the unchanged canonical identity. The application still verifies the
+request and the committed history. Neither the schema nor its version changed.
+
+Use a leased index export and run the following in a locked Python 3.14
+environment. Copy the tests outside the checkout for the installed run.
+
+```sh
+uv build --wheel --no-sources --python 3.14 --out-dir "$r/dist"
+UV_PROJECT_ENVIRONMENT="$r/env" uv sync --locked --no-install-project
+uv pip install --no-deps --python "$r/env/bin/python" "$r"/dist/*.whl
+cd "$r/run"
+"$r/env/bin/python" -m pytest --import-mode=importlib -q tests/test_creation*.py tests/test_bootstrap.py \
+  tests/test_identity_codec.py --tb=line
+```
+
+All 362 cases passed both in the worktree and against the installed wheel. All
+119 package files matched the wheel and tree
+`0d2f080469f7950150af632a0c0c757e8fe795ab`. The wheel SHA-256 was
+`335fae234e3baf8dd0fbe3d39b4c8950a424b1858da38129c16d8eb906603d1b`. The earlier
+installed wheel from tree `9e0c70ce` wrote a version 9 success. The new
+installation read its preview identity with unchanged logical snapshot, schema
+marker and valid foreign keys. Remove the private fixture after checking.
+
+An early size mutation survived because the oversized fixture's digest was
+wrong. Bind inventory to the oversized bytes so only the SQL projection limit
+protects the decoder. Removing that limit, the resource digest check, request
+binding, canonical comparison or creation body comparison each failed the
+corresponding test. All 48 focused cases passed after restoration. Receipts are
+in `coverage89.4KiTzO4a/arch2` and the adjacent `arch2-mut2.log`.
+
+Step 2 adds 90 net Python lines and 14 net guide lines. The two steps use 151
+of 380 net Python lines. Focused Ruff, ty, Pylint, DF12 lint, Nose and
+CodeScene passed. The full gates remain separate.
+
+### Review step 3 on 29 December 2026
+
+At `8e25b7e` all 268 creation tests passed. The first nine diagnostic cases
+failed because no sink was available. Adding a fifth service parameter exceeded
+the four-parameter limit. Group the store, environment locks and optional sink
+in `CreationWorker`. Migrate all callers to its two methods without a second
+execution path. Preserve the existing durable work value.
+
+Publish a single event through `publish_diagnostic` after the writer and
+mutation lock unwind. Keep phase names closed. Classify exceptions without
+reading their arguments. A zero command exit remains indeterminate. Only
+committed readiness reports success. Interruptions retain their original
+exception. No production worker composition or live dispatch is included.
+
+Run `.venv/bin/python -m pytest -q tests/test_creation*.py --tb=line`. All 279
+cases passed. The diagnostic sink reacquired both resources before collecting
+the event and either refused delivery or raised an exception. A disposable copy
+exposed an exception canary, bypassed safe publication, reversed the lock and
+report boundaries or misclassified cancellation. Each mutation failed the
+corresponding assertion. All eleven cases passed on restoration. Keep only the
+classification of the induced leak in the log.
+
+Repeat the installed commands from step 2. All 373 cases passed. All 119
+installed package files matched the wheel and package tree
+`f83a696a5055b36e72412c6525c287ed106e734e`. The wheel SHA-256 was
+`a8d57f50baf350b7205f747be073ec351e67e2e1e7aef5721b4dbaa80e40abe4`. See
+`coverage89.4KiTzO4a/arch3`, `arch3-mut.log` and `arch3-restored.log`.
+
+The first lint passes identified duplicate import blocks and missing slots.
+After consolidating imports and declaring the stage vocabulary, focused Ruff,
+ty, Pylint, DF12 lint, Nose, CodeScene and Skylos passed. The three steps use
+379 net Python lines and 34 guide additions. Full gates remain separate.
+
+### Final storage amendment qualification
+
+The lead accepts 30 non-plan files. The earlier 27 omitted the users' migration
+guide, domain identity codec and new creation diagnostic tests. They explain
+the upgrade, remove storage translation from domain policy and verify delivery
+outside the transaction. This corrects the amendment's file-count omission.
+Against `2da369d` the final delta is 379 net Python lines and 30 net guide
+lines, within the unchanged 380 and 60 limits.
+
+Each step passed all nine gates separately. Commit `70539fb` passed 2,472 tests,
+`8e25b7e` passed 2,475 and `8840f19` passed 2,486. Each passed eleven
+snapshots. The
+[hosted tests](https://github.com/leynos/khufu/actions/runs/52505044363) and
+[workflow validation](https://github.com/leynos/khufu/actions/runs/52505044325)
+passed. The dependency audit excludes the unpublished local package.
+
+At `8840f1932a1811d0c861330424acb0fc42a6102a`, the package tree was
+`f83a696a5055b36e72412c6525c287ed106e734e`. Rechecking the final wheel
+`a8d57f50baf350b7205f747be073ec351e67e2e1e7aef5721b4dbaa80e40abe4` matched all
+119 installed files. In the same isolated run directory as the 373 cases above,
+the following additional command passed all nine digest cases on CPython
+3.14.7. The test blob matched the checkout and the package import came from the
+installed environment.
+
+```sh
+"$r/env/bin/python" -I -m pytest --import-mode=importlib -q tests/test_plan_digest.py --tb=line
+```
+
+### Review amendment for creation sequences
+
+Review 8179672219 identified gaps beyond the generated key checks. The lead
+accepts one additional test module and up to 310 net Python lines and 30 guide
+lines relative to `4e0edc1`. Limit the combined diff to 34 non-plan files. No
+new schema, command, application policy or dependency is authorized.
+
+- Model two environments and keys independently of the writer. Compare the
+  real SQLite ledger with the model across admission, replay, intent,
+  cancellation, completion, finalization and pruning. Preserve one attempt,
+  require success before readiness and verify retained identity and inventory
+  after pruning. Force a completed and pruned path and an unresolved path.
+- Narrow the creation reader capability used for retention. Keep the existing
+  readiness check mandatory in the prune transaction. Explain why diagnostic
+  publication surrounds the mutation scope. Document propagated storage,
+  reference and transition failures without broadening the exception contract.
+- Run 30 examples of 16 steps. Repeat with
+  `uv run --locked pytest -q tests/test_creation*.py --hypothesis-seed=890213`.
+  Remove the pending recheck and prune guard separately in private copies.
+  Require each to fail at its specific assertion. Repeat all nine gates and the
+  installed selection including digest cases. Revert the amendment as a unit if
+  it changes storage semantics.
+
+The preceding final tree was `75cda0de82b9cad8db23b9d18097244ee103eae1`. The
+corresponding local gate logs use the pattern
+`/tmp/<gate>-khufu-roadmap-2.1.2-storage-staged-76ea13de.out`.
+
+### Creation sequence evidence on 29 December 2026
+
+At `184f099` all 279 creation cases passed. The new state machine generates
+histories for two environments and two caller keys. Its independent model
+tracks admission, cancellation, intent, success, stop and retention. It checks
+attempt identity, unresolved work, event counts, inventory and exact replay. A
+forced sequence exercises stale completion, a second key, a successful read
+before and after pruning, and cancellation of an open intent. Both reads
+preserve the complete logical snapshot.
+
+The first run failed on the preview context reused across environments. Bind
+each controlled client to its own context. Share the temporary ledger lifetime
+with the job state machine, keeping both transition models separate. Nose
+exposed the duplicated fixture. CodeScene flagged nested invariant checks, so
+the model now verifies each job individually.
+
+Keep creation observations off `ControlStore`. Pruning uses `RetentionStore` to
+combine worker control with the three `CreationReader` queries. It must recheck
+retained links under the same writer before discarding detail. Both
+reconstruction and readiness retrieval describe their propagated failures. Keep
+the phase tracker private to `CreationWorker` because its scope must surround
+the lock and both transactions. The worker knows when the operation has
+committed or unwound. The existing publication service owns serialization and
+handler failures. Moving publication inside a phase could hold a writer or lock
+across an external callback.
+
+The seeded creation command above passed 281 tests. The model uses 30 examples
+with a 16-step bound and seed 890213. Both state machine modules also passed
+all four tests without a fixed seed. In separate disposable mutations, removing
+the initial pending check let the observer run without intent. Removing the
+retention guard concealed missing creation records. Both controls failed for
+those reasons. Restoring the code passed all 12 sequence and scope cases.
+
+Repeat the step 2 build and installation, then run in the copied test tree.
+
+```sh
+"$r/env/bin/python" -I -m pytest --import-mode=importlib -q tests/test_creation*.py tests/test_bootstrap.py \
+  tests/test_identity_codec.py tests/test_plan_digest.py tests/test_job_state_machine_hypothesis.py \
+  --hypothesis-seed=890213 --tb=line
+```
+
+All 386 installed cases passed, including digest checks. All 119 installed
+package files matched the wheel and tree
+`c34b68561d73f2519bdceac98ec782506e4a3c3f`. The wheel SHA-256 was
+`9373fed74b5730706c8e94f36d1af9c1f92c1c96dfe4ee032b37b4868d18ecea`. The lease
+`coverage89.4KiTzO4a` holds the `seq-build` receipt and sequence logs. Focused
+Ruff, ty, Pylint, DF12 lint, Nose, CodeScene and Skylos passed. The amendment
+uses 293 net Python lines and seven guide additions. The combined diff contains
+33 non-plan files. All nine gates passed as recorded below.
+
+At `47422ede50542cdb30a9152a51613b8ec1f754f0` the qualified tree was
+`08c5f44f4ea575fc56a70685b0074f7ee4ce1565`. Each command exited zero, in order,
+for `make fmt`, `make check-fmt`, `make typecheck`, `make lint`, `make test`,
+`make test-workflow-contracts`, `make audit`, `make markdownlint` and
+`make nixie`. The suite passed 2,488 tests and eleven snapshots. Audit excluded
+the unpublished local project. The logs use
+`/tmp/<gate>-khufu-roadmap-2.1.2-storage-354b2bc3.out`. Both
+[hosted tests](https://github.com/leynos/khufu/actions/runs/52510613234) and
+[workflow validation](https://github.com/leynos/khufu/actions/runs/52510612258)
+passed. The storage qualification remains separate from live ownership.
+
+### Post-observation pending check
+
+The initial pending mutation above only establishes admission. In an isolated
+export of `240c237`, replace the post-observation call at
+`khufu/application/creation_job.py` line 384 with these two statements. Leave
+the initial check and the rest of the transaction unchanged.
+
+```python
+run = job_history.recover(store, job.job)
+effect = readiness.intent(job, work.key)
+```
+
+Run the following command from the export using the candidate interpreter.
+
+```sh
+python -m pytest -q tests/test_creation_readiness.py::test_changed_during_reads --tb=short
+```
+
+The mutant exited 1 with four failures. Changing the observer or deleting the
+event reached a later `LedgerReferenceError`. Changing the control or replacing
+the invocation failed to raise `TransitionError`. Restoring the original file
+(SHA-256 `e4fe1df3675f0df641a3acf253d547821add26674cfd4dade43ea154449eb2b8`)
+passed all four cases with exit 0. The isolated module path was checked before
+running the mutant. These controls exercise the second check after both reads.
