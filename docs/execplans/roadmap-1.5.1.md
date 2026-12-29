@@ -1,7 +1,7 @@
 # 1.5.1. Discover versioned application contracts without executing code
 
-Status: PR #66. The integrated gates and hosted checks passed at `4158b7b`.
-Formal review is pending.
+Status: PR #66 integrated #64 at `1afad43`. Local and hosted gates passed on
+`ec9b875`. Formal review and qualification after landing remain open.
 
 ## Purpose / big picture
 
@@ -307,6 +307,25 @@ No consumer or cluster state needs reversal.
       All 521 tests and five snapshots passed. Hosted CI 52133933418 and Act
       Validation 52133933476 passed.
 - [x] Verify the decoder mapping controls at `4158b7b` with 540 tests.
+- [x] Verify `0a35070` with 568 tests, five snapshots and both hosted runs.
+- [x] Reproduce the constructor and ordering defects from 8126109003 and
+      verify the corrected domain in source and installed tests.
+- [x] Verify `ec82f7a` with 580 local tests and both hosted runs.
+- [x] Reproduce the primitive type exceptions from 8126435518 and verify
+      the fixed diagnostic on source and installed models.
+- [x] Verify the integrated primitive type repair at `51bd036`. The local
+      suite passed 600 tests and five snapshots with one pytest worker. Logs
+      are at `/tmp/<target>-khufu-roadmap-1.5.1-primitive.out`. The audit
+      excluded the unpublished local package.
+      [Act Validation](https://github.com/leynos/khufu/actions/runs/52147616159)
+      and [CI](https://github.com/leynos/khufu/actions/runs/52147616367)
+      passed on test merge `bd4d0553ed162283a41954220884edc98b13b987`
+      into `88bcf41f537e37c0af15d8669cc3303bec65a536`. Hosted CI recorded
+      742 passes and 98.20% coverage. The assessment comparison base was
+      `4f0f1c61f16b3247a51009c5a0765bf5c2116097`. Recheck the integrated
+      base and pre-merge testing result before merge.
+- [x] Verify the decoder repair at `1d16546` and record the separate GitHub
+      merge results below.
 - [ ] Complete formal review of the integrated candidate.
 
 ## Surprises & discoveries
@@ -605,4 +624,136 @@ The installed probe above used fresh copies of the pinned snapshots and
 `a44754ec1723b094e5d6dcd014a30eef920e9319`. Wheel SHA-256
 `2756c43f109e45509141e404c009970c78db73de6cfc039c6fbde2270e2fd6f8` passed both
 consumer discoveries and all three refusal cases (exit 0,
-`/tmp/khufu-151-domain-wheel.out`). Integrated gates remain pending.
+`/tmp/khufu-151-domain-wheel.out`).
+
+All nine integrated gates passed on `0a350707d200f889f38433d06dc52d370b21cd43`.
+Local logs use `/tmp/<target>-khufu-pr76-roadmap-1.5.1-domain-controls.out`.
+The suite passed 568 tests and five snapshots.
+[CI](https://github.com/leynos/khufu/actions/runs/52143820483) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52143820570)
+passed on this revision. The audit excluded the unpublished local package.
+
+### Nested requirements and canonical environment after 8126109003
+
+The original direct constructor failed all twelve new controls. Eleven
+replacements supplied the wrong model, including a Boolean in place of
+PostgreSQL and invalid services with no environment references. Reversing the
+two valid Corbusier variables also broke equality. Require the nested types
+before following references and canonicalize environment order in the domain.
+Keep the decoder's ordered traversal for deterministic invalid field
+diagnostics.
+
+The same focused command passed 245 tests and one snapshot. Ruff, ty, Pylint,
+DF12, Nose and CodeScene passed. The Python change totals 2019 of 2100 net
+lines against `4f0f1c6`. The installed command above ran against staged tree
+`195117b9dbd841d7316034701b795dea0a35baa5` and package subtree
+`26689f1a417cef660c88876ca368a783e8ecd2ab`. The CPython 3.14.7 wheel SHA-256 was
+`411058395e83ea87b8c48bf767499170a74e1f8c0a5e8dbdaaf7408a7a1b210c`. Both fresh
+consumer archives and all three refusal cases passed (exit 0). An isolated
+installed check also reversed the Corbusier bindings and confirmed equality
+after reconstruction. A Boolean database, absent chart, database in place of
+cache and null variable each raised the fixed ValueError. These checks cover
+discovery and direct construction only.
+
+### Primitive type refusal after assessment 8126435518
+
+All nine local gates passed at `ec82f7a4d74cfdaad1a70f430eb8c3710e45765b` with
+580 tests and five snapshots. Local logs use
+`/tmp/<target>-khufu-roadmap-1.5.1-final.out`.
+[Hosted CI](https://github.com/leynos/khufu/actions/runs/52145180738) reported
+722 tests, five snapshots and 98.19% coverage. Its audit excluded the
+unpublished package.
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52145180779) also
+passed. These results precede the following repair.
+
+The first focused direct-construction run produced 16 failures. Non-text
+arguments reached path or regular expression operations, and unhashable values
+reached set or dictionary lookups. Validate the primitive type before those
+operations and require the complete fixed ValueError message. The focused
+command above passed 265 tests and one snapshot after the repair. Ruff, ty,
+Pylint, DF12, Nose and CodeScene passed. The Python change totals 2046 of 2100
+net lines against `4f0f1c6`. The domain module has 338 lines.
+
+The installed probe used a fresh Git archive of staged tree
+`b07e8bc0be999c97f10b83903f0e2f0519ad58ea`. Compare the following Git objects
+with the candidate using the following command.
+
+```sh
+git rev-parse HEAD:khufu HEAD:pyproject.toml HEAD:uv.lock
+```
+
+- Package subtree `8bf55fd66b95283fcb7d66c791debf9488b47f32`.
+- Project metadata `7984a5f4b5e89953a13c456c94abd13df400cff4`.
+- Dependency lock `7d734d3d6d7dc90436e15e5e1b36b599aaeb9203`.
+
+The CPython 3.14.7 wheel SHA-256 was
+`df37e02c8f4f81fffc793273aff33f705c30e4222aa37b6539b9ff630337c0b2`. Both fresh
+consumer archives and all three refusal cases passed (exit 0). From outside the
+checkout, the isolated interpreter also verified equality after reversing the
+Corbusier environment and rejected nine malformed direct inputs with exactly
+`Invalid application requirement`, including a null image context, unhashable
+sequence elements and a list used as a variable source.
+
+## Discovery boundary follow-up
+
+The lead approved one private orchestration module and a revised ceiling of
+2,280 net Python lines against `4f0f1c6`. Malformed declarations still carried
+a schema exception through discovery. Separate that path from the public
+compatibility facade and check that invalid bytes never reach input checks.
+Keep the one decoder, exact public errors and the domain vocabulary in §6.2.
+Run the focused refusal and boundary suites and the installed probe above.
+
+Both new malformed-input controls first failed because discovery exposed
+`ContractError.failure` for invalid encoding and an incompatible codec. The
+private use case now accepts a callable from the existing facade, which binds
+only the fixed schema decoder. A malformed declaration reaches discovery as
+field components and ordered alternatives without exception context. The schema
+creates a failure only when requested. Escaped keys round-trip, and an opaque
+in-memory source proves the supplied decoder drives all four input checks in
+order. The public signatures and wire taxonomy remain unchanged.
+
+The five focused modules above passed 270 tests and one snapshot. Ruff, ty,
+Interrogate, Pylint, DF12 lint and Nose passed. CodeScene scored each touched
+Python file 10.00. The change totals 2,168 net Python lines against `4f0f1c6`.
+Staged tree `8482f9e70ad4b17ef764224b5b023008a217278d` produced wheel SHA-256
+`21f3599075f70fa955a74fd32a346b68685e489ee85f8ed63da08cefc2276c8a`. The
+isolated probe above passed both pinned consumer copies and all three negative
+cases on CPython 3.14.7. Logs are `/tmp/r66-red.out`, `/tmp/r66-green.out` and
+`/tmp/r66-wheel.out`. No cluster was involved.
+
+### Decoder repair gate results
+
+PR #66 head `1d16546642537751c7d3d438647c7be2c273a3c3` has local gate tree
+`0b891a4d46d96287a9dc9d6ba9d93d5ee121f949`. All nine Make targets exited zero
+in sequence. Logs are `/tmp/<target>-khufu-roadmap-1.5.1-0b891a4d.out` for
+`fmt`, `check-fmt`, `typecheck`, `lint`, `test`, `test-workflow-contracts`,
+`audit`, `markdownlint` and `nixie`. Pytest passed 605 tests and five snapshots
+in 32.82 seconds with one worker. The audit excluded the unpublished local
+package `khufu-cli` 0.1.0.
+
+GitHub tested merge `f1aafcfd7cea28e105e690a8565750c72b1d00f8` of that head into
+`91abde7b86628f14b47b7b173359dad9004f5000`.
+[CI](https://github.com/leynos/khufu/actions/runs/52152629079) reported 760
+passes, five snapshots, one warning and 98.12% coverage. Its separate workflow
+suite passed 84 cases.
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52152629248)
+passed 760 tests and five snapshots. Refresh the user documentation, property
+and proof, and domain architecture warnings before merging.
+
+### Integrate the reviewed protocol boundary
+
+Merge #64 at `1afad43` into `041e51c` without rewriting the published history.
+The resulting tree before this note and the roadmap correction is
+`4618fd701b408322f38c955d5e9aebf687508ad5`. The contract modules and contract
+tests retain their existing content. Run all nine gates against the combined
+registry, protocol and discovery implementation. Check the real predecessor
+after it lands and keep 1.5.1 open until then. A failure during integration
+must leave the published head intact until the repair passes.
+
+Tree `58ce6c848ff3a110307597200a9a764cb7394f2d` passed the nine local gates
+with 836 tests and five snapshots. Lint included 145 boundary cases. Logs use
+`/tmp/<gate>-khufu-roadmap-1.5.1-58ce6c84.out`.
+[CI](https://github.com/leynos/khufu/actions/runs/52518350588) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52518350550)
+passed on `ec9b875`. The installed consumer evidence above concerns earlier
+wheel builds.
