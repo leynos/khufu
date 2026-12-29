@@ -68,3 +68,17 @@ SMOKE_PLANS = (
         json=True,
     ),
 )
+
+JOB_ID = "job_" + "93bd" * 16
+JOB_WAIT = example(
+    f"{JOB_ID} --wait --wait-timeout 60s --json",
+    identifier=JOB_ID,
+    wait=True,
+    wait_timeout="60s",
+    json=True,
+)
+PRUNE = example(f"--job {JOB_ID}", job=JOB_ID)
+_ENVIRONMENT = "env_" + "5c9a" * 16
+JOB_LIST = example(
+    f"--environment {_ENVIRONMENT} --json", environment=_ENVIRONMENT, json=True
+)

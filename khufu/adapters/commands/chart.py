@@ -15,8 +15,12 @@ import typing as typ
 
 import cuprum
 
-from khufu.adapters.commands import _check_release, _helm
-from khufu.adapters.commands.chart_manifest import SecretTarget, verify_manifest
+from khufu.adapters.commands import ClusterTarget, _check_release, _helm
+from khufu.adapters.commands.chart_manifest import (
+    Projection,
+    SecretTarget,
+    verify_manifest,
+)
 from khufu.adapters.contract import Checkout
 from khufu.domain.ledger import Digest
 from khufu.domain.releases import BindingError, overrides, permits
@@ -24,12 +28,7 @@ from khufu.domain.releases import BindingError, overrides, permits
 if typ.TYPE_CHECKING:
     from pathlib import Path
 
-    from khufu.adapters.commands import ClusterTarget
-    from khufu.adapters.commands.chart_manifest import Projection
-    from khufu.domain.contract import Chart
-    from khufu.domain.image_identity import Imports
-    from khufu.domain.image_nodes import Node
-    from khufu.domain.releases import Observation, Release, Revision
+    from khufu.domain import contract, image_identity, image_nodes, releases
 
 
 @dc.dataclass(frozen=True, slots=True)
@@ -37,15 +36,15 @@ class Preview:
     """Bind one local chart to the evidence for the selected release."""
 
     root: Path
-    chart: Chart
+    chart: contract.Chart
     target: ClusterTarget
-    release: Release
+    release: releases.Release
     executor: Digest
-    record: Revision | None
-    live: Observation | None
+    record: releases.Revision | None
+    live: releases.Observation | None
     reference: str
-    imports: Imports
-    current: tuple[Node, ...]
+    imports: image_identity.Imports
+    current: tuple[image_nodes.Node, ...]
     projection: Projection
 
 

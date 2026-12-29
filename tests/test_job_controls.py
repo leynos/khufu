@@ -195,8 +195,8 @@ def test_resume_requires_evidence(tmp_path: Path, running: Worker) -> None:
         assert finalize(
             store, running.attempt, _UID, Stop("signal", "TERM", "d" * 32)
         ), "finalization failed"
-        assert resume(store, expected) is State.RECONCILING, "missing barrier"
-        assert resume(store, expected) is State.RECONCILING, "unexpected replay"
+        assert resume(store, expected) is State.FAILED, "missing failed service"
+        assert resume(store, expected) is State.FAILED, "unexpected replay"
 
 
 @pytest.mark.parametrize("dispatched", [False, True])

@@ -535,3 +535,28 @@ context. Removing the volume restored both documents and both passed
 verification. The namespace controls also passed. See `/tmp/r85-vol-<case>.out`
 for `red`, `green`, `lint` and `probe`. This remains preview evidence only. No
 cluster or image registry was contacted.
+
+### Integrating image recovery and job controls
+
+Hosted lint-test run 52460857605 checked out merge `4f105a4` of
+`48330c30cd44b65f9cda8f07da50885bdf0b4a8d` into
+`ea7666e032509bc35084bd3b6b2ed91583026234`. Integrating the same predecessor
+locally reproduced the Nose finding between the type imports in
+`application/job_controls.py` and `adapters/commands/chart.py`. Qualifying the
+domain types alone left a smaller match. The chart adapter now also imports its
+client and projection types alongside the existing imports from those same
+adapter modules. Job controls remain unchanged. No dependency across those two
+components or duplication suppression was introduced.
+
+On tree `ce7d6dce764aed76bf4ddb30a93d3edeb2d9b2eb`, `make duplication` passed
+with Nose 0.20.0. Ruff and ty passed and CodeScene scored the chart module
+10.00. The following command passed 175 tests.
+
+```sh
+.venv/bin/pytest -q --tb=line tests/test_helm_deployment.py tests/test_chart_bindings.py \
+  tests/test_release_ownership.py tests/test_runtime_wheels.py tests/test_import_boundaries.py \
+  tests/test_job_controls.py
+```
+
+See `/tmp/r85-merge-<case>.out` for `red`, `green` (partial repair, failed),
+`green2`, `cs` and `focused`. Full gates and fresh hosted checks remain due.

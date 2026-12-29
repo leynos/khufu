@@ -39,18 +39,18 @@ def advance(store: Ledger, job: Digest, change: j.Change) -> j.Run:
         State a subsequent reader can recover by job identity.
     """
     with store.transaction():
-        return record_change(store, job, change)
+        return record_change(store, job, recover(store, job), change)
 
 
-def record_change(store: Ledger, job: Digest, change: j.Change) -> j.Run:
-    """Share the existing transaction, for example record_change(db, job, intent).
+def record_change(store: Ledger, job: Digest, run: j.Run, change: j.Change) -> j.Run:
+    """Apply one change within the caller's reserved writer transaction.
 
     Returns
     -------
     j.Run
-        Provisional state until the caller commits all related evidence.
+        The new projection, for example record_change(db, job, prior, result).
     """
-    updated = transition(recover(store, job), change)
+    updated = transition(run, change)
     event = None
     if isinstance(change, j.Intent | j.Observation):
         row = j.effect_event(job, change)

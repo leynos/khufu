@@ -71,9 +71,8 @@ def patterns(content: bytes) -> list[tuple[bool, str, re.Pattern[str]]]:
         pattern = line.removeprefix("!").strip("/")
         if any((
             not pattern,
-            "[!" in pattern,
-            "[^" in pattern,
-            "\\" in pattern,
+            re.fullmatch(r"(?:[\w./*? -]|\[[a-zA-Z0-9_]+\])+", pattern) is None,
+            any("**" in part and part != "**" for part in pattern.split("/")),
             ".." in pattern.split("/"),
         )):
             msg = "Unsupported ignore rule"

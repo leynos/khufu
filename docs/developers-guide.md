@@ -684,15 +684,16 @@ At the composition boundary, call
 `khufu.adapters.ledger.read_ledger(directory)` for observers. It supplies
 `LedgerReader` queries over a SQLite `mode=ro` connection, rejects missing
 storage and never runs a migration. Both access modes enable and verify foreign
-keys on every connection. A reader requires the complete version 2 schema,
-including the job history table and index. Use a writer to upgrade version 1
-before observing jobs. A reader refuses an initialized database using a
-rollback journal. SQLite may initialize auxiliary WAL and shared-memory files
-on a cold open. Never use immutable mode here because concurrent writers can
-publish new frames. Reads leave the database and existing WAL contents
-unchanged. The internal `ledger_reader.SQLiteReader` shares typed queries
-between both access modes. Use the context managers for connection setup and
-schema verification.
+keys on every connection. A reader requires the complete version 5 schema,
+including the job history and control indexes. Use the
+[writer upgrade procedure](users-guide.md#upgrade-a-version-4-job-ledger)
+before observing jobs from an earlier ledger. A reader refuses an initialized
+database using a rollback journal. SQLite may initialize auxiliary WAL and
+shared-memory files on a cold open. Never use immutable mode here because
+concurrent writers can publish new frames. Reads leave the database and
+existing WAL contents unchanged. The internal `ledger_reader.SQLiteReader`
+shares typed queries between both access modes. Use the context managers for
+connection setup and schema verification.
 
 For writes, open `khufu.adapters.ledger.ledger(directory)` as a context
 manager. It supplies both capabilities through `Ledger`. Pass only
@@ -950,9 +951,12 @@ Existing version 3 stop records remain readable without invented event IDs.
 Use `application.job_controls.mutation` around the worker's effect window.
 Supply `EnvironmentLocks` rooted at the same private directory as the ledger.
 The worker checks the durable attempt before and after the bounded lock wait.
-Keep the SQLite writer free during the wait. Leave lock files in place so that
-all contenders open the same inode. A process exit releases the kernel lock
-when the last descriptor closes.
+The worker uses a five-second lock budget and reserves exit 5 for contention.
+Until an executor is installed, an acquired lock alone cannot establish
+success. The worker refuses the operation with exit 7. Keep the SQLite writer
+free during the wait. Leave lock files in place so that all contenders open the
+same inode. A process exit releases the kernel lock when the last descriptor
+closes.
 
 Observers use `observe` with a separate ledger connection. An expired wait
 returns `None` and leaves the worker untouched. For listing, pass the last
@@ -975,12 +979,20 @@ retention methods. Schema version 5 preserves the version 4 worker event table
 and adds controls in the same forward migration transaction.
 
 `NamePage` in `khufu.cli.paging` serves both profile names and job identifiers.
-The ordered public names form the cursor revision. The common response writer
-still owns byte limits, stream selection, and interruption handling. The
-process test waits for the observer to open the private ledger before sending
-SIGINT. It checks the original invocation again after each observer exit. See
-the [job control ExecPlan](execplans/roadmap-2.2.5.md) for the installed-wheel
-qualification commands.
+Use `list_window` for job requests. The v2 cursor carries the last returned key.
+`SQLiteReader.job_page` returns the revision and up to the requested limit
+plus one identifier using a partial index. The latest control sequence supplies
+a fresh revision on registration or pruning. An idle marker is null, a
+cancellation request is zero and a tombstone is one. Clearing a pending request
+leaves the revision unchanged. This unpublished version 5 shape supersedes the
+earlier development schema. Older version 5 drafts are refused unchanged.
+Retain their writer or restore a version 4 backup before upgrade.
+
+The common response writer owns byte limits, stream selection, and interruption
+handling. The process test waits for the observer to open the private ledger
+before sending SIGINT. It checks the original invocation again after each
+observer exit. See the [job control ExecPlan](execplans/roadmap-2.2.5.md) for
+the installed-wheel qualification commands.
 
 ## Freezing image inputs
 
@@ -1021,13 +1033,16 @@ exception names it as a literal parent. For example, after `cache/`,
 `!cache/keep.txt` and `!./cache/keep.txt` restore the file and its parent.
 Normalize dot segments before deciding to descend. The pattern `!**/keep.txt`
 alone does not reopen `cache/`. Backslash escapes and parent traversal are
-unsupported. Reject bracket classes starting with `!` or `^` because Buildah
-and Python disagree on class negation. Nested ignore files are ordinary inputs.
-Explicitly exclude `.git` and nested caches when appropriate. Always stage the
-recipe, effective ignore file and their ancestors, even beneath excluded paths.
-Keep the rules unchanged for the builder to apply to `COPY` and `ADD`. Finish
-writing the private copy before hashing it. Verify the source against that
-fingerprint before handing the reservation to the worker.
+unsupported. Use word characters, spaces, dots, hyphens, slashes, `?`, `*` and
+simple bracket lists of ASCII letters, digits and underscores. Use `**` as a
+whole path component. Reject ambiguous expressions such as `foo+` and `[!a]`
+before staging because Buildah and Python disagree on their meaning. Nested
+ignore files are ordinary inputs. Explicitly exclude `.git` and nested caches
+when appropriate. Always stage the recipe, effective ignore file and their
+ancestors, even beneath excluded paths. Keep the rules unchanged for the
+builder to apply to `COPY` and `ADD`. Finish writing the private copy before
+hashing it. Verify the source against that fingerprint before handing the
+reservation to the worker.
 
 Use `khufu.application.images.ImageWorker(owner, locks, timeout)` to bind the
 claimed worker, the ledger directory's `EnvironmentLocks` and the lock wait in
@@ -1063,6 +1078,12 @@ raises `BuildFailedError` on definite process failure. Other exceptions leave
 the outcome unconfirmed. Keep deterministic controls at these boundaries.
 
 ### Recovering image builds
+
+For interrupted builds, supply `Observers(image=...)` with a check that returns
+a terminal receipt for the exact reservation or `None` if uncertain. The
+reconciler derives the event from the receipt and saves both in one
+transaction. Generic observations lack an image ID and cannot settle a reserved
+build. Legacy builds without a receipt retain their existing observation path.
 
 Back up the ledger before migrating to version 6. The writer adds image
 receipts after the version 5 controls and retains worker events and
