@@ -886,3 +886,152 @@ qualification before accepting this milestone.
   tests/test_worker_supervision.py tests/test_plan_digest.py \
   tests/test_plan_domain.py --tb=short
 ```
+
+## Reviewed amendment to 2.4.1 EP-M1.5
+
+### Integration decision and stop conditions
+
+On 29 December 2026 the read-only review used CodeGraph MCP snapshots of these
+Git objects.
+
+- PR #88 at `265c839ea115684738e6b93daae953228f589d86` compares with
+  `2b1594d034bce2dada9bca3ef6852a518f906207`. Its unpublished v7 contains
+  `plan_bodies`, the earlier two-column controls table and no artefact index.
+- PR #85 at `719430cf89229452e213f1a20f498467e5f2de52` has v6 receipts,
+  revisioned controls and no artefact index.
+- PR #86 at `8c86141ca71ce41ecae3f8eaf33e8f9c7610c2af` has v7 execution
+  modes and requires `artefacts_by_event` for every nonzero marker. Its common
+  ancestor with #85 is `958489e0545bc804d913f5c10ef66bcf1b106969`.
+
+These are separate candidates. No integrated release or migration has been
+proved. Adopt the modes-first sequence only after verifying the actual
+predecessor contains both increments and the authoritative #86 schema. Record
+its exact head, tree, base and migration signature. Recheck with
+`git merge-base --is-ancestor 8c86141 HEAD` and
+`git merge-base --is-ancestor 719430c HEAD` or document exact squash
+equivalence and compare declaration and migration objects. If an accepted
+earlier shape lacks the index, stop and reconcile that lineage explicitly. Do
+not silently remove index verification or reinterpret draft databases. This
+sequence does not authorize foreground execution.
+
+### Implementation
+
+Keep a single `khufu/adapters/ledger_schema.py` migration and verifier.
+Preserve #86's `_expected_schema`, supported marker set, index and
+`INSTALL_CONTROLS` backfill. Keep the #88 read savepoint around the version and
+schema queries on initial inspection and during the recheck under
+`BEGIN IMMEDIATE`. Preserve the reader's read-only policy in
+`khufu/adapters/ledger.py`. Use the following exact additive sequence.
+
+- Marker zero denotes empty storage. Require all base declarations and
+  `artefacts_by_event` at v1, history and sequence index at v2, workers at v3,
+  worker events at v4, revisioned controls plus both control indexes at v5 and
+  image receipts at v6. Keep these declarations byte-for-byte.
+- Introduce `MODE_VERSION = 7`. Keep #86's `MODES` declaration unchanged.
+  Install it only for earlier versions. Preserve stored modes. Legacy jobs with
+  no ownership evidence remain unknown.
+- Set `CURRENT_VERSION = 8`. Add #88's existing strict `PLAN_BODIES`
+  declaration only at v8. Retain the composite foreign key and 1 MiB body
+  check. Do not synthesize missing bodies for historical references. Check the
+  supported marker list and the exact expected declaration set separately.
+  Write the new marker last, within the migration transaction.
+- Preserve #88's scoped plan methods and #86's mode and ownership methods in
+  the concrete reader, writer and existing ports. The #86 writer already has
+  384 lines. Move cohesive private write details to an existing appropriate
+  adapter or a small internal helper if needed to keep every file within 400
+  lines. Do not add a second persistence hierarchy or CLI handlers.
+
+### Regression evidence and failure controls
+
+Keep supported fixtures realistic. Use a shared test helper in
+`tests/ledger_refusal.py` to remove bodies and modes when creating pre-v7
+fixtures. Its `remove_worker_extensions` currently removes later worker
+extensions separately. Reuse it without double-dropping tables. The 399-line
+`tests/test_worker_supervision.py` leaves only one spare line.
+
+- Update `tests/test_foreground_migration.py` (v3/v6), both legacy cases
+  in `tests/test_foreground_selection.py`, v5 in
+  `tests/test_image_receipts.py`, v4 and the exact table inventory in
+  `tests/test_ledger_schema.py`, and v2/v3 in
+  `tests/test_worker_supervision.py`. Keep the existing malformed and
+  obsolete-shape refusals meaningful. Replace v7 transaction diagnostics with
+  the new current version. Do not make old fixtures valid by weakening
+  production checks.
+- In `tests/test_plan_storage.py`, replace the old mode refusal fixture.
+  Verify a real #86 v7 ledger containing mode, job history, cancellation,
+  worker and image evidence upgrades to v8 with every value preserved. Require
+  a v7 read-only refusal before upgrade. Keep v6 and add v7 for the race
+  between marker and declaration reads. Also retain the distinct delayed-opener
+  test after verification but before writer reservation. Prove the rival
+  committed and only one migration ran.
+- Test both the exact unpublished #88 v7 shape and a near-match with the
+  supported #86 v6 prefix plus bodies instead of modes. The latter isolates the
+  v7 collision from earlier controls and index drift. Require refusal for both
+  reader and writer, without database or WAL changes. Also test a correct
+  marker with altered SQL, such as a removed mode constraint, changed plan byte
+  limit or missing artefact index. Negative control in an isolated snapshot
+  must fail when exact schema comparison is disabled.
+- Inject failure on the final body DDL from v6 and v7. For v6 prove the
+  preceding mode DDL rolled back. Check the original marker, declarations and
+  rows against a recorded snapshot before retry. Prove successful reopen,
+  unchanged references, unknown ownership where applicable, and read-only
+  access after migration. Keep live cancellation and retention observations
+  intact. Do not fabricate ownership to satisfy a test.
+
+Run the following sequentially on the integrated candidate, preserving exit
+status and bounded logs. The designated gate runner owns full gates.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_plan_storage.py tests/test_ledger_*.py \
+  tests/test_job_migration.py tests/test_image_receipts.py tests/test_worker_supervision.py \
+  tests/test_foreground_migration.py tests/test_foreground_selection.py \
+  tests/test_plan_digest.py tests/test_plan_domain.py --tb=short
+make fmt
+make check-fmt
+make typecheck
+make lint
+make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+Build isolated wheels for the exact predecessor and integrated candidate. Use
+the predecessor installer outside the checkout to produce a disposable v7
+witness. Close its writer before opening the same directory through the v8
+installer. Record both package trees, wheel and lock hashes, commands,
+observations and teardown. Refresh the developer guide and branch plan. Recount
+changed files against the integrated base and revise any exceeded tolerance
+before implementation. This proposal is not gate evidence.
+
+### Recovery
+
+A failed migration must leave a usable prior database. Retry only after
+diagnosing the failure and verifying the prior shape. Preserve private backups
+before any upgrade. Roll back via an authenticated pre-upgrade backup with all
+writers stopped. Never downgrade by editing the marker, dropping plan rows or
+renaming an incompatible database into place. Keep the storage milestone open
+until the repaired candidate passes. EP-M2 and EP-M3 still require qualified
+deployment and contract predecessors.
+
+### Review checkpoint before the join
+
+The original snapshots above expose incompatible drafts. On 29 December the
+rebased comparison candidate for PR 85, staged tree
+`578bbf3efd501be80c1b0ff90b355476b63fffd9`, incorporated PR 83 at `a32ea41`. PR
+86 advanced to `2523f02` and is undergoing a further retention repair. Compare
+the exact reviewed objects again before executing this amendment. Record the
+resulting comparison commit, tree and schema digest before assigning the
+version. An unpublished draft missing the artefact index remains unsupported.
+
+The independent integrity review requires both the index and the exact modes
+schema in the joined predecessor. If either is absent, stop the migration.
+Verify the supported versions from that actual tree. Never synthesize rows to
+force an incompatible historical database through verification.
+
+The lead approves up to 12 additional changed files and 450 additional net
+Python lines for adapting the verified migration and historical fixtures. The
+earlier tree had 1,182 net Python lines relative to `2b1594d`. Recount only
+task changes against the joined predecessor. Keep the 400-line module limit and
+the existing storage and response bounds.
