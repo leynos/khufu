@@ -1,9 +1,8 @@
 # 2.2.4. Supervise durable workers with systemd user services
 
-Status: INTEGRATION PENDING. M6a through M6g passed the checks recorded below on
-`06b588a`. M6h has focused and installed evidence. Repeat the full gates on
-the revised head. Keep 2.2.4 open for M6i durable local start evidence, the
-waiting command's exit mapping and combined qualification on the landed parents.
+Status: M6a through M6h implemented. The integrated worker at `5c19502` passed
+local and hosted gates. M6i is tracked in #91. Keep 2.2.4 open for combined
+qualification on the landed parents, including the waiting command.
 
 This task lets a committed job continue when its invoking process exits.
 Success is observable when an isolated installed Khufu worker runs in a
@@ -1344,3 +1343,48 @@ local rejection evidence in the separate M6i branch.
 
 Local gates on `2f39cd1f` passed, including 1,276 tests and seven snapshots
 with one worker. The formatter updated this plan.
+
+The published revision `5c19502` differs from the local gate tree only in this
+plan. Its package tree is `272c8ae72b59bda8b0e0b4672a55db53bdb9b8f6` and its
+test tree is `bb8f1d9643333df7941578060238b62410aaf21d`.
+[CI](https://github.com/leynos/khufu/actions/runs/52529021870) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52529021802)
+passed. The M6i branch at `2e81875` separately records local refusal,
+absent-manager replay and installed observer evidence. Its version 11 storage
+depends on intervening migrations and is outside this revision.
+
+### Cross-version observer handover
+
+With CPython 3.14.7, the installed worker from `515ec07` matched 49 files. Its
+wheel SHA-256 was
+`176f6d26b223a509b16f2f3574e5f087aaca0de2052040a38999a98ec0892826`. The
+[recovery procedure](https://github.com/leynos/khufu/blob/62dae35/docs/execplans/roadmap-2.2.5.md)
+on the downstream branch at `62dae35` records the other wheel and checks. The
+version 5 observers refused version 4 before migration. Migration preserved the
+worker, job and history. Timeout left the queued job unchanged. Explicit
+cancellation produced `JOB_CANCELLED`. No dispatch occurred. Both isolated
+environments and private state were removed. This does not qualify the later
+v11 writer.
+
+### Integrate the schema snapshot repair
+
+The merge of `911c17e` into `2993b9b` produced implementation tree
+`6b7d4c20e5869589bb75e0c9b7e8906b425e8226`. Preserve the parent's read snapshot
+and borrowed transaction handling around the worker branch's version-specific
+declarations. The competing migration test now requires an independent
+connection to see version 4 before the original opener checks the declarations.
+The version 1 rollback diagnostic also uses the current schema version.
+
+The first command passed ten cases. The second passed 146 in a private export,
+including the version 2 dispatch upgrade and version 3 worker finalization and
+reopen checks.
+
+```sh
+uv run --locked --no-sync pytest -q tests/test_job_migration.py tests/test_job_state_machine_hypothesis.py
+python -m pytest -q -k 'migration or upgrade or worker or ledger'
+```
+
+In that export, bypassing snapshot acquisition made both reader and writer
+cases of `tests/test_job_migration.py::test_snapshot` fail. Restoring the
+source passed both. Repeat the full gates and retain the prior published head
+if integration fails. These checks do not qualify a live manager.
