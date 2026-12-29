@@ -9,7 +9,7 @@ import dataclasses as dc
 import re
 import typing as typ
 
-from khufu.application.job_controls import SYSTEM_CLOCK, observe
+from khufu.application.job_observation import SYSTEM_CLOCK, Reading, observe
 from khufu.cli.paging import NamePage
 from khufu.domain.jobs import State
 from khufu.schemas.bounds import list_window
@@ -181,7 +181,7 @@ def get(
         seconds = timeout if timeout is not None else (30.0 if waiting else None)
         current = observe(store, job.job, wait=seconds, clock=SYSTEM_CLOCK)
         if current is not None:
-            return _observed(store, job, current, waiting=waiting)
+            return _observed(job, current, waiting=waiting)
         if timeout is not None:
             return Failure(
                 Exit.DEADLINE,
@@ -192,9 +192,7 @@ def get(
             )
 
 
-def _observed(
-    store: supervision.JobObserver, job: model.Job, current: State, *, waiting: bool
-) -> Success | Failure:
+def _observed(job: model.Job, current: Reading, *, waiting: bool) -> Success | Failure:
     """Distinguish a worker lock timeout from other interruptions.
 
     Returns
@@ -203,8 +201,15 @@ def _observed(
         Only waiting propagates the worker conflict to the client.
     """
     if not waiting:
-        return status(job, current)
-    if current is State.INTERRUPTED and store.lock_conflict(job.job):
+        return status(job, current.state)
+    if current.refused:
+        return Failure(
+            Exit.POLICY_REFUSAL,
+            "TARGET_MISMATCH",
+            "Target verification failed.",
+            job_id=identity(job.job),
+        )
+    if current.busy:
         return Failure(
             Exit.CONFLICT,
             "JOB_BUSY",
@@ -212,4 +217,4 @@ def _observed(
             job_id=identity(job.job),
             retryable=True,
         )
-    return status(job, current, waiting=waiting)
+    return status(job, current.state, waiting=waiting)

@@ -45,6 +45,7 @@ def test_record(tmp_path: Path, running: Worker) -> None:
     "change",
     [
         "DELETE FROM controls",
+        "UPDATE controls SET environment=randomblob(32)",
         "UPDATE controls SET pruned=0",
         "UPDATE execution_modes SET mode=2",
         "UPDATE workers SET invocation=lower(hex(randomblob(16)))",
@@ -70,6 +71,7 @@ def test_inconsistent_write(tmp_path: Path, running: Worker, change: str) -> Non
     "change",
     [
         "DELETE FROM controls",
+        "UPDATE controls SET environment=randomblob(32)",
         "DELETE FROM workers",
         "UPDATE target_refusals SET attempt=2",
         "UPDATE target_refusals SET invocation=lower(hex(randomblob(16)))",

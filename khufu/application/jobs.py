@@ -24,7 +24,18 @@ def recover(store: LedgerReader, job: Digest) -> j.Run:
     LedgerError
         If the job is unknown or has unclassified legacy evidence.
     """
-    return functools.reduce(transition, store.history(job), j.Run())
+    return replay(store.history(job))
+
+
+def replay(history: tuple[j.Change, ...]) -> j.Run:
+    """Apply the shared transition relation to a single captured history.
+
+    Returns
+    -------
+    j.Run
+        The projected state, for example replay(()).state is State.QUEUED.
+    """
+    return functools.reduce(transition, history, j.Run())
 
 
 def advance(store: Ledger, job: Digest, change: j.Change) -> j.Run:

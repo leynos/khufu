@@ -73,7 +73,10 @@ def test_forward_failure(
     assert snapshot(tmp_path) == before, "Misclassified refusal"
 
 
-@pytest.mark.parametrize("race", [(1, True), (2, True), (1, False), (2, False)])
+@pytest.mark.parametrize(
+    "race",
+    [(i, error) for i in (1, 2) for error in (None, OSError, TargetMismatchError)],
+)
 @pytest.mark.parametrize(
     "change",
     [
@@ -85,10 +88,13 @@ def test_forward_failure(
     ],
 )
 def test_race(
-    tmp_path: Path, worker: target.TargetWorker, change: str, race: tuple[int, bool]
+    tmp_path: Path,
+    worker: target.TargetWorker,
+    change: str,
+    race: tuple[int, type[Exception] | None],
 ) -> None:
     """Each blocking sample can lose authority even on an exceptional return."""
-    at, raises = race
+    at, error = race
     snapshots = []
     calls = []
 
@@ -103,6 +109,8 @@ def test_race(
         Raises
         ------
         TargetMismatchError
+            When the sample detects drift.
+        OSError
             To model a failure after the selected change.
         """
         calls.append(True)
@@ -110,7 +118,9 @@ def test_race(
             with closing(sqlite3.connect(tmp_path / "ledger.db")) as db, db:
                 db.execute(change)
             snapshots.append(snapshot(tmp_path))
-            if raises:
+            if error is OSError:
+                raise OSError
+            if error is TargetMismatchError:
                 raise TargetMismatchError
         return _LIVE
 
@@ -223,3 +233,18 @@ def test_readback_failure(tmp_path: Path, worker: target.TargetWorker) -> None:
     verify.assert_called_once_with(worker.owner.attempt.job)
     command.assert_not_called()
     assert snapshot(tmp_path) == before, "Partial classification"
+
+
+def test_observer_error(tmp_path: Path, worker: target.TargetWorker) -> None:
+    """An intact claim preserves the original observer exception."""
+    before = snapshot(tmp_path)
+    failure = OSError("observer unavailable")
+    command = mock.Mock()
+    with (
+        ledger(tmp_path) as store,
+        pytest.raises(OSError, match="observer unavailable") as raised,
+    ):
+        worker.dispatch(store, _RECORDED, mock.Mock(side_effect=failure), command)
+    assert raised.value is failure, "Replaced observer exception"
+    command.assert_not_called()
+    assert snapshot(tmp_path) == before, "Recorded an observer failure as drift"

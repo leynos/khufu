@@ -1,14 +1,9 @@
-"""Read the ledger through one SQLite connection owned by the opener.
-
-The ledger adapter reuses these queries for both independent observers and
-writers. The schema codec restores references, and job_history decodes
-ordered transitions. This module cannot reserve or migrate the database.
-"""
+"""Read the ledger through one SQLite connection owned by the opener."""
 
 import sqlite3
 import typing as typ
 
-from khufu.adapters import job_history, target_records
+from khufu.adapters import job_history, job_snapshot, target_records
 from khufu.adapters.image_records import ImageQueries
 from khufu.adapters.ledger_schema import (
     TABLES,
@@ -23,6 +18,8 @@ from khufu.domain.submission import Mode
 from khufu.domain.supervision import Attempt, Stop, Worker, valid_invocation
 
 if typ.TYPE_CHECKING:
+    import contextlib
+
     from khufu.domain.jobs import Change
     from khufu.domain.ledger import Digest
 
@@ -193,6 +190,16 @@ class SQLiteReader(ImageQueries):
             (bind_digest(job),),
         )
         return tuple(decode_event(row) for row in rows)
+
+    def observation(self) -> contextlib.AbstractContextManager[None]:
+        """Pin a single poll with reader.observation().
+
+        Returns
+        -------
+        AbstractContextManager[None]
+            The snapshot shared by all queries in this poll.
+        """
+        return job_snapshot.observation(self._db)
 
     def history(self, job: Digest) -> tuple[Change, ...]:
         """Read typed changes in order.
