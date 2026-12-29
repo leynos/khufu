@@ -137,15 +137,15 @@ def _reconcile(
     Verdict
         The service verdict or uncertainty when the observation became stale.
     """
-    verdict = current.classify(seen)
     job = current.attempt.job
-    if verdict is not Verdict.LIVE and not current.confirmed_loss(seen):
-        return verdict
     with store.transaction():
         run = recover(store, job)
         if store.worker(job) != current or run.state is not prior:
             return Verdict.UNKNOWN
-        if verdict is Verdict.LIVE:
-            return verdict if run.state is State.RUNNING else Verdict.UNKNOWN
-        _interrupt(store, current, run)
+        # A receipt may have arrived while the manager read was in flight.
+        verdict = current.classify(seen)
+        if verdict is Verdict.LIVE and run.state is not State.RUNNING:
+            return Verdict.UNKNOWN
+        if current.confirmed_loss(seen):
+            _interrupt(store, current, run)
     return verdict

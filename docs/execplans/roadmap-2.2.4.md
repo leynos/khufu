@@ -650,3 +650,36 @@ same installed wheel repeated both real identity checks with test tree
 `501019a6cc904ade8f2b66e3278947e2` recorded successful exit zero. The pending
 service and replacement `8ecf8b918eec4ebcbb07ed5bd6c59fd2` were both classified
 as orphans. The service and timer were collected.
+
+### Assessment 8127939914 and the existing-intent race
+
+The local gate record for `ec267138171ec6289b67ea2b526b05c17bfb27f4` reports
+nine successful gates, 821 tests and five snapshots. The audit excluded the
+unpublished local project. Hosted
+[CI](https://github.com/leynos/khufu/actions/runs/52155076821) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52155076819) both
+succeeded on that head. These results precede this repair.
+
+Run the paired control with the following command.
+
+```sh
+uv run --locked pytest -q tests/test_supervision_replay.py -k receipt_during_inspection
+```
+
+At the assessed head the missing-record case passed. The existing intent
+returned `ORPHAN` after a competing connection had committed the matching
+receipt and claim. The manager read still occurs outside the transaction.
+Classification now follows the transactional worker and job-state recheck. Both
+interleavings return `UNKNOWN`, preserve the winning receipt and single running
+transition, and issue no further start.
+
+Tree `0ba73e5f0fd78fce88898c79a4c9dcb18544328a` passed 83 focused SlipCover
+tests. The isolated wheel had SHA-256
+`9e9e456759f4a28224fc8a93a447cd6859b00937b519b094a6ba0132f9c2aa60`. All 22
+installed replay and worker cases passed. The user-service witness kept
+invocation `a2f1a2fd6ef946d9afebcf7ceda998ce` active after observer termination
+and recorded successful exit zero with event
+`ac960f8bed5a41778f8aaa377545625a`. The service was collected. The separate
+replacement service `71eceb7c08bf4bc7bb69e711e2349d94` exercised rejection of
+empty and conflicting identities. Combined lingering-warning verification and
+fresh full gates remain outstanding.

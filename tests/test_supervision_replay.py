@@ -101,7 +101,10 @@ def test_loss_during_active_read(tmp_path: Path, committed: Attempt) -> None:
         )
 
 
-def test_receipt_during_inspection(tmp_path: Path, committed: Attempt) -> None:
+@pytest.mark.parametrize("reserved", [False, True], ids=["missing", "intent"])
+def test_receipt_during_inspection(
+    tmp_path: Path, committed: Attempt, *, reserved: bool
+) -> None:
     """A concurrent dispatch can own a unit that first appeared unclaimed."""
     worker = Worker(committed, _ACTIVE.invocation)
 
@@ -121,8 +124,11 @@ def test_receipt_during_inspection(tmp_path: Path, committed: Attempt) -> None:
 
     host = _observer(mock.Mock(side_effect=dispatch))
     with ledger(tmp_path) as store:
+        if reserved:
+            with store.transaction():
+                store.save_worker(Worker(committed))
         result = supervise(store, host, REQUEST, MANAGER)
-        assert result is Verdict.UNKNOWN, "Stale absence reported an orphan"
+        assert result is Verdict.UNKNOWN, "Stale ownership reported an orphan"
         assert store.worker(committed.job) == worker, "Replaced concurrent receipt"
         assert store.history(committed.job) == (State.RUNNING,), "Claim changed"
     host.inspect.assert_called_once_with(committed)
