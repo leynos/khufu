@@ -1172,3 +1172,55 @@ lacked `_EXE` and failed closed. Swapping the two invocations within each pair
 refused all four samples. The replay supplied the completeness flag for decoder
 testing only. Journal continuity, supervised kind attribution, authenticated
 ownership and cleanup remain unproved.
+
+### EP-M2b3 bounded creation window
+
+At `8c26cfc` all nine gates passed, including 1,956 tests and 11 snapshots.
+Hosted lint and action validation passed. Review 8178208480 confirmed the
+decoder checkpoint. Request reconstruction, worker dispatch and readiness
+persistence remain open.
+
+The architecture review distinguished attribution from completeness. On
+29 December 2026 one of two disposable rootless Podman runs lost both
+unconfirmed journal markers. Two further supervised probes confirmed a fresh
+start marker before creation. Each returned seven selected records and one
+matching container creation between markers. Inclusive cursor replay agreed
+with the projection. Cross-invocation cursors returned zero or seven records
+but neither had the required first cursor. Creation events carried the Podman
+executable. Visible markers did not carry an executable. All four units and
+containers were verified absent. The leased receipt `fence80.8jSjHCFU/RECEIPT`
+has SHA-256 `08f375256a19565f514b2b60b526aa6e6e5a08a58df6544326174cfed72ae967`.
+
+Implement and test the journal reader over the existing Cuprum boundary. Keep
+command construction in the adapter. Require a fresh independent pair of
+distinct canonical UUID markers and a known supervised invocation. Confirm the
+first marker before permitting any effect. Read back inclusively from that
+exact cursor after the child exits and the second marker is sent. Select by
+invocation only. Request the existing fields plus `KHUFU_FENCE` and never
+request message text. Require trusted unit, UID and invocation on markers, with
+no executable requirement for markers. Apply the existing decoder to the single
+container creation. Do not select by container ID. Reject ambiguous event
+types, mixed marker and event fields, duplicate keys, unexpected markers,
+duplicate cursors, missing anchors, wrong order, extra creates and unknown
+projections. No observation authorizes mutation alone.
+
+Bound each record at 8 KiB and each read at 64 records and 128 KiB before
+parsing. Refuse truncation, non-zero status and timeout within five seconds.
+Read at most 65 rows so a truncated tail cannot pass. Prove the bounds on the
+actual capture path. Do not trust an unbounded captured string sliced after the
+process returns. A retained window establishes what was observed. It does not
+prove delivery of all journal events. Keep production readiness blocked pending
+qualification of that assumption and worker integration.
+
+Use CmdMox to verify argv, deadlines, failures and absence of follow-up calls.
+Replay both real shapes with synthetic identifiers. Remove the first cursor
+check and the conflicting creation guard separately and require red tests.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_creation_window.py tests/test_creation_origin.py tests/test_bootstrap.py
+```
+
+Run the nine standard gates. The lead approves up to five further non-plan
+files and 660 net Python lines for this reader and its tests, increasing the
+ceilings to 34 files and 4,050 lines. Revert the isolated reader and tests on
+failure. No storage migration, live kind action or worker wiring belongs here.
