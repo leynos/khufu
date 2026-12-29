@@ -901,6 +901,21 @@ receipt arrives. It waits up to 16 seconds and checks the recorded invocation
 against both its environment and the live manager before claiming the job. A
 missing receipt cannot be reconstructed from a unit name.
 
+Use `khufu.adapters.commands.service_argv.unit_name(attempt)` when constructing
+a manager command or checking the cgroup suffix. The name only locates a unit.
+The command adapter maps manager properties to `Load`, `Activity` and `Outcome`
+before classification. Controlled supervisors use the same bounded values.
+Unknown properties leave ownership uncertain. A local command construction
+error gives `Start.INVALID`. Only explicit manager refusal gives
+`Start.DENIED`. An invalid or uncertain start leaves the intent in place
+without redispatch.
+
+Read the manager before opening the writer transaction. The claim then checks
+the stored attempt, invocation and queued state inside that transaction. A
+collected unit with a stop record still needs a valid stored invocation for
+completion. The adapter bounds finalizer fields before writing the existing
+string values. Unknown results and statuses cannot prove success.
+
 Schema version 4 adds `worker_events` alongside the version 3 service rows.
 Preserve the finalizer event ID when retrying the same write. An independently
 invoked finalizer generates a new ID and cannot replace a committed event.

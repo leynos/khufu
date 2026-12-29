@@ -11,12 +11,17 @@ import typing as typ
 import uuid
 from pathlib import Path
 
-from khufu.adapters.commands.supervision import START_SECONDS, UserServices
+from khufu.adapters.commands.service_argv import unit_name
+from khufu.adapters.commands.supervision import (
+    START_SECONDS,
+    UserServices,
+    service_stop,
+)
 from khufu.adapters.ledger import ledger
 from khufu.adapters.ledger_schema import restore_digest
 from khufu.application.supervision import claim, finalize
 from khufu.domain.ledger import LedgerError
-from khufu.domain.supervision import Attempt, Stop
+from khufu.domain.supervision import Attempt, valid_invocation
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -100,7 +105,7 @@ def record_stop(
     bool
         True for an accepted stop, including an exact replay of that event.
     """
-    stop = Stop(
+    stop = service_stop(
         environment.get("SERVICE_RESULT"), environment.get("EXIT_STATUS"), _event_id()
     )
     return finalize(store, attempt, identity, stop)
@@ -118,13 +123,15 @@ def enter() -> bool:
         action, path, digest, number = sys.argv[1:]
         attempt = Attempt(restore_digest(bytes.fromhex(digest)), int(number))
         if action not in {"run", "finalize"} or not _cgroup().strip().endswith(
-            "/" + attempt.unit
+            "/" + unit_name(attempt)
         ):
             return False
     except LedgerError, OSError, ValueError:
         return False
     directory = Path(path)
     identity = os.environ.get("INVOCATION_ID", "")
+    if not valid_invocation(identity):
+        return False
     with ledger(directory) as store:
         if action == "finalize":
             return record_stop(store, attempt, identity, os.environ)

@@ -13,6 +13,7 @@ from unittest import mock
 import khufu
 from khufu.adapters.commands import _systemctl, service_argv
 from khufu.adapters.commands import supervision as adapter
+from khufu.adapters.commands.service_argv import unit_name
 from khufu.adapters.ledger import ledger
 from khufu.adapters.ledger_schema import restore_digest
 from khufu.application.jobs import recover
@@ -57,7 +58,7 @@ def _observe(directory: Path, attempt: Attempt) -> None:
 def _properties(attempt: Attempt) -> None:
     """Prove manager-side service type and cgroup before the observer exits."""
     query = _systemctl(
-        "--user", "show", attempt.unit, "--property=Type,ControlGroup,CollectMode"
+        "--user", "show", unit_name(attempt), "--property=Type,ControlGroup,CollectMode"
     )
     reply = asyncio.run(adapter._run(query, 5))
     assert reply, "No property response"
@@ -66,7 +67,7 @@ def _properties(attempt: Attempt) -> None:
     assert "Type=exec" in values, "Unexpected service type"
     assert "CollectMode=inactive-or-failed" in values, "Collection disabled"
     group = next(line for line in values if line.startswith("ControlGroup="))
-    assert group.endswith("/" + attempt.unit), "Wrong service cgroup"
+    assert group.endswith("/" + unit_name(attempt)), "Wrong service cgroup"
 
 
 async def _disconnect(directory: Path, attempt: Attempt) -> int:
@@ -126,7 +127,7 @@ def _detach(host: adapter.UserServices, attempt: Attempt) -> None:
         assert worker, "Missing attempt after termination"
         state = worker.classify(host.inspect(attempt))
         assert state is Verdict.LIVE, "Worker lost on disconnect"
-        print(attempt.unit, worker.invocation, status, "active")
+        print(unit_name(attempt), worker.invocation, status, "active")
 
 
 def witness(directory: Path) -> None:
@@ -164,7 +165,7 @@ def _exercise(host: adapter.UserServices, uid: int) -> None:
         attempt = Attempt(key.job)
         print(
             sys.executable,
-            attempt.unit,
+            unit_name(attempt),
             repr(result),
             host.inspect(attempt),
             flush=True,
@@ -217,7 +218,7 @@ def _foreign_unit(
 ) -> None:
     """Observe the collected name under an unrelated, self-expiring invocation."""
     attempt = worker.attempt
-    timer = attempt.unit.removesuffix(".service") + ".timer"
+    timer = unit_name(attempt).removesuffix(".service") + ".timer"
     assert _timer_absent(timer), "Timer name unavailable"
     before = host.inspect(attempt)
     assert before, "No before evidence"
@@ -225,7 +226,7 @@ def _foreign_unit(
     command = adapter._systemd_run(
         "--user",
         "--collect",
-        f"--unit={attempt.unit}",
+        f"--unit={unit_name(attempt)}",
         "--on-active=4s",
         "--timer-property=AccuracySec=100ms",
         "--timer-property=RemainAfterElapse=no",

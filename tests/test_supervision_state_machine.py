@@ -8,7 +8,16 @@ from hypothesis import strategies as st
 
 from khufu.domain import supervision
 from khufu.domain.ledger import Digest
-from khufu.domain.supervision import Attempt, Observation, Stop, Verdict, Worker
+from khufu.domain.supervision import (
+    Activity,
+    Attempt,
+    Load,
+    Observation,
+    Outcome,
+    Stop,
+    Verdict,
+    Worker,
+)
 
 _TASK = Attempt(Digest(b"ghillie"), 9999)
 _ID = "c" * 32
@@ -36,12 +45,25 @@ _OUTCOMES: dict[Stop | None, Verdict] = {
 }
 
 
+def _sample(state: str, result: str, identity: str) -> Observation:
+    """Map the independent generator vocabulary to a manager observation.
+
+    Returns
+    -------
+    Observation
+        An absent service has no active process.
+    """
+    load = Load.ABSENT if state == "absent" else Load.PRESENT
+    activity = Activity.IDLE if load is Load.ABSENT else Activity(state)
+    return Observation(load, activity, Outcome(result), identity)
+
+
 @pytest.mark.parametrize(("state", "identity"), _CASES)
 @given(sequence=st.lists(st.sampled_from(_STOPS), min_size=1, max_size=8))
 def test_recovery(state: str, identity: str, sequence: list[Stop | None]) -> None:
     """Every identity and load class runs even under a minimal example budget."""
     load = "not-found" if state == "absent" else "loaded"
-    seen = Observation(load, state, "success", identity)
+    seen = _sample(state, "success", identity)
     owned = load == "loaded" and identity == _ID
     assert seen.matches(_ID) == owned, "Incorrect identity"
     for stop in sequence:
@@ -88,7 +110,8 @@ class Lifecycle(stateful.RuleBasedStateMachine):
             self.observe(case, "success")
             self.ownership()
             assert self.seen, "Manager observation skipped"
-            observations.add((self.seen.active, self.seen.invocation))
+            state = "absent" if self.seen.load is Load.ABSENT else self.seen.active
+            observations.add((state, self.seen.invocation))
             reached.add(self.worker.classify(self.seen))
         assert observations == set(
             itertools.product(
@@ -98,8 +121,7 @@ class Lifecycle(stateful.RuleBasedStateMachine):
         reported = set()
         for result in results:
             self.observe(("active", _ID), result)
-            assert self.seen, "No result"
-            reported.add(self.seen.result)
+            reported.add(self.seen.result if self.seen else "")
             live = self.worker.classify(self.seen) is Verdict.LIVE
             assert live == (result == "success"), "Incorrect live result"
         assert reported == supervision._RESULTS | {""}, "Missing generated result"
@@ -133,8 +155,7 @@ class Lifecycle(stateful.RuleBasedStateMachine):
     def observe(self, state: tuple[str, str], result: str) -> None:
         """Lose the unit, see a foreign invocation or confirm the worker."""
         status, identity = state
-        load = "not-found" if status == "absent" else "loaded"
-        self.seen = Observation(load, status, result, identity)
+        self.seen = _sample(status, result, identity) if result else None
 
     @stateful.rule(stop=st.sampled_from(_STOPS))
     def interrupt(self, stop: Stop | None) -> None:
@@ -148,10 +169,12 @@ class Lifecycle(stateful.RuleBasedStateMachine):
         """Reject live claims from a missing manager or stale identity."""
         result = self.worker.classify(self.seen)
         if result is Verdict.LIVE:
-            expected = Observation("loaded", "active", "success", _ID)
+            expected = Observation(Load.PRESENT, Activity.RUNNING, Outcome.SUCCESS, _ID)
             assert self.seen == expected, "Foreign service"
             assert self.worker.invocation == _ID, "Missing worker identity"
-        if self.worker.denied and getattr(self.seen, "load", None) == "not-found":
+        if not self.worker.denied or not self.seen:
+            return
+        if self.seen.load is Load.ABSENT:
             assert result is Verdict.DENIED, "Forgot start failure"
 
 
@@ -187,7 +210,7 @@ def test_required_classes(missing: str) -> None:
 @pytest.mark.parametrize("status", ["7", "255"])
 def test_nonzero_success(status: str) -> None:
     """A manager success cannot mask an unsuccessful process exit."""
-    seen = Observation("loaded", "inactive", "success", _ID)
+    seen = Observation(Load.PRESENT, Activity.IDLE, Outcome.SUCCESS, _ID)
     worker = Worker(_TASK, _ID, Stop("success", status))
     assert worker.classify(seen) is Verdict.STOPPED, "Accepted a nonzero exit"
 
@@ -201,7 +224,7 @@ def test_zero_identity() -> None:
 def test_null_owner() -> None:
     """Reject loaded services whose receipt and manager both lack an identity."""
     null = "0" * 32
-    seen = Observation("loaded", "active", "success", null)
+    seen = Observation(Load.PRESENT, Activity.RUNNING, Outcome.SUCCESS, null)
     assert Worker(_TASK, null).classify(seen) is Verdict.ORPHAN, "Adopted null owner"
 
 

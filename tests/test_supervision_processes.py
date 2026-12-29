@@ -12,10 +12,12 @@ import pytest
 
 from khufu import worker
 from khufu.adapters.commands import supervision as adapter
+from khufu.adapters.commands.service_argv import unit_name
 from khufu.adapters.ledger import ledger
 from khufu.application.jobs import advance, recover
 from khufu.application.supervision import claim, finalize
 from khufu.domain import ledger as m
+from khufu.domain import supervision as svc
 from khufu.domain.jobs import State
 from khufu.domain.submission import Manager
 from khufu.domain.supervision import (
@@ -42,8 +44,8 @@ if typ.TYPE_CHECKING:
     import cuprum
 
 _ID = "c" * 32
-_LIVE = Observation("loaded", "active", "success", _ID)
-_GONE = Observation("not-found", "inactive", "success", "")
+_LIVE = Observation(svc.Load.PRESENT, svc.Activity.RUNNING, svc.Outcome.SUCCESS, _ID)
+_GONE = Observation(svc.Load.ABSENT, svc.Activity.IDLE, svc.Outcome.SUCCESS, "")
 
 
 def _service(path: Path, attempt: Attempt, termination: Stop) -> None:
@@ -64,8 +66,10 @@ def test_observer_disconnect(tmp_path: Path, termination: Stop) -> None:
     host = adapter.UserServices(tmp_path)
     owner = Manager(m.Digest(b"episodic"), 1001)
     running: list[futures.Future[None]] = []
-    pending = Observation("loaded", "inactive", "success", "")
-    replacement = Observation("loaded", "active", "success", "9" * 32)
+    pending = Observation(svc.Load.PRESENT, svc.Activity.IDLE, svc.Outcome.SUCCESS, "")
+    replacement = Observation(
+        svc.Load.PRESENT, svc.Activity.RUNNING, svc.Outcome.SUCCESS, "9" * 32
+    )
     reports: list[Observation] = []
 
     def launch(attempt: Attempt) -> Accepted:
@@ -160,7 +164,7 @@ def test_cgroup_and_finalizer(
     ):
         assert not worker.enter(), "Claimed from the observer cgroup"
         inspect.assert_not_called()
-        group.return_value = f"0::/app/{reserved.unit}"
+        group.return_value = f"0::/app/{unit_name(reserved)}"
         (tmp_path / "release").touch()
         hold.barrier()
         assert (tmp_path / "ready").is_file(), "Worker skipped the claim"

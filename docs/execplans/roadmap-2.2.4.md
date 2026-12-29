@@ -138,7 +138,7 @@ Foreground execution remains deferred to 5.1.2.
 ## Tolerances for review corrections
 
 The current integrated implementation records 2,469 net Python lines against
-`63a4e8e`. The approved five-finding correction ceiling is 12 additional
+`63a4e8e`. The approved five-finding correction ceiling is 22 additional
 non-plan files, up to 1,000 net Python/test lines, and up to 220 guide/document
 lines. The budget allows separate tests and narrow seams for worker
 composition, domain/adapter normalization, the existing #63 diagnostic
@@ -990,3 +990,33 @@ manager I/O. The restored worker matched the staged bytes. Another test checks
 that the real inspection adapter with a controlled command response,
 classification and recovery leave all three writer methods untouched. This is
 controlled evidence. The full gates and installed witness remain separate.
+
+### M6c manager evidence and ownership
+
+On 29 December 2026 the lead extended the file ceiling from 12 to 22 to move
+unit naming into the command adapter and update all controlled callers of the
+typed observation API. The line ceilings remain unchanged. The Python revision
+before this entry is tree `007bb6fb20974414a51ef4f2025d6f3e0c24ac86`. It adds
+309 net Python lines against `cc758ed`. M6a to M6c together use 13 non-plan
+files, 624 net Python lines and 14 guide lines against `f4ab3d2`, excluding the
+diagnostic prerequisite. This includes the M6b duplication repair.
+
+Three cases of `test_unowned_stop` returned `COMPLETE` before the validation
+guard. Missing, zero and uppercase identities now give `UNKNOWN` after unit
+collection, even with a success record. Receipt, worker and manager checks
+remain independent. The unit name format and stored stop fields are unchanged.
+The claim checks the durable attempt after reading manager properties outside
+the writer. The adapter distinguishes local construction failures from explicit
+denial and transport uncertainty.
+
+The following run passed 225 cases. Ruff, ty, both pinned Pylint
+configurations, Nose and the staged CodeScene check passed. Repeat the
+installed witness and full gates independently. When restacking jobs and
+foreground work, migrate stop commands to `unit_name` and construct controlled
+supervisor observations with the domain enums.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_supervision_{processes,replay,state_machine,wheel}.py \
+  tests/test_systemd_commands.py tests/test_worker_{entry,supervision}.py \
+  tests/test_import_boundaries.py tests/test_ledger_schema.py --tb=short --maxfail=4
+```

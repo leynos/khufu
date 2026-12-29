@@ -10,6 +10,7 @@ from unittest import mock
 import pytest
 
 from khufu import worker
+from khufu.adapters.commands import service_argv
 from khufu.adapters.commands import supervision as adapter
 from khufu.adapters.ledger import ledger
 from khufu.application.jobs import recover
@@ -184,7 +185,7 @@ def test_claim_is_not_completion(tmp_path: Path) -> None:
         worker_process(argv, _ID) as group,
         mock.patch.object(adapter, "_run", return_value=reply),
     ):
-        group.return_value = f"0::/app/{attempt.unit}"
+        group.return_value = f"0::/app/{service_argv.unit_name(attempt)}"
         assert_worker_exit(7)
     with ledger(tmp_path) as store:
         assert store.history(attempt.job) == (State.RUNNING,), "Claim not reached"
@@ -196,3 +197,19 @@ def test_claim_is_not_completion(tmp_path: Path) -> None:
             assert not worker.record_stop(store, attempt, _ID, environment), (
                 "New event accepted as a replay"
             )
+
+
+@pytest.mark.parametrize("identity", ["0" * 32, "F" * 32, "c" * 31, ""])
+@pytest.mark.parametrize("action", ["run", "finalize"])
+def test_invalid_environment_identity(
+    tmp_path: Path, identity: str, action: str
+) -> None:
+    """A malformed environment must never reach authenticated operations."""
+    attempt = reserve(tmp_path, _ID)
+    with (
+        worker_process(worker_argv(tmp_path, attempt, action), identity) as group,
+        mock.patch.object(worker, "ledger") as access,
+    ):
+        group.return_value = f"0::/app/{service_argv.unit_name(attempt)}"
+        assert_worker_exit(7)
+        access.assert_not_called()
