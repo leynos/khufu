@@ -289,6 +289,25 @@ the generated surface. Khufu adapts Cyclopts parsing exceptions before Cyclopts
 prints its default presentation or exits, so malformed invocations honour the
 machine protocol (§10).
 
+A descriptor classifies the potential effect before any dry run or
+argument-specific policy applies. The four classes are read-only observation
+(`READ`), a local change (`LOCAL`), a cluster change (`CLUSTER`) and
+destructive action (`DESTRUCTIVE`). A classification does not authorize an
+operation. Application services enforce the policy for the selected arguments.
+
+Submission is a separate decision. For example, `jobs cancel` records a local
+cancellation request. The supervisor handles the resulting stop (§11.5).
+Resuming a job and changing an endpoint's lifecycle are supervised submissions.
+Pruning job history and deleting resources are destructive regardless of
+whether they require submission.
+
+The catalogue is independent of Cyclopts. Construction tokenizes paths and
+examples, rejecting malformed quoting before registration. Each descriptor uses
+the same read-only parameter vocabulary. Preflight checks the descriptors and
+checks for path collisions before creating any Cyclopts application. The
+generated parser then checks the published examples against independently
+declared bindings.
+
 **cuprum** is the sole external-command execution boundary.[^21] Khufu uses its
 approved-program catalogue, argument-vector builders, structured results,
 asynchronous runtime, and bounded concurrency. There is no public arbitrary
@@ -436,10 +455,13 @@ Khufu never conceals it by installing a host package.
 #### Version 1 decoding rules
 
 The immutable application requirements enforce the same value constraints when
-constructed in memory. The domain owns their lexical rules and closed choices.
-The schema checks those rules at the original document location for
-diagnostics. The domain distinguishes checkout references from container mounts
-without resolving either against the host.
+constructed in memory. Nested values must have their declared requirement
+types, including services without environment references. The domain sorts
+environment bindings by variable name while preserving the order of overlays
+and checks. It also owns lexical rules and closed choices. The schema checks
+those rules at the original document location for diagnostics. The domain
+distinguishes checkout references from container mounts without resolving
+either against the host.
 
 The decoder accepts only the tables and fields described here. The fixed
 forbidden fields from §4.2 are `chart_version`, `cluster_engine`,

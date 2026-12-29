@@ -673,3 +673,12 @@ both contracts (exit 0, `/tmp/khufu-152-1f7298a-wheel.out`). The installed
 `workspace-reader` example also returned both contracts with the expected
 writable path and runtime variable (exit 0,
 `/tmp/khufu-152-1f7298a-guide.out`). Publication and adoption remain separate.
+
+### Integrate the current discovery contract
+
+Merge #66 at `31ca66e` into `851af6a`. The zero-context diff for `khufu` and
+`tests` has the same stable patch ID before and after the integration,
+`541a1ecdb4c4fbccf8592c9f4dd4e504fa3e41ce`. Run all nine gates against the
+combined implementation. Keep 1.5.2 open pending qualification after #66 lands.
+If integration fails, keep the published branch intact while repairing the
+candidate.
