@@ -5,7 +5,7 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current.
 
-Status: APPROVED (review findings incorporated; implementation not started).
+Status: APPROVED (EP-M1 focused checks passed, integration pending).
 
 Branch: `roadmap-2.4.1`
 
@@ -192,8 +192,8 @@ fixtures; a larger cross-repository change requires a separate plan.
   2.3.1 image receipts and 2.3.3 binding requirements.
 - [x] (2026-12-27) Drafted plan with pure planning, installed command,
   consumer witness, digest and non-vacuity milestones.
-- [ ] Independent design review and revision.
-- [ ] Pure domain implementation and focused verification.
+- [x] Independent design review and revision in `f369144`.
+- [x] (2026-12-27) Pure domain implementation and focused verification.
 - [ ] Integrated installed-wheel `plan create` / `plan get` acceptance.
 - [ ] Documentation, roadmap and required gate completion.
 
@@ -226,11 +226,10 @@ fixtures; a larger cross-repository change requires a separate plan.
 
 ## Outcomes & retrospective
 
-No implementation outcome is claimed in this draft. At each milestone record
-the exact candidate revision, wheel digest, consumer revision, canonical plan
-hash, command, assertions, failed controls and any blocked predecessor. At
-completion reconcile all evidence with the conformance basis before marking the
-roadmap item complete.
+EP-M1 verifies the internal domain projection and its installed equivalent. The
+consumer inputs, controlled substitutions and commands are recorded below.
+Integrated 2.3.3 and 1.5.3 evidence and an authoritative compatibility tuple
+are still required. EP-M2, EP-M3 and the roadmap checkbox remain open.
 
 ## Verification plan
 
@@ -453,4 +452,93 @@ authorized.
   the attempt nonce, installed-wheel acceptance, and explicit non-vacuity
   controls. Review clarified the direct Episodic Secret binding versus its
   separate ExternalSecret fixture, and added snapshot-consistency and raw
-  SQLite/WAL canary evidence. Implementation has not started.
+  SQLite/WAL canary evidence.
+
+## EP-M1 evidence
+
+The pure implementation builds on `f369144bc30472d660d1cbe7ecd3928ef651f196`.
+It reuses the existing job effects, ledger digest, image reservation and
+manifest checks. The versioned semantic input records commitment digests for
+the contract, settings, complete check declarations and any reviewed host
+authorization. It grants no trust. The compatibility check tests membership of
+one exact locked node in every supplied closed interval. Resolving complete
+chart and operator requirements under Helm semantics belongs upstream. The test
+lock, intervals, check, trust, settings and contract commitments are synthetic.
+No qualified lock was available. No plan is persisted.
+
+The integrated branch's older Ghillie image record predates `fcd348b`. The
+independent 2.3.1 worktree at `46b9e81` and the leased `wheel77-7c15dfb`
+receipts confirmed both successful fingerprints and image IDs recorded in
+`tests/fixtures/plans/receipts.toml`. Both build harness statuses were zero.
+The source manifests in this fixture come from the corresponding installed
+probe in the 2.3.1 plan. They differ in purpose from the later loaded node
+manifests. The two chart and overlay digest pairs come from the 2.3.3 direct
+renders. The following comparison in the Ghillie repository returned zero,
+confirming those inputs remained identical across the correction.
+
+```sh
+git diff --exit-code 2a11d890b2d257edf3108777a4333a5e214ae3ea fcd348bb52c7dd934aeca7973ce43e4a443657ae \
+  -- charts/ghillie tests/helm/fixtures/values_local.yaml
+```
+
+The smoke examples preserve the public references in the conformance basis. The
+Ghillie witness still lacks the driver and report-domain evidence. The pure
+increment created no consumer build, application process or cluster and
+required no infrastructure teardown.
+
+The inert projection failed both receipt checks, while its order-only property
+passed. Adding mutation and validation cases exposed 13 failures. A further
+missing-lock control reproduced an attribute error and now requires the stable
+incompatibility refusal. The final focused command passed 203 tests.
+
+```sh
+uv run --locked pytest -q -s tests/test_plan_digest.py tests/test_plan_domain.py \
+  tests/test_image_receipts.py tests/test_image_identity.py tests/test_import_boundaries.py tests/test_substrate_fitness.py
+```
+
+Each consumer has 17 independent mutations covering application, contract,
+settings, revision, source fingerprint, suite, chart, overlay, binding, image
+ID, manifest, lock, node, range, declaration, authorization and effect. Every
+mutation changed the bytes and digest. An in-memory serializer fault added the
+attempt nonce and another disabled key sorting. Both failed the property for
+each consumer with an all-zero replacement nonce and reversed range keys. A
+fifth fault appended build argument values and failed the generated canary
+control. The control checks raw, percent-encoded and base64 forms in the
+semantic bytes only. CLI and SQLite channel tests still require EP-M2.
+
+The staged implementation tree before documentation was
+`a5313b0fe8a4f1b2fbac2f2fbfb7c5d61d0482f4`. Its wheel SHA-256 was
+`962428d0894e53d611d33474314b94e1e1ee9410991a74cfb9d6f50a6fc538b8`. A CPython
+3.14 interpreter outside the checkout with `PYTHONPATH` unset and `-I` verified
+the installed module origin. It reconstructed both input examples in reverse
+mapping order and reproduced these domain hashes.
+
+- Episodic `7478ba7feb0c8d7d68aca0ad0e2ae9c4fa7bf9b8008b8d0da014d30dc3772827`.
+- Ghillie `f37d5622bd5885edff41cffeea76a908bbc01107a0bf9c908e09033cda520a64`.
+
+Changing only effective settings changed each installed plan. This probe
+exercised the pure module, leaving the installed CLI milestone open.
+
+The isolated replay uses the leased `static241-f369144/installed.py` probe. Set
+`probe` to that absolute path and `out` to an empty leased directory.
+
+```sh
+mkdir "$out/source" "$out/foreign"
+git archive "$(git write-tree)" | tar -x -C "$out/source"
+cd "$out/source"
+uv build --wheel --out-dir "$out/wheel"
+uv venv --python 3.14 "$out/env"
+UV_PROJECT_ENVIRONMENT="$out/env" uv sync --locked --no-dev --no-build --no-install-project
+uv pip install --no-deps --python "$out/env/bin/python" "$out"/wheel/*.whl
+unset PYTHONPATH
+cd "$out/foreign"
+"$out/env/bin/python" -I "$probe" "$out/source/tests/fixtures/plans/receipts.toml"
+```
+
+Ruff, ty, Pylint, DF12, duplication, interrogate, Vulture, Skylos and CodeScene
+passed. The staged delta checked three Python files with no new findings. See
+`/tmp/pr241-static-focus.out`, `/tmp/pr241-static-lint.out`,
+`/tmp/pr241-extra.out`, `/tmp/pr241-wheel.out`, `/tmp/pr241-injected.out` and
+`/tmp/pr241-delta.json`. Five non-plan files add 599 Python lines, 26 fixture
+lines and 40 guide lines. Full gates and hosted checks remain pending. Reassess
+the code allowance before integrated work begins.

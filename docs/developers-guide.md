@@ -862,3 +862,43 @@ reserves declared ingress fields without changing them. Supply the result as a
 final values document over the consumer overlays. Never pass credential
 contents. This pure comparison and projection performs no cluster operation.
 Recheck the target under the worker lock and verify running Pods separately.
+
+## Freezing semantic validation plans
+
+Use `khufu.domain.plans.freeze(inputs)` to compute a plan from one resolved,
+validated snapshot. The pure function neither obtains these inputs nor
+authorizes a run. It produces `FrozenPlan.encoding` and a ledger `Digest` over
+those exact bytes. This internal projection has version 1. It is independent of
+response pagination, display and storage metadata. No `plan create` or
+`plan get` handler is registered by this increment.
+
+Pass opaque digests of the validated contract and effective workspace and
+profile settings. Preserve the source revision, ordered chart overlays and
+public Secret bindings. For example, an Episodic binding uses
+`existingSecretName` and key `database-url`. Ghillie uses
+`secrets.existingSecretName` with no individual key because the chart imports
+the Secret through `envFrom`. In either case record the expected variable name.
+Keep Secret contents out of the input types.
+
+Supply the original `ImagePlan`, its successful `ImageReceipt` and the source
+manifest. The reservation must match, including its attempt nonce, before
+projection. Only stable identity fields enter the result. The recipe and
+argument identities are digests. The build tag and nonce never enter the
+encoding. The source manifest does not authorize loading or deploying an image.
+Imported image identity still requires separate verification.
+
+The compatibility input is a resolved lock digest, platform, exact node version
+and a mapping of normalized inclusive version intervals. Include the application
+`chart` and each required operator. The locked version must fall inside every
+interval. This check operates on validated integer triples. It does not parse
+Helm constraints or establish the provenance of a lock. A resolver must refuse
+missing evidence and ranges it cannot represent exactly.
+
+Preserve ordered check declaration digests and the corresponding reviewed
+authorization digest for each host check. A Job has no host authorization. The
+resolver must validate each declaration and bind the review to the exact
+revision before calling the domain function. The presence of a digest alone
+cannot authorize execution. Effects use the existing job effect vocabulary.
+Never serialize the transient input object. The explicit projection encodes
+compact, key-sorted ASCII JSON, preserving sequence order. Generated IDs and
+timestamps belong outside this projection.

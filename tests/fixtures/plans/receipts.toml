@@ -1,0 +1,26 @@
+# Public source-image witnesses from 2.3.1 wheel 7c15dfb and 2.3.3 renders.
+# These are local source manifests, not per-node import or runtime evidence.
+[episodic]
+revision = "93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c"
+fingerprint = "75d4e75cde3990778bc78f8d0c17027b49d8671a57e171e54a978f085f4809b0"
+nonce = "109da94173114b018689fd15c28e0abd"
+identity = "sha256:5f07476edf87cc59d68c461389ff03194e3bbea0f09d1205e95dfa4312deef83"
+manifest = "sha256:da05fb7c6ffc5bb89c903b3a5ba81a8c935b0d11cdc2a71d101f8c227a3fea37"
+chart = "c20ec4ab45c854beb3ef164254b26dcfabd1090450695aa24d49fc99fcfbe313"
+overlay = "be2d1adb4aa57ace7dd000766abdb994dcaeadc1a5feabb7a63b83fb0f8225db"
+path = "existingSecretName"
+secret = "episodic-local"
+variable = "DATABASE_URL"
+key = "database-url"
+
+[ghillie]
+revision = "fcd348bb52c7dd934aeca7973ce43e4a443657ae"
+fingerprint = "9be555176cf7f2fc62869c6389b3c4b2d98514d0074d7afdb8b0820f9c791750"
+nonce = "2189ad74319a46d595c599cc9f26312c"
+identity = "sha256:3cb7ab8797809433f1925ba638d91639c19984152d5065e92b33ce1ddcdd77ee"
+manifest = "sha256:99bdafefd2582dbc72234dff8ef859961b6ff2266c605acb7fe529435a4078f2"
+chart = "def3a0249128ed730e6aa062246c0d430bdd97b6ccbeff6dab4c8333d452a06f"
+overlay = "2b6c4a2d3af2dfe8ece729c6051997395bb3aa9a0d6b627ba3dc8c14a56d8c8b"
+path = "secrets.existingSecretName"
+secret = "ghillie-local"
+variable = "GHILLIE_DATABASE_URL"
