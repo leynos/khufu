@@ -353,13 +353,14 @@ logs.
 
 Use `KHUFU_WORKSPACE` or the current directory's `khufu.workspace.toml`.
 Explicit local candidates supply `KHUFU_CANDIDATE_WHEEL` and
-`KHUFU_CANDIDATE_RELEASE_LOCK`. Verify the installed `khufu-cli` distribution
-against the selected artefacts before reading any consumer checkout. A partial
-or inconsistent candidate returns `INVALID_CANDIDATE`. This is a local
-consistency check, not release authority; release decisions require
-independently verified estate metadata (design §6.1). The independent
-measurement and installed refusal cases use the approved allowance of 350
-production lines and 300 test lines within the existing file limit.
+`KHUFU_CANDIDATE_RELEASE_LOCK`. Compare installed package bytes with the wheel
+before reading consumer checkouts. Incomplete selection or a package mismatch
+returns `INVALID_CANDIDATE`. Compare the wheel and lock digests with the
+workspace pins. A mismatched lock returns `TOOLCHAIN_PIN_MISMATCH`. Installed
+dependencies are outside this check. Release decisions require independently
+verified estate metadata (design §6.1). The independent measurement and
+installed refusal cases use the approved allowance of 350 production lines and
+300 test lines within the existing file limit.
 
 ## Candidate evidence
 
@@ -882,14 +883,10 @@ assessment, the predecessor PRs were open and this candidate did not include PR
 [67](https://github.com/leynos/khufu/pull/67)
 at `502f750`. Final integration and installed qualification remain open.
 
-The local candidate-selection transport is recorded in design §6.1. A local
-caller supplies `KHUFU_CANDIDATE_WHEEL` and `KHUFU_CANDIDATE_RELEASE_LOCK`; the
-installed `khufu-cli` distribution is verified against those artefacts before
-any checkout is read. A partial or inconsistent candidate returns
-`INVALID_CANDIDATE`. This is a local consistency check, not release authority;
-published releases still require independently verified estate metadata. The
-`Selection decision` and `Decision log` record the same boundary. No ADR was
-changed.
+Design §6.1 and the selection decision distinguish package verification against
+the wheel from workspace pin comparison. Neither establishes published release
+authority. The response example uses the exact wire key for the artefact list.
+No ADR changed.
 
 The implemented interfaces are `khufu.adapters.candidate.selection`,
 `WorkspaceFile.locate`, `khufu.cli.discovery.listing`,
