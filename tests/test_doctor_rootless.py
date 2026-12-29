@@ -1,4 +1,7 @@
-"""Exercise rootless admission without starting an engine or loading modules."""
+"""Exercise rootless admission without starting an engine or loading modules.
+
+Check doctor admission using temporary stores and simulated sessions.
+"""
 
 import os
 import typing as typ
@@ -14,7 +17,7 @@ from khufu.adapters import host_files as files
 from khufu.domain.preflight import assess
 
 
-def _warm_tools(*, locality: bool | None, active: bool) -> set[str]:
+def _warm_tools(*, locality: bool | None, active: bool | None) -> set[str]:
     """Qualify the engine with an otherwise usable runtime and storage driver.
 
     Returns
@@ -135,7 +138,7 @@ def test_storage_configuration(tmp_path: Path) -> None:
     assert not host_storage.default_storage(tmp_path, {}, (tmp_path,)), "Unknown"
     config.unlink()
     config.mkdir()
-    assert not host_storage.default_storage(tmp_path, {}, (tmp_path,)), "Unreadable"
+    assert host_storage.default_storage(tmp_path, {}, (tmp_path,)) is None, "Unreadable"
 
 
 def test_pause_identity(tmp_path: Path) -> None:

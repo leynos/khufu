@@ -1,17 +1,27 @@
-"""Verify the installed protocol in isolated children with closed input."""
+"""Verify the installed protocol in isolated children with closed input.
+
+Drive cold doctor requests against a private Podman marker executable.
+"""
 
 import asyncio
 import io
+import json
 import os
 import shutil
 import tempfile
+import typing as typ
 from pathlib import Path
 from unittest import mock
 
 import pytest
+from pytest_bdd import given, scenario, then, when
 
 from khufu.cli import protocol
 from tests import protocol_wheel as probe
+
+if typ.TYPE_CHECKING:
+    import collections.abc as cabc
+type InstalledRoots = cabc.Iterator[Path]
 
 
 async def _run(*argv: str | Path, target: Path) -> str:
@@ -56,11 +66,63 @@ async def _install_and_probe(root: Path) -> None:
     assert "paging and wire boundaries verified" in output, "Missing probe"
 
 
+@scenario("features/doctor.feature", "Cold and remote checks")
 def test_installed_protocol() -> None:
     """Check installed parser bindings and all child process contracts."""
+
+
+@given("a freshly installed Khufu wheel", target_fixture="installed")
+def install() -> InstalledRoots:
+    """Build and qualify the real entry point.
+
+    Yields
+    ------
+    Path
+        Directory containing the installed environment.
+    """
     Path("build").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir="build") as directory:
-        asyncio.run(_install_and_probe(Path(directory).resolve()))
+        root = Path(directory).resolve()
+        asyncio.run(_install_and_probe(root))
+        yield root
+
+
+@when("doctor checks cold and remote homes", target_fixture="reports")
+def inspect_cold(installed: Path, tmp_path: Path) -> list[tuple[int, str, str]]:
+    """Intercept attempted engine launches through a marker executable.
+
+    Returns
+    -------
+    list
+        Cold and remote pipe observations.
+    """
+    home = tmp_path / "home"
+    home.mkdir()
+    engine = tmp_path / "podman"
+    engine.write_text('#!/bin/sh\n: > "$HOME/started"\n', encoding="ascii")
+    engine.chmod(0o700)
+    env = {"HOME": str(home), "PATH": str(tmp_path)}
+    argv = (installed / ".venv/bin/khufu", "doctor", "--json")
+    return [
+        asyncio.run(probe.capture(*argv, env=env | extra))
+        for extra in ({}, {"CONTAINER_HOST": "ssh://private-canary"})
+    ]
+
+
+@then("both refusals are bounded and leave no state")
+def check_cold(reports: list[tuple[int, str, str]], tmp_path: Path) -> None:
+    """Require independent evidence of both refusal paths."""
+    assert len(reports) == 2, "Missing invocation"
+    for status, out, err in reports:
+        assert (status, out) == (3, ""), "Unexpected channel"
+        assert len(err.encode()) <= 65536, "Oversized report"
+        assert "private-canary" not in err, "Endpoint leaked"
+        error = json.loads(err)["error"]
+        assert error["code"] == "HOST_PREREQUISITE", "Wrong failure"
+        assert "XDG_RUNTIME_MISSING" in error["message"], "Cold home ignored"
+        assert "PODMAN_OK" in error["message"], "Marker executable missing"
+    assert "PODMAN_LOCAL_UNSUPPORTED" in reports[1][2], "Remote override ignored"
+    assert not list((tmp_path / "home").iterdir()), "Unexpected state or engine start"
 
 
 def test_binding_oracle(capsys: pytest.CaptureFixture[str]) -> None:

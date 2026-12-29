@@ -155,12 +155,17 @@ def test_store_selection(*, active: bool | None) -> None:
     )
     with (
         mock.patch.object(doctor, "collect", return_value=source) as collect,
-        mock.patch.object(doctor, "query", return_value=TOOLS) as query,
+        mock.patch.object(
+            doctor, "query", return_value=TOOLS | {"PODMAN_STORE": not active}
+        ) as query,
     ):
         readings = asyncio.run(creation.host_readings(worker))
     collect.assert_called_once_with(1000, worker.environment)
     assert readings["PODMAN_STORE"] is active, "Lost passive store reading"
     query.assert_awaited_once()
+    assert query.await_args_list[0].kwargs == {"uid": source.uid}, (
+        "Wrong probe identity"
+    )
     expected = [
         ("kind", ("version",)),
         ("kubectl", ("version", "--client")),

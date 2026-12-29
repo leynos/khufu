@@ -5,7 +5,7 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current.
 
-Status: IN PROGRESS. Local and hosted gates passed on `bd5da77`. The installed
+Status: IN PROGRESS. Renew gates after the pre-merge controls. The installed
 candidate passed cold namespace controls. Strict isolated-host qualification
 remains open.
 
@@ -989,3 +989,69 @@ its modification time were unchanged.
 The namespace controls hide the host runtime and isolate network access. They
 share a kernel and do not establish service or process continuity on a
 dedicated host with a functioning rootless session. Keep EP-M3 open.
+
+### Pre-merge controls from comment 8125552829
+
+On `d5af3f9298717f5ed205e0aa8c16863a0f88d1b7` the hosted
+[Act validation](https://github.com/leynos/khufu/actions/runs/52452028162) and
+[lint-test](https://github.com/leynos/khufu/actions/runs/52452028176) passed.
+Coverage remained 97.13% against a 97.99% baseline. The lead approved a ceiling
+of 2,900 net code and fixture lines and 27 non-plan files for these requests.
+The existing wheel harness and its feature require two additional paths. The
+revised delta uses 2,893 lines and 27 files against `82eb4b9`.
+
+Document module responsibilities and consumers across the reviewed surface. The
+installed protocol scenario retains the original wheel qualification and adds
+two closed-input doctor requests. A discoverable marker executable detects
+engine launches. Require exit 3, empty stdout, bounded JSON without the
+endpoint, a classified remote refusal and an untouched home. CmdMox covers
+exact-limit and overflowing successful responses with a valid first line. A
+generated gate matrix varies runtime, storage and locality for every UID class
+and active-store state. Real directory modes cover shared writes.
+
+Pass `Evidence.uid` into command validation. The storage configuration control
+first returned false for unreadable evidence. It now returns unknown. The
+bounded text helper intentionally projects both absent and unreadable records
+to unavailable where the distinction is immaterial. Callers needing absence
+first inspect metadata through `present`, `marker` or `directory`. A file
+disappearing after a successful metadata lookup cannot authorize default
+storage. Keep these distinctions at the observation boundary.
+
+The proposed replacement host interface combines process execution, clocks,
+kernel metadata and filesystem access. That would add a general production
+substitution surface to a fixed substrate. Retain the concrete Linux adapters,
+fixed command catalogue, timeout and typed evidence boundary. Storage, pause
+and settings already have independent functions. The existing
+`test_linux_metadata` uses filenames. Converted the remaining ordered capacity
+and engine read doubles to path-based observations. Preserve the cancellation
+assertion because a second launch after cancellation is itself a defect. The
+review did not identify a behavioural change requiring further module splits.
+
+In the `doctor-guards-78` lease, removing directory mode validation, storage
+admission, runtime admission and overflow rejection separately failed the new
+tests. Each mutant exited 1. The restored focused command passed 252 tests and
+one snapshot. Ruff, ty and CodeScene passed on the edited modules.
+
+```sh
+uv run --locked pytest -q tests/test_doctor*.py tests/test_host_engine.py tests/test_command_builders*.py \
+  tests/test_console_context.py tests/test_protocol_wheel.py --tb=short
+```
+
+Staged package tree `c1cdfd40ae1942a50aab60b9470a42b59eeb60ea` produced wheel
+SHA-256 `d8a1ef353ee1fe676f4bf389700668fa6f0bbd07f9781772a9bde13612e51ab8`. In
+the same lease the prior warm trace and one namespace cold trace passed again.
+The latter returned exit 3, empty stdout and 6,083 stderr bytes with zero
+write-capable opens. Dedicated-host qualification remains outstanding.
+
+The next local run exposed duplicate CmdMox setup and an annotation that
+pytest-bdd evaluated at runtime. The initial fix registered cleanup before
+installation and returned a runtime `Path`. The good, failed and malformed
+probes now share a parametrized command test. The 14 affected cases passed.
+Ruff, ty, CodeScene and the pinned duplication check passed. Repeat full gates
+before publication.
+
+Pylint R1732 required a context manager for the temporary directory. The step
+now yields from inside that context. A lazy iterator type alias keeps
+pytest-bdd annotation inspection independent of typing-only imports. The
+installed scenario passed again, as did Ruff, ty and both Pylint 4.0.9 passes,
+including the pinned DF12 plug-in.

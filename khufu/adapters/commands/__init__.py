@@ -2,6 +2,8 @@
 
 Callers choose operations, never arbitrary subcommands. The adapter retains
 the resulting cuprum commands. No process runs during construction.
+
+commands.host reconstructs these fixed probes before launching a child.
 """
 
 import dataclasses as dc

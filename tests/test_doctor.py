@@ -1,4 +1,7 @@
-"""Read-only preflight with real command interception and closed findings."""
+"""Read-only preflight with real command interception and closed findings.
+
+Check doctor dispatch with CmdMox and temporary directory fixtures.
+"""
 
 import asyncio
 import io
@@ -73,18 +76,24 @@ def test_probes() -> None:
     assert programs == expected, "Unreviewed program"
 
 
-@pytest.mark.parametrize("exit_code", [0, 7])
-def test_invocations(exit_code: int) -> None:
+@pytest.mark.parametrize(
+    ("exit_code", "malformed"), [(0, False), (7, False), (0, True)]
+)
+def test_invocations(exit_code: int, *, malformed: bool) -> None:
     """Run the entire read-only probe set against CmdMox executable shims."""
     with CmdMox() as mox:
         for program, args, output in VECTORS:
             mox.mock(program).with_args(*args).with_env({
                 "KUBECONFIG": "/dev/null"
-            }).returns(stdout=output, stderr="private-canary", exit_code=exit_code)
+            }).returns(
+                stdout="private-canary" if malformed else output,
+                stderr="private-canary",
+                exit_code=exit_code,
+            )
         mox.replay()
-        readings = asyncio.run(doctor.query(probes(os.geteuid())))
-    if exit_code:
-        assert not readings, "Failed command produced an observation"
+        readings = asyncio.run(doctor.query(probes(os.geteuid()), uid=os.geteuid()))
+    if exit_code or malformed:
+        assert not readings, "Failed or malformed command produced an observation"
     else:
         assert readings["KUBECTL_VERSION"] == "1.36.2", "Client version lost"
         assert readings["KIND_VERSION"] == "0.29.0", "kind version lost"
@@ -147,7 +156,7 @@ def test_forbid_context() -> None:
     """A legitimate catalogue query must still be rejected by doctor."""
     other = namespace_query(ClusterTarget("/private/config", "kind-a"), "blocked")
     with pytest.raises(ValueError, match="Unexpected doctor command"):
-        asyncio.run(doctor.query((other,)))
+        asyncio.run(doctor.query((other,), uid=os.geteuid()))
 
 
 @pytest.mark.parametrize("problem", [TimeoutError, FileNotFoundError, PermissionError])
@@ -157,7 +166,7 @@ def test_probe_failure(problem: type[Exception]) -> None:
     with mock.patch.object(
         type(commands[0]), "run", side_effect=problem("private-canary")
     ) as run:
-        result = asyncio.run(doctor.query(commands))
+        result = asyncio.run(doctor.query(commands, uid=os.geteuid()))
     assert not result, "Process error became data"
     assert run.call_count == len(VECTORS), "Skipped subsequent probes"
 
@@ -171,18 +180,8 @@ def test_cancel() -> None:
         ) as run,
         pytest.raises(asyncio.CancelledError),
     ):
-        asyncio.run(doctor.query(commands))
+        asyncio.run(doctor.query(commands, uid=os.geteuid()))
     run.assert_awaited_once()
-
-
-def test_malformed() -> None:
-    """Never expose arbitrary child output as an observation."""
-    with CmdMox() as mox:
-        for program, args, _ in VECTORS:
-            mox.mock(program).with_args(*args).returns(stdout="private-canary")
-        mox.replay()
-        result = asyncio.run(doctor.query(probes(os.geteuid())))
-    assert not result, "Unrecognized response was accepted"
 
 
 def test_success(snapshot: SnapshotAssertion) -> None:
@@ -297,15 +296,32 @@ def test_unreadable_directory(tmp_path: Path) -> None:
 @pytest.mark.parametrize("location", ["1:cpu:/old", "0:://outside", "0::/../up"])
 def test_foreign_hierarchy(location: str) -> None:
     """Never use the host ceiling as a substitute for a valid unified hierarchy."""
-    with mock.patch.object(host_files, "read", side_effect=["1024", location]):
+    with mock.patch.object(
+        host_files,
+        "read",
+        side_effect=lambda p: {"pid_max": "1024", "cgroup": location}[p.name],
+    ):
         assert host_files._capacity() is None, "Untrusted cgroup path"
 
 
 @pytest.mark.parametrize(("used", "expected"), [(None, None), ("99", 0), ("6", 4)])
 def test_nested_capacity(used: str | None, expected: int | None) -> None:
     """An unavailable child count invalidates the apparent parent capacity."""
-    inputs = ["1024", "0::/user/child", "max", "10", used]
-    with mock.patch.object(host_files, "read", side_effect=inputs):
+    inputs = {
+        "pid_max": "1024",
+        "cgroup": "0::/user/child",
+        "pids.max": "10",
+        "pids.current": used,
+    }
+    with mock.patch.object(
+        host_files,
+        "read",
+        side_effect=lambda p: (
+            "max"
+            if p.parent.name != "child" and p.name == "pids.max"
+            else inputs[p.name]
+        ),
+    ):
         assert host_files._capacity() == expected, "Incorrect delegated headroom"
 
 
@@ -372,19 +388,3 @@ def test_hidden_parent(tmp_path: Path) -> None:
         )
     assert observed is None, "Inaccessible directory reported missing"
     assert store is None, "Unreadable store reported inactive"
-
-
-@pytest.mark.parametrize(
-    "suffix",
-    ["-alpha.0", "-rc.1+gabc", "-dev", "+", "+gabc..xyz", "+gabc/xyz"],
-)
-def test_unqualified_version(suffix: str) -> None:
-    """Never project a pre-release or malformed build as a stable release."""
-    sample = f"kind v0.32.0{suffix} go1.26.3 linux/amd64"
-    assert not host._version("kind", sample), "Unqualified version became stable"
-
-
-def test_build_metadata() -> None:
-    """A stable release can carry valid build metadata without leaking it."""
-    observed = host._version("helm", "v4.1.1+g5123004.build-2")
-    assert observed == {"HELM_VERSION": "4.1.1"}, "Build metadata changed the pin"

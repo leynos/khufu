@@ -681,3 +681,18 @@ and crash recovery still require the jobs stack. Independent authenticated
 observations and atomic readiness persistence remain outstanding. The five host
 prerequisites reported above still block live qualification, cancellation,
 partial-failure retention, consumer execution and ownership-checked teardown.
+
+### Integrate explicit doctor identity from PR 78
+
+Merge `1e600deb695dd7cc2095486b0e6543ef847be77d` into
+`c3c3ef4942fc3708c5a4b16b9c937da05182bb78`. The initial tree
+`a274379a6392c5bde6d304c0ba57a74effc6e3ce` forwarded the collected UID but
+merged command results after passive store evidence. A contradictory probe
+result defeated all three store selection cases. Project the passive store last
+and require the exact UID in the asynchronous query. Qualifying CmdMox through
+its module avoids a duplicated import block with the doctor tests.
+
+The creation, bootstrap, doctor and doctor evidence suites passed 251 cases and
+one snapshot. Ruff, ty and pinned Nose 0.20.0 passed. The integrated delta has
+2,004 net Python lines and 18 non-plan files. The preceding live qualification
+limits still apply.

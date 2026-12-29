@@ -1,4 +1,7 @@
-"""Collect host evidence without creating a runtime or activating a manager."""
+"""Collect host evidence without creating a runtime or activating a manager.
+
+Combine host_engine and host_session with commands.probes for application.doctor.
+"""
 
 import asyncio
 import os
@@ -168,5 +171,7 @@ async def inspect_async(source: Evidence) -> Readings:
     allowed = permitted(source)
     selected = tuple(c for c in probes(source.uid) if c.program in allowed)
     return (
-        source.readings | await query(selected) | {"PODMAN_STORE": source.active_store}
+        source.readings
+        | await query(selected, uid=source.uid)
+        | {"PODMAN_STORE": source.active_store}
     )

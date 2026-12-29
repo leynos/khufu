@@ -13,8 +13,8 @@ import os
 import typing as typ
 from unittest import mock
 
+import cmd_mox
 import pytest
-from cmd_mox import CmdMox
 from hypothesis import example, given
 from hypothesis import strategies as st
 
@@ -173,7 +173,7 @@ def test_run(status: int, capfd: pytest.CaptureFixture[str]) -> None:
         PRIVATE,
         "--retain",
     )
-    with CmdMox() as mox:
+    with cmd_mox.CmdMox() as mox:
         kind = (
             mox
             .mock("kind")

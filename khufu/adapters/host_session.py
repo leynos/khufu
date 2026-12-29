@@ -1,4 +1,7 @@
-"""Observe existing user and login sessions without connecting to a bus."""
+"""Observe existing user and login sessions without connecting to a bus.
+
+Use host_files to limit doctor queries to existing manager processes.
+"""
 
 import typing as typ
 from pathlib import Path
