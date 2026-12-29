@@ -1,7 +1,7 @@
 # 1.4.5. Persist host profiles and explain effective settings
 
-PR #70 integrated #67 at `90e6b98`. Local and hosted verification passed at
-`1275e7a`. Formal review and qualification after landing remain open.
+PR #70 integrated #67 at `9f32ede`. Local and hosted verification passed at
+`b84d594`. Formal review and qualification after landing remain open.
 
 ## Purpose and conformance basis
 
@@ -1044,3 +1044,29 @@ installations reported wheel SHA-256
 Ruff, ty, Pylint, DF12, Vulture, duplication and CodeScene passed. Against
 `9f32ede`, the net Python count is 2,669, an increase of 42 lines. Repeat the
 full and hosted gates and qualify against the landed parent.
+
+### Integrated candidate verification
+
+The following sequential commands each exited 0 on the candidate with index tree
+`843deb942efc8e1c6426c1259d74ed5e22de577f`. The test suite passed 1,012 cases
+and seven snapshots with one worker.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+PYTEST_XDIST_WORKERS=1 make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+Formatting affected only documentation. The published tree was
+`f4ce022bf35289c0d1d42bd1ca1a968989d65292` at
+`b84d594adb55b93b7f80ced4caacc6b46fcd1da0`. Both
+[CI](https://github.com/leynos/khufu/actions/runs/52566508129) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52566508128)
+passed on that commit. The audit excludes the unpublished project itself.
+Repeat qualification on the landed stack.
