@@ -4,13 +4,58 @@ import contextlib
 import typing as typ
 
 from khufu.adapters.ledger_schema import bind_digest, restore_digest
-from khufu.domain import environment
+from khufu.domain import bootstrap, environment, identity_codec
 from khufu.domain import ledger as m
 from khufu.domain.submission import Request
+from khufu.ports.supervision import CreationFacts
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
     import sqlite3
+
+
+MAX_NAME_BYTES = 49
+MAX_CREATION_BYTES = 16_384
+
+
+def _bounded(value: bytes, limit: int) -> bool:
+    """Check the stored type and byte cap before decoding.
+
+    Returns
+    -------
+    bool
+        For example, an empty body always fails.
+    """
+    return type(value) is bytes and 1 <= len(value) <= limit
+
+
+def restore_creation(name: bytes, body: bytes) -> environment.Creation:
+    """Recover public inputs without treating replay as a fresh host check.
+
+    Returns
+    -------
+    Creation
+        For example, restore_creation(b"preview", frozen.encoding) retains the name.
+
+    Raises
+    ------
+    ValueError
+        If the stored body is malformed or the candidate has changed.
+    InvalidEnvironmentError
+        For a malformed name.
+    """
+    if not _bounded(name, MAX_NAME_BYTES) or not name.isascii():
+        msg = "Invalid environment identifier"
+        raise environment.InvalidEnvironmentError(msg)
+    if not _bounded(body, MAX_CREATION_BYTES):
+        msg = "Invalid creation body"
+        raise ValueError(msg)
+    # The single supported topology lets us compare without parsing stored JSON.
+    creation = environment.candidate(name.decode("ascii"))
+    if body != creation.encoding:
+        msg = "Unexpected creation body"
+        raise ValueError(msg)
+    return creation
 
 
 def _scope(job: m.Job, operation: tuple[str, str]) -> bytes:
@@ -32,13 +77,13 @@ class CreationRecords:
     _db: sqlite3.Connection
 
     @contextlib.contextmanager
-    def _creation_writer(self) -> cabc.Generator[sqlite3.Connection]:
+    def _creation_writer(self) -> cabc.Generator[sqlite3.Cursor]:
         """Require one snapshot for authorization and any resulting writes.
 
         Yields
         ------
-        sqlite3.Connection
-            The existing writer, for example during intent recording.
+        sqlite3.Cursor
+            A scoped cursor, for example during intent recording.
 
         Raises
         ------
@@ -51,7 +96,8 @@ class CreationRecords:
             msg = "creation transaction required"
             raise m.LedgerError(msg)
         try:
-            yield self._db
+            with contextlib.closing(self._db.cursor()) as cursor:
+                yield cursor
         except sqlite3.Error:
             msg = "creation transaction failed"
             raise m.LedgerError(msg) from None
@@ -93,8 +139,8 @@ class CreationRecords:
                     identity,
                     env,
                     plan,
-                    environment.MAX_NAME_BYTES,
-                    environment.MAX_CREATION_BYTES,
+                    MAX_NAME_BYTES,
+                    MAX_CREATION_BYTES,
                 ),
             ).fetchone()
             # Only same-environment resume keys may coexist with the original.
@@ -112,34 +158,22 @@ class CreationRecords:
             ).fetchall()
         if row and aliases == [(1, 1, row[2])]:
             try:
-                return environment.restore(row[0], row[1]), restore_digest(row[2])
+                return restore_creation(row[0], row[1]), restore_digest(row[2])
             except ValueError:
                 pass
         msg = "invalid creation reference"
         raise m.LedgerReferenceError(msg)
 
-    def creation_rivals(self, job: m.Job) -> cabc.Iterator[m.Digest]:
-        """Check the target inside the same writer as the new intent.
+    def creation_rivals(self, job: m.Job) -> cabc.Generator[m.Digest]:
+        """Stream unpruned creation jobs under the current writer.
 
         Yields
         ------
         m.Digest
             Other creation jobs, including workers with missing steps.
-
-        Raises
-        ------
-        LedgerReferenceError
-            If the environment has already been claimed.
         """
         with self._creation_writer() as db:
             env = bind_digest(job.environment)
-            if db.execute(
-                "SELECT 1 FROM readiness WHERE environment=?1"
-                " UNION ALL SELECT 1 FROM inventories WHERE environment=?1",
-                (env,),
-            ).fetchone():
-                msg = "existing environment identity"
-                raise m.LedgerReferenceError(msg)
             rows = db.execute(
                 "SELECT job FROM jobs WHERE environment=? AND job<>?"
                 " AND NOT EXISTS (SELECT 1 FROM controls"
@@ -152,32 +186,32 @@ class CreationRecords:
             for row in rows:
                 yield restore_digest(row[0])
 
-    def requires_readiness(self, job: m.Job, *, succeeded: bool) -> bool:
-        """Check either retained link before pruning.
+    def creation_facts(self, job: m.Job) -> CreationFacts:
+        """Project independent links even if a related row has gone missing.
 
         Returns
         -------
-        bool
-            True for a successful creation or any retained readiness row.
+        CreationFacts
+            For example, an orphan inventory still reports its own presence.
         """
         with self._creation_writer() as db:
-            return (
-                db.execute(
-                    "SELECT 1 FROM creation_requests WHERE job=?1 AND ?2"
-                    " UNION ALL SELECT 1 FROM readiness WHERE job=?1"
-                    " UNION ALL SELECT 1 FROM idempotency"
-                    " WHERE job=?1 AND ?2 AND scope=?3",
-                    (
-                        bind_digest(job.job),
-                        succeeded,
-                        _scope(job, ("environment", "create")),
-                    ),
-                ).fetchone()
-                is not None
-            )
+            row = db.execute(
+                "SELECT EXISTS(SELECT 1 FROM readiness WHERE environment=?1),"
+                " EXISTS(SELECT 1 FROM inventories WHERE environment=?1),"
+                " EXISTS(SELECT 1 FROM readiness WHERE job=?2),"
+                " EXISTS(SELECT 1 FROM creation_requests WHERE job=?2),"
+                " EXISTS(SELECT 1 FROM idempotency WHERE job=?2 AND scope=?3)",
+                (
+                    bind_digest(job.environment),
+                    bind_digest(job.job),
+                    _scope(job, ("environment", "create")),
+                ),
+            ).fetchone()
+        return CreationFacts(*map(bool, row))
 
-    def save_readiness(self, job: m.Job, body: bytes) -> None:
+    def save_readiness(self, job: m.Job, target: bootstrap.Identity) -> None:
         """Insert once, for example after registering the inventory digest."""
+        body = identity_codec.encode(target)
         with self._creation_writer() as db:
             db.execute(
                 "INSERT INTO readiness VALUES (?,?,?,?)",
@@ -189,13 +223,13 @@ class CreationRecords:
                 ),
             )
 
-    def readiness_record(self, job: m.Job) -> tuple[m.Digest, bytes]:
+    def readiness_record(self, job: m.Job) -> tuple[m.Digest, bootstrap.Identity]:
         """Read one bounded record with a matching inventory entry.
 
         Returns
         -------
-        tuple[m.Digest, bytes]
-            The inventory digest and canonical identity candidate.
+        tuple[m.Digest, bootstrap.Identity]
+            The inventory digest and verified creation identity.
 
         Raises
         ------
@@ -216,4 +250,10 @@ class CreationRecords:
             ).fetchone()
         if row is None:
             raise m.LedgerReferenceError
-        return restore_digest(row[0]), row[1]
+        digest, body = restore_digest(row[0]), row[1]
+        if m.Digest.of(body) != digest:
+            raise m.LedgerReferenceError
+        try:
+            return digest, identity_codec.decode(body)
+        except ValueError:
+            raise m.LedgerReferenceError from None

@@ -26,7 +26,7 @@ from khufu.domain.submission import Mode
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
-    from khufu.ports.supervision import ControlStore, WorkerStore
+    from khufu.ports.supervision import ControlStore, RetentionStore, WorkerStore
 
 
 _TERMINAL = frozenset({State.SUCCEEDED, State.FAILED, State.CANCELLED, State.TIMED_OUT})
@@ -264,7 +264,7 @@ def inspect_ownership(
     return Inspection.NO_ORPHAN
 
 
-def prune(store: ControlStore, job: Digest) -> bool:
+def prune(store: RetentionStore, job: Digest) -> bool:
     """Remove selected terminal detail, for example prune(store, done).
 
     Returns

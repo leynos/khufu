@@ -79,9 +79,8 @@ def _complete(
         reads = mock.AsyncMock(side_effect=[_SAMPLE, final])
         evidence = window.Evidence(anchor, "/usr/bin/podman", before, reads)
         with ledger(root) as store:
-            result = asyncio.run(
-                creation.complete(store, EnvironmentLocks(root), work, evidence)
-            )
+            service = creation.CreationWorker(store, EnvironmentLocks(root))
+            result = asyncio.run(service.complete(work, evidence))
         assert reads.await_count == 2, "Incomplete observations"
         return result
 
@@ -321,7 +320,14 @@ def test_identity_projection(tmp_path: Path, completed: m.Digest) -> None:
     with ledger(tmp_path) as store:
         with closing(sqlite3.connect(tmp_path / "ledger.db")) as db, db:
             db.execute("PRAGMA ignore_check_constraints=ON")
-            changed = db.execute("UPDATE readiness SET identity=zeroblob(16385)")
+            # Keep the digest valid so the size check alone protects the decoder.
+            resource = m.Digest.of(bytes(16_385)).value
+            db.execute("PRAGMA foreign_keys=OFF")
+            db.execute("UPDATE inventories SET resource=?", (resource,))
+            changed = db.execute(
+                "UPDATE readiness SET identity=zeroblob(16385),resource=?", (resource,)
+            )
+            assert not db.execute("PRAGMA foreign_key_check").fetchall(), "Lost link"
             assert changed.rowcount == 1, "Oversize identity missing"
         with (
             mock.patch("khufu.domain.identity_codec.decode") as decode,

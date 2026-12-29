@@ -1,5 +1,6 @@
 """Exercise durable target policy refusals at the supervised mutation window."""
 
+import dataclasses as dc
 import sqlite3
 import typing as typ
 from contextlib import closing
@@ -9,11 +10,12 @@ import pytest
 
 from khufu.adapters.ledger import ledger, read_ledger
 from khufu.application import lifecycle, supervision, target
+from khufu.application.job_controls import require_claim
 from khufu.application.jobs import advance, recover
 from khufu.domain import bootstrap
 from khufu.domain.bootstrap import TargetMismatchError
 from khufu.domain.jobs import State, TransitionError
-from khufu.domain.ledger import LedgerError, Step
+from khufu.domain.ledger import Digest, Job, LedgerError, Step
 from khufu.domain.supervision import Stop
 from tests.job_fixture import FIRST
 from tests.submission_fixture import snapshot
@@ -125,8 +127,14 @@ def test_race(
         return _LIVE
 
     command = mock.Mock()
-    with ledger(tmp_path) as store, pytest.raises(TransitionError):
+    with (
+        ledger(tmp_path) as store,
+        mock.patch.object(bootstrap, "recheck", wraps=bootstrap.recheck) as compare,
+        pytest.raises((TransitionError, OSError)) as caught,
+    ):
         worker.dispatch(store, _RECORDED, observe, command)
+    assert isinstance(caught.value, TransitionError), "Observer masked ownership loss"
+    assert compare.call_count == at - 1, "Compared a stale sample"
     assert len(calls) == at, "Read after losing ownership"
     assert snapshots == [snapshot(tmp_path)], "Recorded a stale verdict"
     command.assert_not_called()
@@ -158,8 +166,10 @@ def test_pending(tmp_path: Path, worker: target.TargetWorker) -> None:
         advance(store, job, FIRST)
         before = snapshot(tmp_path)
         command = mock.Mock()
+        observe = mock.Mock(return_value=_LIVE)
         with pytest.raises(TransitionError):
-            worker.dispatch(store, _RECORDED, lambda: None, command)
+            worker.dispatch(store, _RECORDED, observe, command)
+    observe.assert_not_called()
     command.assert_not_called()
     assert snapshot(tmp_path) == before, "Unresolved work was hidden"
 
@@ -176,10 +186,10 @@ def test_single_disagreement(
     read = mock.Mock(side_effect=[_LIVE, changed])
     with ledger(tmp_path) as store:
         result = worker.dispatch(store, _RECORDED, read, command)
+    command.assert_not_called()
     assert result is not None, "Missing drift"
     assert result.exit == 6, "Wrong policy classification"
     assert read.call_count == 2, "Omitted sample"
-    command.assert_not_called()
     _assert_refused(tmp_path, worker, before)
 
 
@@ -213,6 +223,9 @@ def test_last_writer_race(
     with (
         ledger(tmp_path) as store,
         mock.patch.object(bootstrap, "recheck", compare),
+        mock.patch.object(
+            target, "record_change", side_effect=AssertionError("Stale write attempted")
+        ),
         pytest.raises(TransitionError),
     ):
         worker.dispatch(store, _RECORDED, lambda: _LIVE, command)
@@ -226,10 +239,14 @@ def test_readback_failure(tmp_path: Path, worker: target.TargetWorker) -> None:
     command = mock.Mock()
     with (
         ledger(tmp_path) as store,
+        mock.patch.object(
+            store, "save_target_refusal", wraps=store.save_target_refusal
+        ) as save,
         mock.patch.object(store, "target_refusal", return_value=None) as verify,
         pytest.raises(TransitionError),
     ):
         worker.dispatch(store, _RECORDED, mock.Mock(return_value=None), command)
+    save.assert_called_once_with(worker.owner)
     verify.assert_called_once_with(worker.owner.attempt.job)
     command.assert_not_called()
     assert snapshot(tmp_path) == before, "Partial classification"
@@ -248,3 +265,42 @@ def test_observer_error(tmp_path: Path, worker: target.TargetWorker) -> None:
     assert raised.value is failure, "Replaced observer exception"
     command.assert_not_called()
     assert snapshot(tmp_path) == before, "Recorded an observer failure as drift"
+
+
+@pytest.mark.parametrize("reason", ["denied", "unclaimed", "missing"])
+def test_claim(tmp_path: Path, worker: target.TargetWorker, reason: str) -> None:
+    """Matching worker rows cannot legitimize denial, absence or a missing job."""
+    owner = worker.owner
+    if reason == "denied":
+        owner = dc.replace(owner, denied=True)
+    if reason == "unclaimed":
+        owner = dc.replace(owner, invocation=None)
+    with ledger(tmp_path) as store, store.transaction():
+        job = store.lookup(Job, owner.attempt.job)
+        assert job is not None, "Missing original job"
+        with (
+            mock.patch.object(store, "worker", return_value=owner),
+            mock.patch.object(
+                store, "lookup", return_value=None if reason == "missing" else job
+            ),
+            pytest.raises(TransitionError),
+        ):
+            require_claim(store, owner)
+
+
+def test_changed_job(tmp_path: Path, worker: target.TargetWorker) -> None:
+    """Recheck the complete job after the lock even with an unchanged worker."""
+    observe = mock.Mock(return_value=_LIVE)
+    command = mock.Mock()
+    with ledger(tmp_path) as store:
+        job = store.lookup(Job, worker.owner.attempt.job)
+        assert job is not None, "Missing original job"
+        other = dc.replace(job, plan=Digest(b"changed"))
+        with (
+            mock.patch.object(target, "require_claim", return_value=other) as check,
+            pytest.raises(TransitionError),
+        ):
+            worker.dispatch(store, _RECORDED, observe, command)
+    check.assert_called_once_with(store, worker.owner)
+    observe.assert_not_called()
+    command.assert_not_called()

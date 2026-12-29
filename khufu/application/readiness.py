@@ -3,14 +3,14 @@
 import typing as typ
 
 from khufu.application import jobs as history
-from khufu.domain import bootstrap, identity_codec, jobs
+from khufu.domain import bootstrap, jobs
 from khufu.domain import ledger as m
 from khufu.domain import submission as policy
 from khufu.domain.submission import Request
 
 if typ.TYPE_CHECKING:
     from khufu.domain.environment import Creation
-    from khufu.ports.supervision import ControlStore
+    from khufu.ports.supervision import RetentionStore
 
 
 def request(creation: Creation, key: m.Digest) -> Request:
@@ -26,7 +26,7 @@ def request(creation: Creation, key: m.Digest) -> Request:
     return Request(plan, ("environment", "create"), key)
 
 
-def registered(store: ControlStore, job: m.Job) -> tuple[Creation, m.Digest]:
+def registered(store: RetentionStore, job: m.Job) -> tuple[Creation, m.Digest]:
     """Cross-check the request against the job's original forward mapping.
 
     Returns
@@ -83,7 +83,7 @@ def outcome(effect: jobs.Intent, digest: m.Digest) -> jobs.Observation:
     return jobs.Observation(effect.step, effect.attempt, jobs.Result.SUCCESS, digest)
 
 
-def verified(store: ControlStore, identity: m.Digest) -> bootstrap.Identity:
+def verified(store: RetentionStore, identity: m.Digest) -> bootstrap.Identity:
     """Revalidate all retained links inside one writer snapshot.
 
     Returns
@@ -100,19 +100,17 @@ def verified(store: ControlStore, identity: m.Digest) -> bootstrap.Identity:
     if job is None:
         raise m.LedgerReferenceError
     creation, key = registered(store, job)
-    digest, body = store.readiness_record(job)
-    try:
-        target = identity_codec.decode(body)
-    except ValueError:
-        raise m.LedgerReferenceError from None
-    if (target.request, m.Digest.of(body)) != (creation, digest):
+    digest, target = store.readiness_record(job)
+    if target.request != creation:
         raise m.LedgerReferenceError
     if store.control(identity) != "pruned":
         _success(store, job, key, digest)
     return target
 
 
-def _success(store: ControlStore, job: m.Job, key: m.Digest, digest: m.Digest) -> None:
+def _success(
+    store: RetentionStore, job: m.Job, key: m.Digest, digest: m.Digest
+) -> None:
     """Require the actual completed effect and its event pair.
 
     Raises
@@ -131,19 +129,28 @@ def _success(store: ControlStore, job: m.Job, key: m.Digest, digest: m.Digest) -
         raise m.LedgerReferenceError
 
 
-def read(store: ControlStore, identity: m.Digest) -> bootstrap.Identity:
+def read(store: RetentionStore, identity: m.Digest) -> bootstrap.Identity:
     """Read retained evidence by job without starting or resuming work.
 
     Returns
     -------
     bootstrap.Identity
         For example, a pruned success retains the original marker.
+
+    Raises (from verified and the ledger transaction)
+    ------------------------------------------------
+    LedgerReferenceError
+        If job, request, identity, inventory or retained links disagree.
+    LedgerError
+        If storage cannot provide a consistent snapshot or readable history.
+    TransitionError
+        If the unpruned history contains an illegal transition.
     """
     with store.transaction():
         return verified(store, identity)
 
 
-def before_prune(store: ControlStore, identity: m.Digest, run: jobs.Run) -> None:
+def before_prune(store: RetentionStore, identity: m.Digest, run: jobs.Run) -> None:
     """Check all independent creation witnesses before discarding history.
 
     Raises
@@ -154,5 +161,9 @@ def before_prune(store: ControlStore, identity: m.Digest, run: jobs.Run) -> None
     job = store.lookup(m.Job, identity)
     if job is None:
         raise m.LedgerReferenceError
-    if store.requires_readiness(job, succeeded=run.state is jobs.State.SUCCEEDED):
+    facts = store.creation_facts(job)
+    created = run.state is jobs.State.SUCCEEDED and (
+        facts.has_request or facts.has_create_scope
+    )
+    if facts.has_readiness or created:
         verified(store, identity)
