@@ -1,8 +1,8 @@
 # 1.2.2. Capture Corbusier operator hosting
 
 Status: IMPLEMENTED. Review 6541746704 produced five threads. All five are
-resolved on `074e7a0`. The updated candidate still requires formal review and
-merge checks.
+resolved on `074e7a0`. Review 6541922223 requested only numbered footnotes for
+hosted runs. The updated candidate awaits approval.
 
 ## Purpose and conformance basis
 
@@ -357,9 +357,8 @@ in sequence. Logs are `/tmp/<target>-khufu122-render.out` for `fmt`,
 worker. Local actionlint disabled its ShellCheck integration. The audit
 excluded the unpublished local package `khufu-cli` 0.1.0.
 
-[CI](https://github.com/leynos/khufu/actions/runs/52151916032) and
-[Act Validation](https://github.com/leynos/khufu/actions/runs/52151916037)
-passed on merge `3a4f2804e7eb476409445f2befe5a75cd3ef4f53` into
+CI[^1] and Act Validation[^2] passed on merge
+`3a4f2804e7eb476409445f2befe5a75cd3ef4f53` into
 `bf4d5c35825d6f0ea357abf00ff3b38db3ac83be`. The hosted suite also passed 306
 tests. Assessment 8127421773 found no remaining implementation defect in EP-M1
 or EP-M2. GitHub listed no submitted reviews for PR #59 at this check. Refresh
@@ -393,9 +392,15 @@ fixture has 103 lines. The guide uses 52 of 65 lines.
 
 All nine gates passed on the repair, including 309 ordinary tests. The pinned
 Corbusier render passed separately against chart tree
-`7694372837d2513dce395113ba8314e2239450ab`. Hosted
-[CI](https://github.com/leynos/khufu/actions/runs/52476982208) and
-[Act](https://github.com/leynos/khufu/actions/runs/52476982254) passed on
+`7694372837d2513dce395113ba8314e2239450ab`. Hosted CI[^3] and Act[^4] passed on
 `074e7a0`. The reviewer confirmed the three repairs and withdrew both docstring
 requests. Assessment 8178801270 requested this accounting and status update.
 Refresh the assessment and formal review on the new head.
+
+[^1]: [CI run 52151916032](https://github.com/leynos/khufu/actions/runs/52151916032)
+
+[^2]: [Act Validation run 52151916037](https://github.com/leynos/khufu/actions/runs/52151916037)
+
+[^3]: [CI run 52476982208](https://github.com/leynos/khufu/actions/runs/52476982208)
+
+[^4]: [Act run 52476982254](https://github.com/leynos/khufu/actions/runs/52476982254)
