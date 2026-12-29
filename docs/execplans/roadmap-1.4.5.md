@@ -814,3 +814,24 @@ file mode 0600 before retrying. For `PROFILE_UNCERTAIN` (exit 10), replacement
 succeeded but directory sync failed. Run `khufu profile get NAME --json` or
 `khufu profile list --json` after deletion. Compare with the intended state
 before deciding whether another edit is needed.
+
+### Integrating the revised skill and agent context design
+
+The local test gate for tree `286191b2d68ae156731c21f0aadae9bad6fd38eb` passed
+739 tests and seven snapshots in 134.90 seconds. See
+`/tmp/test-khufu-roadmap-1.4.5-286191b2.out`. Only this plan differed in commit
+`9313b654b63107b13106d3fc0658b30fc317976e`. Hosted pull request CI could not
+run for that revision. GitHub reported a merge conflict and zero checks.
+
+Integrated predecessor `37158433daeb3225b35f57d70830227ebdb23a4e`. Resolved the
+conflict in design §10.5 by retaining the validated inventory boundary, skill
+error handling and capability limits together with profile pagination. The
+merge changed documentation alone. The following focused run passed 167 tests
+and two snapshots in 28.14 seconds. See `/tmp/r70-3715843-focused.out`. Fresh
+integrated gates and hosted checks remain outstanding.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_agent_context.py \
+  tests/test_console_context.py tests/test_context_pages.py \
+  tests/test_profiles_bdd.py tests/test_profiles_cli_failures.py --tb=short
+```

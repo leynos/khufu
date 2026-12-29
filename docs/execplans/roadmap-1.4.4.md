@@ -1,8 +1,10 @@
 # 1.4.4. Expose command metadata and the installed workflow skill
 
-Status: Local gates passed for `9e7658d` and hosted checks passed on merge
-`5a74e4b` with a newer predecessor. PR #65 must land before final integration
-verification and merge. Formal review remains open.
+Status: PR #67 head `502f750f1c26c1db5ef2f3422e460f42b2845038` is open on
+`roadmap-1.4.3`. The nine local gates passed on predecessor head `fe3212a`; the
+new documentation changes still need documentation gates. Hosted checks on the
+synthetic merge passed. PR #65 remains open; final integration and review
+remain.
 
 ## Purpose
 
@@ -838,3 +840,82 @@ corresponding logs are `/tmp/r67-focused.out`, `/tmp/r67-installed.out` and
 Skylos and Vulture passed. CodeScene found no issues and scored the four
 changed Python files 10.00. The delta totals 506 production Python lines, 27
 packaged Markdown lines and 999 test and fixture lines.
+
+### Shared-page review and current candidate evidence
+
+CodeRabbit assessment `khufu-67-fe3212a-m1` reviewed PR #67 at head
+`fe3212a8ad983fe705a30fd0c7796dd34e392054` against base
+`6ad1a2f7cd13da51b5b234561f46c5f3cda2f39f` (plan blob
+`36bd14710b27c63b0f0e0fd75bb4449d66df9abb`). It found no implementation defect
+in the inspected EP-M1 scope and requested this evidence update. The assessment
+confirmed that record charging delegates to shared page selection and cursors,
+and the tests cover overlap, continuation, and the three wire boundaries in
+both views. Hostile selector combinations are covered in console tests. The
+installed executable probe checks an unknown selector; the malformed-option
+probe is a protocol fixture, not an installed executable test.
+
+The nine local gates passed against commit
+`fe3212a8ad983fe705a30fd0c7796dd34e392054`, whose complete tree is
+`b32f6bf118a4e7a4c4f499bac7263363b202c991`. PR head
+`502f750f1c26c1db5ef2f3422e460f42b2845038` is a later documentation-only commit
+that changes this ExecPlan; the review reports a distinct complete tree with
+prefix `54ebfb4`. Its runtime, tests, and package trees match `fe3212a`, but
+the complete trees do not. The pytest gate command was
+
+```sh
+PYO3_USE_ABI3_FORWARD_COMPATIBILITY=1 python3 scripts/uv_gate.py run -- pytest -v -n 1
+```
+
+It passed 634 tests and six snapshots in 63.93 seconds. The nine logs are
+`/tmp/<gate>-khufu-pr76-roadmap-1.4.4-b32f6bf.out` for `fmt`, `check-fmt`,
+`typecheck`, `lint`, `test`, `test-workflow-contracts`, `audit`,
+`markdownlint`, and `nixie`. All nine completed successfully; the audit found
+no known vulnerabilities. Hosted checks on the later PR head
+`502f750f1c26c1db5ef2f3422e460f42b2845038` were also successful:
+[CI](https://github.com/leynos/khufu/actions/runs/52449624280) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52449624199).
+Both tested synthetic merge `a49e0ea` of that head into `c29894f`; CI reported
+789 tests, six snapshots, and 97.73% coverage. The checks do not qualify the
+standalone head against the requested base, and the previous local Markdown
+checks do not cover the new design-document edits in this revision.
+
+The assessment did not run repository code, rebuild a wheel, reproduce local
+gates, or verify its digest. The installed exact-byte probe used the installed
+handler with in-memory streams, not the executable for those cases. A test
+observer confirms bounded classification and channel isolation but not
+production diagnostic delivery; that still depends on 1.3.3 and a configured
+private handler. A separate real permission-denial probe is recorded above but
+was not reproduced during this assessment.
+
+At the latest live check, PR #65 remained open at head
+`c29894f0fcdbf875060a5a463dcc57ac45ec67eb`, with its Act Validation and CI
+checks successful. After #65 lands, restack and rerun integrated qualification
+on the exact landed predecessor. Recheck pre-merge findings: developer
+documentation, domain architecture, and observability warnings remain stale in
+this record, and their details were not available to the assessment.
+
+Revision note: this addendum records assessment `khufu-67-fe3212a-m1`,
+exact-tree local gates, hosted synthetic-merge checks, and assessment limits.
+The remaining work is integrated qualification after #65 lands and a refreshed
+review of the outstanding warnings.
+
+### Developer-documentation warning on PR head 502f750
+
+The Developer Documentation pre-merge warning on head
+`502f750f1c26c1db5ef2f3422e460f42b2845038` identified missing module roles in
+§5.2, missing public-ID and cursor contracts in §10.5, the skill filesystem
+error distinction, and the private diagnostic observer deferral. It also
+reported that the record had incorrectly equated the prior gated tree with the
+complete PR head. This update adds those design details and distinguishes the
+exact gated commit `fe3212a` and tree
+`b32f6bf118a4e7a4c4f499bac7263363b202c991` from the ExecPlan-only follow-up
+`502f750`, whose complete tree is reported with prefix `54ebfb4`. The runtime,
+test, and package trees are unchanged between those commits; the complete trees
+differ. No ADR was changed. The new design edits still require
+documentation-gate verification.
+
+Revision note: this addendum records the latest Developer Documentation
+warning, the correction to exact-tree evidence, and the design changes made in
+response. The remaining work is documentation-gate validation, integrated
+qualification after #65 lands, and a refreshed review of the remaining
+pre-merge warnings.
