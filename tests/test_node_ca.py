@@ -89,17 +89,18 @@ def test_command(
         mock.patch.object(node_inspection, "identities", return_value=()) as tools,
         mock.patch.object(
             node_inspection, "current_worker", return_value=node._worker()
-        ),
+        ) as workers,
         CmdMox() as mox,
     ):
         podman = mox.mock("podman").times(4).runs(lambda _: next(replies))
         mox.replay()
         if diagnostic:
-            with pytest.raises(TargetMismatchError):
+            with pytest.raises(TargetMismatchError) as caught:
                 _inspect(selected, name)
+            assert str(caught.value.__cause__) == "stderr", "Wrong refusal reason"
         else:
             assert _inspect(selected, name) == _DIGEST, "Wrong DER fingerprint"
-    assert tools.call_count == 4, "Skipped worker checks"
+    assert tools.call_count == workers.call_count == 4, "Skipped worker checks"
     calls = [tuple(event.args) for event in podman.invocations]
     assert [args[1] for args in calls] == ["container", "image", "container", "exec"], (
         "Wrong order"

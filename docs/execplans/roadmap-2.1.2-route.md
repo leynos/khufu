@@ -63,7 +63,7 @@ claim after the last read.
   duplicate fields and port boundaries. Assert public error classification
   without input text, no mutation and no dependent follow-up. Include competing
   private file replacement and bounded cancellation.
-- [ ] Mutate the state check, second binding and endpoint comparison
+- [x] Mutate the state check, second binding and endpoint comparison
   separately in isolated exports. Require failures at the specific assertions.
   Install the exact locked wheel outside the checkout, verify all module bytes
   and rerun the selections. Repeat the stopped-node probe on the installed
@@ -146,3 +146,68 @@ the exact endpoint in the parser control. This establishes refusal only. The
 container never started. Removal by full ID with volumes succeeded, the
 existence check exited 1 and the unchanged private file was removed. Receipt
 SHA-256 `a75e6976eb298bd0321c8a0f78ac1cdbfc4d1345b096af3c3b9fe642f275364b`.
+
+### Integrate the parent alias repair
+
+Checkpoint `18287fa` passed all nine gates with 2,805 tests and 11 snapshots on
+index tree `956ba1dc`. Integrate #96 at `609e174` before publishing the route
+increment for review. The combined tree `4c2b9c7e` includes the stricter
+repository name grammar. Repeat the nine gates, installed checks and stopped
+container experiment. Confirm that reaching the route comparison still requires
+a valid repository pin.
+
+The combined installed wheel from `4c2b9c7e` had SHA-256
+`511c9a57f45a49246965d5ea8bb0b7d14f45858fa60d998e670ed6ecbfc34597`. All 126
+members matched. CPython 3.14.7 passed 47 route and 101 regression cases
+without skips. Both real observations refused the stopped container despite
+matching bindings at port 42317. The container and inert private file were
+removed. Receipt SHA-256
+`387f4178162496ac16194874b5c5022aa595c6668bb62a22fda114de9cb555a3`.
+
+Eight gates passed on `922a1f38`. The suite passed 2,825 cases and failed four.
+Installed protocol and systemd receipt tests timed out. Keyword order exceeded
+its deadline and the submission sequence test reported inconsistent draws after
+a timeout. Recheck all four with the original limits and repeat the gates.
+
+The refreshed parent is `6e9657e`. Only documentation changed.
+
+The suite on `64d22ffb` passed 2,829 tests and 11 snapshots after an automation
+interruption. Formatting moved the parent reference to a line that Markdown
+lint interpreted as a heading. Reword it and rerun the documentation gates
+before the checkpoint.
+
+### Integrate the shared capture and identity policy
+
+The merge of `edbbd04` into `43673ca` keeps the closed projection mapping
+inside the command factory. All three invocations use the same bounded
+transport with fresh worker and executable checks. The route comparison retains
+the attributed facts for later checks in the same observation. The first
+resolution lost the typed cause of the last command refusal. The new refusal
+test failed before preserving that cause and then passed.
+
+The route selection passed 48 tests. On Python tree
+`5fc531b09360f35c45d6049eb7f2f7af87f6f87c`, skipping the final executable
+check, ignoring the observed binding or dropping the refusal cause each failed
+a separate control. Restoring the source passed 196 tests in an isolated export
+with the following selection.
+
+```sh
+python -m pytest -q tests/test_node*.py tests/test_bootstrap.py \
+  tests/test_client_document.py tests/test_private_kubeconfig.py
+```
+
+Scoped Ruff, ty, Pylint, DF12, Nose and CodeScene checks passed.
+
+All nine gates above exited zero on tree
+`161c6202fc4a780d4c160c6e81989ff2b6177c94`. With one worker the suite passed
+2,840 tests and 11 snapshots. The CPython 3.14.7 wheel had SHA-256
+`71a2e359be7483cd3e0ea70055de50beb86e1358a609471524db16f139ff532a`. All 128
+installed package files matched the wheel and archive. The installed selection
+passed 48 route and 201 regression cases without skips.
+
+The installed probe refused the stopped container twice despite matching
+loopback bindings on port 37503. The private fixture stayed unchanged. Removal
+of the fixture, container and volumes was verified. The backend identity was
+controlled. No live readiness or application deployment was established. The
+receipt has SHA-256
+`7733a0abd8c586b2a54ab1a967a6097937c1e2e4681cb6933d9fb3c95ccf5e46`.

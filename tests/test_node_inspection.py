@@ -72,7 +72,7 @@ def test_transport(
     """Intercept the exact command pair and require early refusal on uncertainty."""
     clean = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"}
     args = ("inspect", "--format")
-    data = {"overflow": "é" * 9000, "id": _FIRST.replace(_CONTAINER, _CONFIG)}
+    container = _FIRST.replace(_CONTAINER, _CONFIG) if fault == "id" else _FIRST
     with (
         mock.patch.dict(os.environ, clean, clear=True),
         mock.patch.object(node, "current_worker", return_value=_worker()),
@@ -91,12 +91,12 @@ def test_transport(
         ]
         replies = [
             (
-                data.get(fault, _FIRST),
+                container,
                 "private" if fault == "stderr" else "",
                 int(fault == "status"),
             )
         ]
-        if fault == "success":
+        if fault in {"success", "overflow"}:
             expected.append((
                 "--remote=false",
                 "image",
@@ -104,7 +104,9 @@ def test_transport(
                 "{{.Id}} {{.Digest}} {{.Os}}/{{.Architecture}} {{json .RepoDigests}}",
                 _CONFIG,
             ))
-            replies.append((_IMAGE, "", 0))
+            # Keep the JSON valid so only the transport bound rejects it.
+            image = _IMAGE[:-1].ljust(16384) + "\n" if fault == "overflow" else _IMAGE
+            replies.append((image, "", 0))
         podman.times(len(expected)).runs(lambda _: replies.pop(0))
         mox.replay()
         if fault == "success":
@@ -112,8 +114,9 @@ def test_transport(
                 _CONTAINER, _CONFIG, _DIGEST, "linux/amd64", _PIN
             ), "Projected incorrect identity"
         else:
-            with pytest.raises(TargetMismatchError):
+            with pytest.raises(TargetMismatchError) as refusal:
                 _run()
+            _check_reason(fault, refusal.value)
     assert [tuple(call.args) for call in podman.invocations] == expected, (
         "Unexpected inspect sequence"
     )
@@ -211,6 +214,11 @@ def test_stop(first: str) -> None:
 )
 def test_image(second: str) -> None:
     """Require independent identity, digest, platform and pin checks."""
+    _reject_image(second)
+
+
+def _reject_image(second: str) -> None:
+    """Require refusal only after both inspection commands have run."""
     with (
         mock.patch.object(node, "_read", side_effect=[_FIRST, second]) as read,
         pytest.raises(TargetMismatchError),
@@ -321,3 +329,53 @@ def test_capture(size: int) -> None:
     assert deadline.call_args_list == [mock.call(5), mock.call(5)], (
         "Missing read deadline"
     )
+
+
+@pytest.mark.parametrize("first", [True, False])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Registry.example.com:5000/team/a__b---c.d",
+        "team/a_b",
+        "node",
+        "a" * 255,
+    ],
+)
+def test_repository_alias(name: str, *, first: bool) -> None:
+    """An unrelated valid alias never selects or replaces the required pin."""
+    alias = f"{name}@{_DIGEST}"
+    pins = [alias, _PIN, _ALIAS] if first else [_PIN, alias]
+    image = _SECOND + json.dumps(pins) + "\n"
+    with mock.patch.object(node, "_read", side_effect=[_FIRST, image]):
+        assert _run().repository_pin == _PIN, "Alias changed the verified pin"
+    missing = image.replace(_PIN, _PIN.replace("docker.io", "Docker.io"))
+    _reject_image(missing)
+
+
+@pytest.mark.parametrize("first", [True, False])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "registry.example/team/a..b",
+        "registry.example/team/a___b",
+        "registry.example/team/a-_b",
+        "registry.example/team/Upper",
+        "registry..example/team/node",
+        "-registry.example/team/node",
+        "registry.example:\u0661/team/node",
+        "a" * 256,
+    ],
+)
+def test_malformed_alias(name: str, *, first: bool) -> None:
+    """A malformed alias invalidates even a response containing the exact pin."""
+    alias = f"{name}@{_DIGEST}"
+    pins = [alias, _PIN] if first else [_PIN, alias]
+    image = _SECOND + json.dumps(pins) + "\n"
+    _reject_image(image)
+
+
+def _check_reason(fault: str, error: TargetMismatchError) -> None:
+    """Distinguish a wire mismatch from a typed command failure."""
+    reason = error.__cause__
+    expected = None if fault == "id" else fault
+    assert (str(reason) if reason else None) == expected, "Wrong refusal category"

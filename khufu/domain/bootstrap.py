@@ -40,6 +40,39 @@ class Origin:
 
 
 @dc.dataclass(frozen=True, slots=True)
+class InspectedImage:
+    """Image facts before provenance is known, including a reported digest."""
+
+    config: str
+    digest: str
+    platform: str
+    repositories: tuple[str, ...]
+
+
+def _require_config(
+    request: Creation, expected: str, actual: str, repositories: tuple[str, ...]
+) -> None:
+    """Require the exact config and a matching pin regardless of alias order."""
+    _require(condition=_digest(expected) and actual == expected)
+    _require(
+        condition=isinstance(repositories, tuple)
+        and request.repository_pin in repositories
+    )
+
+
+def require_image(
+    request: Creation, config: str, digest: str, image: InspectedImage
+) -> None:
+    """Check independent node and image observations before provenance checks.
+
+    For example, a matching reported digest cannot excuse a different platform.
+    """
+    _require_config(request, config, image.config, image.repositories)
+    _require(condition=digest.startswith("sha256:") and _digest(digest[7:]))
+    _require(condition=image.digest == digest and image.platform == request.platform)
+
+
+@dc.dataclass(frozen=True, slots=True)
 class Image:
     """One inspected config ID, platform manifest and unordered repository pins."""
 
@@ -143,14 +176,10 @@ def require_origin(origin: Origin) -> None:
 def _check_image(request: Creation, node: Observation) -> None:
     """Require the pinned repository digest on the specific image used."""
     image = node.image
-    _require(condition=_digest(node.image_id) and image.image_id == node.image_id)
+    _require_config(request, node.image_id, image.image_id, image.repositories)
     _require(condition=isinstance(image.manifest, str))
     _require(
         condition=image.manifest.startswith("sha256:") and _digest(image.manifest[7:])
-    )
-    _require(
-        condition=isinstance(image.repositories, tuple)
-        and request.repository_pin in image.repositories
     )
 
 
