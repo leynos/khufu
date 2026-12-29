@@ -19,7 +19,7 @@ no column can hold secret values.
 
 Follow [Khufu design §11.1](../khufu-design.md#111-ledger) for location,
 durability, ownership, schema and concurrency contracts. Preserve the accepted
-architecture in [§4](../khufu-design.md#4-architecture) and the secret and
+architecture in [§5](../khufu-design.md#5-architecture) and the secret and
 evidence rules in [§13](../khufu-design.md#13-evidence-secrets-and-delivery).
 Roadmap 2.2.2 owns job and step transition semantics. This task stores the
 records and constraints those transitions will use, but does not implement
@@ -732,3 +732,32 @@ modules 10.00. Full gates and qualification after the parent lands remain open.
 
 All nine gates passed on staged tree `f0095db7`, including 911 tests and five
 snapshots. This includes the generated transaction and ancestry controls.
+
+### Concurrent first open after review 6547637245
+
+On top of `750e9aa`, keep exclusive creation when the initial database
+inspection finds no file. Classify a competing creation as `ledger busy`
+without opening the winner. Remove the second existence check because a winner
+appearing between the two checks can otherwise escape validation. On retry
+apply every existing ownership, type, link and mode check. Preserve ordinary
+read-only and unrelated I/O failure behaviour. No migration or retry loop
+belongs in this repair.
+
+Allow up to 100 extra net Python lines and ten guide lines. Force a competing
+private file and an unsafe winner after a negative existence result and at
+exclusive creation. Verify the public diagnostic, untouched winner. Install a
+failing SQLite connection trap for the losing call. Check a successful or
+refused retry. Run the tests on both sides of the change and restore the second
+check in an isolated export. Run the corrected object reader example, remove
+the fixture type assertion and check the suggested private docstring against
+enforced Ruff rules.
+
+```sh
+uv run --locked pytest -q tests/test_ledger_locations.py tests/test_ledger_observer.py
+make fmt && make check-fmt && make typecheck && make lint
+PYTEST_XDIST_WORKERS=1 make test && make test-workflow-contracts
+make audit && make markdownlint && make nixie
+```
+
+Withhold publication on an unexpected diagnostic or any write to the competing
+file. Revert the repair as a unit if it breaks existing readers.
