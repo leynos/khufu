@@ -538,11 +538,29 @@ metadata for boot, cursor, sequence number and sequence ID, and both clocks. A
 missing executable, duplicate field, unexpected payload or second event makes
 the evidence unusable. Never include event contents in diagnostics.
 
-The future live reader must establish cursor continuity and complete delivery
-before setting `complete=True`. Select every container create in the window for
-that invocation. Filtering by the desired ID would hide a conflicting creation.
-A matching record establishes neither prior absence nor ownership. Keep the
-bootstrap checks and environment lock independent of this decoder.
+The internal `khufu.adapters.commands.creation_window` reader uses the
+supervision catalogue's fixed `journalctl` selection. In a known supervised
+invocation, generate `Fences.fresh(uid, unit, invocation)`. The caller must
+send the start marker and await `confirm(pair)` before any effect. Refuse
+creation without an anchor. After the child exits and the caller sends the end
+marker, await `observed(anchor, expected)`. This reader never sends markers or
+creates a node. Worker dispatch remains disabled.
+
+The reader filters by invocation alone and rereads inclusively from the exact
+start cursor. It accepts a single matching container creation before the end
+marker and checks every retained row, including later cleanup events. Markers
+require matching unit, UID and invocation. The creation also requires the
+approved executable. Both share the private `khufu.adapters.journal_projection`
+decoder for duplicate-key refusal, journal metadata and the 8 KiB per-record
+bound.
+
+Each read has a five-second deadline. Cuprum drains into private capped sinks
+with capture disabled. A reversible Latin-1 mapping counts each transport byte
+once before strict UTF-8 decoding. A 65th record or a byte beyond 128 KiB
+invalidates the response. Stream failure or an ambiguous window supplies no
+evidence. Retained events cannot establish complete journal delivery, prior
+absence, authenticated ownership or readiness. Keep the bootstrap checks and
+environment lock independent of the reader.
 
 Use `khufu.domain.bootstrap.confirm_agreement` only for fresh creation. Its
 typed inputs carry public observations. The adapter must independently prove

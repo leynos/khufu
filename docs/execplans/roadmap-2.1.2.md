@@ -1,7 +1,7 @@
 # Create one authenticated rootless kind environment (2.1.2)
 
 Status — Approved for implementation after architecture and consumer review.
-The positive host qualification remains open. The latest whole-plan review is
+The positive host qualification remains open. An earlier whole-plan review was
 `khufu-80-79054c6-whole`: it found the command still unavailable, and durable
 creation, authenticated identity acquisition, and installed host qualification
 remain incomplete. The assessment records nine gates, and the lead has
@@ -1220,7 +1220,34 @@ check and the conflicting creation guard separately and require red tests.
 .venv/bin/python -m pytest -q tests/test_creation_window.py tests/test_creation_origin.py tests/test_bootstrap.py
 ```
 
-Run the nine standard gates. The lead approves up to five further non-plan
-files and 660 net Python lines for this reader and its tests, increasing the
-ceilings to 34 files and 4,050 lines. Revert the isolated reader and tests on
-failure. No storage migration, live kind action or worker wiring belongs here.
+Run the nine standard gates. The lead approved up to six further non-plan files
+and 660 net Python lines for this reader and its tests, increasing the ceilings
+to 35 files and 4,050 lines. Revert the isolated reader and tests on failure.
+No storage migration, live kind action or worker wiring belongs here.
+
+### EP-M2b3 implementation evidence
+
+On `d141aa5` the first focused test could not import the new reader. The lead
+approved a sixth file to separate shared private journal projection checks from
+the existing event matcher. This keeps the command adapter responsible for
+bounded reads and leaves event interpretation independent of Cuprum. The
+checkpoint adds 633 net Python lines. Against `e0aee15` the cumulative change
+covers 28 non-plan files and 3,850 net Python lines.
+
+The focused command above plus `tests/test_package_boundaries.py`,
+`tests/test_import_boundaries.py` and `tests/test_substrate_fitness.py` passed
+254 cases. CmdMox verified both five-second deadlines and both exact argument
+vectors. A real mock child sent 140,000 bytes encoded as 70,000 characters. The
+private sink retained 131,073 bytes and refused the read. The successful
+boundary cases reached 128 KiB with 16 and 64 records. Separate scratch
+mutations removing anchor equality and the second-create guard failed two cases
+and one case respectively. Scoped Ruff, ty, Pylint, DF12 lints, Nose and
+CodeScene checks passed.
+
+Both confirmed private projections from `fence80.8jSjHCFU` replayed
+successfully through the reader with the transport replaced by recorded bytes.
+Both refused a shifted cursor. This exercise cannot prove that the journal
+delivered every event. The worker must still send fresh markers and establish
+trusted process and container identities. No production dispatch, readiness
+write or host effect was enabled. Full gates and installed worker qualification
+remain open.

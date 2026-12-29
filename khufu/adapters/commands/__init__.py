@@ -24,6 +24,7 @@ _PROJECT = cuprum.ProjectSettings(
 _SYSTEMCTL = cuprum.Program("systemctl")
 _LOGINCTL = cuprum.Program("loginctl")
 _BUSCTL = cuprum.Program("busctl")
+_JOURNAL = cuprum.Program("journalctl")
 _RUN = cuprum.Program("systemd-run")
 _SESSION = cuprum.ProjectSettings(
     name="khufu-session",
@@ -33,7 +34,7 @@ _SESSION = cuprum.ProjectSettings(
 )
 _SUPERVISION = cuprum.ProjectSettings(
     name="khufu-supervision",
-    programs=(_SYSTEMCTL, _RUN),
+    programs=(_SYSTEMCTL, _RUN, _JOURNAL),
     documentation_locations=(),
     noise_rules=(),
 )
@@ -43,6 +44,7 @@ _session_systemctl = cuprum.sh.make(_SYSTEMCTL, catalogue=_CATALOGUE)
 _systemctl = cuprum.sh.make(_SYSTEMCTL, catalogue=_MANAGER)
 _loginctl = cuprum.sh.make(_LOGINCTL, catalogue=_CATALOGUE)
 _busctl = cuprum.sh.make(_BUSCTL, catalogue=_CATALOGUE)
+_journalctl = cuprum.sh.make(_JOURNAL, catalogue=_MANAGER)
 _systemd_run = cuprum.sh.make(_RUN, catalogue=_MANAGER)
 _podman = cuprum.sh.make(_PODMAN, catalogue=_CATALOGUE)
 _kind = cuprum.sh.make(_KIND, catalogue=_CATALOGUE)
