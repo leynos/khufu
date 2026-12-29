@@ -100,7 +100,7 @@ build qualification. Reuse those boundaries and keep archive handling out of
 scope.
 
 - Files: review the revised scope below before adding unrelated files.
-- Code: stop above the revised 2,900 net Python lines.
+- Code: stop above the revised 2,920 net Python lines.
 - Configuration: stop above 100 net lines.
 - Documentation: stop above 160 net lines, excluding ExecPlans.
 - Interface: stop if a second build engine or production extension point is
@@ -151,7 +151,8 @@ scope.
 - [x] Repeat full gates, project coverage and hosted review on `46b9e81`.
 - [x] Repair the receipt and builder findings in assessment 8127784989.
 - [x] Repeat installed consumer and builder evidence after these repairs.
-- [ ] Repeat full gates, coverage and hosted review on the repaired tree.
+- [x] Repeat full gates, coverage and hosted assessment at `d90ec59`.
+- [ ] Repeat qualification after the padded ignore-rule repair.
 
 ## Surprises & discoveries
 
@@ -1406,5 +1407,34 @@ uv run --locked --offline --with slipcover==1.1.0 python -m slipcover --branch -
 ```
 
 All seven instrumented cases passed in 31.96 seconds, with a maximum case
-duration of 10.96 seconds. SlipCover emitted one assertion rewrite warning.
-Full gates and hosted qualification of this integration remain outstanding.
+duration of 10.96 seconds. SlipCover emitted one assertion rewrite warning. For
+`d90ec59`, the nine local gates passed with 1,571 tests and ten snapshots.
+Separately, hosted jobs `162308845495` and `162308845706` succeeded. The latter
+included coverage. Assessment 8177201537 identified the normalization issue
+below. Neither result qualifies the subsequent repair.
+
+## Refuse ambiguous padding in ignore rules
+
+The lead approved 2,920 net Python lines for the additional normalization guard
+and controls. The measured delta against `4733714` is 2,914.
+
+Repeat the preceding rootless Podman probe with the rule `" /foo"` (one leading
+space). Before repair, direct image
+`5e166b6cc669f96de11c27d99ff180d6ec338d88d0d33b5bde5bcd839e36c698` contained
+all three probes, while staged image
+`f88a0dfbeb207fe8cdc0a2ff71242fc5ada29f96e4f0b3d1459d13056edec55f` omitted
+`foo`. The stage had stripped whitespace before stripping slashes.
+
+Refuse padded slash rules and whitespace left at pattern boundaries after
+removing negation and slashes. Preserve CRLF. All seven refusal cases failed
+before repair. The original probe now fails before building. Repeat with `/foo`
+followed by CRLF, `foo` followed by a separate `!/foo` rule and `foo` padded
+with a space on each side. The first and last pairs of direct and staged
+exports contained `bar` and `keep` only. Both negated exports contained all
+three names. Each tag matched its ID file before cleanup. Containers and tags
+were removed and tag absence checked.
+
+All 159 focused cases passed. After extracting the padding predicate, all 35
+recovery cases passed along with Ruff, ty, Pylint, Nose and staged CodeScene
+checks. Repeat full gates, hosted checks and installed qualification before
+completion.

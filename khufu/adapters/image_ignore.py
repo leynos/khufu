@@ -50,6 +50,18 @@ def rules(
     return b"", (settings.recipe,)
 
 
+def _padded(raw: str, line: str, pattern: str) -> bool:
+    """Refuse padding where Buildah trims slashes before whitespace.
+
+    Returns
+    -------
+    bool
+        True for ambiguous rules such as a space followed by /foo.
+    """
+    padded_path = "/" in line and raw.removesuffix("\r") != line
+    return padded_path or pattern != pattern.strip()
+
+
 def patterns(content: bytes) -> list[tuple[bool, str, re.Pattern[str]]]:
     """Compile root-relative slash globs with ordered exceptions.
 
@@ -71,6 +83,7 @@ def patterns(content: bytes) -> list[tuple[bool, str, re.Pattern[str]]]:
         pattern = line.removeprefix("!").strip("/")
         if any((
             not pattern,
+            _padded(raw, line, pattern),
             re.fullmatch(r"(?:[\w./*? -]|\[[a-zA-Z0-9_]+\])+", pattern) is None,
             any("**" in part and part != "**" for part in pattern.split("/")),
             ".." in pattern.split("/"),
