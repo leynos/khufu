@@ -900,3 +900,23 @@ returned one non-retryable `JOB_FAILED` response of 256 bytes with exit 7.
 Neither observation dispatched work. The probe removed its private state. These
 results cover the two input wheels. The integrated worker now opens its
 diagnostic sink for both run and finalize. Live continuation remains open.
+
+### Integrated wheel on 29 December 2026
+
+At `f335693b01a7701083afd48c373f20ffeccca622`, all nine gates passed with 1597
+tests and ten snapshots. Hosted
+[lint-test](https://github.com/leynos/khufu/actions/runs/52482660971) and
+[Act](https://github.com/leynos/khufu/actions/runs/52482660991) passed. All 70
+installed files matched package tree `c6ab17b` on CPython 3.14.7. The wheel had
+SHA-256 `31300b5ea2b4454623234309dd03d983112f107bed30d757d28df5fb08422315`. The
+lock had SHA-256
+`8ba0c4abcdd325940dcbaf4c96265c10af4b1e45bf572407e38d342d4ee4954f`.
+
+The isolated handover in `82-f335693-evidence/RECEIPT` recorded two
+`JOB_STORAGE` refusals with exit 6 before migration. Migration preserved the
+job, worker and history. Get succeeded and waiting returned terminal
+`JOB_FAILED` with exit 7. A second queued job survived observer timeout (exit
+9) unchanged. Explicit cancellation succeeded. A subsequent wait returned
+terminal `JOB_CANCELLED` with exit 7. Both terminal errors were non-retryable.
+No worker was dispatched. The probe removed the private state and installation.
+This leaves live effect recovery and predecessor integration open.
