@@ -1500,3 +1500,32 @@ history example took 438 ms against its 200 ms deadline. Both retry logs show
 the complete suite ran, each with 1,947 passes and ten snapshots. The retries
 used private temporary and Hypothesis directories, one worker and unchanged
 deadlines. No profile implementation changed.
+
+### Review amendment for concurrent writers
+
+Review 8186731883 and independent inspection found the reverse interleaving on
+`bda2a9b`. A second save can yield before writing while an earlier export still
+admits a reader. A reader check after inspection cannot serialize two writers
+either.
+
+Each reservation represents one archive. Claim the export once, after checking
+scope and outstanding readers but before the first await. Do not reuse a
+cancelled or failed writer. Make the measured export available only after
+successful journal evidence. Keep load target validation and the outstanding
+reader barrier. Rejecting a second export before inspection prevents an overlap
+without queuing a transfer or introducing another lock.
+
+Pause a second save before writing on the original code and demonstrate reader
+entry with the earlier export. Require the repaired path to refuse that second
+export before inspect or save. Also pause the first save, try a second export
+and verify one writer. Cover cancellation and failed evidence. Prove no
+uncommitted export can load, count command calls and journal records and check
+the original bytes. Retain the reader-first cases. Run the focused archive
+selection and nine gates above. Revert the isolated patch if the existing
+supervised path depends on re-export. Keep the candidate blocked until both
+directions are safe.
+
+Allow 900 net Python lines for the two controlled interleavings, persistence
+failure and cancellation. This supersedes 740 after the additional finding.
+Keep the single-use rule local to this private reservation. Multi-node runtime
+observation and independent closure evidence remain separate.
