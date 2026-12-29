@@ -47,7 +47,12 @@ def test_consumer(*, nested: bool) -> None:
 def test_collisions(field: str) -> None:
     """A Secret binding may never replace another declared field or subtree."""
     imports = _imports()
-    fields = dc.replace(_FIELDS, application_secret=field, ingress_host="ingress.host")
+    fields = dc.replace(
+        _FIELDS,
+        application_secret=field,
+        ingress_enabled="ingress.enabled",
+        ingress_host="ingress.host",
+    )
     with pytest.raises(BindingError):
         overrides(fields, "private", imports, imports.nodes)
 

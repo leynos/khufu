@@ -3,9 +3,11 @@
 import dataclasses as dc
 import os
 import tempfile
+from itertools import permutations
 from pathlib import Path
 from unittest import mock
 
+import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -102,7 +104,9 @@ def _outcome(code: int, *args: str) -> str:
     return response["result"]["state"]
 
 
-def _read_only(path: Path, job: Job, state: State, actions: list[str]) -> set[str]:
+def _read_only(
+    path: Path, job: Job, state: State, actions: tuple[str, ...]
+) -> set[str]:
     """Exercise observation, preview and refused writes against a snapshot.
 
     Returns
@@ -201,13 +205,19 @@ def _mutate(path: Path, job: Job, state: State) -> set[str]:
     return {outcome}
 
 
-@settings(max_examples=4, deadline=None)
-@given(
-    states=st.permutations(tuple(State)),
-    actions=st.permutations(("get", "list", "preview")),
-)
-def test_generated_controls(states: list[State], actions: list[str]) -> None:
+_READ_ORDERS = tuple(enumerate(permutations(("get", "list", "preview"))))
+
+
+# Every read permutation gets a full history within its own pytest timeout.
+# Rotate even the simplest generated permutation to vary the starting state.
+@pytest.mark.parametrize(("offset", "actions"), _READ_ORDERS)
+@settings(max_examples=1, deadline=None)
+@given(states=st.permutations(tuple(State)))
+def test_generated_controls(
+    offset: int, actions: tuple[str, ...], states: list[State]
+) -> None:
     """Require each generated history to reach every state and outcome category."""
+    states = states[offset:] + states[:offset]
     absent = Observation("not-found", "inactive", "success", "")
     with (
         tempfile.TemporaryDirectory() as root,
@@ -215,6 +225,7 @@ def test_generated_controls(states: list[State], actions: list[str]) -> None:
         mock.patch.dict(os.environ, {"XDG_STATE_HOME": root, "XDG_CONFIG_HOME": root}),
     ):
         os.environ.pop("KHUFU_PROFILE", None)
+        (Path(root) / "cluster").write_bytes(os.urandom(16))
         path = Path(root) / "khufu"
         with ledger(path) as store:
             seed(store)
@@ -233,3 +244,40 @@ def test_generated_controls(states: list[State], actions: list[str]) -> None:
         )
         assert snapshot(path) == before, "Recovery key conflict changed history"
         assert outcomes == _QUALIFIED, "Skipped an outcome"
+
+
+@settings(max_examples=6, deadline=None)
+@given(commands=st.permutations(("get", "resume", "cancel", "list", "cancel")))
+def test_evolving_job(commands: list[str]) -> None:
+    """Mix controls on one job and verify every persisted prefix after reopening."""
+    absent = Observation("not-found", "inactive", "success", "")
+    with (
+        tempfile.TemporaryDirectory() as root,
+        mock.patch.object(UserServices, "inspect", return_value=absent),
+        mock.patch.dict(os.environ, {"XDG_STATE_HOME": root, "XDG_CONFIG_HOME": root}),
+    ):
+        os.environ.pop("KHUFU_PROFILE", None)
+        path = Path(root) / "khufu"
+        (path.parent / "cluster").write_bytes(os.urandom(16))
+        with ledger(path) as store:
+            seed(store)
+        job = _submit(path, State.QUEUED)
+        name = _name(job)
+        expected = State.QUEUED
+        for action in commands:
+            before = snapshot(path)
+            previous = expected
+            if action == "cancel":
+                expected = State.CANCELLED
+            if action == "list":
+                items = _call(0, "jobs", action)["result"]["items"]
+                assert items == [name], "Wrong visible job"
+            else:
+                assert _outcome(0, action, name) == expected.value, "Stale response"
+            if previous == expected:
+                assert snapshot(path) == before, "Unchanged job gained history"
+            with read_ledger(path) as reader:
+                history = () if expected is State.QUEUED else (State.CANCELLED,)
+                assert reader.history(job.job) == history, "Unexpected transition"
+        assert expected is State.CANCELLED, "Skipped cancellation"
+        assert "pruned" in _prune(path, name, expected), "Lost retention receipt"

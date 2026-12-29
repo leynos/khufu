@@ -183,3 +183,58 @@ def effect_event(job: Digest, change: Intent | Observation) -> Event:
     kind = EventKind.INTENT if isinstance(change, Intent) else EventKind.OUTCOME
     identity = job.value + change.step.value + change.attempt.value + bytes([kind])
     return Event(Digest.of(identity), change.step, kind)
+
+
+def archive_attempt(step: Digest) -> Digest:
+    """Identify a cleanup reserved for supervised local file removal.
+
+    Returns
+    -------
+    Digest
+        For example, an archive intent for this step always has this attempt.
+    """
+    return Digest.of(b"cleanup" + step.value)
+
+
+def pending_archive(run: Run) -> bool:
+    """Keep local removal outside generic read-only effect observation.
+
+    Returns
+    -------
+    bool
+        True for example after an interrupted export before its unlink.
+    """
+    return any(
+        item.phase is Phase.NEEDS_RECONCILIATION
+        and item.intent.effect is Effect.CLEANUP
+        and item.intent.attempt == archive_attempt(item.intent.step)
+        for item in run.attempts
+    )
+
+
+def _failed(run: Run) -> bool:
+    """Check only the latest outcome of each step, excluding superseded failures.
+
+    Returns
+    -------
+    bool
+        Whether a current step failed definitively.
+    """
+    latest = {item.intent.step: item.outcome for item in run.attempts}
+    return any(item and item.result is Result.FAILURE for item in latest.values())
+
+
+def interrupted_outcome(run: Run, stop_result: str | None) -> State:
+    """Choose a safe terminal result when no executor can continue the job.
+
+    Returns
+    -------
+    State
+        For example, an unresolved attempt stays indeterminate even when
+        a timeout ended the worker.
+    """
+    if any(item.phase is Phase.NEEDS_RECONCILIATION for item in run.attempts):
+        return State.INDETERMINATE
+    if stop_result in {"signal", "exit-code", "timeout"}:
+        return State.FAILED
+    return State.FAILED if _failed(run) else State.INDETERMINATE

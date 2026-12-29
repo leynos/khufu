@@ -13,6 +13,7 @@ on the complete machine response and preserve failure classifications.
 
 import contextlib
 import dataclasses as dc
+import enum
 import io
 import itertools
 import secrets
@@ -28,6 +29,7 @@ from khufu.cli.registry import (
     argument_pointer,
     build_app,
     parse_request,
+    valid_help_arguments,
 )
 from khufu.schemas.bounds import TOO_LARGE, WIRE_LIMIT, Page, wire_size
 from khufu.schemas.envelope import Exit, Failure, Success, encode
@@ -47,6 +49,21 @@ _INTERNAL = Failure(Exit.INTERNAL, "INTERNAL_ERROR", "Could not produce a respon
 _INTERRUPTED = Failure(
     Exit.CLIENT_INTERRUPTED, "CLIENT_INTERRUPTED", "Client interrupted."
 )
+
+
+class StorageFault(enum.Enum):
+    """Fixed private categories for the optional invocation observer."""
+
+    UNSAFE = "PROFILE_UNSAFE"
+    IO = "PROFILE_IO"
+    UNCERTAIN = "PROFILE_UNCERTAIN"
+
+
+@dc.dataclass(frozen=True, slots=True, kw_only=True)
+class StorageFailure(Failure):
+    """Pair a public refusal with one non-serialized observer category."""
+
+    fault: StorageFault
 
 
 def _request_id() -> str:
@@ -108,8 +125,40 @@ def _switch(argv: tuple[str, ...], flag: str) -> bool | None:
         return None
 
 
+_HELP_CONTROLS = frozenset({"--json", "--no-input"})
+
+
+def _help_control(token: str) -> bool:
+    """Recognize global controls even in assigned form.
+
+    Returns
+    -------
+    bool
+        True for --json=false, for example.
+    """
+    return token.partition("=")[0] in _HELP_CONTROLS
+
+
+def _help_position(argv: tuple[str, ...]) -> int | None:
+    """Validate the help switch, global controls and suffix.
+
+    Returns
+    -------
+    int | None
+        For example, --help --json has position zero, while --help app fails.
+    """
+    if "--" in argv or argv.count("-h") + argv.count("--help") != 1:
+        return None
+    if any(_switch(argv, flag) is None for flag in _HELP_CONTROLS):
+        return None
+    position = argv.index("-h" if "-h" in argv else "--help")
+    if any(not _help_control(arg) for arg in argv[position + 1 :]):
+        return None
+    return position
+
+
 def _help_path(argv: tuple[str, ...]) -> tuple[str, ...] | None:
-    """Remove only validated global controls from a help request.
+    """Resolve the registered prefix and check supplied help arguments.
 
     Returns
     -------
@@ -117,14 +166,18 @@ def _help_path(argv: tuple[str, ...]) -> tuple[str, ...] | None:
         For example, doctor --help --json=true selects doctor. Invalid
         controls return None, distinct from an empty root command path.
     """
-    controls = {"--json", "--no-input"}
-    if any(_switch(argv, flag) is None for flag in controls):
+    position = _help_position(argv)
+    if position is None:
         return None
-    return tuple(
-        arg
-        for arg in argv
-        if arg not in {"-h", "--help"} and arg.partition("=")[0] not in controls
-    )
+    tokens = argv[:position]
+    for item in COMMANDS:
+        size = len(item.path)
+        if tokens[:size] == item.path:
+            arguments = tokens[size:]
+            if arguments and not valid_help_arguments(item, arguments):
+                return None
+            return item.path
+    return tuple(arg for arg in tokens if not _help_control(arg))
 
 
 def _help(app: cyclopts.App, argv: tuple[str, ...]) -> Success | Failure:
@@ -204,14 +257,13 @@ def _render(
     outcome: Success | Failure,
     *,
     machine: bool,
-    context: Invocation | None = None,
-) -> tuple[Exit, str]:
+) -> tuple[Exit, str, str]:
     """Serialize before selecting the destination so errors cannot mix channels.
 
     Returns
     -------
-    tuple[Exit, str]
-        A shell exit and complete message.
+    tuple[Exit, str, str]
+        Exit, complete message and final failure code (empty on success).
     """
     command, request_id = identity
     document = encode(outcome, command=command, request_id=request_id)
@@ -219,14 +271,9 @@ def _render(
         outcome = _overflow(outcome)
         document = encode(outcome, command=command, request_id=request_id)
     if isinstance(outcome, Failure):
-        if outcome.exit == Exit.INTERNAL and outcome.code in {
-            TOO_LARGE.code,
-            "CONTINUATION_UNAVAILABLE",
-        }:
-            _observe(context, outcome.code, command, "render")
-        return outcome.exit, document if machine else outcome.message
+        return outcome.exit, document if machine else outcome.message, outcome.code
     summary = outcome.summary or f"{command} {outcome.status}"
-    return Exit.SUCCESS, document if machine else summary
+    return Exit.SUCCESS, document if machine else summary, ""
 
 
 def _response(
@@ -254,6 +301,10 @@ def _response(
             command = ".".join(parsed.command.path)
             stage = "operation"
             outcome = context.operation(parsed)
+            if isinstance(outcome, StorageFailure) and isinstance(
+                outcome.fault, StorageFault
+            ):
+                _observe(context, outcome.fault.value, command, "storage")
         else:
             command = "help"
             outcome = parsed
@@ -266,11 +317,17 @@ def _response(
             if isinstance(parsed, Request)
             else parsed
         )
-        return _render(
-            _Identity(command, request_id), response, machine=machine, context=context
+        status, message, code = _render(
+            _Identity(command, request_id), response, machine=machine
         )
+        if status == Exit.INTERNAL and code in {
+            TOO_LARGE.code,
+            "CONTINUATION_UNAVAILABLE",
+        }:
+            _observe(context, code, command, stage)
+        return status, message
     _observe(context, _INTERNAL.code, command, stage)
-    return _render(_Identity(), _INTERNAL, machine=machine)
+    return _render(_Identity(), _INTERNAL, machine=machine)[:2]
 
 
 def _write(destination: typ.TextIO, message: str, *, machine: bool) -> None:
@@ -311,7 +368,7 @@ def invoke(
     try:
         status, message = _response(tokens, operation, machine=machine)
     except KeyboardInterrupt:
-        status, message = _render(_Identity(), _INTERRUPTED, machine=machine)
+        status, message, _ = _render(_Identity(), _INTERRUPTED, machine=machine)
     destination = stdout if status == Exit.SUCCESS else stderr
     _write(destination, message, machine=machine)
     return int(status)

@@ -561,3 +561,96 @@ are at `/tmp/<target>-khufu221-pr71-wal-reader.out`. Hosted checks are separate.
 The combined candidate `e0a6e8e` with `4158b7b` passed all nine local gates,
 including 604 tests. Logs are at `/tmp/<target>-khufu-roadmap-2.2.1.out`. The
 audit excluded the unpublished local package.
+
+### Discovery integration review and refusal controls
+
+Commit `084bfe9a9b833c026aa021460a20816dd1310d4a` records the integrated
+604-test local gate result above. Hosted Act Validation run `52140864010` and
+CI run `52140863908` both passed on that exact head. Assessment `8125653128`
+answered request `8125623944` without identifying further implementation
+defects. Separate pre-merge checks identified two missing negative controls and
+a documentation gap.
+
+Design §11.1 now records the supported filesystems, procfs mount identity check
+and repository exclusions. One new test verifies that a bare repository
+ancestor stops creation before the directory or database appears. Another holds
+an uncommitted write and proves a rival cannot enter its transaction body
+before obtaining the writer reservation. After commit the rival sees the
+committed record.
+
+Removing the bare repository condition in memory let the database open.
+Replacing `BEGIN IMMEDIATE` with `BEGIN` in a separate process allowed the
+rival read. Each mutation failed the corresponding test with pytest exit 1. The
+unmodified adapter passed all 66 ledger tests on ext4 with the following
+command. Ruff format, Ruff check and ty passed on the two changed test files.
+
+```sh
+uv run --locked pytest -q tests/test_ledger*.py --tb=short
+```
+
+### Integrated verification at `3ab44e4`
+
+The tested revision was `3ab44e40b6ebe34f311e0cc3444379737f72f80a` with parent
+`0a350707d200f889f38433d06dc52d370b21cd43`. Each command below exited zero. The
+test target passed 634 tests and 5 snapshots. The audit excluded the
+unpublished local package. Local gate logs are at
+`/tmp/<target>-khufu-roadmap-2.2.1-merged-0a35070.out`.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+make test PYTEST_XDIST_WORKERS=1
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52144165089) and
+[CI](https://github.com/leynos/khufu/actions/runs/52144165104) passed on that
+head. The hosted coverage run reported 634 passes, one warning and 97.17%
+project coverage against a 97.99% baseline.
+
+This verifies the version 1 ledger and includes the bare repository and writer
+reservation controls. The 97.38% coverage result belongs to the earlier
+`990d3b7` candidate. This task does not establish a consumer job submission
+flow. PR #66 remains open. Verify the landed base, integrated head, required
+checks and formal review before merge.
+
+### PR 71 inline review 5067243155
+
+At `22750312e44cb1f283f386a8f3ec96e6290e1b84`, test the actual recovery query
+with event-owned evidence and unrelated references. Require an indexed search
+for populated and empty events. Keep the existing primary key and lookup
+argument order. Include the event-leading index in the initial, unpublished
+version 1 declaration and its exact verification. Reject any mismatched
+development schema without silently modifying it. Leave version 2 for the
+existing history migration.
+
+Before repair the actual observer query scanned the covering primary-key index.
+Both index shape controls also failed (three failures, pytest exit 1). The
+initial transaction now creates `artefacts_by_event` on `(event, digest)`
+before publishing version 1. Its exact declaration participates in schema
+verification. The two open modes refuse omitted and reversed indexes without
+changing database bytes. An invalid index declaration rolled back all tables
+and the version marker. A retry then initialized the empty database.
+
+The regression traces the actual observer queries for a populated and an empty
+event. It checks ordered results with a digest shared across events, then
+requires an indexed search without an additional sort for each query. With
+30,000 additional unrelated references, both lookups together reached zero
+SQLite progress callbacks at an interval of 100 instructions. Removing the
+index on that disposable connection produced 1,831 callbacks and a scan. The
+control preserved identical results. These local instruction counts illustrate
+the difference and are not timing thresholds.
+
+```sh
+uv run --locked pytest -q tests/test_ledger_artefacts.py --tb=short
+uv run --locked pytest tests/test_ledger*.py tests/test_import_boundaries*.py -q --tb=short
+```
+
+The focused suite passed 154 tests (exit 0). Ruff, ty, Pylint, DF12,
+interrogate, Skylos, Vulture and Nose passed. CodeScene scored each of the
+three changed Python modules 10.00. Full gates and review remain pending.

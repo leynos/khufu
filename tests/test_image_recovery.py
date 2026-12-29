@@ -174,7 +174,11 @@ def test_missing_identity_after_success(tmp_path: Path, stage: Frozen) -> None:
         ), "Invented a definite outcome"
 
 
-@pytest.mark.parametrize("rule", ["foo+", "(foo)", "foo|bar", "foo{2}", "a**b"])
+@pytest.mark.parametrize(
+    "rule",
+    ["foo+", "(foo)", "foo|bar", "foo{2}", "a**b"]
+    + [f"foo{sep}bar\n" for sep in "\r\v\f\x1c\x1d\x1e\x85\u2028\u2029"],
+)
 def test_unsupported_matcher(tmp_path: Path, context: Path, rule: str) -> None:
     """Refuse rules that Buildah and Python may interpret differently."""
     (context / ".containerignore").write_text(rule, encoding="utf-8")
@@ -228,3 +232,64 @@ def test_image_resume(tmp_path: Path, stage: Frozen, result: str) -> None:
         assert reader.image_receipt(*key) == expected, "Receipt mismatch"
         attempt = recover(reader, graph.JOB).attempts[-1]
         assert attempt.outcome == expected.observation(graph.STEP), "Wrong history"
+
+
+def test_newline_path(tmp_path: Path, context: Path) -> None:
+    """Refuse a recursive match that omits an input visible to Buildah."""
+    (context / ".containerignore").write_text("**/foo\n", encoding="utf-8")
+    nested = context / "line\nbreak"
+    nested.mkdir()
+    (nested / "foo").write_bytes(b"visible")
+    with pytest.raises(ValueError, match="Unsupported newline"):
+        freeze(context, tmp_path, _SETTINGS)
+
+
+def test_concurrent_recovery(tmp_path: Path, stage: Frozen) -> None:
+    """Commit through a second connection between history and receipt reads."""
+    directory = tmp_path / "db"
+    with ledger(directory) as store, ledger(directory) as rival:
+        start_worker(store)
+        with (
+            mock.patch.object(Frozen, "build", side_effect=InterruptedError),
+            pytest.raises(InterruptedError),
+        ):
+            run_build(store, directory, stage)
+        job = store.lookup(Job, graph.JOB)
+        assert job, "Missing interrupted job"
+        advance(store, graph.JOB, State.INTERRUPTED)
+        key = graph.JOB, graph.STEP, stage.plan.attempt
+        original = store.image_receipt
+        checks = Observers(
+            inspect=lambda _: Observation("not-found", "inactive", "success", ""),
+            image=lambda prior: prior.advance(Phase.FAILED, exit_code=125),
+        )
+
+        def race(*_args: object) -> ImageReceipt | None:
+            """Complete the other recovery first.
+
+            Returns
+            -------
+            ImageReceipt | None
+                The receipt visible after the competing commit.
+            """
+            resume(rival, job, observers=checks)
+            return original(*key)
+
+        observer = mock.Mock(side_effect=AssertionError("Observed stale attempt"))
+        with mock.patch.object(store, "image_receipt", side_effect=race) as read:
+            resume(store, job, observers=dc.replace(checks, image=observer))
+        read.assert_called_once_with(*key)
+        observer.assert_not_called()
+        receipt = original(*key)
+        assert receipt, "Missing receipt"
+        assert receipt.phase is Phase.FAILED, "Lost rival outcome"
+
+
+def test_crlf_rules(tmp_path: Path, context: Path) -> None:
+    """Recognize LF and CRLF delimiters even in the same ignore file."""
+    (context / ".containerignore").write_bytes(b"foo\r\nbar\n")
+    for name in ("foo", "bar", "keep"):
+        (context / name).touch()
+    copied = freeze(context, tmp_path, _SETTINGS).stage
+    probes = {"foo", "bar", "keep"}.intersection(p.name for p in copied.iterdir())
+    assert probes == {"keep"}, "Line endings changed the selected inputs"

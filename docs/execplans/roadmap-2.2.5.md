@@ -345,7 +345,19 @@ checkpoint's version number is superseded.
 | `jobs get`    | Read-only history and independent wait              | Plain 0, missing 4, wait 5, 7, 9 or 10, SIGINT 130 | `jobs.get.result`    |
 | `jobs cancel` | Durable request, verified stop and loss observation | 0 or unconfirmed 10                                | `jobs.cancel.result` |
 | `jobs resume` | Lock, plan and scoped key, effect observations      | 0, conflict 5, failure on wait 7, unresolved 10    | `jobs.resume.result` |
-| `jobs prune`  | One explicit terminal job, retain orphan candidates | 0 or refusal 6                                     | `jobs.prune.result`  |
+| `jobs prune`  | One explicit terminal job, retain orphan candidates | 0, refusal 6 or inspection failure 10              | `jobs.prune.result`  |
+
+Assessment 8175435202 prompted the transition and ownership matrix below.
+Integration base `880e050` includes the supervision, profile, context and
+protocol predecessors at `4862e97`, `23e441f`, `f4478fe` and `c29894f`. These
+are reviewed branch inputs. Landed-parent qualification remains open.
+
+| Operation    | Allowed changes                                                                                                                                          | Owner and checks                                                                                                                    |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| List and get | None, including on wait timeout or observer interruption                                                                                                 | Task 2.2.1 owns ledger reads. Task 2.2.2 supplies the history projection.                                                           |
+| Cancel       | Queued or running to cancelled on verified stop with resolved effects, or interrupted with unresolved effects. A pending stop keeps the request durable. | Task 2.2.4 owns invocation and finalizer evidence. Task 2.2.5 rechecks the attempt and prior state.                                 |
+| Resume       | Interrupted to reconciling, then failed on definitive failure or indeterminate without sufficient evidence. A reconciling job can resume observation.    | Task 2.2.3 owns submission identity. Task 2.2.5 checks the frozen plan, recovery key and worker loss before recording observations. |
+| Prune        | No execution transition. Retain the identity and mark selected terminal detail pruned only after resolving effects and releasing the worker.             | Task 2.2.5 owns retention. An unsafe selector or retained worker refuses with 6. Failed inspection returns 10 without deletion.     |
 
 The registry and shared protocol still own parsing, paging, envelopes and
 stream selection. The control integration reuses the observation port from the
@@ -670,3 +682,111 @@ require the future application operations. Cancellation cannot prove ownership
 of a legacy running job without a worker record. It records the request, leaves
 the state running and reports uncertainty. Predecessor integration, fresh gates
 and review remain open.
+
+## Hosted control history timeout
+
+Hosted run `52449213037` on `98d2119` interrupted the generated controls at the
+30-second pytest timeout. The four histories shared a single test budget. The
+resulting Hypothesis failure included the timeout during command execution.
+Preserve each history and the real CLI and ledger boundary. Partition the cases
+by the first read operation. Each of get, list and preview now starts a
+separate case with two generated histories. Both permutations of the remaining
+reads and every state order remain possible. This raises the total from four
+histories to six while retaining all nine states, the exact 19 outcomes and the
+original transition and snapshot checks in each history. Neither timeout nor
+Hypothesis deadline settings changed.
+
+```sh
+uv run --locked --with slipcover==1.1.0 python -m slipcover --branch --xml --out build/r82-history.xml \
+  -m pytest -n 2 -q tests/test_jobs_stateful.py --durations=3 --tb=short
+```
+
+All three cases passed locally in 47.02 seconds overall. The individual call
+times were 17.90, 17.81 and 16.43 seconds. SlipCover emitted one assertion
+rewriting warning. See `/tmp/r82-history.out`. Ruff and ty passed. CodeScene
+rated the test module 10.00. Full local gates and hosted verification remain
+pending.
+
+## M3 follow-up for assessment 8174787601
+
+Head `a74f3a7e3c6dddec14a59179570c047e2578386c` against
+`f6c0a8a5554103c1e698a6ed3b13a4a994f85140` passed the nine local gates with
+1,197 tests and eight snapshots.
+[CI](https://github.com/leynos/khufu/actions/runs/52451687726) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52451687580)
+passed on that head. Those results supersede the pending hosted check above and
+predate the following repairs.
+
+Keep the six complete histories and all 19 outcomes per history. Add six
+isolated histories that mix cancellation, repeated cancellation, resume,
+listing and retrieval on one queued job. Check every reopened prefix against
+the expected history, then prune the cancelled job. Verify the cluster marker
+across refusals and successful deletion. With two jobs referencing one digest,
+remove both selected references and verify the other job retains its copy.
+
+Interleave resume on a separate connection during a cancellation stop. Require
+the late caller to return the committed reconciliation decision. Inject
+interruptions on either side of the cancellation marker, stop call, settlement,
+reconciliation barrier, effect evidence and final decision. Reopen the ledger
+and verify the committed prefix before retrying.
+
+The domain permits a retry only after a retryable failure during execution. A
+success followed by a retry therefore requires a refusal test. Cover both legal
+replacement outcomes, retain both observations and verify the durable decision.
+Counting every historical failure in a separate process made the
+failure-then-success control report failure instead of uncertainty, while the
+repeated-failure control passed. See `/tmp/r82-mutation.out`.
+
+The earlier inspection warning described a superseded implementation. The
+assessed head already refused unknown inspection without deletion. Name all
+three ownership results explicitly and preserve that behaviour. Use one
+injected clock for observation and finalization, and separate the resume result
+from the caller's optional wait.
+
+The installed probe above ran against staged tree
+`5d18b4ff7f363fc19a0e6746d5e9710adeb4c28c` with wheel SHA-256
+`2791ac05846faba93c0b9cb680164328b201069035ea40532e2b1b7361d4bad6`. The version
+4 upgrade and five examples passed. The contender invocation
+`942a3fc7940544d28ea388de25905b36` reported lock conflict. Invocation
+`0100e5bb8c1c4302b30da7e4148f7eae` survived exits 9 and 130 and the fixture
+completed. Both units were collected. Pruning retained the cluster marker and
+the final lookup confirmed absence. See `/tmp/r82-wheel.out`.
+
+Successful application continuation and real application effect observation
+remain pending the application operations. Integrate the reviewed predecessors
+and repeat full local gates, installed qualification, hosted checks and review
+on the integrated candidate.
+
+The focused command below passed 86 tests in 44.11 seconds, with one SlipCover
+assertion rewriting warning. The longest case took 10.80 seconds. Ruff, ty,
+Interrogate, Pylint, DF12, Vulture, Skylos, Nose and the staged CodeScene
+comparison passed. Logs are `/tmp/r82-final-m3.out` and `/tmp/r82-qual.out`.
+
+```sh
+uv run --locked --with slipcover==1.1.0 python -m slipcover --branch --xml --out build/r82-m3.xml \
+  -m pytest -n 2 -q tests/test_{jobs_stateful,job_recovery,job_controls,control_boundaries}.py \
+  tests/test_{jobs_commands,job_listing,job_queries}.py --durations=6 --tb=short
+```
+
+## Recovery histories for assessment 8176219424
+
+The integrated `ed3f6fa` revision passed all nine local gates, with 1,449 tests
+and ten snapshots. The queued cancellation history alone did not exercise
+recovery on one evolving job. Keep that test and the complete state matrix. Add
+a separate history for each definitive observation, with up to six generated
+examples per case. Each history starts a job, records up to two failed attempts
+with explicit retries, interrupts the latest attempt and permutes a read and
+two resumes. Reopening the ledger checks the exact attempt evidence and state
+after each command. Only the pending attempt may reach the observer, exactly
+once. A successful effect alone cannot certify job completion.
+
+```sh
+uv run --locked --with slipcover==1.1.0 python -m slipcover --branch --xml --out build/recovery.xml \
+  -m pytest -q tests/test_job_recovery_sequences.py --durations=2 --tb=short
+```
+
+With a leased XML destination both cases passed under the existing pytest
+timeout in 0.19 and 0.17 seconds of call time. SlipCover emitted one assertion
+rewriting warning. An isolated copy returning no observation instead of the
+matching evidence failed both cases. Ruff, ty, both pinned Pylint passes and
+the duplication check passed. Repeat full gates before publication.

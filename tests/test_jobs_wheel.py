@@ -49,6 +49,10 @@ async def _command(expected: int, *args: str) -> dict[str, typ.Any]:
     dict
         A decoded public response from the right output stream.
     """
+    marker = Path(os.environ["XDG_STATE_HOME"]) / "cluster"
+    token = os.urandom(16)
+    if args[:2] == ("jobs", "prune"):
+        marker.write_bytes(token)
     child = await asyncio.create_subprocess_exec(
         str(Path(sys.executable).with_name("khufu")),
         *args,
@@ -62,6 +66,8 @@ async def _command(expected: int, *args: str) -> dict[str, typ.Any]:
             )
             child.send_signal(signal.SIGINT)
         out, err = await asyncio.wait_for(child.communicate(), 10)
+        if args[:2] == ("jobs", "prune"):
+            assert marker.read_bytes() == token, "Installed prune altered cluster"
         assert child.returncode == expected, (out, err)
         assert not (out if expected else err), "Mixed output"
         return json.loads(err if expected else out)

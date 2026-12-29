@@ -17,11 +17,11 @@ from khufu.adapters.ledger import ledger
 from khufu.adapters.ledger_schema import restore_digest
 from khufu.application.jobs import recover
 from khufu.application.ledger import append
-from khufu.application.supervision import supervise
+from khufu.application.supervision import finalize, supervise
 from khufu.domain.jobs import State
 from khufu.domain.ledger import Digest, Environment, Idempotency, Plan
 from khufu.domain.submission import Manager, Request
-from khufu.domain.supervision import Attempt, Stop, Verdict
+from khufu.domain.supervision import Attempt, Stop, Verdict, Worker
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -97,6 +97,25 @@ async def _disconnect(directory: Path, attempt: Attempt) -> int:
     return status
 
 
+def _identity_controls(host: adapter.UserServices, attempt: Attempt) -> None:
+    """Challenge the held invocation with missing and conflicting receipts."""
+    seen = host.inspect(attempt)
+    assert seen, "Held unit unavailable"
+    stale = "a" * 32 if seen.invocation != "a" * 32 else "b" * 32
+    with ledger(host.directory) as store:
+        current = store.worker(attempt.job)
+        assert current, "Missing receipt"
+        assert current.classify(seen) is Verdict.LIVE, "Lost service"
+        for identity in (None, stale):
+            candidate = Worker(attempt, identity)
+            assert candidate.classify(seen) is Verdict.ORPHAN, "Adopted held unit"
+            stop = Stop("success", "0", "c" * 32)
+            assert not finalize(store, attempt, identity or "", stop), "Stale event"
+        assert store.worker(attempt.job) == current, "Receipt changed"
+        assert recover(store, attempt.job).state is State.RUNNING, "Stale stop"
+    print("missing and foreign receipts rejected")
+
+
 def _detach(host: adapter.UserServices, attempt: Attempt) -> None:
     """Terminate only this process's child while the service remains held."""
     _properties(attempt)
@@ -154,6 +173,7 @@ def _exercise(host: adapter.UserServices, uid: int) -> None:
             _wait((directory / "ready").exists)
             held = supervise(store, host, req, owner)
             assert held is Verdict.LIVE, "Barrier released too early"
+            _identity_controls(host, attempt)
             _detach(host, attempt)
         finally:
             (directory / "release").touch()
@@ -166,6 +186,71 @@ def _exercise(host: adapter.UserServices, uid: int) -> None:
         collected = supervise(reader, host, req, owner)
         assert collected is Verdict.COMPLETE, "Lost collected outcome"
         print(worker.stop, "collected")
+        _foreign_unit(host, worker, lambda: supervise(reader, host, req, owner))
+        assert reader.worker(attempt.job) == worker, "Adopted replacement service"
+
+
+def _timer_absent(timer: str) -> bool:
+    """Check that the test-owned name is available before use and after expiry.
+
+    Returns
+    -------
+    bool
+        True only after a successful manager read confirming absence.
+    """
+    query = _systemctl("--user", "show", timer, "--property=LoadState")
+    reply = asyncio.run(adapter._run(query, adapter.INSPECT_SECONDS))
+    return bool(
+        reply
+        and reply.exit_code == 0
+        and (reply.stdout or "").strip() == "LoadState=not-found"
+    )
+
+
+def _assert_orphan(replay: cabc.Callable[[], object], case: str) -> None:
+    """Require a fresh replay for each independently observed identity."""
+    assert replay() is Verdict.ORPHAN, f"Trusted {case}"
+
+
+def _foreign_unit(
+    host: adapter.UserServices, worker: Worker, replay: cabc.Callable[[], object]
+) -> None:
+    """Observe the collected name under an unrelated, self-expiring invocation."""
+    attempt = worker.attempt
+    timer = attempt.unit.removesuffix(".service") + ".timer"
+    assert _timer_absent(timer), "Timer name unavailable"
+    before = host.inspect(attempt)
+    assert before, "No before evidence"
+    assert before.load == "not-found", "Service name unavailable"
+    command = adapter._systemd_run(
+        "--user",
+        "--collect",
+        f"--unit={attempt.unit}",
+        "--on-active=4s",
+        "--timer-property=AccuracySec=100ms",
+        "--timer-property=RemainAfterElapse=no",
+        "--",
+        "/usr/bin/sleep",
+        "3",
+    )
+    reply = asyncio.run(adapter._run(command, adapter.START_SECONDS))
+    assert reply, "No reply evidence"
+    assert reply.exit_code == 0, "Test service unavailable"
+    pending = host.inspect(attempt)
+    assert pending, "No pending evidence"
+    assert pending.load == "loaded", "Missing pending service"
+    assert not pending.invocation, "Expected an empty manager identity"
+    _assert_orphan(replay, "missing identity")
+    _wait(lambda: getattr(host.inspect(attempt), "active", None) == "active")
+    active = host.inspect(attempt)
+    assert active, "No active evidence"
+    assert active.active == "active", "Replacement not running"
+    assert active.matches(active.invocation), "Missing active invocation"
+    assert active.invocation != worker.invocation, "Invocation reused"
+    _assert_orphan(replay, "replacement")
+    print("empty and conflicting manager identities rejected", active.invocation)
+    _wait(lambda: getattr(host.inspect(attempt), "load", None) == "not-found")
+    _wait(lambda: _timer_absent(timer))
 
 
 def _assert_success(stop: Stop | None) -> None:

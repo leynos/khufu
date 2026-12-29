@@ -261,3 +261,27 @@ def test_caller_sqlite_error(tmp_path: Path) -> None:
         assert caught.value is failure, "Replaced caller error"
         assert store.lookup(m.Environment, owner.environment) is None, "Batch leaked"
         append(store, owner)
+
+
+def test_reserve_before_read(tmp_path: Path) -> None:
+    """A competing writer must wait before it can read a stale snapshot."""
+    owner = m.Environment(m.Digest.of(b"reserved"))
+    with ledger(tmp_path) as writer, ledger(tmp_path) as rival:
+        with writer.transaction():
+            writer.insert(owner)
+            entered = False
+
+            def compete() -> None:
+                """Observe whether the rival entered its transaction body."""
+                nonlocal entered
+                with rival.transaction():
+                    entered = True
+                    rival.lookup(m.Environment, owner.environment)
+
+            with pytest.raises(m.LedgerError, match=r"^ledger busy$"):
+                compete()
+            assert not entered, "Read before obtaining the writer reservation"
+        with rival.transaction():
+            assert rival.lookup(m.Environment, owner.environment) == owner, (
+                "Retry did not observe the committed owner"
+            )

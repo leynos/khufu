@@ -407,6 +407,8 @@ UV_PROJECT_ENVIRONMENT="$b/.venv" uv sync --locked --no-build --no-install-proje
 mkdir -p "$b/tests/fixtures"
 touch "$b/tests/__init__.py"
 cp tests/*submission*.py tests/submission.feature "$b/tests/"
+mkdir -p "$b/tests/__snapshots__"
+cp tests/__snapshots__/test_submission_consumers.ambr "$b/tests/__snapshots__/"
 cp -r tests/fixtures/contracts "$b/tests/fixtures/"
 cd "$b"
 unset PYTHONPATH
@@ -449,7 +451,7 @@ CI=true PYTEST_XDIST_AUTO_NUM_WORKERS=2 uv run --locked --with slipcover==1.1.0 
   tests/test_import_boundaries*.py
 ```
 
-### Local acceptance
+### Historical local acceptance for `a5b1ffd`
 
 All nine commands in the validation section exited 0 on staged tree
 `a5b1ffd93976c1df4c36151466dae03cd8880262` before this evidence note. Logs use
@@ -660,5 +662,221 @@ uv run --locked --with slipcover python -m slipcover --branch --json --out /tmp/
 
 All 32 tests passed. SlipCover reported the existing pytest import rewrite
 warning. The participant increased from 13 to 30 covered lines out of 32 and
-from one to eight covered branches out of ten. Full hosted coverage remains to
-be measured. No threshold, production code or wheel changed.
+from one to eight covered branches out of ten. Hosted coverage for the
+integrated candidate appears below. No threshold or runtime code changed.
+
+### M4 and M5 completion on 27 December 2026
+
+Assessment `8126164917` requested evidence for the complete integrated
+candidate. PR #75 head `0eba30d1c0925fa80e5a592a784a5636ebc9fd8f` combines
+`ff682d2c3099b933ae177bf1cea48654603bb065` with the PR #74 base
+`6de764001bab4eab0bd629568cc38ee25dd6d4e5`. Its Git tree was
+`6bc42abda03523c1b2a59063382aad3c304e5d01` and its complete `khufu` tree was
+`48eaa56f94ce9a587f1cd723a2ee6a51a810ffe8`. The lockfile `uv.lock` had SHA-256
+`b02b1f76eb9ba933200156b77814f4e80a8339ef92a281811a671da253581f88`.
+
+M4 ran from a fresh archive of the exact head. The four-file checksum matched
+the previous run, but contract discovery changed, so the complete wheel was
+rebuilt. The following setup preceded the M4 build and installation commands.
+Here `root` is the active scratch lease.
+
+```sh
+umask 077
+candidate=0eba30d1c0925fa80e5a592a784a5636ebc9fd8f
+private=$(mktemp -d "$root/pr75-0eba30d-XXXXXXXX")
+chmod 00700 "$private"
+mkdir "$private/source" "$private/tmp" "$private/installed"
+export TMPDIR="$private/tmp"
+b="$private/installed"
+git archive "$candidate" | tar -x -C "$private/source"
+cd "$private/source"
+```
+
+With `PYTHONPATH` unset, the isolated interpreter ran the M4 probe from `$b`
+using the copied fixtures. CPython 3.14.7 loaded the installed `khufu-cli`
+0.1.0 wheel with SHA-256
+`d90a8edd9ac137889be165b716365472e0d2f46291172c9781f13fe5192d8835`. The two
+consumer archives were Episodic `93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c` and
+Ghillie `bbdfa6177783d620ec905c1f3171669bdb07c6a1`. Discovery verified the
+distinct chart Secret bindings, database variable names and functional checks.
+Both `environment.create` and `run.create` succeeded for each consumer. These
+four probes yielded four distinct jobs. Each replay preserved its original job.
+Creation and replay envelopes measured 356 and 357 bytes for environments, and
+348 and 349 bytes for runs. All four changed plans produced 214-byte conflicts
+with exit 5. A read-only observer recovered all four jobs as queued. All 32
+installed submission tests passed (exit 0). The private source, installation,
+consumer copies and temporary ledger were removed.
+
+M5 recorded exit 0 for all nine local commands listed above. The local suite
+passed 704 tests and five snapshots. The local SlipCover run counted 6,642 of
+6,841 project lines (97.09%), excluding the virtual environment. Audit excluded
+the unpublished project. Both hosted workflows succeeded on `0eba30d`.
+[Act validation](https://github.com/leynos/khufu/actions/runs/52144142592)
+passed, and [CI](https://github.com/leynos/khufu/actions/runs/52144142608)
+reported 704 passing tests, five snapshots, one warning and 97.09% coverage
+using the following command.
+
+```sh
+.venv-coverage/bin/python -m slipcover --branch --xml --out coverage.xml -m pytest -v -n auto
+```
+
+This qualifies internal persistence and transport. Manager discovery and worker
+dispatch belong to 2.2.4. No live deployment, platform lock, image, publication
+or pinned adoption was exercised. Review remains pending.
+
+### Review controls on 687aa49
+
+The developer guide now shows the pure decision types, the application call and
+absent manager evidence. A broken submission reference now has a typed ledger
+error and a dedicated non-retryable `LEDGER_BROKEN_REFERENCE` refusal (exit 7).
+The operator diagnostic is a private read-only ledger query following the
+scoped mapping to its job and frozen plan. Keep the records private. The 1.3.3
+adapter can supply supplementary diagnostics when integrated. This change adds
+no logging dependency, public command or dispatch.
+
+Before the change, missing job, missing plan and foreign environment controls
+all returned `LEDGER_FAILURE` (three failures, exit 1). The independent write
+fault retained its generic failure as expected. The revised tests check the
+three broken references and unchanged ledger history. Two Syrupy snapshots
+cover every refusal and one accepted receipt, checking the actual job and
+environment identities before replacing them with placeholders.
+
+```sh
+uv run --locked pytest -q tests/test_submission*.py tests/test_ledger*.py tests/test_import_boundaries*.py --tb=short
+```
+
+All 182 tests and two snapshots passed. Ruff, ty, Pylint, Interrogate, DF12,
+Vulture and Nose passed. CodeScene scored all eight changed Python files 10.00.
+The M4 commands above now copy the snapshots alongside the tests. The first
+installed attempt inherited mode 2700 on the private directory, which correctly
+triggered the ledger permission refusal. Repeating the setup with the documented
+`chmod 00700` removed the inherited set-group-ID bit.
+
+The staged archive before this evidence update was
+`8b4073070128d70105164eaac42e47ac4189ebc8`, with package subtree
+`dcafa6b3d37a99442665c708dd69fc75287cfc76` and unchanged source lock. Wheel
+SHA-256 `797141e346e6b06fa7b5fea996df1b844361579b5b452ba92e9f89bfc7a82a01`
+passed all four M4 reservations against the two pinned consumers, replay,
+changed-plan conflict and read-only recovery with the previous byte counts. All
+33 installed tests and two snapshots passed. In separate installed interpreter
+processes, appending text to the new diagnostic and changing a creation receipt
+to replay each failed its intended snapshot (exit 1). The invalid status
+control failed before serialization. Logs use
+`/tmp/khufu-223-broken-<case>.out` for `red`, `focused`, `unsafe`, `wheel`,
+`message`, `created` and `status`.
+
+### M5 completion after assessment 8127048820
+
+All nine local targets passed on `a7a2c0143c7fdd7ce7f58ad16b1640c8c266bb77`,
+tree `804e24af5bb95bf972c32841a85d2dd3c0acc969`. The suite passed 705 tests and
+seven snapshots. Logs use
+`/tmp/<target>-khufu-pr75-roadmap-2.2.3-broken-ref.out`. Its package subtree
+`dcafa6b3d37a99442665c708dd69fc75287cfc76` matches the M4 wheel above, which
+passed 33 installed tests, two snapshots and four consumer reservations. Hosted
+[CI](https://github.com/leynos/khufu/actions/runs/52148321366)
+and [Act validation](https://github.com/leynos/khufu/actions/runs/52148321288)
+both passed on that head.
+
+### Integration with the indexed ledger predecessor
+
+Merged `1902b71b3b2338d5dc040275bbb46b165bd8b6a8` into `a7a2c01` without
+committing. The staged tree before updating this evidence was
+`3aa61f39da90ea7584ff2bb577135eaa0ebbbfbb` with package subtree
+`f487ef6487c18fffe36554c219db1abbfe407f51`. The schema verifier, history
+queries and migration and artefact tests match the predecessor. The merged
+adapter creates the artefact index only on bootstrap and retains the typed
+submission reference refusal. Removing `db.execute(ARTEFACT_INDEX)` from
+`_migrate` in an isolated interpreter failed all four artefact tests (exit 1).
+The following command passed 257 tests and two snapshots on the restored
+implementation.
+
+```sh
+uv run --locked pytest -q tests/test_submission*.py tests/test_job*.py tests/test_step_intents.py \
+  tests/test_ledger*.py tests/test_import_boundaries*.py --tb=short
+```
+
+Repeated M4 on a private archive of that tree with the unchanged lock. Wheel
+SHA-256 `e98c4768127e5cea5cae52c0a0e0a87c5effbf6e057836f713e7c112022367d2`
+passed 33 installed tests, two snapshots and both operations for each pinned
+consumer. Receipt, replay and conflict sizes matched the previous run. A
+read-only observer found all four jobs queued.
+
+Repeated the leased `upgrade74.py` control in separate isolated interpreters.
+Version 1 from `d7d31c9146ec04a9878c907ead0fecd7c44f16e4` created the private
+ledger. The installed wheel migrated it to version 2. Both processes verified
+the job, two separate event references to one digest and the exact
+`artefacts_by_event(event,digest)` index order. Both exited zero. Removed the
+private installation, source and ledger. Logs use
+`/tmp/khufu-223-1902b71-<case>.out` for `index-red`, `focused`, `wheel` and
+`upgrade`. The following record covers the integrated merge.
+
+### Coverage diagnosis on 1a60ef1
+
+All nine local targets passed on `1a60ef119d729f8aecdc2a8e16db661764cb7f18`,
+including 741 tests and seven snapshots. See
+`/tmp/<target>-khufu-pr76-roadmap-2.2.3-1902b71.out`.
+[Hosted CI](https://github.com/leynos/khufu/actions/runs/52151324786) passed
+741 tests but failed the coverage comparison at 96.92% against a 97.99%
+baseline. The run exposed zero downloadable artefacts. A local reproduction
+with CPython 3.14.7 and SlipCover 1.1.0 measured 6,950 of 7,172 project lines
+outside the virtual environment. Both runs reported the pytest import rewrite
+warning. The local report identified a contender operation exercised only in a
+child process and several multiline assertion continuations in the submission
+suite.
+
+```sh
+uv run --locked --with slipcover==1.1.0 python -m slipcover --branch --xml --out build/coverage.xml -m pytest -v -n 1
+uv run --locked --with slipcover==1.1.0 python -m slipcover --branch --xml --out build/coverage-223-focus.xml \
+  -m pytest -q -n 1 tests/test_submission*.py --tb=short
+```
+
+The revised controls require one fresh scoped read after a unique collision and
+cover both a matching and a different frozen plan. They check the pending job
+identity before rollback, compare every generated job's environment and plan
+with the model, and verify the winning key in SQLite. An environment submission
+now contends with a live writer after the run operation commits. It must refuse
+while busy, create an independent job after release and replay without further
+writes. The two-process checks remain in place.
+
+Two isolated mutations each exited 1. Substituting the original plan on the
+reread failed the changed-plan assertion. Substituting the run scope for the
+environment retry returned a replay instead of a new job. On the unchanged
+implementation, the focused command passed 35 tests and two snapshots. For the
+four submission test modules plus `tests/submission_contender.py`, the original
+report measured 534 of 556 lines and the focused report measured 579 of 583. No
+threshold, instrumentation or production code changed. Ruff, ty, Pylint,
+Interrogate, DF12, Vulture and Nose passed. CodeScene scored the four changed
+modules 10.00.
+
+M4 repeated on staged tree `2346a3496072a4185329475b13e17ff4e90a317b` with the
+same package subtree and wheel digest as the predecessor integration. All four
+consumer operations, replay and refusal controls, read-only recovery and 35
+installed tests with two snapshots passed. Removed the private build. Logs use
+`/tmp/khufu-223-coverage-<case>.out` for `collision`, `environment`, `focused`
+and `wheel`. The integrated results follow.
+
+### Integrated coverage repair results
+
+PR #75 head `8d7e155b567b67969503099689dba7f3156bb3aa` has local gate tree
+`4d913e709526baba0eca5b292ea7cdbc1ff2fa4a`. All nine Make targets exited zero
+in sequence. Logs use `/tmp/<target>-khufu-roadmap-2.2.3-coverage-repair.out`
+for `fmt`, `check-fmt`, `typecheck`, `lint`, `test`, `test-workflow-contracts`,
+`audit`, `markdownlint` and `nixie`. Pytest passed 743 tests and seven
+snapshots in 51.92 seconds with one worker. The audit excluded the unpublished
+package `khufu-cli` 0.1.0.
+
+The full SlipCover command above passed 743 tests with one warning. See
+`/tmp/slipcover-khufu-roadmap-2.2.3-coverage-repair.out`. Counting lines outside
+`.venv` in `build/coverage.xml` gives 6,997 of 7,199 project lines. The totals
+are 5,134 of 5,289 in `tests`, 1,798 of 1,844 in `khufu` and 65 of 66 in
+`scripts`.
+
+GitHub tested merge `cf824d1c82dd1d1e4e2603ec46382d2cde6e49ad` into
+`11f39d223c49a4fa734d5de91efe4755a626a594`. This base differs from the assessed
+`1902b71` only in the 2.2.2 ExecPlan.
+[CI](https://github.com/leynos/khufu/actions/runs/52152988362) passed 743 tests
+with seven snapshots, one warning and 97.18% coverage. Its separate workflow
+suite passed 84 cases.
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52152988309)
+passed 743 tests and seven snapshots. Refresh the developer documentation check
+and formal review before merging.

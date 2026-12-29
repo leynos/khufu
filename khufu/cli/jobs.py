@@ -9,7 +9,7 @@ import dataclasses as dc
 import re
 import typing as typ
 
-from khufu.application.job_controls import observe
+from khufu.application.job_controls import SYSTEM_CLOCK, observe
 from khufu.cli.paging import NamePage
 from khufu.domain.jobs import State
 from khufu.schemas.bounds import list_window
@@ -178,7 +178,7 @@ def get(
     waiting = bool(request.values.get("wait")) or timeout is not None
     while True:
         seconds = timeout if timeout is not None else (30.0 if waiting else None)
-        current = observe(store, job.job, wait=seconds)
+        current = observe(store, job.job, wait=seconds, clock=SYSTEM_CLOCK)
         if current is not None:
             return _observed(store, job, current, waiting=waiting)
         if timeout is not None:

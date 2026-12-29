@@ -560,3 +560,37 @@ with Nose 0.20.0. Ruff and ty passed and CodeScene scored the chart module
 
 See `/tmp/r85-merge-<case>.out` for `red`, `green` (partial repair, failed),
 `green2`, `cs` and `focused`. Full gates and fresh hosted checks remain due.
+
+### Integrating the revised application contracts and archive recovery
+
+Integrated PR #83 `8f93b3699801cde6662fb3cb6207ce4878292251` into
+`719430cf89229452e213f1a20f498467e5f2de52`. Kept the archive recovery guidance
+before the direct Helm section. The merged lock passed
+`uv lock --check --offline`. The first focused run passed 204 tests and failed
+ten during fixture construction. The parent now rejects upward traversal in a
+chart path and requires a complete ingress binding pair.
+
+Keep the lexical traversal rejection and exercise the checkout boundary with a
+valid relative path pointing through a real symlink outside the root. The
+CmdMox assertion still requires zero Helm invocations. Supply both ingress keys
+so the four collision cases reach the override policy. Neither production
+contract required a change.
+
+The following run passed 214 tests on staged tree
+`93ad111de9b57041574777e6702253be3a11623e`. See `/tmp/r85-merge8f93b36.out` and
+`/tmp/r85-merge8f-green.out`. No cluster was contacted. Full integration gates
+and hosted checks remain outstanding.
+
+```sh
+.venv/bin/pytest -q --tb=line tests/test_helm_deployment.py tests/test_chart_bindings.py \
+  tests/test_release_ownership.py tests/test_runtime_wheels.py tests/test_import_boundaries.py \
+  tests/test_archive_recovery.py tests/test_image_receipts.py tests/test_image_recovery.py
+```
+
+The nine local gates passed with 1,720 tests and ten snapshots on the `8f93b36`
+integration. Hosted coverage on that parent revealed a child interpreter
+failure. Replaying the same chart changes on `7d547e6` preserved the complete
+binary patch relative to the parent. Only the archive test and its plan changed
+between the two integration trees. Repeat the nine gates before publication.
+The ledger adapter files match the indexed v6 image predecessor `8812501`. No
+v7 layout is introduced here.

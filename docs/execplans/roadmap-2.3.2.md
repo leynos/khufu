@@ -780,3 +780,175 @@ export/cancellation cleanup. It supersedes the earlier local-image availability
 statement while preserving the live-target and driver limitations. M1 and M5
 remain blocked, and M2–M4 still require authenticated dispatch and durable
 recovery integration.
+
+### M4 implementation on 29 December 2026
+
+At `ea7666e` with image parent `958489e`, CodeGraph confirmed that schema v6
+already supports a job-owned step, typed cleanup intent, observation and
+event-linked artefacts. No schema migration is necessary. For each job and
+image attempt use a distinct cleanup step and a non-replayable intent. Its
+inputs commit to the verified worker invocation, parent device and inode, path
+and image ID. Its observer commits to the file device, inode and fresh creation
+marker. An artefact binds measured export bytes to this event. Separate
+conflict evidence retains the pending intent without replacing the primary
+failure. A successful cleanup observation confirms absence. The existing
+unresolved-effect guard prevents premature pruning.
+
+A spawned worker dies before publication, before the intent, during a write,
+after a measured export or after unlink. Each child must reach its deliberate
+exit code. The parent reopens SQLite twice to check ownership, final absence
+and no replay. Controls replace the inode, change its marker without changing
+the inode, substitute a symlink, withhold manager evidence, cancel during a
+failed unlink and present a stale invocation. The ordinary resume control
+failed first because the job became indeterminate. It now remains reconciling
+for targeted recovery under the environment mutation lock.
+
+The following focused run passed 167 cases in 10.42 seconds with private
+temporary and Hypothesis directories after an earlier generated-tree deadline
+failure. The deadline was unchanged. Scoped Ruff, ty, Pylint, DF12, duplication
+and the staged CodeScene check passed.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_archive_recovery.py tests/test_job_recovery.py \
+  tests/test_import_boundaries.py tests/test_image_archive.py tests/test_image_receipts.py \
+  tests/test_job_controls.py --tb=short
+```
+
+This verifies the internal supervised boundary using actual process exits,
+controlled service observations and a supplied frozen reservation. It does not
+prove automatic reconstruction of that reservation, installed worker dispatch,
+service loss on a live cluster or authenticated node import. The mutation lock
+serializes cooperating workers. The filesystem checks do not guarantee atomic
+conditional unlink against a malicious same-user writer. Retain the integrated
+worker, host and live acceptance obligations.
+
+### Installed archive qualification and concrete adapter control
+
+Staged tree `469a462c518fa7dea5c22c71c59dbb6b939c3b07` contained package
+`87dda89ef03644becc0f26dd27a2d34b9b2520ba`. Its `uv.lock` SHA-256 was
+`65a4c6911c4999157429f1c8998a3e38ceb38e03061ea5f48eafcc98bea9f059`. The wheel
+SHA-256 was `a71796a5cf306c08b9599e354c189907af1deb0de14a46aba07e28663bfe3886`.
+All 82 package files matched source, wheel and installed bytes on CPython
+3.14.7. From the leased `wheel83-469a462c` area, the following commands built
+the wheel and ran 71 tests outside the source tree in 8.01 seconds.
+
+```sh
+cd src
+uv build --wheel --no-sources --out-dir ../wheel
+UV_PROJECT_ENVIRONMENT=../env uv sync --locked --no-install-project
+uv pip install --python ../env/bin/python --no-deps ../wheel/*.whl
+cd ../run
+../env/bin/python -I verify.py
+../env/bin/python -m pytest -q tests/test_archive_recovery.py tests/test_image_archive.py \
+  tests/test_image_receipts.py tests/test_job_recovery.py --tb=short
+```
+
+The same installed package ran two warm builds and exports with rootless Podman
+5.8.2 and restricted systemd user services. Each build checked the actual
+invocation and the source fingerprint. Each export used `managed` and verified
+the measured platform config against the built image identity. The retained
+receipt has SHA-256
+`25c765820d0e8029f50844657d62060a5d5a90eb8366e1db4d629fca10f198d5`.
+
+- Episodic `93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c` built image
+  `sha256:5f07476edf87cc59d68c461389ff03194e3bbea0f09d1205e95dfa4312deef83`.
+  The 116,431,360-byte archive had SHA-256
+  `90c98b860ee45d6bd374cb5e1ac5f8831f1ca59f0ead7d9e407a8acfb2e7cdae`.
+- Ghillie `fcd348bb52c7dd934aeca7973ce43e4a443657ae` built image
+  `sha256:d16ae889d14b1aee27446200eb8715a6117882cfac20aa5af00da56fb29a8f21`.
+  The 66,342,912-byte archive had SHA-256
+  `78618ab4b97712ea78d139cad2317d7b175b6834e4d5be085d0510b75b077c06`.
+
+Both services exited zero. Independent readers reopened the cleanup outcome and
+export evidence. Both owned tags, stages and archives were absent and the four
+base image digests were unchanged. Process-loss tests used controlled
+observations. Live worker loss, installed CLI dispatch, cold builds,
+authenticated node import, application operations and cluster teardown remain
+unqualified. No platform lock or release was promoted.
+
+Skylos reported the concrete `Archive.publish` and `Archive.resolve` methods as
+unused behind the transfer protocol. The new adapter control passes a foreign
+invocation against the exact published file. It requires the file and pending
+intent to survive until the original owner closes the window. The same four
+suites passed 72 cases in a separate source snapshot with this control. Pinned
+Skylos and duplication checks passed without suppressions. This test and record
+leave the installed package unchanged.
+
+### Integrating image recovery and job controls
+
+Hosted run 52461901952 exposed a 409-line `application/job_controls.py` when
+integrating `535b0fbaad8c2e305aa5b0756c71a0a6be819a2b` with
+`8812501c3dc09ee799cf64a31377a865e2a3f6c2`. Tree `48125594` reproduced the
+excess. Move the pure interrupted-job outcome decision and latest-step failure
+check into `domain.jobs`. The service still selects the recorded worker result,
+rechecks history and ownership in the writer transaction, and records the
+validated transition. Unresolved effects take precedence over worker failure.
+The archive barrier still prevents generic replay.
+
+The resulting job controls file has 383 lines. All tracked Python files except
+the exempt vendored gate fit the 400-line limit. Qualifying the lifecycle store
+annotations through the supervision port module removed the integrated
+duplication finding without changing dispatch. Scoped Ruff, ty, Pylint, DF12,
+Nose and the staged CodeScene delta passed. The installed wheel receipts above
+apply to the earlier package. Repeat installed qualification on the integrated
+candidate.
+
+The integrated focused run passed 183 cases in 49.40 seconds.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_archive_recovery.py tests/test_job_recovery.py \
+  tests/test_image_recovery.py tests/test_job_controls.py tests/test_image_archive.py \
+  tests/test_import_boundaries.py tests/test_jobs_stateful.py --tb=short
+```
+
+### Coverage runner repair on 29 December 2026
+
+Hosted run 52464431764 on `8f93b36` reported 1,648 passes and 11 failures.
+Every failure occurred before the archive worker began. Starting a Python
+multiprocessing child lazily imported the frozen `runpy` module under
+SlipCover. Its loader raised `AttributeError` on `get_resource_reader`. The
+following focused command reproduced all 11 failures and two passes.
+
+```sh
+mkdir -p build
+uv run --locked --with slipcover==1.1.0 python -m slipcover --branch --xml \
+  --out build/archive.xml -m pytest -q -n 1 tests/test_archive_recovery.py --tb=short
+```
+
+The test now uses the existing real-pipe capture helper to start a fresh
+interpreter. The child reads the exact image receipt from the reopened ledger
+and verifies the frozen source and stage before entering the transfer window. A
+timeout or startup failure cannot satisfy the required process exit code. This
+reconstruction is limited to the controlled fixture with no build arguments.
+Production recovery still requires a supplied frozen reservation.
+
+The same command passed all 13 cases and emitted the existing pytest assertion
+rewrite warning for SlipCover. All 13 also passed outside the checkout against
+the installed package `dd061bd637656e4b59efb20b90001496ef3a3bd6` from the
+integrated witness. The package is unchanged. Scoped Ruff, ty, Pylint, DF12,
+Nose and CodeScene checks passed. No coverage exclusions were added. Full
+integrated coverage remains subject to the hosted run.
+
+### Coverage follow-up on the integrated image build base
+
+Run `52466338316` on `7d547e69` passed 1,659 tests but measured 96.92% against
+a 96.99% floor. Integrating `roadmap-2.3.1` at `d90ec597` brought in the
+generated recovery cases, history checks and Buildah ignore correction.
+
+Keep all five abrupt worker exits. Exercise the same worker in process to
+verify normal return, the intent-bound digest and exception unwinding at each
+boundary. Check direct recovery before ordinary resume, unsafe directory
+permissions, missing ownership and replacement immediately after removal.
+Repeated recovery must preserve the replacement and record one conflict.
+
+```sh
+uv run --locked --with slipcover==1.1.0 python -m slipcover --branch --xml \
+  --out build/arch-final.xml -m pytest -q -n 1 tests/test_archive_recovery.py \
+  tests/test_job_recovery.py tests/test_image_archive.py tests/test_image_receipts.py --tb=short
+```
+
+The focused run passed 99 tests, up from 89, with the same assertion rewrite
+warning. Across `archive_file.py`, `image_archive.py`, `archive_cleanup.py` and
+`test_archive_recovery.py`, missed lines fell from 66 of 523 to 26 of 601. This
+measurement omits unrelated modules. The full coverage gate remains pending.
+The recovery test file occupies 375 of 400 lines.

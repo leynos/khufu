@@ -131,13 +131,17 @@ def test_render(
 )
 def test_no_dispatch(preview: Preview, fault: str) -> None:
     """Require refusal before any child command on contradictory evidence."""
+    if fault == "escape":
+        with pytest.raises(ValueError, match="Invalid application requirement"):
+            dc.replace(preview.chart, path="../chart")
+        (preview.root / "escape").symlink_to(preview.root.parent)
     options = {
         "flux": dc.replace(preview, live=dc.replace(_SEEN, flux_absent=False)),
         "unknown": dc.replace(preview, record=None),
         "foreign": dc.replace(preview, executor=Digest.of(b"foreign")),
         "stale": dc.replace(preview, current=()),
         "name": dc.replace(preview, reference="--option"),
-        "escape": dc.replace(preview, chart=dc.replace(preview.chart, path="../chart")),
+        "escape": dc.replace(preview, chart=dc.replace(preview.chart, path="escape")),
     }
     with CmdMox() as mox:
         helm = mox.mock("helm").times(0)

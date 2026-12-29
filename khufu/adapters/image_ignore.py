@@ -64,7 +64,7 @@ def patterns(content: bytes) -> list[tuple[bool, str, re.Pattern[str]]]:
         For unsupported escaping or unnormalized paths.
     """
     compiled = []
-    for raw in content.decode("utf-8-sig").splitlines():
+    for raw in content.decode("utf-8-sig").split("\n"):
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
@@ -90,7 +90,16 @@ def include(relative: str, compiled: list[tuple[bool, str, re.Pattern[str]]]) ->
     -------
     bool
         True by default, including files with no matching rule.
+
+    Raises
+    ------
+    ValueError
+        If a path contains a newline.
     """
+    # Python recursive globs cross newlines that Buildah leaves unmatched.
+    if "\n" in relative:
+        msg = "Unsupported newline in build context path"
+        raise ValueError(msg)
     parts = relative.split("/")
     names = ["/".join(parts[:end]) for end in range(1, len(parts) + 1)]
     for allow, _, matcher in reversed(compiled):

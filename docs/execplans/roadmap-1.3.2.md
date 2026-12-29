@@ -189,3 +189,9 @@ without dependencies into a temporary environment under build. A fresh isolated
 interpreter must import every layer with espresso unavailable. Use a test-local
 Cuprum catalogue for the installer and Python interpreters. No production
 command builder is exposed.
+
+### Verification after the baseline landed
+
+Integrating `ea08372` into `529931e` passed the nine local Make gates with 393
+tests, including the 84 import-boundary checks in lint. Logs are at
+`/tmp/<target>-roadmap132-ea08372.out`.
