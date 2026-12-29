@@ -201,3 +201,25 @@ Formatting affected only documentation. The published tree was
 [Act Validation](https://github.com/leynos/khufu/actions/runs/52565633538)
 passed on that commit. The audit excludes the unpublished project itself.
 Repeat qualification on the landed stack.
+
+### Repository alias review 8192870127
+
+The
+[pinned Podman grammar](https://github.com/containers/podman/blob/v5.8.2/vendor/go.podman.io/image/v5/docker/reference/regexp.go)
+permits mixed-case registry labels and lowercase paths with one dot, one or
+two underscores or one or more dashes between alphanumeric components. The
+[name length limit](https://github.com/containers/podman/blob/v5.8.2/vendor/go.podman.io/image/v5/docker/reference/reference.go)
+is 255 bytes. Match these rules for repository names in the bounded SHA-256
+projection. Keep the existing canonical digest restriction. Require the exact
+frozen repository pin independently of any alias. Do not normalize case or
+broaden the set of accepted image identities.
+
+Allow up to 100 extra net Python lines for the parser and tests. Run the node
+suite before and after repair. Vary registry case and port, domain labels,
+repeated separators, mixed-case paths, name lengths 255 and 256 and the
+position of an unrelated alias. A malformed alias must reject even alongside a
+valid pin. A valid alias must not substitute for the expected pin. Keep pattern
+repetition unambiguous. Restore the former parser and require failures for both
+acceptance and rejection. Repeat installed checks, local operator probe and all
+nine gates above. Withhold publication on a changed identity or refusal
+regression.
