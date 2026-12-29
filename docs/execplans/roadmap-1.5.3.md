@@ -204,10 +204,10 @@ dependency order. A matching typed host assertion cannot make malformed values
 planable. The assertion remains caller-trusted input; downstream plan review
 and exact revision binding are the caller's responsibility.
 
-The last fully gated code revision was `8da3c6f` with 710 local tests. The
-integration with `51bd036` retains strict primitive rejection and checks the
-entire host declaration. The latest installed evidence appears under review
-8127048451 below.
+The integrated code at `364ae00` passed all nine gates with 946 tests and both
+hosted workflows. The installed probe at `91cd453` checked both pinned
+consumers. See “Repeat installed planning after integration” below for the
+wheel digest and negative controls. Requalify after #66 lands.
 
 ### Historical baseline
 
