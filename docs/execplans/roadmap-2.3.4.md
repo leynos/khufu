@@ -1,11 +1,14 @@
 # 2.3.4. Characterize Episodic with a temporary PostgreSQL fixture
 
-Status: APPROVED. This task temporarily characterizes the existing Episodic
-database bootstrap and application behaviour while the shared deployment path
-is being proved. Success is observable when an isolated test-only PostgreSQL
-fixture reproduces the consumer's actual `DATABASE_URL`, migrations, database
-readiness, and a real application operation, and the public contract cannot
-select that fixture.
+Status: PARTIAL. The source characterization, installed parser refusal and
+controlled lifecycle checks passed. Live execution remains blocked by the
+authenticated target and direct deployment prerequisites.
+
+This task temporarily characterizes the existing Episodic database bootstrap
+and application behaviour while the shared deployment path is being proved.
+Success is observable when an isolated test-only PostgreSQL fixture reproduces
+the consumer's actual `DATABASE_URL`, migrations, database readiness, and a
+real application operation, and the public contract cannot select that fixture.
 
 ## Conformance basis and dependency state
 
@@ -360,3 +363,89 @@ profile/template API operation and cleanup boundaries. It treats the harness as
 test-only and outside the wheel, records observed image identity instead of
 assuming a digest-qualified tag, and defers the platform-lock receipt until the
 3.1.1 artefact exists. It also names the future 3.3.2 removal evidence.
+
+## Independent characterization at `aecf3f9`
+
+PR #72 landed as `bf4d5c35825d6f0ea357abf00ff3b38db3ac83be` from
+`f6a83aef6fce43bbfaf2682ca236814f25a34279`. PR #85 (2.3.3) remains open at
+`44338040da5ab8fdd94d25b3b777decb8525ea96`. The current branch was planned over
+`dedf96467e6ff21a4926fc7385cf5c639db8c902`. Integrate and recheck the
+predecessor before relying on its deployment service. The private-target worker
+and authenticated live observations remain prerequisites for any real mutation.
+No host configuration or cluster resource changed.
+
+Use a clean Git archive of Episodic `93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c`
+as `SOURCE`. The original local bootstrap puts a literal password in the
+StatefulSet. The extraction consumes that rendering in private memory and moves
+the decoded password into a Secret reference before handing the result to the
+test sink. The witness verifies the original data directory, readiness timing,
+user, database, image, mount and volume. Both application and database use the
+same generated material. The sink retains one boolean. A wrong image never
+reaches it.
+
+| Source or baseline                                               | Observed behaviour                                                                                             | Check now and at 3.3.2                                                                                 |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `scripts/local_k8s/manifests.py`                                 | Service and one PostgreSQL 16 Alpine replica                                                                   | `test_pinned_bootstrap` checks the pinned renderers. Replace with CNPG readiness and binding evidence. |
+| Chart tree `ae2b349d7f34771e677d1f6d1ff7d280c2cf3c50`            | Required `episodic-local/database-url`, `/tmp` on `emptyDir`                                                   | Real Helm render and changed Secret name control. Retain the application mount and Secret reference.   |
+| `episodic/api/runtime.py` and `episodic/api/resources/health.py` | Database probe uses `SELECT 1`. Readiness reports 200 or 503.                                                  | Require nonempty successful database evidence and verify migration independently.                      |
+| 1.2.1 migration receipt                                          | Head `20261123_000019` using corrected migration revision `9692aaa32c73a0974ddef17e5ec81743c1496816`           | Missing and stale heads block the operation. Repeat migration on the real candidate remains required.  |
+| `tests/test_profile_template_api.py`                             | Both creates return 201, updates advance to revision 2, both stale writes return 409 with `revision_conflict`. | Run the real round trip with profile linkage, both paged histories and updated brief before removal.   |
+| 1.2.1 Granian smoke and object store                             | `test_granian_serves_health_endpoints` and write under `/tmp/episodic-object-store`                            | Repeat smoke and actual write on the candidate and CNPG replacement.                                   |
+
+The historical Pod manifest digest is
+`sha256:5f3dbfecb49a95c842878aee155f14fb38e3b9f76582fa749dbc79e7da0f3f49`. This
+is not a new running image receipt. The earlier witness used the corrected
+migration separately. Do not infer that the unmodified source can migrate the
+database. No platform lock or new image identity is available.
+
+### Focused verification
+
+Run the following with `SOURCE` exported from the clean archive and the locked
+CPython 3.14 environment. Use the consumer's original chart with Helm 4.1.1.
+
+```bash
+.venv/bin/pytest -q --tb=line tests/episodic_postgres_source.py tests/test_episodic_postgres*.py \
+  tests/test_public_fixture_exclusion.py tests/test_package_boundaries.py::test_installed_boundaries
+helm template episodic "$SOURCE/charts/episodic" -n episodic \
+  -f "$SOURCE/charts/episodic/values.local.yaml" --set existingSecretName=episodic-local
+```
+
+All 28 focused tests passed. Repeating the render with `probe-name` changed the
+selected Secret and retained the required key and optional flag. The five
+lifecycle states are exercised with controlled callbacks. The two refusal
+scenarios use pytest-bdd. A successful callback in these tests proves admission
+only. The live profile/template scenario, migration retry, canary scans of the
+real command and ledger, and UID-confirmed teardown remain open. The separate
+ExternalSecret witness is unchanged.
+
+`uv build --offline --wheel` produced `khufu_cli-0.1.0-py3-none-any.whl`,
+SHA-256 `d7f169736a3ec3aab121e080436ede79bacafc9bb1c983b6cc3b0d3a64539649`. The
+wheel contains neither the tests tree nor a fixture entry point. After
+`uv pip install --offline --no-deps --target` into an empty directory, an
+isolated interpreter using locked dependencies verified the imported module
+location, parsed the Episodic smoke plan and rejected `--postgres-fixture`.
+There was no console script in this wheel. This is installed parser evidence
+only. Installed CLI qualification remains open.
+
+In an isolated copy, admitting the `fixture` contract field failed the
+rejection assertion. Bypassing the head comparison invoked the operation, and
+bypassing the UID comparison invoked removal. Each mutation failed the intended
+test independently. Logs are `/tmp/234-negative.out` and `/tmp/234-unit.out`.
+Ruff, ty, Pylint, DF12 lint and Nose passed. Full gates and integrated
+qualification remain pending.
+
+### Integration with 2.3.3
+
+Saved recovery tree `fe5daa92cf56569aeb78e1cbc2688f0cd4476ae0` and replayed the
+scoped changes over the no-commit merge of `4433804`. Verified the fixture and
+tests byte for byte and appended the removal notes to the predecessor guide.
+Before this evidence update the integrated tree was
+`9c9fc17224ab042ccf490a15db317822ded4bf1b`. The two additional test modules
+`tests/test_chart_bindings.py` and `tests/test_release_ownership.py` brought
+the focused run to 52 passing tests. DF12 lint and Nose passed again.
+
+The integrated wheel supersedes the earlier packaging receipt. Its SHA-256 is
+`22e7c4c9ca6ae146ff9494bfcc58a2845337a6262629c55d3d86438f4549a356`. The
+isolated installed registry accepted the smoke plan and refused the fixture
+selector again. The test tree and fixture modules were absent. This integration
+does not qualify the live deployment path.
