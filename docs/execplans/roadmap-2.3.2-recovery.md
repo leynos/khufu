@@ -1,6 +1,6 @@
 # 2.3.2. Require supervised ownership for archive publication and recovery
 
-Status: Approved for implementation after integration review.
+Status: In progress after integration review.
 
 Branch: `roadmap-2.3.2-recovery`
 
@@ -68,10 +68,10 @@ runtime extension is needed.
 
 ## Milestones and plateaus
 
-- [ ] Reproduce the missing check on private SQLite storage. Compare a
+- [x] Reproduce the missing check on private SQLite storage. Compare a
   migrated job with unknown mode and a foreground job against the same
   supervised history. Capture calls and reopen storage for each comparison.
-- [ ] Enforce ownership before observation, before acquiring the mutation
+- [x] Enforce ownership before observation, before acquiring the mutation
   lock, on entry under lock and before journal writes. Preserve existing
   transition errors for rejected claims and a negative result for ineligible
   recovery. Confirm stale observations cannot authorize publication.
@@ -127,7 +127,7 @@ their evidence is recorded.
 ## Progress
 
 - [x] Reconcile the candidate call paths and distinguish mode from invocation.
-- [ ] Execute the controls and record the results.
+- [x] Execute the controls and record the results.
 
 ## Surprises and discoveries
 
@@ -136,9 +136,71 @@ lifecycle gate alone cannot protect separate archive entry points.
 
 ## Decision log
 
-Keep a single policy for supervised ownership. Preserve the existing
-application, port and adapter direction.
+Move the lifecycle predicate into `job_controls.is_supervised`. Lifecycle
+already depends on job controls. Reversing this dependency to import lifecycle
+would introduce a cycle. The shared claim is used only by supervised workers in
+creation, target dispatch, image building and archive transfer. Keep the
+separate target check. The image fixtures already call `enqueue_supervised`, so
+no backfill or change to migrated rows is necessary.
+
+A lost worker cannot supply a running claim. Check the mode separately around
+manager observation and again in the locked writer before starting recovery.
+Keep the journal check inside every transaction, including completion after a
+primary transfer error. The adapter already preserves the original exception
+when it cannot acknowledge release.
 
 ## Outcomes and retrospective
 
-Pending focused, installed, gate and hosted evidence.
+### Supervised ownership checks on 29 December 2026
+
+At `5c8a4e2` the first private SQLite control reached unauthorized publication
+after deletion of the mode row. The focused command exited 1. The invocation,
+receipt and job were otherwise unchanged.
+
+CodeScene flagged the first implementation for complexity. Group the control
+row check with the running-state query and extract the locked recovery
+transaction into `_begin_recovery`. Keep external descriptor work outside that
+transaction. The staged runtime at `62f6927246574e5c1224de221b65f1edb433bf35`
+passed scoped Ruff, ty, Pylint and the CodeScene delta. The following
+regression selection passed all 376 cases with exit 0. The archive mode file
+was being tested separately.
+
+```sh
+uv run --locked pytest -q $(git ls-files 'tests/test_archive*.py' | grep -v 'test_archive_mode.py') \
+  tests/test_job_controls.py tests/test_target_worker.py tests/test_target_refusal*.py \
+  tests/test_creation_readiness.py tests/test_image_{receipts,recovery}.py tests/test_foreground*.py --tb=short
+```
+
+Installed, repository and hosted qualification remain open.
+
+### Independent guard mutations
+
+The archive mode suite passed all 19 cases on the worktree and after restoring
+the isolated export `c091fba2`. Both used test blob
+`7525a886a7f4e4e1567bfedefc17d88850d2712a`. Run the first verification command
+above after removing one guard at a time. Each mutation exited 1.
+
+- Removing the claim check allowed four unauthorized publications.
+- Removing the journal check let reservation, evidence and completion proceed
+  and falsely settled cleanup during an exception. Four cases failed.
+- Omitting the check before inspection caused two unexpected manager reads.
+- Omitting the check after observation caused two unexpected lock attempts.
+- Omitting the locked check let a transition error escape in two cases that
+  required a negative recovery result.
+
+The staged CodeScene delta passed. A scoped Nose 0.20.0 check covering the four
+application files and eight archive test files found no duplication families on
+the default surface. The increment uses 261 net Python lines, 21 guide lines
+and seven non-plan files.
+
+### Integrating existing diagnostics
+
+The initial installed export passed 395 focused cases. The full suite exposed
+three failures and the duplication gate identified five test families. Checking
+mode in `require_claim` masked the two creation reconstruction errors. Move
+that check to `verified_job` so the effect window still checks mode twice and
+reconstruction retains its specific ledger reference error. Preserve the target
+worker's independent mode check. Seed the replacement test with a supervised
+submission so it reaches both lookups. Keep legacy fixtures for tests of
+missing authority. All 77 focused cases passed after the change. Consolidate
+the archive test setup and repeat installed checks.

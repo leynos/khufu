@@ -13,6 +13,7 @@ from khufu.application.job_controls import (
     SYSTEM_CLOCK,
     Clock,
     Observers,
+    is_supervised,
     reconcile,
     settled,
 )
@@ -21,7 +22,6 @@ from khufu.domain import supervision as svc
 from khufu.domain.job_transitions import transition
 from khufu.domain.jobs import Phase, Run, State
 from khufu.domain.ledger import Digest, Idempotency, Job, Plan
-from khufu.domain.submission import Mode
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -121,17 +121,6 @@ class CancellationOptions(typ.TypedDict, total=False):
     clock: Clock
 
 
-def _managed(store: ControlStore, job: Digest) -> bool:
-    """Authorize systemd observations only for explicitly supervised jobs.
-
-    Returns
-    -------
-    bool
-        False for legacy records even if a worker receipt survives.
-    """
-    return store.execution_mode(job) is Mode.SUPERVISED
-
-
 def cancel(
     store: ControlStore,
     job: Digest,
@@ -149,7 +138,7 @@ def cancel(
         run = recover(store, job)
         if run.state not in {State.QUEUED, State.RUNNING}:
             return run.state
-        if not _managed(store, job):
+        if not is_supervised(store, job):
             return run.state
         owner = store.worker(job)
         store.request_cancel(job)
@@ -201,7 +190,7 @@ def resume(
         The current state or a reconciliation barrier. No effect is replayed.
     """
     job = expected.job
-    if not _managed(store, job):
+    if not is_supervised(store, job):
         _verify_resume(store, expected)
         return recover(store, job).state
     owner = store.worker(job)
@@ -253,7 +242,7 @@ def inspect_ownership(
     Inspection
         A missing unit rules out an orphan only for a supervised job.
     """
-    if not _managed(store, job):
+    if not is_supervised(store, job):
         return Inspection.NOT_SUPERVISED
     owner = store.worker(job) or svc.Worker(svc.Attempt(job))
     seen = inspect(owner.attempt)
@@ -273,7 +262,7 @@ def prune(store: RetentionStore, job: Digest) -> bool:
         True only if this request discarded completed history.
     """
     with store.transaction():
-        if not _managed(store, job) or store.control(job) == "pruned":
+        if not is_supervised(store, job) or store.control(job) == "pruned":
             return False
         run = recover(store, job)
         if run.state not in _TERMINAL or unresolved(run):

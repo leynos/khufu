@@ -21,6 +21,7 @@ from khufu.domain.jobs import (
     pending_archive,
 )
 from khufu.domain.ledger import Job
+from khufu.domain.submission import Mode
 from khufu.domain.supervision import Outcome, valid_invocation
 
 if typ.TYPE_CHECKING:
@@ -79,6 +80,17 @@ def _running_job(store: ControlStore, identity: Digest) -> Job:
     return job
 
 
+def is_supervised(store: ControlStore, job: Digest) -> bool:
+    """Check the persisted mode before supervised observation or mutation.
+
+    Returns
+    -------
+    bool
+        False for legacy records even if a worker receipt survives.
+    """
+    return store.execution_mode(job) is Mode.SUPERVISED
+
+
 def require_claim(store: ControlStore, owner: Worker) -> Job:
     """Check a durable attempt within the reserved writer transaction.
 
@@ -109,9 +121,17 @@ def verified_job(store: ControlStore, owner: Worker) -> Job:
     -------
     Job
         The authorized job before or after taking the mutation lock.
+
+    Raises
+    ------
+    TransitionError
+        If the worker lacks a supervised execution record.
     """
     with store.transaction():
-        return require_claim(store, owner)
+        job = require_claim(store, owner)
+        if not is_supervised(store, job.job):
+            raise TransitionError
+        return job
 
 
 @contextlib.contextmanager

@@ -2025,6 +2025,22 @@ connect this application service to the existing ledger and filesystem. Reuse
 them only for the single-use image archive. The adapter owns descriptors and
 names. The service owns job history, lock admission and worker checks.
 
+Reuse `job_controls.is_supervised` for lifecycle and worker ownership checks. A
+matching service invocation alone cannot authorize an effect. The shared
+`verified_job` guard verifies the persisted mode in the writer transaction. The
+mutation guard checks that claim before waiting for the environment lock and
+again under the lock. Creation, target verification, image builds and archive
+publication use the same boundary. A foreground operation would need its own
+execution contract.
+
+Archive recovery checks the mode before manager inspection, after observing
+loss and inside the locked writer transaction. A missing mode or a foreground
+record makes recovery return false even for a committed replay. Malformed mode
+data is a ledger error. Journal reservation, evidence and completion each
+recheck supervised ownership in their own transaction. If ownership changes
+before completion, keep the cleanup intent unresolved. Worker loss alone cannot
+establish that all readers released the descriptor.
+
 The private directory must support anonymous temporary files and user extended
 attributes. Missing support refuses the operation before export. The ledger
 stores commitments to ownership and content, never the private path or marker.

@@ -561,6 +561,11 @@ planned but not yet available (roadmap task 5.1.2). When it ships, it will
 record foreground execution in the job and report, never claim detached
 durability, and mark the job interrupted when its process is lost.
 
+Supervised image transfer and recovery require a job explicitly recorded as
+supervised. A retained worker entry cannot authorize an older job with an
+unknown execution mode. If ownership cannot be confirmed, a pending archive
+cleanup stays unresolved. Do not infer successful cleanup from service exit.
+
 ## Reports and evidence
 
 `khufu report get` returns the structured check report and artefact references.
