@@ -519,6 +519,16 @@ reading from the shared doctor decoder. Missing version evidence blocks
 admission and revalidation. Build metadata is permitted, while a pre-release
 sharing the numeric core cannot satisfy a pin.
 
+The internal `khufu.application.creation_job.request` binds the environment
+digest, frozen configuration and platform to the existing submission scope. Use
+`creation_job.execute` only after a supervised worker wins the claim. Under the
+environment lock it checks the worker and submission, commits a single
+deployment intent, and awaits the bound command. The ledger records a digest of
+the exit status as an ambiguous observation. A missing reply leaves the
+original intent unresolved. Recover through `lifecycle.resume` without
+repeating the command. Neither path establishes ownership. The public command
+remains unavailable pending authenticated verification and safe cleanup.
+
 Use `khufu.domain.bootstrap.confirm_agreement` only for fresh creation. Its
 typed inputs carry public observations. The adapter must independently prove
 prior absence, attribute a full container ID to the committed creation intent

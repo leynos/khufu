@@ -235,11 +235,13 @@ inference, and preservation of the first outcome. Keep this milestone inside
 the updated eight-file/900-line/100-guide-and-fixture allocation. It does not
 claim authenticated readiness or positive host qualification.
 
-The EP-M2a focused command uses the existing creation suites, with assertions
-added there rather than guessed new module paths:
+The existing creation module already has 388 lines. Keep process recovery in a
+separate test module to stay within the 400-line limit. Run it alongside the
+existing creation suites using the locked virtual environment.
 
 ```sh
-uv run --locked pytest -q tests/test_environment_create.py tests/test_environment_create_bdd.py
+.venv/bin/python -m pytest -q tests/test_creation_recovery.py tests/test_environment_create*.py \
+  tests/test_bootstrap.py tests/test_creation_host.py --tb=short
 ```
 
 Record the exact integrated tree, job/ledger contract symbols, base commit,
@@ -855,3 +857,164 @@ Python lines. CodeGraph confirmed that submission reserves the job and that the
 supervisor claim moves it from queued to running before any creation intent.
 The controlled worker must not convert an unverified child result into a
 successful environment.
+
+### EP-M2a controlled recovery evidence
+
+The implementation on planning checkpoint `21191d0` uses joined base `e0aee15`
+above. Before this evidence update the staged implementation and guide tree was
+`39f3a968d0687708cd47579ee65bfc3dbb702537`. The two Python files add 380 lines
+and the guide adds ten. No migration is needed. `submission.submit` scopes the
+frozen creation plan and key. After `supervision.claim`, the mutation lock
+protects one `jobs.Intent` written through `record_change` and `Ledger.record`.
+Even a zero exit yields only an ambiguous observation. A missing reply cannot
+establish absence.
+
+The EP-M2a focused command passed 181 tests. Spawned workers exited before
+submission, while queued, after claim, after intent commit, after invocation,
+during the uncommitted observation, and after either committed exit status. The
+parent reopened the ledger, repeated submission and checked recovery via
+`supervision.finalize` and `lifecycle.resume` for claimed jobs. The external
+counter remained zero before invocation and one afterwards. Removing the intent
+write in an isolated copy failed `test_worker_loss[after-invoke]` with zero
+attempts at the independent reader (pytest exit 1).
+
+The public command still returned `COMMAND_UNAVAILABLE` without submission,
+process launch or state creation. The worker and child were real processes with
+controlled supervision and effects. No systemd unit or cluster was created.
+Full candidate gates, authenticated readiness and cleanup remain outstanding.
+
+The pinned coverage check failed all eight worker loss cases before launch.
+SlipCover 1.1.0 could not load frozen `runpy` when multiprocessing selected
+spawn. Following the ledger writer precedent, the test now starts both the
+worker and its controlled effect as fresh Python interpreters through a
+test-only Cuprum catalogue. The two Python files now add 405 lines. The missing
+intent control still failed with worker exit 1 instead of 71. The following
+command passed all 13 cases with one pytest assertion rewrite warning for the
+already loaded coverage module.
+
+```sh
+uv run --locked --with slipcover==1.1.0 python -m slipcover --branch --xml \
+  --out build/check80.xml -m pytest -n 1 tests/test_creation_recovery.py --tb=short -q
+```
+
+## EP-M2b1 amendment: canonical identity codec
+
+Status: Approved after dependency and target review. This amendment is a
+pure-domain checkpoint within EP-M2b. It does not add DDL, persistence, target
+I/O, origin proof, cleanup, or public dispatch. M2a's worker and ledger
+integration remains the only source of durable intent and outcome.
+
+### Contract and field correspondence
+
+CodeGraph inspection of the #81 `bootstrap.Identity`, `_identity`, and
+`recheck` contracts confirms the codec must represent the complete typed
+identity consumed by the live guard. The encoded object is version 1 and has
+these exact fields:
+
+- `request`: `Creation.environment_id`, `platform_digest`, `node`, and
+  normalized `configuration`, plus the derived `fingerprint`. Decode rebuilds
+  `Creation` and verifies the supplied fingerprint equals its computed value.
+- `backend`: `uid`, `storage`, `connection`, and `local_rootless` from the
+  verified `Backend` value.
+- `container`, `image_id`, `manifest`, `endpoint`, and `marker.ca` and
+  `marker.uid`, matching the remaining `Identity` fields exactly.
+
+Do not serialize `Observation`, repository tag order, unrelated image tags, raw
+kubeconfig bytes, credentials, command streams, or ambient environment. The
+codec preserves every field that `recheck(recorded, node)` compares. Tests must
+keep `request.environment_id` and its computed fingerprint unchanged, then alter
+`container`, backend binding, image identity, endpoint, marker CA, and marker
+UID independently; the decoded identity must retain each altered value so the
+live guard rejects the corresponding fresh observation. Changing the creation
+request's platform, node pin, or normalized configuration must instead fail
+construction or fingerprint validation.
+
+The codec is domain logic only. Preserve ownership of path validation, secure
+file access, TLS, process selection, and authenticated observations in the
+existing adapters and `bootstrap`/target application path. Do not claim that
+serialization proves a created node belongs to this invocation.
+
+### Canonical and bounded representation
+
+Use a typed encoder and decoder for UTF-8 JSON with a required integer version
+field, sorted object keys, compact separators, ASCII escaping, no BOM, and no
+trailing newline. Reject duplicate keys, unknown or missing fields, non-finite
+numbers, booleans where an integer is required, wrong scalar types, unsupported
+versions, and non-canonical input bytes. Re-encoding a decoded value must
+produce the original bytes exactly. Apply a 16 KiB total encoded-size limit, an
+8 KiB configuration limit, and 512-byte limits to the node and endpoint; retain
+the stricter per-field validators already enforced by the domain constructors.
+Enforce bounds before parsing nested data and before allocating large decoded
+collections. No field may carry a secret or unbounded diagnostic.
+
+Do not choose or introduce a ledger schema in this checkpoint. The eventual
+storage owner can persist these bytes only after the actual joined migration
+base and DDL ordering have been reconciled. Until then, the codec remains an
+in-memory pure function.
+
+### Reviewable implementation checkpoint
+
+First add tests for one valid #81 identity witness, field-complete canonical
+round-trip, stable bytes, and exact refusal of malformed, oversized,
+non-canonical, unsupported-version, unknown-field, and fingerprint-mismatched
+inputs. Use bounded Hypothesis strategies for valid typed identities and
+mutations; assert generation reaches each identity field and malformed-input
+class. Include a secret canary in every string-bearing field and prove the
+codec rejects it when it violates the field contract or does not emit it in
+bytes. Do not use text redaction as a substitute for omitting secret-bearing
+fields.
+
+Then implement the smallest pure domain codec and run the focused codec tests
+with the existing #81 bootstrap suites. Add a narrow differential test that
+decodes a recorded identity, passes it through `recheck` with the original
+observation, then mutates node ID, CA, and marker UID independently while
+leaving environment ID and fingerprint unchanged; each mutation must raise
+`TargetMismatchError`. A negative control that omits each of those three fields
+from the encoded record must fail this test. No test may call Podman, kind,
+kubectl, SQLite, the filesystem, or the public dispatcher.
+
+The proof sketch is structural: for accepted typed identities, deterministic
+field ordering and scalar encodings make `encode` a single byte representation;
+strict decode followed by encode is identity on canonical accepted bytes. The
+constructor and fingerprint check ensure the request subrecord cannot claim a
+fingerprint for different creation inputs. Field-completeness tests connect the
+codec representation to the exact `Identity` fields compared by `recheck`.
+Property tests cover arbitrary bounded values and malformed byte classes;
+targeted differential tests establish that altered dynamic identity fields
+remain visible to the live guard. This proves representation fidelity, not
+creation provenance, absence of races, or safety of any effect.
+
+### Revised tolerance
+
+M2a has added 405 net Python lines. Keep this M2b1 checkpoint within three
+non-plan files and 450 net Python/test lines, with zero configuration and zero
+guide lines. Count the domain codec and its tests against the existing full
+task ceiling of 26 non-plan files and 3,000 net Python/test lines; this
+checkpoint does not enlarge that ceiling. Recount against the exact integrated
+PR 78 and PR 82 base and include M2a's measured 405 lines. Stop for lead review
+if the combined ceiling or any retained contract would be exceeded. The
+ExecPlan and this amendment do not count toward repository file or line budgets.
+
+### Evidence basis
+
+The field map was checked through CodeGraph on the indexed #81 candidate
+`81-227d77d`: `khufu/domain/environment.py::Creation`,
+`khufu/domain/bootstrap.py::Identity`, `_identity`, and `recheck`. The source
+contract defines `Identity` as `request`, `backend`, `container`, `image_id`,
+`manifest`, `marker`, and `endpoint`; its guard recomputes a fresh identity
+from the recorded request, backend, and container, then requires exact value
+equality. Recheck the symbols on the actual joined candidate before
+implementation. The mapping is not evidence that #81 has landed or that its
+runtime guard has been qualified.
+
+CodeGraph confirmed the identical Creation and Identity declarations on the
+joined M2a candidate. The worker startup repair brings the measured total to
+2,409 net Python lines against `e0aee15`. Run the following before the nine
+full gates. If a control unexpectedly passes, restore the codec from the
+isolated control copy's clean source and repair the assertion. Roll back this
+checkpoint by reverting its module and tests together. There is no persisted
+state to downgrade.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_identity_codec.py tests/test_bootstrap.py
+```
