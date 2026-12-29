@@ -116,3 +116,13 @@ def test_local_mount_under_overlay(
     assert not (tmp_path / "unsupported").exists(), "Created on unsupported mount"
     (tmp_path / ".git").touch()
     require_refusal(root, "repository")
+
+
+def test_bare_repository_refusal(tmp_path: Path) -> None:
+    """Reject a bare repository ancestor before creating private storage."""
+    (tmp_path / "HEAD").touch()
+    (tmp_path / "objects").mkdir()
+    root = tmp_path / "state" / "khufu"
+    require_refusal(root, "repository")
+    assert not root.exists(), "Created a ledger directory in a bare repository"
+    assert not (root / "ledger.db").exists(), "Created a repository database"

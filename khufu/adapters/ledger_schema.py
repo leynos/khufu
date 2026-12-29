@@ -87,6 +87,7 @@ TABLES: dict[type[model.Record], _Table] = {
 
 
 CURRENT_VERSION = 4
+ARTEFACT_INDEX = "CREATE INDEX artefacts_by_event ON artefacts(event,digest)"
 HISTORY_VERSION = 2
 WORKERS = (
     "CREATE TABLE workers (job BLOB NOT NULL REFERENCES jobs,"
@@ -120,6 +121,8 @@ def verify(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
         for row in db.execute("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL")
     }
     expected = set(map(_Table.ddl, TABLES.values())) if version else set()
+    if version:
+        expected.add(ARTEFACT_INDEX)
     if version >= HISTORY_VERSION:
         expected.update(extension)
     if version >= WORKER_VERSION:

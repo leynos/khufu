@@ -683,3 +683,33 @@ and recorded successful exit zero with event
 replacement service `71eceb7c08bf4bc7bb69e711e2349d94` exercised rejection of
 empty and conflicting identities. Combined lingering-warning verification and
 fresh full gates remain outstanding.
+
+### Integrating the updated submission and command base
+
+The lead approved raising the 2,450 net Python line ceiling to 2,455 to retain
+the paired orphan race controls for missing and existing worker intents. The
+staged comparison against `63a4e8ec25a415046165f6ca6c14970b695571ec` uses 2,455
+net Python lines. The first run exposed a missing artefact index import. The
+next run caught a version 2 expectation on failed creation. The rollback
+control now requires the exact version 4 error and an empty database. Versions
+1 through 4 require the original event index. The version 2 history and later
+worker migrations remain additive.
+
+Tree `0c5f3ae9bd2a36422701b6168bf84dbd79a10259` passed focused Ruff and ty
+checks, 191 tests and both consumer snapshots with the following test command.
+
+```sh
+uv run --locked pytest -q -x tests/test_supervision*.py tests/test_worker_supervision.py \
+  tests/test_systemd_commands.py tests/test_ledger*.py tests/test_job_migration.py tests/test_submission*.py
+```
+
+The offline installed witness above used `build/supervision-63a4e8e`, CPython
+3.14.7 and wheel SHA-256
+`6945d60d3f4d1ebb48a2403e87e19b87beb185ba3e2b492c562d07909131d68f`. Invocation
+`453e57da1f3d40f598b86b90fcf8ea19` survived observer exit by signal
+15. Finalizer event `a03adbc5c5bc400598393e2cc8f1d82f` recorded success and
+exit zero. The service was collected. The replacement probe rejected empty and
+conflicting identities for invocation `a09501e29e0c4386a773890ba333d86f`. The
+scratch directory was removed. All 22 replay and worker tests passed against
+the isolated installation. Full gates and the combined PR 78 warning witness
+remain outstanding.

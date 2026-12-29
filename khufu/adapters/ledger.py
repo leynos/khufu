@@ -6,7 +6,6 @@ verify a read-only connection and never enter a write transaction.
 """
 
 import contextlib
-import itertools
 import secrets
 import sqlite3
 import typing as typ
@@ -15,6 +14,7 @@ from khufu.adapters import job_history
 from khufu.adapters.ledger_location import prepare
 from khufu.adapters.ledger_reader import SQLiteReader
 from khufu.adapters.ledger_schema import (
+    ARTEFACT_INDEX,
     CURRENT_VERSION,
     HISTORY_VERSION,
     TABLES,
@@ -123,7 +123,7 @@ class _Store(SQLiteReader, Ledger):
 
         Raises
         ------
-        LedgerError
+        LedgerReferenceError
             If storage cannot substantiate the mapping.
         """
         env = request.plan.environment
@@ -133,10 +133,10 @@ class _Store(SQLiteReader, Ledger):
         job = self.lookup(model.Job, key.job)
         message = "broken submission reference"
         if job is None or job.environment != env:
-            raise model.LedgerError(message)
+            raise model.LedgerReferenceError(message)
         plan = self.lookup(model.Plan, job.plan, env)
         if plan is None:
-            raise model.LedgerError(message)
+            raise model.LedgerReferenceError(message)
         return job, plan
 
     @staticmethod
@@ -280,14 +280,16 @@ def _migrate(db: sqlite3.Connection, extension: tuple[str, ...]) -> None:
     current = verify(db, extension)
     if current == CURRENT_VERSION:
         return
-    initial = () if current else (table.ddl() for table in TABLES.values())
-    for statement in itertools.chain(
-        initial,
-        extension if current < HISTORY_VERSION else (),
-        (WORKERS,) if current < WORKER_VERSION else (),
-        (WORKER_EVENTS,),
-    ):
-        db.execute(statement)
+    if not current:
+        for table in TABLES.values():
+            db.execute(table.ddl())
+        db.execute(ARTEFACT_INDEX)
+    if current < HISTORY_VERSION:
+        for statement in extension:
+            db.execute(statement)
+    if current < WORKER_VERSION:
+        db.execute(WORKERS)
+    db.execute(WORKER_EVENTS)
     db.execute(f"PRAGMA user_version={CURRENT_VERSION}")
 
 
