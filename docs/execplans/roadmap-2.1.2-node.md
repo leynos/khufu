@@ -240,3 +240,29 @@ skips. The operator procedure above inspected
 matched all five fields, removed the stopped container and verified absence.
 The removed ID failed without an image lookup. Receipt SHA-256
 `05adb70b495bf6fca2ffb827759d2a74a3695d07d497394df8354c476e1d45ad`.
+
+### Repository alias verification
+
+The following sequential commands each exited 0 on the candidate with index tree
+`a57f3803d3c9cde2739f3eca69ee8c83d72991ba`. The test suite passed 2,782 cases
+and 11 snapshots with one worker.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+PYTEST_XDIST_WORKERS=1 make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+Formatting affected only documentation. The published tree was
+`a57f3803d3c9cde2739f3eca69ee8c83d72991ba` at
+`609e174d07bd9c4941dc119df7fec27682cfcb57`. Both
+[CI](https://github.com/leynos/khufu/actions/runs/52570964675) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52570964813)
+passed on that commit. The audit excludes the unpublished project itself.
+Repeat qualification on the landed stack.
