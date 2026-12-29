@@ -396,3 +396,13 @@ fresh CPython 3.14.7 installation of wheel SHA-256
 `3435f772c181293a096bb1f2917a6434fb748c1aa8c240adb1e5ea4bb236adbd`. The import
 resolved from the isolated environment's site-packages. This qualifies the
 explicit handover with controlled observations only.
+
+The isolated wheel check on tree `05fd0f41` reported the following interpreter
+and import origin relative to the lease root
+`$HOME/.lody/repos/github---leynos---khufu/bare.git.scratch` under
+`active/marathon-bb12e9bc/handover.gHfenvVw`:
+
+- `env/bin/python`
+- `env/lib/python3.14/site-packages/khufu/__init__.py`
+
+Both hosted workflows passed at `e5736a0`.
