@@ -381,8 +381,8 @@ illustrative.
   "command": "run.create",
   "request_id": "req_671d",
   "status": "succeeded",
-  "job_id": "job_93bd",
-  "environment_id": "env_5c9a",
+  "job_id": "job_93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd",
+  "environment_id": "env_5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a",
   "result": {
     "plan_id": "plan_7e4c",
     "report_id": "report_93bd",
@@ -469,14 +469,17 @@ assuming an operation failed because a client lost its response. An operation
 that cannot be safely replayed may end `indeterminate`. The design (§11)
 defines the state machine.
 
-Cancellation is explicit and is not rollback. For a queued job whose worker has
-not started, `jobs cancel` moves it directly to `cancelled`; if the worker
-start is unconfirmed, recovery reconciles the recorded unit name first and
-stops any worker it finds. For a running job, Khufu records the request
-durably, stops supervised subprocess groups with a bounded grace period, and
-reconciles work Kubernetes has already accepted, stopping owned test Jobs where
-necessary. Whether the environment is retained or deleted afterwards follows
-the job's cleanup policy (§14), not the cancellation itself.
+Cancellation is explicit and does not roll back completed work. A queued job
+with no reserved worker moves directly to `cancelled`. If a start request is in
+flight, a missing unit can still appear later. Khufu keeps the job queued with
+cancellation recorded. A late worker cannot claim it. Khufu only requests a
+stop for a verified invocation.
+
+For a running job, Khufu records the request durably, stops supervised
+subprocess groups with a bounded grace period, and reconciles work Kubernetes
+has already accepted, stopping owned test Jobs where necessary. Whether the
+environment is retained or deleted afterwards follows the job's cleanup policy
+(§14), not the cancellation itself.
 
 Cancelling a job is distinct from an observer timeout. `--wait-timeout` and an
 expired deadline end only the local wait; the durable worker continues unless a
@@ -794,3 +797,79 @@ metadata includes a shared `response_schema` for the success and error
 envelopes. Its result object leaves operation-specific data open. Effects
 describe what a command can do, including file delivery and cancellation of
 owned Jobs. Availability still depends on the installed handlers.
+
+### Observe and control a local job
+
+Use `khufu jobs list --json` to find complete job identifiers. The default page
+has up to 20 entries, with a maximum `--limit` of 200. To select one
+environment, pass `--environment` with the full `env_` identifier and all 64
+lowercase hexadecimal digits. Pass `next_cursor` back as `--cursor` with the
+same limit and filter. If jobs were added or pruned, restart the listing. A job
+identifier is `job_` followed by all 64 hexadecimal digits from the receipt.
+Prefixes cannot select a job.
+
+With `JOB` set to the identifier, inspect the current state or wait for a
+terminal outcome.
+
+```bash
+khufu jobs get "$JOB" --json
+khufu jobs get "$JOB" --wait --wait-timeout 60s --json
+```
+
+A plain read succeeds even for a failed job. A waiter returns 7 for a failed or
+cancelled job, 9 for a job deadline, and 10 for interrupted or indeterminate
+work. A worker lock expiry returns retryable conflict 5 (`JOB_BUSY`). The
+retryable error `WAIT_TIMEOUT` distinguishes observer expiry (also 9) from the
+terminal `JOB_TIMED_OUT` error. Ctrl+C ends the observer with exit 130. Neither
+observer expiry nor Ctrl+C cancels the worker. Use positive whole durations with
+`ms`, `s`, `m` or `h`. Supplying `--wait-timeout` implies waiting.
+
+Use `khufu jobs cancel "$JOB"` to request cancellation. An unconfirmed stop
+returns 10. Inspect the job again before deciding whether to retry.
+`khufu jobs resume "$JOB" --dry-run` shows the recovery lock budget and its
+source. An explicit `--timeout` overrides the resolved profile deadline. Lock
+contention returns retryable conflict 5. Resume checks the saved job and plan
+and enters reconciliation only after the previous worker stops or its loss is
+confirmed. A definite failure can settle as `failed`. Missing evidence or an
+unavailable continuation leaves the result `indeterminate`. No unresolved
+application operation is replayed automatically.
+
+Use `khufu jobs prune --job "$JOB"` to remove one completed job's local detail.
+Omitting the selection or selecting active or uncertain work returns a policy
+refusal. A foreign service returns `JOB_ORPHAN` and exit 6. If Khufu cannot
+inspect the service, it retains the job and reports retryable
+`JOB_INSPECTION_UNAVAILABLE` with exit 10. Restore access to the user manager
+before retrying. Pruning keeps the submission key and shared content. It does
+not remove clusters.
+
+### Upgrade a version 4 job ledger
+
+Job selection uses a read-only connection. An existing version 4 ledger
+therefore returns `JOB_STORAGE` until a writer upgrades it. Finish any active
+jobs with the earlier installation first. Preserve a consistent backup of the
+private state directory, including SQLite side files. Use the same user and
+`XDG_STATE_HOME` as the original installation. Run the following once with the
+Python interpreter from the new Khufu installation.
+
+```bash
+python -I - <<'PYTHON'
+import os
+from pathlib import Path
+
+from khufu.adapters.ledger import ledger
+from khufu.application.ledger import ledger_directory
+
+directory = ledger_directory(os.environ, Path.home())
+if not (directory / "ledger.db").is_file():
+    raise SystemExit("Existing job ledger not found")
+with ledger(directory):
+    pass
+PYTHON
+khufu jobs list --json
+```
+
+Opening the writer installs the version 5 indexes and control rows in one
+transaction. A second open does not repeat the upgrade. If the writer refuses
+the storage or schema, preserve the original files for diagnosis. Do not edit
+the schema version manually or point an older client at the upgraded ledger.
+For rollback, restore the complete backup with all writers stopped.

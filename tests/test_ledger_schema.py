@@ -62,6 +62,7 @@ def test_schema(tmp_path: Path) -> None:
         )
         _check_history(db, tables.pop("job_history"))
         assert tables.pop("worker_events").endswith(" STRICT"), "Wrong event schema"
+        assert tables.pop("controls").endswith(" STRICT"), "Wrong control schema"
         assert tables.pop("workers").endswith(" STRICT"), "Worker type drift"
         expected_workers = [
             ("job", "BLOB", 1, None, 1, 0),
@@ -310,3 +311,36 @@ def test_schema_drift(tmp_path: Path) -> None:
     before = path.read_bytes()
     require_refusal(path.parent, "unsupported ledger schema")
     assert path.read_bytes() == before, "Schema drift was silently repaired"
+
+
+def test_control_migration(tmp_path: Path) -> None:
+    """Upgrade a v4 ledger without removing the pre-existing job identity."""
+    from tests.job_fixture import JOB, enqueue
+
+    with ledger(tmp_path) as store:
+        enqueue(store)
+    with contextlib.closing(sqlite3.connect(tmp_path / "ledger.db")) as db, db:
+        db.execute("DROP TABLE controls")
+        db.execute("PRAGMA user_version=4")
+    with ledger(tmp_path) as updated:
+        assert updated.job_ids() == (JOB,), "lost legacy job"
+        assert not updated.cancelling(JOB), "invented cancellation"
+        assert updated.control(JOB) is None, "invented control marker"
+
+
+def test_unpublished_control_shape(tmp_path: Path) -> None:
+    """An obsolete same-version development ledger must remain untouched."""
+    from tests.job_fixture import enqueue
+
+    with ledger(tmp_path) as store:
+        enqueue(store)
+    path = tmp_path / "ledger.db"
+    with contextlib.closing(sqlite3.connect(path)) as db, db:
+        db.execute("DROP TABLE controls")
+        db.execute(
+            "CREATE TABLE controls (job BLOB NOT NULL PRIMARY KEY REFERENCES jobs,"
+            " pruned INTEGER NOT NULL CHECK(pruned IN (0,1))) STRICT"
+        )
+    before = path.read_bytes()
+    require_refusal(tmp_path, "unsupported ledger schema")
+    assert path.read_bytes() == before, "Unpublished shape rewritten"

@@ -122,6 +122,8 @@ def _fixture(name: str) -> Page | Success | Failure:
     Page | Success | Failure
         An ordered source, a boundary-sized success or a large conflict.
     """
+    if name == "jobs":
+        return Page(("job_" + "a" * 64, "job_" + "b" * 64), "jobs-1")
     if name == "apps":
         return Page(("episodic", "ghillie"), "apps-1")
     if name == "report":
@@ -237,6 +239,12 @@ async def _paging() -> bool:
     report = ["report", "report", "get", "report_a"]
     return all((
         await _recover(apps, "items", ["episodic"], ["ghillie"]),
+        await _recover(
+            ["jobs", "jobs", "list", "--limit", "1"],
+            "items",
+            ["job_" + "a" * 64],
+            ["job_" + "b" * 64],
+        ),
         await _recover(report, "checks", list(range(20)), [20]),
         await _boundaries(),
     ))

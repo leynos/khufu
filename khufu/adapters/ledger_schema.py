@@ -86,7 +86,7 @@ TABLES: dict[type[model.Record], _Table] = {
 }
 
 
-CURRENT_VERSION = 4
+CURRENT_VERSION = 5
 ARTEFACT_INDEX = "CREATE INDEX artefacts_by_event ON artefacts(event,digest)"
 HISTORY_VERSION = 2
 WORKERS = (
@@ -115,10 +115,14 @@ def _expected_schema(version: int, extension: tuple[str, ...]) -> set[str]:
         expected.add(ARTEFACT_INDEX)
     if version >= HISTORY_VERSION:
         expected.update(extension)
-    if version >= WORKER_VERSION:
-        expected.add(WORKERS)
-    if version == CURRENT_VERSION:
-        expected.add(WORKER_EVENTS)
+    additions = {
+        WORKER_VERSION: (WORKERS,),
+        EVENT_VERSION: (WORKER_EVENTS,),
+        CURRENT_VERSION: CONTROLS,
+    }
+    for since, declarations in additions.items():
+        if version >= since:
+            expected.update(declarations)
     return expected
 
 
@@ -159,7 +163,7 @@ def _verify_snapshot(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
         row[0]
         for row in db.execute("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL")
     }
-    supported = {0, 1, HISTORY_VERSION, WORKER_VERSION, CURRENT_VERSION}
+    supported = {0, 1, HISTORY_VERSION, WORKER_VERSION, EVENT_VERSION, CURRENT_VERSION}
     if version not in supported or actual != _expected_schema(version, extension):
         message = "unsupported ledger schema"
         raise model.LedgerError(message)
@@ -229,4 +233,17 @@ WORKER_EVENTS = (
     "CREATE TABLE worker_events (job BLOB NOT NULL,attempt INTEGER NOT NULL,"
     "event TEXT NOT NULL CHECK(length(event)=32),PRIMARY KEY(job,attempt),"
     "FOREIGN KEY(job,attempt) REFERENCES workers(job,attempt) ON DELETE CASCADE) STRICT"
+)
+
+EVENT_VERSION = 4
+CONTROLS = (
+    (
+        "CREATE TABLE controls (sequence INTEGER PRIMARY KEY,"
+        " job BLOB NOT NULL UNIQUE,environment BLOB NOT NULL,"
+        " revision BLOB NOT NULL DEFAULT(randomblob(32)) CHECK(length(revision)=32),"
+        " pruned INTEGER CHECK(pruned IN (0,1)),"
+        " FOREIGN KEY(job,environment) REFERENCES jobs(job,environment)) STRICT"
+    ),
+    "CREATE INDEX visible_jobs ON controls(job) WHERE pruned IS NOT 1",
+    "CREATE INDEX environment_jobs ON controls(environment,job) WHERE pruned IS NOT 1",
 )

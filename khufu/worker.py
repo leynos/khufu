@@ -22,10 +22,14 @@ from khufu.adapters.commands.supervision import (
 from khufu.adapters.diagnostics import Diagnostics
 from khufu.adapters.ledger import ledger
 from khufu.adapters.ledger_schema import restore_digest
+from khufu.adapters.mutation_lock import EnvironmentLocks
+from khufu.application.job_controls import mutation
 from khufu.application.supervision import Supervision, claim
 from khufu.application.worker_diagnostics import Reason, report
+from khufu.domain.jobs import TransitionError
 from khufu.domain.ledger import LedgerError
-from khufu.domain.supervision import Attempt, valid_invocation
+from khufu.domain.supervision import Attempt, Worker, valid_invocation
+from khufu.ports.mutation_lock import LockBusyError
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -163,16 +167,32 @@ def enter(*, sink: DiagnosticSink | None = None) -> bool:
         return entry.run_claim(store, UserServices(directory), attempt, identity)
 
 
-def main(*, sink: DiagnosticSink | None = None) -> int:
-    """Map the worker decision to the process exit status.
+def main(*, timeout: float = 5.0, sink: DiagnosticSink | None = None) -> int:
+    """Enter the verified mutation window, for example main(timeout=5).
 
     Returns
     -------
     int
-        Only successful finalization exits zero. A claim alone still exits 7
-        because there is no executable application operation in this slice.
+        Zero for a durable finalizer, five for contention or seven when
+        execution cannot proceed. No application operation is registered yet.
     """
-    return 0 if enter(sink=sink) and sys.argv[1] == "finalize" else 7
+    if not enter(sink=sink):
+        return 7
+    if sys.argv[1] == "finalize":
+        return 0
+    directory = Path(sys.argv[2])
+    job = restore_digest(bytes.fromhex(sys.argv[3]))
+    attempt = Attempt(job, int(sys.argv[4]))
+    owner = Worker(attempt, os.environ["INVOCATION_ID"])
+    locks = EnvironmentLocks(directory)
+    try:
+        with ledger(directory) as store, mutation(store, locks, owner, timeout=timeout):
+            # Later application operations must run inside this boundary.
+            return 7
+    except LockBusyError:
+        return 5
+    except TransitionError:
+        return 7
 
 
 def _process_exit() -> int:

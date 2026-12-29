@@ -743,8 +743,9 @@ incompatible plan rather than replanning under an approved ID.
 Recovery and deliberate deletion use:
 
 ```bash
-khufu jobs get job_93bd --wait --wait-timeout 60s --json
-khufu logs get --job job_93bd --step application-check --limit 100 --json
+JOB=job_93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd
+khufu jobs get "$JOB" --wait --wait-timeout 60s --json
+khufu logs get --job "$JOB" --step application-check --limit 100 --json
 khufu report get report_93bd --deliver file:./validation-report.json --json
 khufu environment delete env_5c9a --dry-run --json
 khufu environment delete env_5c9a --force --allow-data-loss --wait --json
@@ -800,8 +801,8 @@ illustrative.
   "command": "run.create",
   "request_id": "req_671d",
   "status": "succeeded",
-  "job_id": "job_93bd",
-  "environment_id": "env_5c9a",
+  "job_id": "job_93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd",
+  "environment_id": "env_5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a",
   "result": {
     "plan_id": "plan_7e4c",
     "report_id": "report_93bd",
@@ -1455,6 +1456,44 @@ as any interruption transition. Confirmed loss of a running service also
 interrupts the job when the finalizer is missing. A successful service exit
 does not establish application success. The existing job state machine keeps
 unresolved effects available for reconciliation.
+
+### Job control persistence and process identity
+
+Ledger schema version 5 adds one control row per job. A cancellation request
+survives a client exiting before the service manager replies. A retention
+tombstone supersedes the request and excludes the job from history and listing.
+The original job and idempotency mapping remain, preventing a repeated
+submission from starting another worker. Retention removes only job-local
+detail and artefact associations. It does not authorize removal of shared
+content or infrastructure.
+
+Job listing reads a bounded window in full job identifier order. Partial
+indexes cover visible identifiers globally and by environment. Registration and
+pruning advance a collection revision in the same writer transaction. The
+reader selects that revision and at most one extra identifier in a single
+statement. A cursor binds the last returned identifier, revision, effective
+limit and environment filter. It conveys no authority.
+
+The stop adapter verifies the recorded unit and invocation, pins the leader
+with a Linux process file descriptor, then checks the manager identity and main
+process again. Both the initial termination signal and bounded escalation
+target that descriptor. A missing or changed identity prevents signalling.
+Settlement requires a durable service result or verified loss of the same
+attempt. An unresolved effect still requires reconciliation after process exit.
+
+### Explicit retention and recovery selection
+
+A prune operation requires one complete stored job identifier. The absence of a
+retention selector authorizes no deletion. A matching terminal record also
+requires resolved effects and a stopped or denied worker. The version 5 control
+marker keeps the original submission identity available for idempotency checks
+after the detailed history is removed.
+
+Recovery acquires the environment lock before a writer transaction. The
+transaction rechecks the job and plan and binds any supplied recovery key to
+the selected job in the separate `jobs.resume` operation scope. Until an effect
+observer can establish the external outcome, the reconciliation barrier
+prevents replay and the console reports uncertainty.
 
 An inspection belongs to the attempt record and job state observed before the
 manager call. Recheck both under the writer reservation before recording loss.

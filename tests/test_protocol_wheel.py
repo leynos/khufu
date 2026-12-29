@@ -2,6 +2,7 @@
 
 import asyncio
 import io
+import json
 import os
 import shutil
 import tempfile
@@ -164,3 +165,57 @@ def test_help_oracle(fault: str) -> None:
         assert asyncio.run(probe._pipes()), "Intact help failed"
     with mock.patch.object(probe, "_child", side_effect=damaged):
         assert not asyncio.run(probe._pipes()), "Invalid output escaped the probe"
+
+
+def _require_protocol_exit(expected: int, reason: str) -> None:
+    """Require the probe status, for example zero for a valid page."""
+    assert probe.main() == expected, reason
+
+
+def test_job_page_gate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Reject a checkout or a repeated job identity across two public pages."""
+    repeated = []
+
+    def repeat_job(*args: str) -> tuple[int, str, str]:
+        """Simulate a cursor incorrectly returning the previous identity.
+
+        Returns
+        -------
+        tuple[int, str, str]
+            Original response with only the second job changed.
+        """
+        status, out, err = _local_response(*args)
+        if args[1] == "jobs" and "--cursor" in args:
+            repeated.append(args[1])
+            out = out.replace("job_" + "b" * 64, "job_" + "a" * 64)
+        return status, out, err
+
+    monkeypatch.setattr(probe.sys, "prefix", str(tmp_path))
+    monkeypatch.setattr(probe.sys, "argv", ["protocol_wheel.py"])
+    _require_protocol_exit(1, "Checkout mistaken for an installed package")
+    monkeypatch.setattr(protocol, "__file__", str(tmp_path / "protocol.py"))
+    with mock.patch.object(probe, "_child", side_effect=repeat_job):
+        _require_protocol_exit(1, "Repeated job passed qualification")
+    assert repeated == ["jobs"], "Qualification did not reach the second job page"
+
+
+def test_job_child_channels(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Check page framing and prevent a malformed request reaching the operation."""
+    monkeypatch.setattr(probe.sys, "prefix", str(tmp_path))
+    monkeypatch.setattr(protocol, "__file__", str(tmp_path / "protocol.py"))
+    child = ["protocol_wheel.py", "--child"]
+    page = ["--fixture", "jobs", "jobs", "list", "--limit", "1"]
+    monkeypatch.setattr(probe.sys, "argv", child + page)
+    _require_protocol_exit(0, "Valid job list refused")
+    out, err = capsys.readouterr()
+    assert not err, "Mixed page channels"
+    first = json.loads(out)
+    assert first["result"]["items"] == ["job_" + "a" * 64], "Wrong job page"
+    assert first["next_cursor"], "Missing continuation"
+    invalid = ["jobs", "get", "--unknown=wheel-canary"]
+    monkeypatch.setattr(probe.sys, "argv", child + invalid)
+    _require_protocol_exit(2, "Invalid selector dispatched")
+    out, err = capsys.readouterr()
+    assert probe._input_error(2, out, err), "Leaked selector or mixed channels"

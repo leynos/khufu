@@ -5,6 +5,7 @@ import re
 import typing as typ
 
 from khufu.application.jobs import recover
+from khufu.application.lifecycle import fail_start, interrupt
 from khufu.application.submission import submit
 from khufu.application.worker_diagnostics import Reason, report
 from khufu.domain.job_transitions import transition
@@ -52,9 +53,10 @@ def claim(
         run = recover(store, attempt.job)
         if run.state is not State.QUEUED:
             return False
-        store.record(attempt.job, transition(run, State.RUNNING).state, None)
+        state = State.CANCELLED if store.cancelling(attempt.job) else State.RUNNING
+        store.record(attempt.job, transition(run, state).state, None)
         store.save_worker(Worker(attempt, identity))
-    return True
+    return state is State.RUNNING
 
 
 @dc.dataclass(frozen=True, slots=True)
@@ -100,8 +102,8 @@ class Supervision:
         if isinstance(receipt, Refusal):
             return receipt
         job = receipt.job.job
-        if receipt.created:
-            _dispatch(store, host, Attempt(job), self.sink)
+        if receipt.created and not _dispatch(store, host, Attempt(job), self.sink):
+            return _observed(self.sink, Attempt(job), Verdict.UNKNOWN)
         current = store.worker(job)
         attempt = current.attempt if current else Attempt(job)
         verdict = _inspect(store, host, attempt, current)
@@ -163,29 +165,56 @@ def _bind_stop(
         return Reason.IDENTITY_MISMATCH
     if current.stop is not None:
         return None if current.stop == stop else Reason.FINALIZER_REJECTED
-    store.save_worker(dc.replace(current, stop=stop))
-    _interrupt(store, current, recover(store, current.attempt.job))
+    finished = dc.replace(current, stop=stop)
+    store.save_worker(finished)
+    interrupt(store, finished, recover(store, current.attempt.job))
     return None
+
+
+def _reserve_worker(store: WorkerStore, attempt: Attempt) -> bool:
+    """Close the cancellation race between submission and manager dispatch.
+
+    Returns
+    -------
+    bool
+        True if the job is still queued and the worker was reserved.
+    """
+    with store.transaction():
+        if recover(store, attempt.job).state is not State.QUEUED:
+            return False
+        store.save_worker(Worker(attempt))
+    return True
+
+
+def _acknowledge(store: WorkerStore, intent: Worker, receipt: Worker) -> None:
+    """Preserve any worker claim committed while the manager answered."""
+    with store.transaction():
+        if store.worker(intent.attempt.job) == intent:
+            store.save_worker(receipt)
 
 
 def _dispatch(
     store: WorkerStore, host: Supervisor, attempt: Attempt, sink: DiagnosticSink | None
-) -> None:
-    """Commit launch intent and the first authoritative response separately."""
+) -> bool:
+    """Commit launch intent and the first authoritative response separately.
+
+    Returns
+    -------
+    bool
+        False if cancellation prevented reservation.
+    """
     intent = Worker(attempt)
-    with store.transaction():
-        store.save_worker(intent)
+    if not _reserve_worker(store, attempt):
+        return False
     reply = host.start(attempt)
     if reply is Start.INVALID:
         _reject_local(store, intent)
         report(sink, attempt, Reason.LOCAL_ARGUMENT)
-        return
+        return True
     receipt = _launch_receipt(attempt, reply, sink)
-    if receipt is None:
-        return
-    with store.transaction():
-        if store.worker(attempt.job) == intent:
-            store.save_worker(receipt)
+    if receipt is not None:
+        _acknowledge(store, intent, receipt)
+    return True
 
 
 def _launch_receipt(
@@ -252,25 +281,7 @@ def _reject_local(store: WorkerStore, intent: Worker) -> None:
     job = intent.attempt.job
     with store.transaction():
         if store.worker(job) == intent:
-            _fail_start(store, intent, recover(store, job))
-
-
-def _fail_start(store: WorkerStore, current: Worker, run: Run) -> None:
-    """Commit a definite start failure through the legal queued transitions."""
-    if run.state is not State.QUEUED:
-        return
-    for target in (State.INTERRUPTED, State.RECONCILING, State.FAILED):
-        run = transition(run, target)
-        store.record(current.attempt.job, target, None)
-
-
-def _interrupt(store: WorkerStore, current: Worker, run: Run) -> None:
-    """Preserve unresolved effects, for example _interrupt(db, owner, run)."""
-    job = current.attempt.job
-    if current.denied and run.state is State.QUEUED:
-        _fail_start(store, current, run)
-    elif run.state in {State.QUEUED, State.RUNNING}:
-        store.record(job, transition(run, State.INTERRUPTED).state, None)
+            fail_start(store, intent, recover(store, job))
 
 
 def _reconcile(
@@ -295,7 +306,7 @@ def _reconcile(
         if verdict is Verdict.LIVE and run.state is not State.RUNNING:
             return Verdict.UNKNOWN
         if current.confirmed_loss(seen):
-            _interrupt(store, current, run)
+            interrupt(store, current, run)
     return verdict
 
 

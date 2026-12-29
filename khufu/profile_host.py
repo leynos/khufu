@@ -138,3 +138,14 @@ def profiles(request: Request, env: cabc.Mapping[str, str]) -> Success | Failure
             "Cannot safely access profiles.",
             fault=_cause(exc),
         )
+
+
+def effective(request: Request, env: cabc.Mapping[str, str]) -> commands.Explanation:
+    """Resolve job preferences lazily, for example after validating a job ID.
+
+    Returns
+    -------
+    commands.Explanation
+        The same profile selection used by the inspection command.
+    """
+    return commands.effective(request, _service(env), env)

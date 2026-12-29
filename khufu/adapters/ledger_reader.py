@@ -16,10 +16,15 @@ from khufu.adapters.ledger_schema import (
     restore_digest,
 )
 from khufu.domain import ledger as model
+from khufu.domain.supervision import valid_invocation
 
 if typ.TYPE_CHECKING:
     from khufu.domain.jobs import Change
     from khufu.domain.ledger import Digest
+
+
+_PAGE = 100
+_MAX_WINDOW = 201
 
 
 class SQLiteReader:
@@ -29,7 +34,7 @@ class SQLiteReader:
         """Retain the connection for this context only."""
         self._db = db
 
-    def _query(self, sql: str, values: tuple[bytes, ...]) -> list[tuple]:
+    def _query(self, sql: str, values: tuple[bytes | int | None, ...]) -> list[tuple]:
         """Translate failures while SQLite is reading the result.
 
         Returns
@@ -174,3 +179,115 @@ class SQLiteReader:
         except sqlite3.Error:
             message = "ledger unavailable"
             raise model.LedgerError(message) from None
+
+    def job_ids(
+        self, *, after: Digest | None = None, environment: Digest | None = None
+    ) -> tuple[Digest, ...]:
+        """List up to 100 identities, for example store.job_ids(after=last).
+
+        Returns
+        -------
+        tuple[Digest,...]
+            Stable keyset page without tombstones.
+        """
+        _, jobs = self.job_page(
+            bind_digest(after) if after else b"",
+            bind_digest(environment) if environment else None,
+            _PAGE,
+        )
+        return jobs
+
+    def job_page(
+        self, after: bytes, environment: bytes | None, limit: int
+    ) -> tuple[str, tuple[Digest, ...]]:
+        """Seek past a digest, for example reader.job_page(b"", None, 21).
+
+        Returns
+        -------
+        tuple[str, tuple[Digest, ...]]
+            One snapshot, including the collection revision and lookahead.
+
+        Raises
+        ------
+        LedgerError
+            For a window beyond the list limit plus one lookahead.
+        """
+        if not 1 <= limit <= _MAX_WINDOW:
+            message = "invalid job window"
+            raise model.LedgerError(message)
+        query = (
+            "SELECT (SELECT revision FROM controls ORDER BY sequence DESC LIMIT 1),job "
+            "FROM controls WHERE pruned IS NOT 1 AND job>?"
+        )
+        values: tuple[bytes, ...] = (after,)
+        if environment is not None:
+            query += " AND environment=?"
+            values += (environment,)
+        rows = self._query(query + " ORDER BY job LIMIT ?", (*values, limit))
+        revision = rows[0][0].hex() if rows else ""
+        return revision, tuple(restore_digest(row[1]) for row in rows)
+
+    def lock_conflict(self, job: Digest) -> bool:
+        """Inspect the latest invocation, for example reader.lock_conflict(job).
+
+        Returns
+        -------
+        bool
+            Whether the verified worker reported its reserved lock expiry exit.
+        """
+        rows = self._query(
+            "SELECT invocation,finalized,result,status FROM workers"
+            " WHERE job=? ORDER BY attempt DESC LIMIT 1",
+            (bind_digest(job),),
+        )
+        if not rows or rows[0][1:] != (1, "exit-code", "5"):
+            return False
+        return valid_invocation(rows[0][0] or "")
+
+    def control(self, job: Digest) -> str | None:
+        """Read a durable request, for example store.control(job).
+
+        Returns
+        -------
+        str | None
+            Pending cancellation, a retention tombstone or no request.
+
+        Raises
+        ------
+        LedgerError
+            For an unknown marker in the ledger.
+        """
+        markers = {None: None, (None,): None, (0,): "cancelling", (1,): "pruned"}
+        query = "SELECT pruned FROM controls WHERE job=?"
+        rows = self._query(query, (bind_digest(job),))
+        row = rows[0] if rows else None
+        try:
+            return markers[row]
+        except KeyError:
+            message = "invalid control marker"
+            raise model.LedgerError(message) from None
+
+    def cancelling(self, job: Digest) -> bool:
+        """Check pending cancellation, for example store.cancelling(job).
+
+        Returns
+        -------
+        bool
+            Whether a cancellation request is recorded.
+        """
+        return self.control(job) == "cancelling"
+
+    def selected(self, reference: bytes) -> Digest | None:
+        """Resolve an exact, public job reference, for example selected(raw_id).
+
+        Returns
+        -------
+        Digest | None
+            Only a stored, unpruned identity can authorize further lookup.
+        """
+        rows = self._query(
+            "SELECT j.job FROM jobs j LEFT JOIN controls c USING(job) "
+            "WHERE j.job=? AND coalesce(c.pruned,0)=0",
+            (reference,),
+        )
+        return restore_digest(rows[0][0]) if rows else None

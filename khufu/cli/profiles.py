@@ -6,13 +6,12 @@ or a page to the shared response writer so storage stays independent of
 the command transport.
 """
 
-import dataclasses as dc
 import json
 import re
 import typing as typ
 
+from khufu.cli.paging import NamePage
 from khufu.domain import profiles as model
-from khufu.schemas.bounds import Page
 from khufu.schemas.envelope import Success
 
 if typ.TYPE_CHECKING:
@@ -20,6 +19,7 @@ if typ.TYPE_CHECKING:
 
     from khufu.application.profiles import Profiles
     from khufu.cli.registry import Request
+    from khufu.schemas.bounds import Page
 
 
 def _environment(env: cabc.Mapping[str, str]) -> model.Settings:
@@ -84,23 +84,6 @@ def effective(
     return {"profile": name, "settings": settings}
 
 
-class _Names(Page):
-    """Render a terminal listing only after the shared selector bounds it."""
-
-    def result(self, items: list[object], cursor: str | None) -> Success:
-        """Show the selected names and any continuation.
-
-        Returns
-        -------
-        Success
-            The standard machine page with its public terminal summary.
-        """
-        lines = [str(name) for name in items] or ["No profiles."]
-        if cursor:
-            lines.append(f"--cursor {cursor}")
-        return dc.replace(super().result(items, cursor), summary="\n".join(lines))
-
-
 def handle(
     request: Request, profiles: Profiles, env: cabc.Mapping[str, str]
 ) -> Success | Page:
@@ -129,7 +112,9 @@ def _query(
     """
     if request.command.path[1] == "list":
         names = profiles.names()
-        return _Names(names, json.dumps(names))
+        return NamePage(
+            names, json.dumps(names), metadata=Success({}, summary="No profiles.")
+        )
     result = effective(request, profiles, env)
     return Success(dict(result), summary=json.dumps(result))
 

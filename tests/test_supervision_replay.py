@@ -10,6 +10,7 @@ import pytest
 from khufu.adapters.commands import supervision as adapter
 from khufu.adapters.ledger import ledger
 from khufu.application.jobs import advance, recover
+from khufu.application.lifecycle import cancel
 from khufu.application.submission import submit
 from khufu.application.supervision import Supervision, claim, supervise
 from khufu.domain import supervision as svc
@@ -283,3 +284,57 @@ def test_obsolete_local_failure(tmp_path: Path, change: str) -> None:
         assert store.history(attempt.job) == expected, "Stale failure changed job"
         identity = _ACTIVE.invocation if change == "receipt" else None
         assert store.worker(attempt.job) == Worker(attempt, identity), "Lost receipt"
+
+
+@pytest.mark.parametrize("reply", [svc.Start.UNCERTAIN, svc.Accepted("0" * 32)])
+def test_unverified_launch(tmp_path: Path, reply: svc.Start | svc.Accepted) -> None:
+    """Uncertain replies cannot mint a denial or a new attempt."""
+    host = _observer(mock.Mock(return_value=_ABSENT))
+    host.start.return_value = reply
+    with ledger(tmp_path) as store:
+        seed(store)
+        initial = supervise(store, host, REQUEST, MANAGER)
+        assert initial is Verdict.UNKNOWN, "Inferred denial or success"
+        attempt = host.start.call_args.args[0]
+        assert store.worker(attempt.job) == Worker(attempt), "Unverified receipt"
+        before = snapshot(tmp_path)
+        assert supervise(store, host, REQUEST, MANAGER) is Verdict.UNKNOWN, "Replay"
+        host.start.assert_called_once_with(attempt)
+        assert snapshot(tmp_path) == before, "Replay modified the intent"
+
+
+def test_cancel_during_start(tmp_path: Path) -> None:
+    """A missing unit cannot settle cancellation before the start reply."""
+    stop = mock.Mock()
+    states: list[State] = []
+
+    def start(attempt: Attempt) -> svc.Accepted:
+        """Cancel from an independent writer before returning the receipt.
+
+        Returns
+        -------
+        svc.Accepted
+            A late manager acknowledgement of the reserved attempt.
+        """
+        with ledger(tmp_path) as other:
+            assert other.worker(attempt.job) == Worker(attempt), "No reservation"
+            states.append(cancel(other, attempt.job, stop, inspect=lambda _: _ABSENT))
+            assert other.cancelling(attempt.job), "Cancellation was lost"
+        return svc.Accepted(_ACTIVE.invocation)
+
+    host = _observer(mock.Mock(return_value=_ACTIVE))
+    host.start = mock.Mock(side_effect=start)
+    with ledger(tmp_path) as store:
+        seed(store)
+        verdict = supervise(store, host, REQUEST, MANAGER)
+        host.start.assert_called_once()
+        attempt = host.start.call_args.args[0]
+        stop.assert_not_called()
+        assert states == [State.QUEUED], "Premature cancellation"
+        assert verdict is Verdict.UNKNOWN, "Start treated as settled"
+        worker = Worker(attempt, _ACTIVE.invocation)
+        assert store.worker(attempt.job) == worker, "Late receipt lost"
+        assert store.cancelling(attempt.job), "Late reply cleared cancellation"
+        assert not store.history(attempt.job), "Premature terminal transition"
+        assert not claim(store, attempt, _ACTIVE.invocation, _ACTIVE), "Claim accepted"
+        assert store.history(attempt.job) == (State.CANCELLED,), "Wrong final history"

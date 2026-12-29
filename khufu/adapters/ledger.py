@@ -6,21 +6,18 @@ verify a read-only connection and never enter a write transaction.
 """
 
 import contextlib
+import itertools
 import secrets
 import sqlite3
 import typing as typ
 
-from khufu.adapters import job_history
+from khufu.adapters import control_records, job_history, ledger_schema
 from khufu.adapters.ledger_location import prepare
 from khufu.adapters.ledger_reader import SQLiteReader
 from khufu.adapters.ledger_schema import (
     ARTEFACT_INDEX,
     CURRENT_VERSION,
-    HISTORY_VERSION,
     TABLES,
-    WORKER_EVENTS,
-    WORKER_VERSION,
-    WORKERS,
     bind_digest,
     verify,
 )
@@ -33,7 +30,6 @@ if typ.TYPE_CHECKING:
     from pathlib import Path
 
     from khufu.domain.jobs import Change
-    from khufu.domain.ledger import Digest
     from khufu.domain.submission import Request
 
 
@@ -87,7 +83,9 @@ class _Store(SQLiteReader, Ledger):
     """Provide write capability only on a writer connection."""
 
     @_writing()
-    def record(self, job: Digest, change: Change, event: Digest | None) -> None:
+    def record(
+        self, job: model.Digest, change: Change, event: model.Digest | None
+    ) -> None:
         """Append a typed change to an open writer transaction."""
         job_history.record(self._db, job, change, event)
 
@@ -140,18 +138,18 @@ class _Store(SQLiteReader, Ledger):
         return job, plan
 
     @staticmethod
-    def new_job_id() -> Digest:
+    def new_job_id() -> model.Digest:
         """Allocate a fresh identity, for example store.new_job_id().
 
         Returns
         -------
-        Digest
+        model.Digest
             Independent job identity without caller-controlled components.
         """
         return model.Digest.of(secrets.token_bytes(32))
 
     def reserve_submission(
-        self, request: Request, identity: Digest
+        self, request: Request, identity: model.Digest
     ) -> model.Job | None:
         """Store both halves of a reservation under the caller's writer lock.
 
@@ -195,7 +193,10 @@ class _Store(SQLiteReader, Ledger):
             " ".join(("INSERT INTO", table.name, f"VALUES ({placeholders})")), values
         )
 
-    def worker(self, job: Digest) -> Worker | None:
+        if isinstance(record, model.Job):
+            control_records.register(self._db, record)
+
+    def worker(self, job: model.Digest) -> Worker | None:
         """Read the newest attempt, for example store.worker(job).
 
         Returns
@@ -215,6 +216,18 @@ class _Store(SQLiteReader, Ledger):
         number, identity, denied, finalized, result, status, event = row
         stop = Stop(result, status, event) if finalized else None
         return Worker(Attempt(job, number), identity, stop, denied=bool(denied))
+
+    def request_cancel(self, job: model.Digest) -> None:
+        """Record cancellation, for example store.request_cancel(job)."""
+        control_records.request_cancel(self._db, job)
+
+    def clear_cancel(self, job: model.Digest) -> None:
+        """Clear a pending request, for example store.clear_cancel(job)."""
+        control_records.clear_cancel(self._db, job)
+
+    def discard(self, job: model.Digest) -> None:
+        """Prune selected job detail, for example store.discard(done)."""
+        control_records.discard(self._db, job)
 
     def save_worker(self, worker: Worker) -> None:
         """Store only monotonic changes, for example store.save_worker(intent).
@@ -275,26 +288,22 @@ def _configure(db: sqlite3.Connection, store: _Store) -> None:
         _migrate(db, extension)
 
 
-def _create_base(db: sqlite3.Connection) -> None:
-    """Create the version 1 tables and evidence index under the migration lock."""
-    for table in TABLES.values():
-        db.execute(table.ddl())
-    db.execute(ARTEFACT_INDEX)
-
-
 def _migrate(db: sqlite3.Connection, extension: tuple[str, ...]) -> None:
     """Recheck version under the writer lock before additive migration."""
     current = verify(db, extension)
     if current == CURRENT_VERSION:
         return
-    if not current:
-        _create_base(db)
-    if current < HISTORY_VERSION:
-        for statement in extension:
-            db.execute(statement)
-    if current < WORKER_VERSION:
-        db.execute(WORKERS)
-    db.execute(WORKER_EVENTS)
+    initial = () if current else (table.ddl() for table in TABLES.values())
+    for statement in itertools.chain(
+        initial,
+        () if current else (ARTEFACT_INDEX,),
+        extension if current < ledger_schema.HISTORY_VERSION else (),
+        (ledger_schema.WORKERS,) if current < ledger_schema.WORKER_VERSION else (),
+        (ledger_schema.WORKER_EVENTS,) if current < ledger_schema.EVENT_VERSION else (),
+        ledger_schema.CONTROLS,
+        ("INSERT INTO controls(job,environment) SELECT job,environment FROM jobs",),
+    ):
+        db.execute(statement)
     db.execute(f"PRAGMA user_version={CURRENT_VERSION}")
 
 

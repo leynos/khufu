@@ -200,6 +200,7 @@ def test_lost_finalizer(host: ManagerFixture, claimed: Attempt) -> None:
 def test_migration(host: ManagerFixture) -> None:
     """Preserve v2 rows across the additive migration and a second open."""
     with contextlib.closing(sqlite3.connect(host.path / "ledger.db")) as db:
+        db.execute("DROP TABLE controls")
         db.execute("DROP TABLE worker_events")
         db.execute("DROP TABLE workers")
         db.execute("PRAGMA user_version=2")
@@ -268,6 +269,7 @@ def test_previous_worker_schema(host: ManagerFixture, claimed: Attempt) -> None:
     """Reopen a v3 service record without inventing a finalizer event."""
     attempt = claimed
     with contextlib.closing(sqlite3.connect(host.path / "ledger.db")) as db:
+        db.execute("DROP TABLE controls")
         db.execute("DROP TABLE worker_events")
         db.execute("PRAGMA user_version=3")
     event = Stop("signal", "TERM", "b" * 32)
