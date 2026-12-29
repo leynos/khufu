@@ -14,7 +14,7 @@ from unittest import mock
 import pytest
 
 from khufu import console
-from khufu.adapters import doctor
+from khufu.adapters import doctor, host_storage
 from khufu.adapters.commands import host
 from khufu.cli.protocol import invoke
 
@@ -42,6 +42,7 @@ def _tools(root: Path) -> None:
     ("case", "expected"),
     [
         ("aligned", {"podman.started", "kind.started"}),
+        ("remote-home", {"kind.started"}),
         ("PATH", set()),
         ("CONTAINER_HOST", set()),
         ("CONTAINERS_STORAGE_CONF", set()),
@@ -60,6 +61,9 @@ def test_inherited_environment(tmp_path: Path, case: str, expected: set[str]) ->
         "HOME": str(tmp_path),
         "XDG_RUNTIME_DIR": str(tmp_path),
     }
+    if case == "remote-home":
+        env["XDG_CONFIG_HOME"] = ""
+        _configure(tmp_path / ".config", _REMOTE)
     inherited = env | ({case: str(ambient)} if case.isupper() else {})
     observe = host._observe
 
@@ -109,19 +113,56 @@ def test_inherited_environment(tmp_path: Path, case: str, expected: set[str]) ->
     assert status == 3, "Incomplete host reported success"
     assert not out.getvalue(), "Unexpected success output"
     assert "private-canary" not in err.getvalue(), "Refusal disclosed private settings"
-    message = json.loads(err.getvalue())["error"]["message"]
-    if case == "aligned":
-        assert "PODMAN_VERSION_OBSERVED" in message, "Lost the selected observation"
-    else:
-        assert "KIND_VERSION_UNAVAILABLE" in message, "Missing drift refusal"
+    _assert_admission(case, err.getvalue())
+
+
+def _assert_admission(case: str, diagnostic: str) -> None:
+    """Check the precise locality or version finding for the selected case."""
+    message = json.loads(diagnostic)["error"]["message"]
+    required = {
+        "remote-home": "PODMAN_LOCAL_UNSUPPORTED",
+        "aligned": "PODMAN_VERSION_OBSERVED",
+    }.get(case, "KIND_VERSION_UNAVAILABLE")
+    codes = {line.partition(" ")[0] for line in message.splitlines()}
+    assert required in codes, "Wrong probe admission finding"
+
+
+_REMOTE = '[engine]\nactive_service="remote"\n'
+
+
+def _configure(root: Path, settings: str) -> None:
+    """Write the selected user's engine settings beneath the XDG root."""
+    path = root / "containers" / "containers.conf"
+    path.parent.mkdir(parents=True)
+    path.write_text(settings, encoding="utf-8")
 
 
 def test_remote_configuration(tmp_path: Path) -> None:
     """Configured connections are rejected even without a remote environment."""
-    config = tmp_path / "containers"
-    config.mkdir()
-    (config / "containers.conf").write_text(
-        '[engine]\nactive_service="remote"\n', encoding="utf-8"
-    )
+    _configure(tmp_path, _REMOTE)
     remote = doctor.local_engine(tmp_path, {"XDG_CONFIG_HOME": str(tmp_path)}, ())
     assert remote is False, "Configured remote connection accepted"
+
+
+@pytest.mark.parametrize("selection", ["unset", "empty", "explicit"])
+def test_passive_config(tmp_path: Path, selection: str) -> None:
+    """Use the same root for log settings and storage override admission."""
+    explicit = tmp_path / "explicit"
+    root = explicit if selection == "explicit" else tmp_path / ".config"
+    _configure(root, '[containers]\nlog_driver="journald"')
+    env = (
+        {}
+        if selection == "unset"
+        else {"XDG_CONFIG_HOME": str(explicit) if selection == "explicit" else ""}
+    )
+    result = doctor.host_engine.observe(tmp_path, None, env, ())
+    assert result.get("LOG_DRIVER") == "journald", "User log driver lost"
+
+
+def test_empty_storage_config(tmp_path: Path) -> None:
+    """An empty selector cannot hide a user storage override."""
+    config = tmp_path / ".config" / "containers"
+    config.mkdir(parents=True)
+    (config / "storage.conf").touch()
+    local = host_storage.default_storage(tmp_path, {"XDG_CONFIG_HOME": ""}, ())
+    assert local is False, "Unexamined storage configuration admitted"

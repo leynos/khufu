@@ -1134,3 +1134,41 @@ Ruff, ty, both Pylint passes and CodeScene passed on affected modules. The
 pinned duplication check passed after sharing the test query setup. Against
 `ac1f8f1`, the change uses 3,032 net code and fixture lines, 165 documentation
 lines and 28 non-plan files. Renew full gates and host witnesses separately.
+
+### Empty configuration selector
+
+Assessment 8188590737 against `351d62a` identified a difference between the
+working directory and the effective Podman configuration root. The same lookup
+appeared in remote admission, passive engine observations and storage override
+detection. All three now use `host_storage.user_config` to resolve empty and
+absent selectors under the user's home. An explicit configuration root still
+takes precedence.
+
+Before the repair, three of twelve environment cases failed. With a warm store
+the private Podman marker appeared despite a remote home configuration. Passive
+observation missed the configured journal driver and storage admission missed
+an override. The corrected warm case launched only the kind stub and reported
+the remote refusal. Reverting each lookup independently in an isolated copy
+failed exactly its corresponding case. See `empty-red.log`, `mut5.log` and
+`focus5.log` under the same lease.
+
+The broader focused command passed 275 tests and one snapshot. Ruff, ty, both
+Pylint passes, pinned duplication and CodeScene passed. The delta against
+`ac1f8f1` uses 3,082 net code and fixture lines, 171 documentation lines and 28
+non-plan files. Renew the full gates and host witnesses separately.
+
+The first full run on `1ab28402` passed eight gates. The test gate passed 1,216
+cases but `test_digest_contract` exceeded the 200 ms Hypothesis deadline at
+309.72 ms. Replay that property with the retained examples and keep the
+deadline unchanged for the full rerun.
+
+The focused replay passed with the prior examples. All nine gates then passed on
+`ba470f0e` with 1,217 tests and eight snapshots. The isolated CPython 3.14.7
+wheel had SHA-256
+`1553ffef2289d4b3784b92d239e55289e9df7aa8fbed910333487739817e4a05`. All 45
+package members matched. Cold homes remained empty and the remote controls did
+not launch the marker, including with empty `XDG_CONFIG_HOME` and a remote home
+configuration. The warm probe verified the local rootless store and Podman
+version. Forwarding and four unloaded packet-filter modules still prevent host
+qualification. No host configuration changed. The receipt in
+`evidence/khufu-78-ba470f0e-doctor` records the observations and cleanup.

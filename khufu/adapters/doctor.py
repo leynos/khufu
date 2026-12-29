@@ -16,7 +16,7 @@ from khufu.adapters.commands import probes
 from khufu.adapters.commands.host import query
 from khufu.adapters.host_files import local, read
 from khufu.adapters.host_metadata import marker
-from khufu.adapters.host_storage import active_store, present
+from khufu.adapters.host_storage import active_store, present, user_config
 from khufu.domain.preflight import Evidence, permitted
 
 if typ.TYPE_CHECKING:
@@ -91,7 +91,7 @@ def local_engine(
     )
     if not env.keys().isdisjoint(overrides):
         return False
-    config = Path(env.get("XDG_CONFIG_HOME", home / ".config")) / "containers"
+    config = user_config(home, env)
     try:
         if present(config / "podman-connections.json"):
             return None

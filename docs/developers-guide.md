@@ -826,6 +826,11 @@ even when the caller provides a complete cluster target. The session tools
 share that catalogue but have a separate project from the four substrate tools.
 Extend the single catalogue and the independent CmdMox vectors together.
 
+Use `host_storage.user_config` for all three Podman checks. Remote connection
+admission, passive engine settings and storage overrides must agree on the user
+configuration directory. An unset or empty `XDG_CONFIG_HOME` selects
+`$HOME/.config/containers`. Keep profile root selection separate.
+
 Collect public scalar observations only. Discard unrecognized process data,
 paths and child diagnostics. Each process has a five-second deadline and
 bounded stream capture. The pure policy in `khufu.domain.preflight` supplies

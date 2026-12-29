@@ -13,7 +13,7 @@ import typing as typ
 from pathlib import Path
 
 from khufu.adapters.host_files import read
-from khufu.adapters.host_storage import present
+from khufu.adapters.host_storage import present, user_config
 from khufu.domain import preflight
 
 if typ.TYPE_CHECKING:
@@ -195,7 +195,7 @@ def observe(
         A verified pause scope witnesses systemd use without guessing defaults.
     """
     store = Path(env.get("XDG_DATA_HOME", home / ".local/share")) / "containers/storage"
-    user = Path(env.get("XDG_CONFIG_HOME", home / ".config")) / "containers"
+    user = user_config(home, env)
     if runtime is None:
         return _configured((*roots, user), "")
     result: preflight.Readings = {"STORAGE": _storage(store)}

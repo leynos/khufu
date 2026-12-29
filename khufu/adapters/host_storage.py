@@ -19,6 +19,17 @@ if typ.TYPE_CHECKING:
 _ROOTS = (Path("/usr/share/containers"), Path("/etc/containers"))
 
 
+def user_config(home: Path, env: cabc.Mapping[str, str]) -> Path:
+    """Resolve the Podman directory, treating an empty XDG selector as unset.
+
+    Returns
+    -------
+    Path
+        For example, an empty selector gives ``home/.config/containers``.
+    """
+    return Path(env.get("XDG_CONFIG_HOME") or home / ".config") / "containers"
+
+
 def present(path: Path) -> bool:
     """Distinguish missing configuration from a failed metadata read.
 
@@ -79,9 +90,7 @@ def default_storage(
     """
     if _STORE_SELECTORS.intersection(env):
         return False
-    user = (
-        Path(env.get("XDG_CONFIG_HOME", home / ".config")) / "containers/storage.conf"
-    )
+    user = user_config(home, env) / "storage.conf"
     try:
         dropins = (root / "storage.conf.d" for root in (*roots, user.parent))
         if any(map(present, (user, *dropins))):
