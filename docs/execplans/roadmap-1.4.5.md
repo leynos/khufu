@@ -837,3 +837,11 @@ the integrated gates and hosted checks recorded above.
   tests/test_console_context.py tests/test_context_pages.py \
   tests/test_profiles_bdd.py tests/test_profiles_cli_failures.py --tb=short
 ```
+
+Review reply 8175965022 confirmed the module and plan corrections and the
+absence of a release migration. The user guide now covers capacity, inodes,
+ownership, private permissions and the limits of a successful read. The three
+cases of `test_private_storage_diagnostics` passed again, including the
+operating system failure. They check the public code, exit, clean stdout,
+private classification and absence of the generated fault value on stderr.
+Installed private diagnostic delivery remains dependent on task 1.3.3.
