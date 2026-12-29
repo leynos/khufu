@@ -703,3 +703,74 @@ integrated parent `9e7658d` only in the 1.4.4 ExecPlan. Both passed 733 tests
 and seven snapshots. CI reported one warning, 97.54% coverage and 84 passing
 workflow cases. Repeat the integration gates and pre-merge assessment against
 the landed predecessors.
+
+## Integration with the injected skill locator
+
+Assessment 8128037123 found no further correctness defect at `313ee86` against
+`9e7658d`. It left final integration verification open. Merged `fe3212a` with
+`--no-ff --no-commit`. The console binds the locator and environment together.
+Both observed and ordinary dispatch reach the lookup spy. The original effect
+guard rejected a read-only directory open during profile discovery. Inspect
+open flags to reject writes, creation, truncation and append while permitting
+directory traversal in an isolated profile root.
+
+Weave verified 29 files. Focused Ruff, ty and the staged CodeScene comparison
+passed. The Python delta totals 2,410 net lines. Repeating the focused command
+for `54da877` on staged tree `56a7d12d454b12181a3d47b8c4c9265244bf80e8` passed
+302 tests and four snapshots with one failure. Both isolated installs reported
+wheel SHA-256
+`151cf62b123cfae056af5832c9218f056772e69008d48b76a42b7d0ee2bfbb85`. The history
+property exceeded its 200 ms deadline at 304.50 ms. The module alone reproduced
+the failure at 311.68 ms and with temporary storage on `/dev/shm` at 285.05 ms.
+The deadline remains unchanged. This verification is incomplete. See
+`/tmp/r70-fe-focused.out`, `/tmp/r70-fe-property.out` and
+`/tmp/r70-fe-tmpfs.out`.
+
+### History deadline diagnosis
+
+The previous `--basetemp` trial moved pytest fixtures only. The history test
+uses `tempfile.TemporaryDirectory` independently. Profiling five seven-step
+histories measured 837 ms total, including 489 ms in directory creation, 159 ms
+in directory removal and 34 ms in file synchronization. This supports
+filesystem contention as the main contributor in that sample. Do not remove
+durability checks or relax the deadline.
+
+A separate trial under the scratch lease failed 46 tests. Its directories
+inherit the set-group-ID bit, and the profile adapter correctly refused the
+resulting mode. Use a short private ext4 temporary directory without inherited
+special bits. The following run passed all five property tests unchanged in
+12.06 seconds (`/tmp/r70-private-ext4.out`). This result covers the property
+module only. The integrated gate run remains pending.
+
+```sh
+export TMPDIR="$(mktemp -d /tmp/kh70.XXXXXXXX)"
+export HYPOTHESIS_STORAGE_DIRECTORY="$TMPDIR/hypothesis"
+.venv/bin/python -m pytest -q tests/test_profile_properties.py --tb=short
+```
+
+### Avoid redundant profile directory creation
+
+The integrated run on tree `9b49142e` passed 735 tests but failed
+`test_profile_history` under contention (424.36 ms against 200 ms). See
+`/tmp/test-khufu-pr76-roadmap-1.4.5-9b49142e.out`. Each creation traversal
+previously attempted `mkdir` on every existing component. Open first using the
+same pinned parent and no-follow flags. Only absence permits creation. After a
+competing creation, reopen with the original flags and retain all ownership,
+mode and durability checks.
+
+The lead reallocated five production lines to tests for the real directory,
+competing creator and symlink controls. With contingency the test ceiling is
+1,405 lines. Against the integrated predecessor the candidate uses 1,042
+production lines (376 storage) and 1,402 test lines, totalling 2,444 of 2,500.
+All three controls initially failed on the redundant parent creation. Using the
+private temporary directory settings above, the following command passed 72
+tests in 7.15 seconds without changing deadlines, examples or history depth.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_profiles_storage_failures.py \
+  tests/test_profile_properties.py tests/test_profiles.py --tb=short
+```
+
+See `/tmp/r70-first-red.out`, `/tmp/r70-first-final.out` and
+`/tmp/r70-first-lint.out`. The focused result cannot establish behaviour under
+the full suite's contention. Repeat the integrated gates before commit.

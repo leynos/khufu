@@ -54,6 +54,8 @@ def _child(parent: int, name: str, *, create: bool) -> int:
         Owned directory descriptor.
     """
     if create:
+        with contextlib.suppress(FileNotFoundError):
+            return os.open(name, _DIRECTORY, dir_fd=parent)
         with contextlib.suppress(FileExistsError):
             os.mkdir(name, _PRIVATE_DIR, dir_fd=parent)
     return os.open(name, _DIRECTORY, dir_fd=parent)

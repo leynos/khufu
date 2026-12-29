@@ -19,17 +19,27 @@ def skill_path() -> Path:
     Path
         Absolute path to the packaged workflow skill.
 
-    Raises
-    ------
-    FileNotFoundError
-        The installation lacks the workflow file.
-
     Examples
     --------
     >>> skill_path().name
     'SKILL.md'
     """
-    path = Path(__file__).resolve().with_name("SKILL.md")
+    return require_skill(Path(__file__).resolve().with_name("SKILL.md"))
+
+
+def require_skill(path: Path) -> Path:
+    """Check a concrete workflow file without masking access errors.
+
+    Returns
+    -------
+    Path
+        The supplied path when it identifies a regular file.
+
+    Raises
+    ------
+    FileNotFoundError
+        The installation lacks the workflow file.
+    """
     if not stat.S_ISREG(path.stat().st_mode):
         msg = "Workflow skill is missing"
         raise FileNotFoundError(msg)

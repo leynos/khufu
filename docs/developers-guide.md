@@ -579,6 +579,14 @@ Keep diagnostic pointers at the CLI boundary. In `khufu.cli.registry`,
 example, a failed `--cpu` conversion points to `/cpu`. Omit the pointer for an
 unknown setting so rejected text cannot enter a diagnostic.
 
+Keep collection-specific pagination in `khufu.cli.context_page`. Each entry
+names its destination array. Both byte accounting and rendering use that name
+so an application and a profile can share an identifier. Reuse the shared page
+selector for limits and cursors. The console binds
+`khufu.skills.workflow.skill_path` as its locator. Tests can pass a callable to
+`main` or `dispatch` and use `workflow.require_skill` with an isolated path to
+exercise real file metadata errors without altering module globals.
+
 The installed inspector has no configured private diagnostic destination. Keep
 the optional observer unset until the roadmap 1.3.3 femtologging adapter can
 route redacted fields to a private handler and flush it on shutdown. A standard
