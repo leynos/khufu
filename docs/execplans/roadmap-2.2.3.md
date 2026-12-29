@@ -937,3 +937,29 @@ schema verifier matches the parent exactly. Exercise both migration
 interleavings, borrowed transactions and competing transitions alongside the
 scoped submission and retry tests. Repeat the nine gates above. Retain the
 previous branch on any regression and repeat qualification after landing.
+
+### Schema snapshot integration checks
+
+The following sequential commands each exited 0 on the candidate with index tree
+`199f268971930684b500b894c39886de7dfeb0e6`. The test suite passed 1,027 cases
+and seven snapshots with one worker.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+PYTEST_XDIST_WORKERS=1 make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+Formatting affected only documentation. The published tree was
+`f7d899ba2dba08d3ada45b374c005f481472af63` at
+`fbf1a877e6fa0fa726755b904b884b915dffcc50`. Both
+[CI](https://github.com/leynos/khufu/actions/runs/52579181444) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52579181394)
+passed on that commit. The audit excludes the unpublished project itself.
+Repeat qualification on the landed stack.
