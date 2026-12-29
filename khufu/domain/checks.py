@@ -52,9 +52,9 @@ def valid_source_revision(value: object) -> bool:
     bool
         True for 40 or 64 hexadecimal digits, false for abbreviated IDs.
     """
-    if not isinstance(value, str) or len(value) not in {40, 64}:
+    if not isinstance(value, str):
         return False
-    return re.fullmatch(r"[a-f0-9]+", value) is not None
+    return re.fullmatch(r"[a-f0-9]{40}|[a-f0-9]{64}", value) is not None
 
 
 def identifier(value: object) -> bool:

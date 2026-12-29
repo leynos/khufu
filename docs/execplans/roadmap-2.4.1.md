@@ -1210,3 +1210,19 @@ gates remain pending on the corrected tree.
 On `708e7b7a` eight gates passed. Ruff rejected tuple membership in the new
 length guard. Use a set of the same two allowed lengths and repeat installed
 qualification and all gates before publication.
+
+The set guard passed installed qualification on tree `9e1277d5`. At `977d051`,
+CodeScene found that the extra length branch raised mean complexity in
+`khufu/domain/checks.py` to 4.14. Retain the type guard and match exactly 40 or
+64 lowercase hexadecimal digits in one bounded full match. Scoped Ruff,
+full-tree `make duplication`, the 322 focused tests and one snapshot passed.
+`cs delta 6424043 --error-on-warnings` reported no findings.
+
+The repeated installed handover from `6424043` to tree `6d1f8f43` (package tree
+`289a35e1`) verified all 105 and 108 package members respectively. The new
+wheel SHA-256 was
+`9d4052257ad517901ed0943101800024dc30063110977bc10f6d6903a7a0b8a2`. Ownership
+and the supervised job survived migration. The separate reader reopened the
+original short body byte for byte and distinguished the two long revisions
+sharing 63 digits. All 76 installed cases passed without skips and the private
+database was removed. Repeat the nine gates before publication.
