@@ -11,10 +11,12 @@ import os
 import stat
 import typing as typ
 
-from khufu.adapters import oci_archive
+from khufu.adapters import archive_file, oci_archive
 from khufu.adapters.commands import image_transfer
+from khufu.domain import jobs
 from khufu.domain.image_export import Export, ImageMismatchError
 from khufu.domain.image_receipts import ImageReceipt, Phase
+from khufu.domain.ledger import Digest, LedgerError
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -23,7 +25,7 @@ if typ.TYPE_CHECKING:
 
     from khufu.adapters.frozen import Frozen
     from khufu.domain.image_nodes import Node
-    from khufu.domain.ledger import Digest
+    from khufu.ports.archive import Journal
 
 
 class Cleanup(enum.StrEnum):
@@ -56,7 +58,88 @@ class Archive:
     cleanup: Cleanup = dc.field(init=False, default=Cleanup.PENDING)
     owner: Ownership | None = dc.field(init=False, default=None)
     _export: Export | None = dc.field(init=False, default=None, repr=False)
+    _pending: tuple[Journal, jobs.Intent] | None = dc.field(
+        init=False, default=None, repr=False
+    )
     _stream: io.BufferedReader | None = dc.field(init=False, default=None, repr=False)
+
+    @contextlib.contextmanager
+    def publish(self, journal: Journal, invocation: str) -> cabc.Generator[None]:
+        """Publish after durable reservation, for example before export.
+
+        Yields
+        ------
+        None
+            One transfer window with committed cleanup intent.
+
+        Raises (from _unused_path)
+        --------------------------
+        ImageMismatchError
+            The archive was previously reserved.
+        """
+        path = self._unused_path()
+        with archive_file.directory(path) as root, archive_file.unnamed(root) as fd:
+            claim = archive_file.scope(
+                root, path, invocation, self.build.identity or ""
+            )
+            intent = journal.reserve(claim, archive_file.marker(fd))
+            self.owner = self._receipt(os.fstat(fd))
+            try:
+                os.link(f"/proc/self/fd/{fd}", path.name, dst_dir_fd=root)
+                os.fsync(root)
+                with os.fdopen(fd, "rb", closefd=False) as stream:
+                    self._pending = journal, intent
+                    self._stream = stream
+                    yield
+            finally:
+                self._stream = None
+                self._pending = None
+                self.resolve(journal, invocation, intent)
+
+    def resolve(self, journal: Journal, invocation: str, intent: jobs.Intent) -> bool:
+        """Attempt one removal without replacing a primary failure.
+
+        Returns
+        -------
+        bool
+            False for example on a replaced archive.
+        """
+        self.cleanup = Cleanup.RETAINED
+        try:
+            path = self._validated_path()
+            with archive_file.directory(path) as root:
+                scope = archive_file.scope(
+                    root, path, invocation, self.build.identity or ""
+                )
+                if scope != intent.inputs:
+                    return False
+                archive_file.remove(root, path.name, intent.observer)
+            journal.complete(intent)
+            self.cleanup = Cleanup.ABSENT
+        except OSError, ImageMismatchError:
+            with contextlib.suppress(LedgerError, jobs.TransitionError):
+                journal.evidence(intent, Digest.of(b"archive-conflict"))
+        except LedgerError, jobs.TransitionError:
+            return False
+        return self.cleanup is Cleanup.ABSENT
+
+    def _unused_path(self) -> Path:
+        """Reject a second transfer on a consumed reservation.
+
+        Returns
+        -------
+        Path
+            For example, the authorized attempt's private archive name.
+
+        Raises
+        ------
+        ImageMismatchError
+            The archive has already been used.
+        """
+        if self.owner is not None:
+            msg = "Spent image reservation"
+            raise ImageMismatchError(msg)
+        return self._validated_path()
 
     def _validated_path(self) -> Path:
         """Reject foreign reservations and non-private staging directories.
@@ -101,15 +184,12 @@ class Archive:
         None
             Use this instance only inside the reservation.
 
-        Raises
-        ------
+        Raises (from _unused_path)
+        --------------------------
         ImageMismatchError
             The receipt is already consumed.
         """
-        if self.owner is not None:
-            msg = "Spent image reservation"
-            raise ImageMismatchError(msg)
-        path = self._validated_path()
+        path = self._unused_path()
         with contextlib.ExitStack() as stack:
             fd = os.open(
                 path, os.O_CREAT | os.O_EXCL | os.O_RDONLY | os.O_NOFOLLOW, 0o600
@@ -210,6 +290,9 @@ class Archive:
         digest = oci_archive.measure(stream)
         manifest = oci_archive.decode(stream, plan.name)
         self._export = Export(self.build, plan.name, identity, digest, (manifest,))
+        if self._pending:
+            journal, intent = self._pending
+            journal.evidence(intent, digest)
         return self._export
 
     async def load(self, export: Export, cluster: str, node: Node) -> bool:

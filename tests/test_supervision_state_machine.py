@@ -3,22 +3,33 @@
 import itertools
 
 import pytest
-from hypothesis import given
+from hypothesis import given, stateful
 from hypothesis import strategies as st
-from hypothesis.stateful import (
-    RuleBasedStateMachine,
-    invariant,
-    rule,
-    run_state_machine_as_test,
-)
 
+from khufu.domain import supervision
 from khufu.domain.ledger import Digest
 from khufu.domain.supervision import Attempt, Observation, Stop, Verdict, Worker
 
 _TASK = Attempt(Digest(b"ghillie"), 9999)
 _ID = "c" * 32
-_CASES = tuple(itertools.product(("active", "inactive", "absent"), (_ID, "", "f" * 32)))
-_STOPS = (None, Stop("success", "0"), Stop("exit-code", "7"), Stop(None, None))
+_CASES = tuple(
+    itertools.product(("active", "inactive", "absent", "failed"), (_ID, "", "f" * 32))
+)
+_RESULT_CLASSES = (*sorted(supervision._RESULTS), "")
+_STOPS = (
+    None,
+    Stop(None, None),
+    *(
+        Stop(result, "0" if result == "success" else "7")
+        for result in sorted(supervision._RESULTS)
+    ),
+)
+
+
+_OUTCOMES: dict[Stop | None, Verdict] = {
+    Stop("success", "0"): Verdict.COMPLETE,
+    **{stop: Verdict.STOPPED for stop in _STOPS if stop and stop.status == "7"},
+}
 
 
 @pytest.mark.parametrize(("state", "identity"), _CASES)
@@ -29,10 +40,6 @@ def test_recovery(state: str, identity: str, sequence: list[Stop | None]) -> Non
     seen = Observation(load, state, "success", identity)
     owned = load == "loaded" and identity == _ID
     assert seen.matches(_ID) == owned, "Incorrect identity"
-    outcomes: dict[Stop | None, Verdict] = {
-        Stop("success", "0"): Verdict.COMPLETE,
-        Stop("exit-code", "7"): Verdict.STOPPED,
-    }
     for stop in sequence:
         worker = Worker(_TASK, _ID, stop)
         if state != "absent" and identity != _ID:
@@ -40,7 +47,7 @@ def test_recovery(state: str, identity: str, sequence: list[Stop | None]) -> Non
         elif state == "active" and stop is None:
             expected = Verdict.LIVE
         else:
-            expected = outcomes.get(stop, Verdict.UNKNOWN)
+            expected = _OUTCOMES.get(stop, Verdict.UNKNOWN)
         assert worker.classify(seen) is expected, "Classified an unverified outcome"
         assert worker.classify(None) is Verdict.UNKNOWN, "Missing manager adopted"
 
@@ -52,10 +59,7 @@ def test_attempt_bounds(number: int) -> None:
         Attempt(_TASK.job, number)
 
 
-_RESULT_CLASSES = ("success", "exit-code", "signal", "timeout", "resources", "")
-
-
-class Lifecycle(RuleBasedStateMachine):
+class Lifecycle(stateful.RuleBasedStateMachine):
     """Observe successive starts, interruptions and stale observations."""
 
     def __init__(self) -> None:
@@ -64,26 +68,78 @@ class Lifecycle(RuleBasedStateMachine):
         self.worker = Worker(_TASK)
         self.seen: Observation | None = None
 
-    @rule(denied=st.booleans())
+    @stateful.initialize(
+        cases=st.permutations(_CASES),
+        results=st.permutations(_RESULT_CLASSES),
+        stops=st.permutations(_STOPS),
+    )
+    def exercise(
+        self, cases: list[tuple[str, str]], results: list[str], stops: list[Stop | None]
+    ) -> None:
+        """Require complete histories even with a single generated example."""
+        self.start(denied=False)
+        observations = set()
+        reached = set()
+        for case in cases:
+            self.observe(case, "success")
+            self.ownership()
+            assert self.seen, "Manager observation skipped"
+            observations.add((self.seen.active, self.seen.invocation))
+            reached.add(self.worker.classify(self.seen))
+        assert observations == set(
+            itertools.product(
+                ("active", "inactive", "absent", "failed"), (_ID, "", "f" * 32)
+            )
+        ), "Missing generated identity or state"
+        reported = set()
+        for result in results:
+            self.observe(("active", _ID), result)
+            assert self.seen, "No result"
+            reported.add(self.seen.result)
+            live = self.worker.classify(self.seen) is Verdict.LIVE
+            assert live == (result == "success"), "Incorrect live result"
+        assert reported == supervision._RESULTS | {""}, "Missing generated result"
+        interrupted = set()
+        for stop in stops:
+            self.interrupt(stop)
+            interrupted.add(self.worker.stop)
+            assert self.worker.classify(self.seen) is Verdict.UNKNOWN, (
+                "Manager loss ignored"
+            )
+            self.observe(("absent", ""), "success")
+            reached.add(self.worker.classify(self.seen))
+        assert None in interrupted, "Missing generated lost finalizer"
+        assert Stop(None, None) in interrupted, "Missing generated partial event"
+        assert {stop.result for stop in interrupted if stop} == supervision._RESULTS | {
+            None
+        }, "Missing generated interruption"
+        self.start(denied=True)
+        self.observe(("absent", ""), "success")
+        reached.add(self.worker.classify(self.seen))
+        assert reached == set(Verdict), "Recovery category never reached"
+
+    @stateful.rule(denied=st.booleans())
     def start(self, *, denied: bool) -> None:
         """Generate a fresh launch or explicit refusal."""
         self.worker = Worker(_TASK, None if denied else _ID, denied=denied)
 
-    @rule(state=st.sampled_from(_CASES), result=st.sampled_from(_RESULT_CLASSES))
+    @stateful.rule(
+        state=st.sampled_from(_CASES), result=st.sampled_from(_RESULT_CLASSES)
+    )
     def observe(self, state: tuple[str, str], result: str) -> None:
         """Lose the unit, see a foreign invocation or confirm the worker."""
         status, identity = state
         load = "not-found" if status == "absent" else "loaded"
         self.seen = Observation(load, status, result, identity)
 
-    @rule(stop=st.sampled_from(_STOPS))
+    @stateful.rule(stop=st.sampled_from(_STOPS))
     def interrupt(self, stop: Stop | None) -> None:
         """Allow lost finalization and a disconnected observer."""
         if self.worker.invocation:
             self.worker = Worker(_TASK, _ID, stop)
         self.seen = None
 
-    @invariant()
+    @stateful.invariant()
     def ownership(self) -> None:
         """Reject live claims from a missing manager or stale identity."""
         result = self.worker.classify(self.seen)
@@ -97,7 +153,7 @@ class Lifecycle(RuleBasedStateMachine):
 
 def test_lifecycle() -> None:
     """Run generated supervision sequences through the ownership invariant."""
-    run_state_machine_as_test(Lifecycle)
+    stateful.run_state_machine_as_test(Lifecycle)
 
 
 def test_disconnected_worker() -> None:
@@ -114,30 +170,11 @@ def test_disconnected_worker() -> None:
     assert verdict is Verdict.ORPHAN, "Reused a stale identity"
 
 
-def test_required_classes() -> None:
-    """Reach every required class even when the generated budget is small."""
-    machine = Lifecycle()
-    reached = set()
-    cases = itertools.product(
-        (False, True),
-        _RESULT_CLASSES,
-        ("active", "inactive", "absent", "failed"),
-        (_ID, "f" * 32, ""),
-    )
-    for denied, result, status, identity in cases:
-        machine.start(denied=denied)
-        machine.observe((status, identity), result)
-        machine.ownership()
-        assert machine.seen, "Manager observation skipped"
-        assert machine.seen.result == result, "Result ignored"
-        verdict = machine.worker.classify(machine.seen)
-        reached.add(verdict)
-        if status == "active" and result != "success":
-            assert verdict is not Verdict.LIVE, "Failed service adopted"
-        for event in _STOPS:
-            machine.interrupt(event)
-            machine.ownership()
-            reached.add(machine.worker.classify(machine.seen))
-            machine.observe(("absent", ""), result)
-            reached.add(machine.worker.classify(machine.seen))
-    assert reached == set(Verdict), "Recovery category never reached"
+@pytest.mark.parametrize("missing", ["failed", "signal", "stop"])
+def test_required_classes(missing: str) -> None:
+    """Prove that losing a single generated category breaks the obligation."""
+    cases = [case for case in _CASES if case[0] != missing]
+    results = [result for result in _RESULT_CLASSES if result != missing]
+    stops = list(_STOPS[1:] if missing == "stop" else _STOPS)
+    with pytest.raises(AssertionError, match="Missing generated"):
+        Lifecycle().exercise(cases, results, stops)

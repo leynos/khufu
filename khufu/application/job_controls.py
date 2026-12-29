@@ -6,17 +6,28 @@ after waiting, before handing control to the operation.
 """
 
 import contextlib
+import dataclasses as dc
 import math
 import time
 import typing as typ
 
-from khufu.application.jobs import recover
-from khufu.domain.jobs import State, TransitionError
+from khufu.application.jobs import record_change, recover
+from khufu.domain.job_transitions import transition
+from khufu.domain.jobs import (
+    Effect,
+    Phase,
+    State,
+    TransitionError,
+    interrupted_outcome,
+    pending_archive,
+)
 from khufu.domain.ledger import Job
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
+    from khufu.domain import jobs, supervision
+    from khufu.domain.image_receipts import ImageReceipt
     from khufu.domain.ledger import Digest
     from khufu.domain.supervision import Worker
     from khufu.ports.ledger import LedgerReader
@@ -24,8 +35,23 @@ if typ.TYPE_CHECKING:
     from khufu.ports.supervision import ControlStore
 
 
+@dc.dataclass(frozen=True, slots=True)
+class Clock:
+    """Supply one monotonic time base for waiting and sleeping."""
+
+    monotonic: cabc.Callable[[], float] = time.monotonic
+    sleep: cabc.Callable[[float], None] = time.sleep
+
+
+SYSTEM_CLOCK = Clock()
+
+
 def observe(
-    store: LedgerReader, job: Digest, *, wait: float | None = None
+    store: LedgerReader,
+    job: Digest,
+    *,
+    wait: float | None = None,
+    clock: Clock = SYSTEM_CLOCK,
 ) -> State | None:
     """Observe without changing the job, for example observe(store, job, wait=2).
 
@@ -45,15 +71,27 @@ def observe(
     if not math.isfinite(wait) or wait < 0:
         message = "invalid observer timeout"
         raise ValueError(message)
-    deadline = time.monotonic() + wait
+    return _wait(store, job, clock.monotonic() + wait, clock)
+
+
+def _wait(
+    store: LedgerReader, job: Digest, deadline: float, clock: Clock
+) -> State | None:
+    """Poll a valid monotonic deadline without taking a writer reservation.
+
+    Returns
+    -------
+    State | None
+        The first settled state or None when the observer expires.
+    """
     while True:
         state = recover(store, job).state
         if state not in {State.QUEUED, State.RUNNING, State.RECONCILING}:
             return state
-        remaining = deadline - time.monotonic()
+        remaining = deadline - clock.monotonic()
         if remaining <= 0:
             return None
-        time.sleep(min(remaining, 0.1))
+        clock.sleep(min(remaining, 0.1))
 
 
 def _running_job(store: ControlStore, identity: Digest) -> Job:
@@ -124,3 +162,222 @@ def mutation(
         if _verified(store, owner) != job:
             raise TransitionError
         yield job
+
+
+@dc.dataclass(frozen=True, slots=True)
+class Observers:
+    """Bind service and optional typed effect checks at the composition root."""
+
+    inspect: (
+        cabc.Callable[[supervision.Attempt], supervision.Observation | None] | None
+    ) = None
+    observe: cabc.Callable[[jobs.Intent], jobs.Observation | None] | None = None
+
+    image: cabc.Callable[[ImageReceipt], ImageReceipt | None] | None = None
+
+    def gone(self, owner: Worker) -> bool:
+        """Check for verified loss outside the writer transaction.
+
+        Returns
+        -------
+        bool
+            Whether this service can no longer run effects.
+        """
+        if owner.stop or owner.denied:
+            return True
+        seen = self.inspect(owner.attempt) if self.inspect else None
+        if seen is None:
+            return False
+        return _absent(owner, seen)
+
+    def effect(self, intent: jobs.Intent) -> jobs.Observation | None:
+        """Check the observation against the exact pending attempt.
+
+        Returns
+        -------
+        jobs.Observation | None
+            Typed evidence, if this operation has an available observer.
+
+        Raises
+        ------
+        TransitionError
+            When an observer returns another attempt's evidence.
+        """
+        change = self.observe(intent) if self.observe else None
+        if change is None:
+            return None
+        if (change.step, change.attempt) != (intent.step, intent.attempt):
+            raise TransitionError
+        return change
+
+
+def _absent(owner: Worker, seen: supervision.Observation) -> bool:
+    """Distinguish a missing or inactive service from a replacement.
+
+    Returns
+    -------
+    bool
+        True for manager collection or an inactive verified invocation.
+    """
+    if seen.load == "not-found":
+        return True
+    return seen.matches(owner.invocation) and seen.active in {"inactive", "failed"}
+
+
+def reconcile(
+    store: ControlStore,
+    job: Digest,
+    owner: Worker | None,
+    observers: Observers,
+) -> State:
+    """Observe uncertain attempts, for example reconcile(db, job, owner, checks).
+
+    Returns
+    -------
+    State
+        The persisted result. A missing observer leaves the effect uncertain.
+    """
+    run = recover(store, job)
+    if pending_archive(run):
+        return run.state
+    changes = _observations(store, job, run, observers)
+    with store.transaction():
+        current = recover(store, job)
+        if current != run or store.worker(job) != owner:
+            return current.state
+        return _settle(store, job, owner, _record_outcomes(store, job, run, changes))
+
+
+type _Evidence = tuple[jobs.Observation, ImageReceipt | None]
+
+
+def _observations(
+    store: ControlStore, job: Digest, run: jobs.Run, observers: Observers
+) -> list[_Evidence]:
+    """Collect typed observations without holding a SQLite writer reservation.
+
+    Returns
+    -------
+    list[_Evidence]
+        Evidence in original attempt order, limited to unresolved intents.
+    """
+    changes: list[_Evidence] = []
+    for attempt in run.attempts:
+        if attempt.phase is not Phase.NEEDS_RECONCILIATION:
+            continue
+        intent = attempt.intent
+        prior = _pending_image(store, job, intent)
+        # Discard receipts committed after the history read.
+        if prior is not None and _history_changed(store, job, run):
+            return []
+        if evidence := _evidence(observers, intent, prior):
+            changes.append(evidence)
+    return changes
+
+
+def _history_changed(store: ControlStore, job: Digest, run: jobs.Run) -> bool:
+    """Check that the receipt read belongs to the observed history.
+
+    Returns
+    -------
+    bool
+        True when another writer changed the run during observation.
+    """
+    return recover(store, job) != run
+
+
+def _pending_image(
+    store: ControlStore, job: Digest, intent: jobs.Intent
+) -> ImageReceipt | None:
+    """Distinguish image reservations from legacy builds and unrelated effects.
+
+    Returns
+    -------
+    ImageReceipt | None
+        The coherent receipt for this attempt when one exists.
+    """
+    if intent.effect is not Effect.BUILD:
+        return None
+    return store.image_receipt(job, intent.step, intent.attempt)
+
+
+def _evidence(
+    observers: Observers, intent: jobs.Intent, prior: ImageReceipt | None
+) -> _Evidence | None:
+    """Derive image outcomes from receipts because a digest cannot recover an ID.
+
+    Returns
+    -------
+    _Evidence | None
+        One verified pair or no authoritative observation.
+
+    """
+    if prior is None:
+        change = observers.effect(intent)
+        return (change, None) if change else None
+    result = observers.image(prior) if observers.image else None
+    if result is None:
+        return None
+    return _confirmed(intent, prior, result)
+
+
+def _confirmed(
+    intent: jobs.Intent, prior: ImageReceipt, result: ImageReceipt
+) -> _Evidence:
+    """Bind the recovered identity to the original immutable reservation.
+
+    Returns
+    -------
+    _Evidence
+        A terminal receipt and its corresponding history event.
+
+    Raises
+    ------
+    TransitionError
+        If the image observer substitutes another build or a nonterminal phase.
+    """
+    outcome = result.observation(intent.step)
+    if not outcome or not result.follows(prior):
+        raise TransitionError
+    return outcome, result
+
+
+def _record_outcomes(
+    store: ControlStore, job: Digest, run: jobs.Run, changes: list[_Evidence]
+) -> jobs.Run:
+    """Stop recording evidence at the first terminal transition.
+
+    Returns
+    -------
+    jobs.Run
+        The projection after the accepted observations.
+    """
+    for change, receipt in changes:
+        run = record_change(store, job, run, change)
+        if receipt is not None:
+            store.save_image(job, change.step, receipt)
+        if run.state is State.INDETERMINATE:
+            break
+    return run
+
+
+def _settle(
+    store: ControlStore,
+    job: Digest,
+    owner: Worker | None,
+    run: jobs.Run,
+) -> State:
+    """Record the final decision in the same reservation as the evidence.
+
+    Returns
+    -------
+    State
+        The outcome obtained from the transition relation.
+    """
+    if run.state is State.INDETERMINATE:
+        return run.state
+    stop = owner.stop if owner else None
+    outcome = interrupted_outcome(run, stop.result if stop else None)
+    target = transition(run, outcome).state
+    store.record(job, target, None)
+    return target

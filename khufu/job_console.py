@@ -9,15 +9,16 @@ import typing as typ
 from pathlib import Path
 
 from khufu.adapters.commands.stop import stop
+from khufu.adapters.commands.supervision import UserServices
 from khufu.adapters.ledger import ledger, read_ledger
 from khufu.adapters.mutation_lock import EnvironmentLocks
 from khufu.application import lifecycle
+from khufu.application.job_controls import SYSTEM_CLOCK
 from khufu.application.ledger import ledger_directory
 from khufu.cli import jobs
 from khufu.domain.jobs import State
 from khufu.domain.ledger import Digest, Job, LedgerBusyError, LedgerError
 from khufu.ports.mutation_lock import LockBusyError
-from khufu.schemas.bounds import Page
 from khufu.schemas.envelope import Exit, Failure, Success
 
 if typ.TYPE_CHECKING:
@@ -26,9 +27,10 @@ if typ.TYPE_CHECKING:
     from khufu.cli.profiles import Explanation
     from khufu.cli.registry import Request
     from khufu.ports.supervision import ControlStore
+    from khufu.schemas.bounds import Page
 
 
-def _cancel(store: ControlStore, job: Job) -> Success | Failure:
+def _cancel(directory: Path, store: ControlStore, job: Job) -> Success | Failure:
     """Request a verified stop, for example jobs cancel JOB.
 
     Returns
@@ -36,7 +38,13 @@ def _cancel(store: ControlStore, job: Job) -> Success | Failure:
     Success | Failure
         Durable state or explicit uncertainty when cancellation is pending.
     """
-    state = lifecycle.cancel(store, job.job, stop)
+    state = lifecycle.cancel(
+        store,
+        job.job,
+        stop,
+        clock=SYSTEM_CLOCK,
+        inspect=UserServices(directory).inspect,
+    )
     if state in {
         State.QUEUED,
         State.RUNNING,
@@ -53,7 +61,31 @@ def _cancel(store: ControlStore, job: Job) -> Success | Failure:
     return jobs.status(job, state)
 
 
-def _prune(store: ControlStore, job: Job) -> Success | Failure:
+def _retention_refusal(name: str, inspection: lifecycle.Inspection) -> Failure:
+    """Distinguish missing inspection evidence from an observed foreign unit.
+
+    Returns
+    -------
+    Failure
+        Only an unavailable inspection permits a retry.
+    """
+    if inspection is lifecycle.Inspection.UNKNOWN:
+        return Failure(
+            Exit.INDETERMINATE,
+            "JOB_INSPECTION_UNAVAILABLE",
+            "Service inspection unavailable. Job retained.",
+            job_id=name,
+            retryable=True,
+        )
+    return Failure(
+        Exit.POLICY_REFUSAL,
+        "JOB_ORPHAN",
+        "A service without a matching invocation was found. Job retained.",
+        job_id=name,
+    )
+
+
+def _prune(directory: Path, store: ControlStore, job: Job) -> Success | Failure:
     """Apply the explicit single-job retention rule.
 
     Returns
@@ -62,6 +94,11 @@ def _prune(store: ControlStore, job: Job) -> Success | Failure:
         A tombstone receipt or a refusal for an ineligible job.
     """
     name = jobs.identity(job.job)
+    inspection = lifecycle.inspect_ownership(
+        store, job.job, UserServices(directory).inspect
+    )
+    if inspection is not lifecycle.Inspection.NO_ORPHAN:
+        return _retention_refusal(name, inspection)
     if not lifecycle.prune(store, job.job):
         return Failure(
             Exit.POLICY_REFUSAL,
@@ -74,12 +111,12 @@ def _prune(store: ControlStore, job: Job) -> Success | Failure:
 
 def _resume(
     directory: Path, request: Request, job: Job, settings: Explanation
-) -> Success | Failure:
+) -> Success | Failure | State:
     """Enter reconciliation under the same environment lock as execution.
 
     Returns
     -------
-    Success | Failure
+    Success | Failure | State
         A bounded preview or an explicit reconciliation outcome.
     """
     timeout = jobs.duration(request, "timeout")
@@ -104,11 +141,29 @@ def _resume(
         ledger(directory) as store,
     ):
         try:
-            state = lifecycle.resume(store, job, key=key)
+            state = lifecycle.resume(
+                store,
+                job,
+                key=key,
+                observers=lifecycle.Observers(UserServices(directory).inspect),
+            )
         except ValueError:
             return Failure(
                 Exit.CONFLICT, "RESUME_CONFLICT", "Job or recovery key changed."
             )
+    return state
+
+
+def _resume_response(
+    directory: Path, request: Request, job: Job, state: State
+) -> Success | Failure:
+    """Read the selected outcome after releasing the mutation lock.
+
+    Returns
+    -------
+    Success | Failure
+        A bounded observation or a reconciliation refusal.
+    """
     if state in {State.INTERRUPTED, State.RECONCILING, State.INDETERMINATE}:
         return Failure(
             Exit.INDETERMINATE,
@@ -135,9 +190,9 @@ def _execute(
     exists = (directory / "ledger.db").is_file()
     if operation == "list":
         if not exists:
-            return Page([], "[]", metadata=Success({}, summary="No jobs."))
+            return jobs.listing(None, request)
         with read_ledger(directory) as reader:
-            return jobs.listing(reader)
+            return jobs.listing(reader, request)
     job = _select(directory, request, exists=exists)
     if not isinstance(job, Job):
         return job
@@ -187,11 +242,14 @@ def _control(
         wait = jobs.duration(request, "wait_timeout")
         if isinstance(wait, Failure):
             return wait
-        return _resume(directory, request, job, settings())
+        result = _resume(directory, request, job, settings())
+        if isinstance(result, State):
+            return _resume_response(directory, request, job, result)
+        return result
     with ledger(directory) as store:
         if operation == "cancel":
-            return _cancel(store, job)
-        return _prune(store, job)
+            return _cancel(directory, store, job)
+        return _prune(directory, store, job)
 
 
 def handle(

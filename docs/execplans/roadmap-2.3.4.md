@@ -566,3 +566,26 @@ deployment, the working migration chain on the selected source, writable-store
 and profile/template checks, secret canary scans and verified teardown. The
 original migration failure above remains distinct from the corrected candidate.
 No live cluster was contacted.
+
+### Integrate PR 85 at `cfd31f3`
+
+The merge of `cfd31f394e9165b139f20847fe53486cf17511ee` into
+`48bbbf87d326411a082d3c3f3777668cb978f051` produced tree
+`444a1e8849af8e602b457d823874d81b2f98d2dc` before this evidence update. The
+startup journal and its tests match the authenticated absence repair.
+Production code, the indexed version 6 ledger and the control and worker tests
+match the predecessor. No schema change was needed.
+
+With `SOURCE` pointing to the same pinned Episodic archive, 368 tests passed
+without skips. Ruff formatting and lint, ty, Pylint, DF12, Nose and the
+CodeScene delta passed. The focused run did not contact a cluster. The live and
+migration obligations above remain open. Repeat full gates and hosted checks
+before accepting the integration.
+
+```sh
+.venv/bin/pytest -q --tb=line tests/episodic_postgres_source.py tests/test_episodic*.py \
+  tests/test_public_fixture_exclusion.py tests/test_package_boundaries.py::test_installed_boundaries \
+  tests/test_helm_deployment.py tests/test_chart_bindings.py tests/test_release_ownership.py \
+  tests/test_image_receipts.py tests/test_image_recovery.py tests/test_ledger_schema.py \
+  tests/test_control_boundaries.py tests/test_job_controls.py tests/test_worker_supervision.py
+```

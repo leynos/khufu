@@ -58,5 +58,7 @@ def submit(
             return _reserve(store, request, reread=True)
     except m.LedgerBusyError:
         return Refusal.LEDGER_BUSY
+    except m.LedgerReferenceError:
+        return Refusal.LEDGER_BROKEN_REFERENCE
     except m.LedgerError:
         return Refusal.LEDGER_FAILURE

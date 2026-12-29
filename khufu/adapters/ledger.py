@@ -11,21 +11,14 @@ import secrets
 import sqlite3
 import typing as typ
 
-from khufu.adapters import control_records, job_history
+from khufu.adapters import control_records, job_history, ledger_schema
 from khufu.adapters.image_records import ImageRecords
 from khufu.adapters.ledger_location import prepare
 from khufu.adapters.ledger_reader import SQLiteReader
 from khufu.adapters.ledger_schema import (
-    CONTROL_VERSION,
-    CONTROLS,
+    ARTEFACT_INDEX,
     CURRENT_VERSION,
-    EVENT_VERSION,
-    HISTORY_VERSION,
-    IMAGES,
     TABLES,
-    WORKER_EVENTS,
-    WORKER_VERSION,
-    WORKERS,
     bind_digest,
     verify,
 )
@@ -38,7 +31,6 @@ if typ.TYPE_CHECKING:
     from pathlib import Path
 
     from khufu.domain.jobs import Change
-    from khufu.domain.ledger import Digest
     from khufu.domain.submission import Request
 
 
@@ -92,7 +84,9 @@ class _Store(SQLiteReader, ImageRecords, Ledger):
     """Provide write capability only on a writer connection."""
 
     @_writing()
-    def record(self, job: Digest, change: Change, event: Digest | None) -> None:
+    def record(
+        self, job: model.Digest, change: Change, event: model.Digest | None
+    ) -> None:
         """Append a typed change to an open writer transaction."""
         job_history.record(self._db, job, change, event)
 
@@ -128,7 +122,7 @@ class _Store(SQLiteReader, ImageRecords, Ledger):
 
         Raises
         ------
-        LedgerError
+        LedgerReferenceError
             If storage cannot substantiate the mapping.
         """
         env = request.plan.environment
@@ -138,25 +132,25 @@ class _Store(SQLiteReader, ImageRecords, Ledger):
         job = self.lookup(model.Job, key.job)
         message = "broken submission reference"
         if job is None or job.environment != env:
-            raise model.LedgerError(message)
+            raise model.LedgerReferenceError(message)
         plan = self.lookup(model.Plan, job.plan, env)
         if plan is None:
-            raise model.LedgerError(message)
+            raise model.LedgerReferenceError(message)
         return job, plan
 
     @staticmethod
-    def new_job_id() -> Digest:
+    def new_job_id() -> model.Digest:
         """Allocate a fresh identity, for example store.new_job_id().
 
         Returns
         -------
-        Digest
+        model.Digest
             Independent job identity without caller-controlled components.
         """
         return model.Digest.of(secrets.token_bytes(32))
 
     def reserve_submission(
-        self, request: Request, identity: Digest
+        self, request: Request, identity: model.Digest
     ) -> model.Job | None:
         """Store both halves of a reservation under the caller's writer lock.
 
@@ -200,7 +194,10 @@ class _Store(SQLiteReader, ImageRecords, Ledger):
             " ".join(("INSERT INTO", table.name, f"VALUES ({placeholders})")), values
         )
 
-    def worker(self, job: Digest) -> Worker | None:
+        if isinstance(record, model.Job):
+            control_records.register(self._db, record)
+
+    def worker(self, job: model.Digest) -> Worker | None:
         """Read the newest attempt, for example store.worker(job).
 
         Returns
@@ -221,11 +218,15 @@ class _Store(SQLiteReader, ImageRecords, Ledger):
         stop = Stop(result, status, event) if finalized else None
         return Worker(Attempt(job, number), identity, stop, denied=bool(denied))
 
-    def request_cancel(self, job: Digest) -> None:
+    def request_cancel(self, job: model.Digest) -> None:
         """Record cancellation, for example store.request_cancel(job)."""
         control_records.request_cancel(self._db, job)
 
-    def discard(self, job: Digest) -> None:
+    def clear_cancel(self, job: model.Digest) -> None:
+        """Clear a pending request, for example store.clear_cancel(job)."""
+        control_records.clear_cancel(self._db, job)
+
+    def discard(self, job: model.Digest) -> None:
         """Prune selected job detail, for example store.discard(done)."""
         control_records.discard(self._db, job)
 
@@ -296,11 +297,14 @@ def _migrate(db: sqlite3.Connection, extension: tuple[str, ...]) -> None:
     initial = () if current else (table.ddl() for table in TABLES.values())
     for statement in itertools.chain(
         initial,
-        extension if current < HISTORY_VERSION else (),
-        (WORKERS,) if current < WORKER_VERSION else (),
-        (WORKER_EVENTS,) if current < EVENT_VERSION else (),
-        (CONTROLS,) if current < CONTROL_VERSION else (),
-        (IMAGES,),
+        () if current else (ARTEFACT_INDEX,),
+        extension if current < ledger_schema.HISTORY_VERSION else (),
+        (ledger_schema.WORKERS,) if current < ledger_schema.WORKER_VERSION else (),
+        (ledger_schema.WORKER_EVENTS,) if current < ledger_schema.EVENT_VERSION else (),
+        ledger_schema.INSTALL_CONTROLS
+        if current < ledger_schema.CONTROL_VERSION
+        else (),
+        (ledger_schema.IMAGES,),
     ):
         db.execute(statement)
     db.execute(f"PRAGMA user_version={CURRENT_VERSION}")

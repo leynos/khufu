@@ -297,8 +297,9 @@ The migration test verifies rollback to populated version 1 after an invalid
 index statement and confirms that the job remains readable after upgrade. Eager
 preparation of initial DDL once consumed the fault fixture before it could
 execute. Lazy iteration restored the intended mid-transaction failure. Hosted
-checks and review remain pending. No worker or application deployment is
-claimed by this local storage and state-machine increment.
+checks passed on the integration below. Formal review remains open. No worker
+or application deployment is claimed by this local storage and state-machine
+increment.
 
 ### Integrated initializer race and coverage
 
@@ -548,3 +549,117 @@ uv run --locked pytest -q tests/test_job_queries.py tests/test_step_intents.py
 The candidate at `141b749` with predecessor `084bfe9` passed all nine local
 Make gates, including 672 tests. The audit excluded the unpublished local
 package.
+
+### PR 74 inline review 5067633229
+
+At `6de764001bab4eab0bd629568cc38ee25dd6d4e5`, the legacy event check
+referenced an outer job column. SQLite reported a correlated scalar subquery.
+While replaying a job the check rescanned its evidence for every returned
+change, prolonging the writer reservation held by `advance`.
+
+Bind one job identity at both occurrences of `?1`. The legacy check then
+depends only on the supplied identity. The ordered history, missing-job check
+and legacy refusal still use one statement and one snapshot. SQLite reported a
+scalar subquery without correlation. A second job's unclassified event blocked
+only that job.
+
+The regression measures SQLite progress callbacks every 100 virtual machine
+instructions. It excludes fixture setup, checks every returned change and
+requires one traced statement. At 16 and 64 attempts the original query used
+167 and 2,448 callbacks. It failed the growth bound (pytest exit 1). The
+corrected query used 14 and 55 callbacks. Separate local probes at 256 and
+1,000 attempts used 220 and 860 callbacks. These counts describe the local
+SQLite build. The test allows less than eightfold growth for four times the
+attempts, without relying on elapsed time or exact query-plan text.
+
+```sh
+uv run --locked pytest -q tests/test_job_queries.py::test_history_growth --tb=short
+uv run --locked pytest -q tests/test_job*.py tests/test_step_intents.py \
+  tests/test_ledger*.py tests/test_import_boundaries*.py --tb=short
+```
+
+All 218 focused cases passed after repair (exit 0). The integrated results
+below include this change.
+
+### Integration with the indexed version 1 predecessor
+
+Integrated `d7d31c9146ec04a9878c907ead0fecd7c44f16e4` into
+`1e58e73c2a97887c9b717b51d56e1666cdb930a2`. Both versions 1 and 2 require
+`artefacts_by_event(event,digest)`. Only a new database creates that index. A
+version 1 upgrade verifies it before adding history. Readers and writers reject
+an incomplete predecessor. Version 2 remains the transaction target even when
+the version 1 index fails during initial creation.
+
+Omitting bootstrap index creation failed four artefact tests (exit 1).
+Restoring it passed all 224 focused tests with the preceding job, ledger, step
+intent and import boundary command. Weave flagged the repeated schema refusal
+assertion. It separately protects a missing version 1 artefact index and a
+missing version 2 history index. Focused Ruff, ty, DF12, Pylint and Nose
+passed. CodeScene checked 18 files against `d7d31c9` without findings.
+
+The leased `upgrade74.py` probe used two isolated CPython 3.14.7 processes. The
+first attempt correctly refused an inherited setgid directory. Set the new
+temporary parent to exactly 0700 with `os.chmod` and repeat in a fresh
+directory. The exported predecessor wrote a job and two event references to one
+digest. Package tree `a9a44f562d04952d9585208beaf4eb761087af95` upgraded that
+same database. Both read-only connections returned the original job and the two
+separate references. Raw SQLite checks confirmed versions 1 then 2 and the
+exact index column order. Both processes exited zero and the probe directories
+were removed. See the integrated results below.
+
+### Integrated gate results on 27 December 2026
+
+PR #74 head `1902b71b3b2338d5dc040275bbb46b165bd8b6a8` integrates
+`d7d31c9146ec04a9878c907ead0fecd7c44f16e4`. Its local gate tree is
+`b177b93b7525a681071919f3f5678828b5bbb384`. The logs are in
+`/tmp/<target>-khufu-pr76-roadmap-2.2.2-b177b93.out`.
+
+All nine commands exited zero in sequence.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+make test PYTEST_XDIST_WORKERS=1
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+Pytest passed 708 tests in 41.08 seconds and five snapshots. The audit excluded
+the unpublished local package `khufu-cli` 0.1.0.
+
+[CI](https://github.com/leynos/khufu/actions/runs/52150213799) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52150213724)
+passed on merge `09ac61ecd91ce2e4afe2cc00fca8b8077a18cd3f` against that same
+predecessor, with 708 tests and 84 workflow cases across both runs. This
+completes local M4 validation. Verify the actual landing candidate after formal
+review.
+
+### Lifecycle observation at the caller boundary
+
+The developer documentation check accepted the guide at
+`11f39d223c49a4fa734d5de91efe4755a626a594`. The observability warning in
+[PR #74](https://github.com/leynos/khufu/pull/74#issuecomment-8123041052)
+identifies a real limit. Only committed history and read-only queries are
+available here. Neither `advance` nor `recover` emits telemetry. Defer
+lifecycle reporting to the submission and supervision boundaries described in
+[the developer guide](../developers-guide.md#observing-committed-job-changes).
+
+Task 2.2.3 owns the atomic creation of the queued job and scoped association.
+Check that a lost reply and matching retry yield one job, while a conflicting
+plan leaves history unchanged. Task 2.2.4 owns reconciliation of the committed
+attempt with the verified systemd invocation after a lost start reply. Report
+only committed transitions. Recovery must never replay notifications. Classify
+refusals separately at the caller without exception text or payloads. Test
+interruption after commit with no notification by reopening the ledger and
+checking the recovered job and attempt phase. These are integration criteria.
+This task introduces no notification delivery guarantee or logging adapter.
+
+[CI](https://github.com/leynos/khufu/actions/runs/52151499638) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52151499720)
+passed on merge `7d5ce1156e2e7bc4d26445e285badfe9ddf8696e` of that head into
+`d7d31c9146ec04a9878c907ead0fecd7c44f16e4`. Both ran 708 tests and five
+snapshots. Refresh review and checks for the documentation change.

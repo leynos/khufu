@@ -101,9 +101,7 @@ class Submissions(hs.RuleBasedStateMachine):
                 assert result.job.job.value == expected[0], "Different job returned"
                 assert not result.created, "Unexpected duplicate"
             else:
-                assert result is Refusal.IDEMPOTENCY_CONFLICT, (
-                    "Wrong conflict classification"
-                )
+                assert result is Refusal.IDEMPOTENCY_CONFLICT, "Wrong conflict"
         self.check_map()
 
     @hs.rule(state=st.sampled_from(list(State)))
@@ -139,9 +137,12 @@ class Submissions(hs.RuleBasedStateMachine):
                 (env, scope, key): (job, plan) for env, scope, key, job, plan in rows
             }
             assert actual == self.model, "Scoped map diverged"
-            assert db.execute("SELECT count(*) FROM jobs").fetchone() == (
-                len(self.model),
-            ), "Orphan job"
+            jobs = set(db.execute("SELECT job,plan,environment FROM jobs"))
+            expected = {
+                (job, plan, env) for (env, _, _), (job, plan) in self.model.items()
+            }
+            assert len(jobs) == len(self.model), "Orphan or reused job"
+            assert jobs == expected, "Wrong job environment or frozen plan"
         for job, state in self.states.items():
             assert recover(self.store, job).state is state, "Job state changed"
 
