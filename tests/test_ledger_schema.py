@@ -237,9 +237,7 @@ def test_wal_unavailable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 @pytest.mark.parametrize("initial", [0, 6])
-def test_concurrent_initializer(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, initial: int
-) -> None:
+def test_concurrent_initializer(tmp_path: Path, initial: int) -> None:
     """A competing first opener may commit between inspection and reservation."""
     from khufu.adapters import ledger as adapter
     from khufu.application.ledger import append
@@ -255,7 +253,7 @@ def test_concurrent_initializer(
     owner = model.Environment(model.Digest.of(b"first"))
 
     def interleave(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
-        """Publish after the original empty read.
+        """Publish after inspecting the original schema.
 
         Returns
         -------
@@ -269,10 +267,11 @@ def test_concurrent_initializer(
             append(other, owner)
         return version
 
-    monkeypatch.setattr(adapter, "verify", interleave)
-    with ledger(tmp_path) as delayed:
-        row = delayed.lookup(model.Environment, owner.environment)
-        assert row == owner, "Competing migration lost committed state"
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        monkeypatch.setattr(adapter, "verify", interleave)
+        with ledger(tmp_path) as delayed:
+            row = delayed.lookup(model.Environment, owner.environment)
+            assert row == owner, "Competing migration lost committed state"
 
 
 def test_complete_record_mapping() -> None:
