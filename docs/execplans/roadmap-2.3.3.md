@@ -563,9 +563,9 @@ See `/tmp/r85-merge-<case>.out` for `red`, `green` (partial repair, failed),
 
 ### Integrating the revised application contracts and archive recovery
 
-Integrated PR #83 `8f93b3699801cde6662fb3cb6207ce4878292251` into
-`719430cf89229452e213f1a20f498467e5f2de52`. Kept the archive recovery guidance
-before the direct Helm section. The merged lock passed
+Staged PR #83 at `8f93b36` on top of `719430c`. The published merge `cfd31f3`
+joined `719430c` with `a32ea41`, which includes `8f93b36`. Kept the archive
+recovery guidance before the direct Helm section. The merged lock passed
 `uv lock --check --offline`. The first focused run passed 204 tests and failed
 ten during fixture construction. The parent now rejects upward traversal in a
 chart path and requires a complete ingress binding pair.
@@ -594,3 +594,53 @@ binary patch relative to the parent. Only the archive test and its plan changed
 between the two integration trees. Repeat the nine gates before publication.
 The ledger adapter files match the indexed v6 image predecessor `8812501`. No
 v7 layout is introduced here.
+
+### Integrating anonymous archive recovery
+
+Hosted lint-test 52470169341 and Act validation 52470169352 passed for
+`cfd31f394e9165b139f20847fe53486cf17511ee` before this integration. Integrated
+pull request 83 at `12b083fa07942eac173bcbeece312ac016151f75`. Kept its
+anonymous archive recovery guidance and appended the existing direct Helm
+ownership and preview sections intact. All parent and child test files matched
+their respective sources. The binary patch excluding docs against the new
+parent had the same SHA-256 as the previous patch against `a32ea41`,
+`e7a55928d343dfd4985bbb4985cdba550d3d5a683e36b7f95f0768a78b84af82`.
+
+On staged tree `6eba25caf8a3047803e1d59026a29dcbc4a103be`, `make duplication`
+passed with Nose 0.20.0. The eight-module command above with
+`tests/test_archive_stream.py tests/test_image_archive.py` appended passed 299
+tests in 28.92 seconds. See `/tmp/r85-12b083f-dup.out` and
+`/tmp/r85-12b083f-focused.out`.
+
+All nine gates passed for the integration published as `35bd222`, including
+1932 tests and ten snapshots. The lease records the installed chart checks in
+`85-95779cfa-receipt.out`. Local logs under `/tmp` use the gate name and suffix
+`-khufu-roadmap-2.3.3-staged-95779cfa.out`. After correcting MD018, the four
+documentation gates passed with suffix
+`-khufu-roadmap-2.3.3-staged-0366124a.out`. Hosted
+[lint-test](https://github.com/leynos/khufu/actions/runs/52481841802) and
+[Act](https://github.com/leynos/khufu/actions/runs/52481841741) passed.
+
+The installed wheel had SHA-256
+`74a39007ffbd4b1449e39f27b0c2598303a88497bdbc3deaaf712beaf99c9a07`. Its package
+tree `3f28529` matches the published commit. Helm 4.1.1 rendered Episodic
+`93d0a3b` and Ghillie `fcd348b` with default and nondefault Secret names. Four
+ignored image tag and Secret overrides were refused. Image observations were
+controlled. Live deployment remains open.
+
+### Integrate archive reader retention
+
+Merge #83 at `bda2a9b` into `e5a0570`. Keep the archive diagnostic guidance
+with the image section, followed by direct Helm ownership. The zero-context
+patch ID for `khufu` and `tests` remains
+`fd4ee007c304c9af0573393b322768a2414eae2c`. Repeat all nine gates and installed
+chart previews. Neither change qualifies a live install.
+
+All nine gates passed on `6826d458` with 2,018 tests and ten snapshots. The
+formatter updated this plan. The wheel SHA-256 was
+`a25f08b55c2220cf37a8f94c3f326fc1aaa1c116561ddd5a47af2116a99cb634`. All 98
+installed files matched package tree `d7f480ef`. Helm 4.1.1 reproduced the four
+preview digests above on Episodic `93d0a3b` and Ghillie `fcd348b`. Each chart
+rejected both ignored image and ignored Secret overrides. The probe removed its
+private trees. Image observations were controlled and the preview contacted no
+cluster.

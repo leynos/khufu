@@ -5,9 +5,14 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current.
 
-Status: IN PROGRESS. The integrated wheel built Episodic, reproduced the
-pristine Ghillie failure and built the repaired Ghillie tree on warm layers.
-The recorded result applies to the exact frozen inputs below.
+Status: IN PROGRESS. The installed supervised adapter reproduced the warm
+Episodic build, the pristine Ghillie failure and the repaired Ghillie build.
+All nine gates passed with 1,787 tests and ten snapshots. At `846934e`,
+[hosted lint and tests](https://github.com/leynos/khufu/actions/runs/52502139480)
+and
+[workflow validation](https://github.com/leynos/khufu/actions/runs/52502139514)
+passed. Cold builds, automated installed workflow coverage and qualification
+after the predecessor lands remain open.
 
 Branch: `roadmap-2.3.1`
 
@@ -100,9 +105,13 @@ build qualification. Reuse those boundaries and keep archive handling out of
 scope.
 
 - Files: review the revised scope below before adding unrelated files.
-- Code: stop above the revised 3,030 net Python lines.
+- Code: the original 3,500 net Python lines plus 650 for supervised staging
+  and diagnostics and 175 for child protocol tests give a ceiling of 4,325. The
+  delta from `105b004` to `846934e` is 4,305.
 - Configuration: stop above 100 net lines.
-- Documentation: stop above 160 net lines, excluding ExecPlans.
+- Documentation: the original 225 lines plus 80 for supervised staging and
+  diagnostics give a ceiling of 305 net lines outside ExecPlans. The same
+  comparison adds 258.
 - Interface: stop if a second build engine or production extension point is
   required.
 - Dependencies: stop if a new dependency is required.
@@ -130,6 +139,15 @@ scope.
 
 ## Progress
 
+- [x] Integrate typed supervision and job controls at `ae6c910`.
+- [x] Record the procedure amendment at `cb309e5` and exercise its original
+  caller-side controls at `8659692`.
+- [x] Implement the reviewed `a3ad3d7` repair and qualify the installed
+  supervisor with real process exits.
+- [x] Repeat all nine gates and hosted checks on the production repair.
+- [x] Reproduce the SlipCover loader failure and verify the four repaired cases
+  and the ownership mutation at `2002737`.
+- [ ] Requalify after the final predecessor lands.
 - [x] Read roadmap 2.3.1 and design §8.4.
 - [x] Establish boundaries for dirty inputs, qualified image identity, parallel
   jobs, and archive transport.
@@ -180,7 +198,9 @@ scope.
 
 The versioned encoding and integration interface are in the developer guide.
 The installed receipts below separate dirty and pristine builds. No application
-runtime or archive transport is qualified here.
+runtime or archive transport is qualified here. The production recovery adapter
+now owns the live process and pinned directories previously held by the test
+harness. It does not recover after supervisor loss.
 
 ## Verification plan
 
@@ -1659,3 +1679,406 @@ instrumentation. The ordinary focused command passed 104 tests. Scoped Ruff, ty
 and CodeScene checks passed. The test module occupies 144 lines and the net
 Python delta against `2c287af` is 3,070. Repeat the nine gates and hosted
 coverage before treating this repair as qualified.
+
+### Recovery predecessor refresh on 29 December 2026
+
+All nine local gates passed for `2002737`, including 1756 tests. Hosted
+[lint-test](https://github.com/leynos/khufu/actions/runs/52484132722) and
+[Act](https://github.com/leynos/khufu/actions/runs/52484132713) passed. The net
+addition was 3070 Python lines and 180 documentation lines excluding ExecPlans.
+The earlier ceiling summary now reflects the approved revisions.
+
+Integrate `105b004` from PR #82. The code and test patch retains stable ID
+`42e0bd43ffbd2950daecf454c8aec384109c6c93` against the new parent. This brings
+the installed worker diagnostic path into the candidate. The predecessor
+remains open, so landing and final installed qualification remain outstanding.
+
+### EP-M1 supervised partial staging repair
+
+The lead accepts the testing finding in review comment 8124605310. Earlier
+tests staged real bytes but implemented the recovery decision themselves. Move
+the supervised path into a private adapter. Review identified a further
+requirement. A path and a status supplied by the caller cannot authorize
+deletion. Keep the existing ordinary freeze path and its callers intact.
+
+The adapter must own a fresh private workspace, generated reservation and exact
+process handle. Use only a fixed non-forking invocation of the existing freeze
+logic. Do not accept a generic command, child handle, PID or status as proof. A
+private bounded acknowledgement after the first closed copy must identify the
+reservation. Pin the owner and pending inodes through the pinned root while the
+child is blocked. Require the exact child to exit before an explicit one-shot
+discard. Retain the workspace on missing acknowledgement, timeout, uncertain
+writer lifetime, changed entries or successful publication. Check root, owner
+and pending identities, effective owner, private access, layout and
+symlink-safe descriptor-relative deletion. Verify absence before returning
+success. Close all handles on exit. This assumes a private workspace and
+cooperating processes. A directory descriptor alone cannot exclude concurrent
+hostile renames. No scanner, public command or automatic cleanup.
+
+Retain the focused command and nine gates above. Reproduce the gap before
+repair. Use the shipped boundary for live refusal, proven loss, changed root,
+same-name pending substitution, link, unexpected sibling, missing barrier,
+wrong owner or mode and published output. Exercise two concurrent children and
+prevent receipt substitution. Mutate the ownership guard and require the
+replacement test to fail. Check the installed candidate under SlipCover and
+verify the surviving published image with the original verifier.
+
+Allow up to 3500 net Python lines, 225 guide lines and three additional modules
+against `105b004` for the private adapter, child and controls. Keep the
+configuration ceiling. Revert the increment together on uncertainty, retaining
+partial work without a recovery claim. The earlier runbook remains historical
+evidence. Dispatch and automatic restart recovery remain disabled.
+
+### EP-M1 supervised adapter evidence
+
+Before implementation the new regression could not import the product
+supervisor. The fixed Cuprum invocation now launches the isolated interpreter
+and private child module. The child shares the existing copier. Both peers
+check kernel credentials and the supervisor compares its process result against
+the original Cuprum start PID. Acknowledgement is limited to the reservation
+identifier. Waiting for release after the first closed file leaves the pending
+tree observable before publication. No caller-supplied receipt or status is
+accepted. Recovery is an explicit single use within the same context. Closing a
+ticket does not remove any stage.
+
+The focused run passed 285 cases after moving test scratch to a private
+directory. One earlier generated import-boundary case exceeded its 200 ms
+Hypothesis deadline. The rerun retained that deadline. The command boundary run
+passed 83 tests and one snapshot. Scoped Ruff, ty, Pylint, DF12, Nose and
+CodeScene checks passed.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_stage_recovery.py tests/test_frozen_images.py tests/test_image*.py \
+  tests/test_import_boundaries.py tests/test_substrate_fitness.py --tb=short
+.venv/bin/python -m pytest -q tests/test_command_builders*.py tests/test_command_registry.py --tb=short
+uv build --wheel --no-sources --out-dir "$lease/wheel"
+UV_PROJECT_ENVIRONMENT="$lease/env" uv sync --locked --python 3.14 --no-install-project
+uv pip install --python "$lease/env/bin/python" slipcover==1.1.0 "$lease"/wheel/*.whl
+cp tests/test_stage_recovery.py "$lease/run/"
+cd "$lease/run"
+"$lease/env/bin/python" -I -m slipcover --branch --xml --out ../test.xml -m pytest -v -n 1 test_stage_recovery.py
+```
+
+The installed CPython 3.14.7 candidate from package tree
+`89d641d80ab40f76590afcb5c1b07b0539e19b78` passed all ten isolated cases. All
+81 Python files matched the wheel and installation byte for byte. Wheel SHA-256
+was `825e796d31af9653886fa57640ad3839d81e5076a32ca14d32fb144b69bf1fd7`. The
+lock digest remained
+`8ba0c4abcdd325940dcbaf4c96265c10af4b1e45bf572407e38d342d4ee4954f`. These tests
+verified a surviving concurrent publication with the original verifier,
+rejected a missing barrier and kept an expired ticket unusable.
+
+In disposable checkouts of the staged source, remove each identity, owner, mode
+or only-child check in `supervised_stage.py` separately. Run the following
+selection for the matching case, restoring the adapter each time.
+
+```sh
+python -m pytest -q "tests/test_stage_recovery.py::test_supervised_loss[$case]" --tb=short
+```
+
+The initial pending replacement control still tripped the sibling check. Moving
+the original outside the reservation made the inode control decisive. Removing
+the inode comparison failed the root, owner and pending controls. Removing the
+effective owner or mode comparison failed `uid` or `mode` respectively.
+Removing the reservation layout check failed `sibling`. The revised integration
+adds 3,478 net Python lines against `105b004`. No installed consumer build or
+dispatch claim transfers to this new wheel.
+
+### EP-M1 staging call-site repair
+
+On tree `c8c1140f` Skylos reported three unrecognized staging calls during
+lint. Use the specific ticket operations `wait_for_stager` and `publish_stage`.
+Keep the descriptor-relative removal in a private module function called
+directly by the one-shot ticket. No lint exception or expanded deletion
+authority was required.
+
+The pinned Skylos 4.33.2 check passed. All 285 focused cases passed again. The
+replacement wheel from package tree `25e8d9a9804f1a263b6a7de5519139bd3899531b`
+had SHA-256 `504cfb962a0ac9e2209ad4a9645fac96ffab22e17784a8d5087fe68a0b2e4c51`.
+All 81 installed files matched and all ten isolated SlipCover controls passed
+with the same lock. Net Python growth is 3,483 lines against `105b004`. Repeat
+all nine gates and the consumer witness for this package.
+
+### Warm qualification after the staging repair
+
+All nine gates passed on `8dbbbf09`, including 1763 tests and ten snapshots.
+The lease receipt `wheel77-8dbbbf09/qualification.txt` verifies 82 package
+members including all 81 Python files. The wheel above ran on CPython 3.14.7.
+Both pinned archives matched. Warm rootless Podman produced these identities.
+
+- Episodic `93d0a3b` produced
+  `sha256:5f07476edf87cc59d68c461389ff03194e3bbea0f09d1205e95dfa4312deef83`.
+- Ghillie `fcd348b` produced
+  `sha256:f90eba32b807191db7cb6930a2a05b1e8aed81c587ed9d7f0f250e2eea23c440`.
+
+Ghillie ran as UID 1000 and returned HTTP 200 without build tools. Its image
+still lacks asyncpg. The probe removed both tags, the container, ledgers,
+stages and private installation. Four base digests remained unchanged. Cold
+build, report behaviour and cluster parity remain separate obligations.
+
+### Review of the supervised copier
+
+All nine gates passed on the production repair in `e22770b`, as did hosted
+[lint-test](https://github.com/leynos/khufu/actions/runs/52490024295) and
+[Act](https://github.com/leynos/khufu/actions/runs/52490024299). The pristine
+Ghillie control at `bbdfa61` failed with Podman exit 1 and harness exit 7. A
+separate restricted diagnostic confirmed missing Git during installation after
+eight cache hits. Neither tag remained. The lease receipt is
+`wheel77-e22770b-pristine/qualification.txt`.
+
+The lead accepts the substantive findings in comment 8124605310 after the
+architecture review. Allow 650 further Python lines and 80 documentation lines
+for the following controls and corrections, preserving the existing substrate.
+
+- Exercise a legal reserved to dispatching observation without a terminal
+  result. Verify the observer receives the prior receipt once. Require refusal
+  before the outcome writer and prove the reopened receipt remains unchanged.
+  Removing the nonterminal guard must fail this test.
+- Separate descriptor pinning and peer transport from process ownership.
+  Keep a single coordinator and one acknowledgement after the first closed
+  copy. Preserve the fixed interpreter and production-only local guard.
+  Separate pure local validation from fresh identity and environment sampling
+  on every build and inspection. Reject a changed environment between calls.
+- Emit bounded failure reasons through the existing diagnostics service at
+  the owning command boundary after writer exit. Preserve the primary outcome
+  even if a sink refuses or raises. Test private canaries and unchanged public
+  output. No metrics provider is introduced.
+
+Gate each change with its focused controls and the nine standard gates. Revert
+a failed change independently. Do not retry an uncertain build or delete
+unverified data. Repeat installed controls after integration. The existing user
+upgrade instructions apply to these unreleased schema changes. There is no
+published previous Khufu release or ratified next release number for a
+release-to-release migration guide.
+
+### EP-M1 nonterminal observation control
+
+On `59aa961` the real resume service read an interrupted reservation and passed
+that receipt to the image observer exactly once. Advancing it from reserved to
+dispatching is legal but supplies no terminal observation. Resume raised
+`TransitionError` without calling the outcome writer. A fresh read-only
+connection found the original reservation, the same pending intent and no
+outcome.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_image_recovery.py tests/test_image_receipts.py tests/test_job_recovery.py
+.venv/bin/python -m pytest -q tests/test_image_recovery.py -k requires_terminal_image --tb=short
+```
+
+All 118 focused cases passed. In a disposable checkout, remove only the
+`not outcome` guard from `job_controls._confirmed` and repeat the second
+command. The writer spy rejects a late call with the same exception as the
+observer boundary. Its zero-call assertion caught exactly one invocation in the
+altered copy. The test therefore distinguishes an early refusal from an
+accidental downstream failure. Scoped Ruff, ty, Pylint, DF12, Nose and
+CodeScene checks passed. No runtime files changed.
+
+### EP-M1 supervised staging responsibilities and local observations
+
+On `06f40f4`, separate peer authentication and the release protocol in
+`stage_peer` from descriptor pinning and discard in `stage_handles`. Keep one
+process owner, fixed interpreter and private launch settings. The copier calls
+the release function once after closing the first regular file. Both the parent
+and the child use the same request bound.
+
+Keep the existing `require_local()` and `verify_identity(plan, iid)` calls.
+Sample UID and inherited connection overrides immediately before each process.
+Validate the observation separately. No caller may override the live guard.
+Receipt tests now use public transitions. Both absolute and relative escape
+controls require the exact link refusal and prove the recipe was read while the
+outside file was not.
+
+The following focused runs passed 246 ordinary cases and 14 instrumented cases
+respectively. SlipCover reported one assertion rewrite warning.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_frozen_images.py tests/test_image*.py \
+    tests/test_stage_recovery.py tests/test_import_boundaries.py --tb=short
+uv run --locked --offline --with slipcover==1.1.0 python -m slipcover --branch --xml \
+    --out "$d/stage77-06f4.xml" -m pytest -q -n 1 tests/test_stage_recovery.py tests/test_image_local.py --tb=short
+```
+
+Here `d` is the lease root. Removing the inspection guard in an isolated
+checkout initially reached a mismatched test callable. After tightening that
+control, both override cases failed specifically on the second process call.
+The original passed all four local-engine tests again. On tree
+`db92c4e170762c2e61409ca855cd3635e5ada160`, scoped Ruff, ty, Pylint, DF12 lint
+and CodeScene passed. This increment adds 189 net Python lines and 14 guide
+lines. Repeat full gates and installed qualification separately.
+
+### EP-M1 private image diagnostics
+
+Starting at `6a980ac`, the first focused test refused the new sink argument. An
+initial supervisor import also failed the dependency test. Staging now accepts
+a callback with no data, keeping publication in the application. The worker
+reports typed drift and identity failures or a committed build exit. Recovery
+reports an unresolved receipt only after committing its indeterminate result.
+No writer remains open during publication.
+
+The following focused command passed 273 tests.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_frozen_images.py tests/test_image*.py \
+    tests/test_stage_recovery.py tests/test_import_boundaries.py tests/test_job_controls.py --tb=short
+```
+
+The eleven diagnostic cases check empty public channels. The ten build variants
+record the exact event through an independent ledger writer before rejecting or
+raising. They reopen the ledger and exercise recovery for uncertain effects.
+The staging case drives a real failed handshake. Replacing the reason name with
+a constant in an isolated index export failed all eleven cases. The original
+passed. Scoped Ruff, ty, Pylint, DF12, Vulture, Nose and staged CodeScene
+checks passed.
+
+This increment adds 415 net Python lines and 36 guide and design lines. The
+cumulative amendment uses 649 of 650 Python lines and 50 of 80 prose lines
+outside this plan. Keep existing file read and decode exceptions. The internal
+sink is optional. Public dispatch, full gates and renewed installed
+qualification remain separate.
+
+### EP-M1 child protocol and diagnostic coverage
+
+Architecture tree `203e7754` passed 1,766 local tests and diagnostics tree
+`f40bc71f` passed 1,777. Hosted run `52499678049` on `458d2f5` passed the tests
+but reported 96.98% coverage against a 96.99% floor. The approved repair allows
+175 additional test lines and 36 plan lines. It adds 173 net test lines without
+changing production code.
+
+Run the same selection before and after the repair with separate leased output
+paths in `out`.
+
+```sh
+uv run --locked --offline --with slipcover==1.1.0 python -m slipcover --branch --xml \
+    --out "$out" -m pytest -q -n 1 tests/test_frozen_images.py tests/test_image*.py \
+    tests/test_stage*.py tests/test_job_controls.py --tb=short
+```
+
+The selection grew from 193 to 203 passing tests with one SlipCover assertion
+rewrite warning each time. Comparing hit lines under `khufu/` gave 38 new hits
+and no losses. Of these, 29 came from importing and exercising the previously
+separate child, seven from the peer and two from the copier. The threaded child
+uses real Unix packet sockets and a substituted parent PID for the positive
+handshake. Existing supervised tests retain the real process boundary.
+Truncating the acknowledgement read to 32 bytes and the release read to one
+byte in an isolated export failed both oversized packet cases. The expired
+ticket still refuses removal when its callback throws. Absent and non-ASCII ID
+files keep their original exceptions and pending intent with or without a sink.
+Ruff, ty, Pylint, DF12, Vulture, Nose and staged CodeScene passed. Repeat full
+gates and hosted coverage separately.
+
+### Installed comparison at 458d2f5 on 29 December 2026
+
+The CPython 3.14.7 installation matched all 85 wheel members. The SHA-256 was
+`927d36e383032990d05fc9fbc3899b8ccf71f09f37de6d7df65ad9d5cd488bb9`. Repeat the
+preceding restricted warm procedure with the following revisions. The lease
+receipt is `wheel77-458d2f5e/qualification.txt`.
+
+- Episodic `341e56ad06451a4de0db609b59e72045fc82ee04` invalidated cached
+  inputs. Six layers hit the cache before uv needed downloads. The builder
+  exited 1. The ledger recorded failure without an image identity. Earlier
+  `93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c` still reproduced image
+  `5f07476edf87cc59d68c461389ff03194e3bbea0f09d1205e95dfa4312deef83`.
+- Ghillie `bbdfa6177783d620ec905c1f3171669bdb07c6a1` reproduced missing Git.
+  The repair `fcd348bb52c7dd934aeca7973ce43e4a443657ae` produced image
+  `581121f50197d30a46f41c81c08c8f81edafa8c260b9e292ea7b3c55e9660098`. It ran as
+  UID 1000 and returned HTTP 200. It still lacked asyncpg.
+
+The probe container, owned tags and private state were removed. All four base
+digests stayed unchanged. Cold compilation and report parity remain open.
+
+### Warm replay of the updated Episodic candidate
+
+The initial failure above isolated the missing cached layer. A disposable copy
+of a previous builder cache with the same source lock and uv 0.9.30 metadata
+enabled one offline prime. Only the pure Python Episodic package needed
+preparation. No native compiler ran. The installed Khufu replay used the
+unchanged recipe without those mounts. Both attempts yielded image ID
+`a833e2c01b2ef5cc040dcfa554162108fce6e874f1ef6308f4277c683599e174` and manifest
+SHA-256 `1c3fea89ae1677bd6d167d4a1d0aa85f8c2b590150dcea09754c18bcf24e6b09`. The
+ledger matched the installed replay. Both tags and stages, the ledger, cached
+copies and private installation were removed. Four base digests remained
+unchanged. The lease receipt is `ep-prime.PPbWWEl7/qualification.txt`.
+
+The test-only coverage correction passed all nine gates with 1,787 tests and
+ten snapshots. The package tree remains identical to `458d2f5`.
+
+### EP-M1 review amendment for installed builds and lock contention
+
+Following assessment 8182812366, the lead accepts the Wyvern and architecture
+reviews. Keep the supervised build as the only execution path. A caller must
+never select its own local engine identity or supply an arbitrary workspace.
+Preserve the single reconciliation transaction. No cluster loading, public
+command, tracing backend, dependency or alternate engine belongs here.
+
+Allow 550 further net Python lines for automated installed qualification, 160
+for lock diagnostics and recovery controls, 90 for module documentation and 40
+further guide lines. Measure each against `cbe6bb3` independently. Keep the
+configuration ceiling unchanged. The resulting total ceilings are 5,125 Python
+lines and 345 guide lines. Stop and revise if the limits are exceeded.
+
+1. Exercise the installed wheel outside the source tree using the existing
+   wheel fixture conventions. Require a real local rootless Podman build from a
+   minimal offline context twice with distinct attempts. Check the actual
+   inspected identities, ledger outcomes and absence of unintended effects
+   after stage drift. Reject root, remote selectors and invalid reservations. A
+   wrong inspection result cannot qualify an image. Use only owned tags and
+   private staging. On uncertain ownership retain the resource and fail. Run
+   the explicit host test with
+   `uv run --locked pytest -q tests/manual/installed_image_build.py`. Missing
+   prerequisites must fail this invocation. Keep real consumer qualification
+   separate. Corrupt the expected identity to prove failure.
+2. Emit a bounded lock contention reason without changing the exception or
+   dispatching. Exercise a refusing sink. Assert that reopening a receipt
+   requires neither a write nor a child. Remove the signal in an isolated copy
+   to prove the test fails. Run
+   `uv run --locked pytest -q tests/test_*image*.py`.
+3. Clarify module responsibilities, migration and private diagnostic limits.
+   Run all nine gates in the order above. Repeat both hosted checks and
+   CodeScene. Revert each increment separately on a regression and retain only
+   bounded evidence. Do not mark the roadmap complete.
+
+### EP-M1 amendment results
+
+Tree `4b079b390570b3cb4f63639dea02e693f88aca0c` passed the explicit host
+command above with `-s --tb=short`. Installed wheel SHA-256
+`3771180205765fd052af0296085884f395f64fdc0bebf23e3c78e4765fc5a486` ran two
+supervised rootless builds. The inspected IDs were
+`bd425db4d6e882d3b2a24f8c572e4d93165702793a3a4aa739e9626e92a7a083` and
+`618e9a6f7d85f4753a4b14db32c56bdb7234d9149864c4a7bc79f795b3862017`. Both
+verified tags and private stages were removed. Replacing the wrong ID with the
+actual ID caused the missing refusal assertion to fail. The altered run also
+removed its verified tag. Root and remote guard inputs were simulated. The host
+workflow used no cluster.
+
+The focused image selection passed 173 cases. Removing the contention signal,
+injecting a committed write and starting a child on reopen each failed both
+targeted cases. The increment uses 342 host test lines, 68 contention and
+reopen lines and 49 module documentation lines. Keep fresh local engine checks
+inside the adapter and require the existing writer for reconciliation.
+
+Vulture rejected assignment to the mock side effect. Configuring the mock
+directly preserved both passing contention cases. The duplication gate then
+identified repeated witness setup. The repaired 353-line host test on tree
+`baa158a3` passed again with the same wheel and removed the verified tags for
+`2844996a9eac8b47657efb6aac670707036bb753c6b9d250d2b12c6ec9b13c97` and
+`07cf355a44b3379e1ce308cd73d466c729f862e7895711e869d4deb03bdbe009`. The
+same-wheel negative control again detected the missing refusal.
+
+CodeScene flagged the dispatch function at complexity ten after the added lock
+branch. Grouping the closed failure classifications in the existing diagnostic
+module preserved exception propagation. This used 27 additional net lines from
+the contention allowance. All 175 focused cases passed. Repeating the host
+command on `134052ba` with installed wheel SHA-256
+`2d6776a78c886f810c6ec944fb09c4e95b55bed52c0d7c33abb50e32bc1b6bc1` verified and
+removed the tags for both inspected identities
+`67bf91aaf9104296846ec699169fdd1e83e1174abd614f6c8e049e371d745631` and
+`3037cf52a7f526f222bbb71444300bef16cb092e4854b694eae065dfbf6c9bac`.
+
+The duplication gate identified the repeated enumeration pattern. Each reason
+now owns its operation and phase, with a unique discriminator for causes that
+share a phase. All 19 diagnostic tests and the duplication check passed. Tree
+`5d8a073b` passed the host command with installed wheel SHA-256
+`4133ffa872a366bd4970ac6e6ad7d8bbc42dcf5e4f00d70ac6420cded737c553`. Verified
+tag removal covered both inspected image IDs
+`43e06e00ad401c0222dae9630eeca036ffad3df09b5376f8ec042b53d6a0ec69` and
+`2c90e3b83a0f57fa276562196d699daf74cc1b64bebf33ceeb4fe283269b7277`.
