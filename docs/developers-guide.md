@@ -384,9 +384,10 @@ uv run --locked pytest -q tests/test_import_boundaries.py tests/test_import_boun
 All nine packages in [the design](khufu-design.md#52-package-layout) need an
 initializer. Keep the domain independent of the surrounding Khufu layers,
 command execution, logging, Kubernetes clients and terminal rendering. Use
-application services to coordinate effects through ports. Keep espresso imports
-inside `khufu/tui`. A machine-mode entry point importing `khufu.tui` would load
-terminal code even when no inspector was requested.
+application services to coordinate effects through ports. Keep imports of
+`espresso`, `curses`, `prompt_toolkit`, `pty`, `rich`, `termios`, `textual` and
+`tty` inside `khufu/tui`. A machine-mode entry point importing `khufu.tui`
+would load terminal code even when no inspector was requested.
 
 The test helper `tests/import_boundaries.py` parses Python syntax without
 loading the modules. It resolves relative imports from the containing package
@@ -404,9 +405,16 @@ separate review. The helper is for repository checks only.
 Application services depend on ports, never on adapters or clients. Ports
 cannot depend on their callers or implementations. Adapters cannot depend on
 application services or clients. Keep the two clients separate and wire
-concrete adapters outside them. The domain check includes explicit imports of
-asynchronous subprocess APIs. Importing an unrelated asyncio primitive is
-allowed. The check does not analyse attribute access at runtime.
+concrete adapters outside them. The domain excludes `multiprocessing`,
+`subprocess` and `pty`. It also rejects explicit imports of
+`asyncio.subprocess`, `asyncio.create_subprocess_exec`,
+`asyncio.create_subprocess_shell`, `concurrent.futures.process` and
+`concurrent.futures.ProcessPoolExecutor`. For `os` and `posix`, the blocked
+names are `fork`, `forkpty`, `popen`, `system`, `posix_spawn`, `posix_spawnp`
+and the `exec` and `spawn` families with suffixes `l`, `le`, `lp`, `lpe`, `v`,
+`ve`, `vp` and `vpe`. Wildcard imports from those two modules, `asyncio`,
+`concurrent.futures` and `pty` are also forbidden. Other asyncio primitives
+remain available. The check does not analyse attribute access at runtime.
 
 ## Command descriptors
 
