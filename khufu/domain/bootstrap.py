@@ -131,6 +131,15 @@ def _check_backend(connection: Backend) -> None:
     _require(condition=_digest(connection.storage) and _digest(connection.connection))
 
 
+def require_origin(origin: Origin) -> None:
+    """Check prior absence and full identifiers before addressing a node.
+
+    For example, Podman accepts shortened IDs but this boundary cannot.
+    """
+    _check_backend(origin.backend)
+    _require(condition=origin.absent is True and _digest(origin.created_container))
+
+
 def _check_image(request: Creation, node: Observation) -> None:
     """Require the pinned repository digest on the specific image used."""
     image = node.image
@@ -139,11 +148,9 @@ def _check_image(request: Creation, node: Observation) -> None:
     _require(
         condition=image.manifest.startswith("sha256:") and _digest(image.manifest[7:])
     )
-    tagged, _, digest = request.node.partition("@")
-    repository = tagged.rsplit(":", 1)[0]
     _require(
         condition=isinstance(image.repositories, tuple)
-        and f"{repository}@{digest}" in image.repositories
+        and request.repository_pin in image.repositories
     )
 
 
@@ -209,7 +216,7 @@ def confirm_agreement(
     TargetMismatchError
         If either read contradicts provenance, platform or its independent peer.
     """
-    _require(condition=before.absent is True)
+    require_origin(before)
     initial = _identity(request, before.backend, before.created_container, first)
     if initial != _identity(request, before.backend, before.created_container, final):
         msg = "Cluster identity changed before readiness"

@@ -19,7 +19,7 @@ if typ.TYPE_CHECKING:
     from khufu.domain.preflight import Readings
 
 
-def _check(worker: Worker) -> None:
+def check_worker(worker: Worker) -> None:
     """Reject inherited overrides before selecting any executable.
 
     Raises
@@ -47,7 +47,7 @@ async def probe_and_revalidate(
     WorkerInspectionError
         If fresh host evidence cannot be read.
     """
-    _check(worker)
+    check_worker(worker)
     uid = worker.account.uid
     selected = identities(uid, worker.search_path)
     try:
@@ -56,7 +56,7 @@ async def probe_and_revalidate(
         msg = "Cannot inspect worker host"
         raise WorkerInspectionError(msg) from None
     current = _reconstruct(request.environment_id, readings, worker.platform)
-    _check(worker)
+    check_worker(worker)
     if current != request or selected != identities(uid, worker.search_path):
         msg = "Creation inputs changed"
         raise WorkerPolicyError(msg)

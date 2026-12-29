@@ -1990,3 +1990,23 @@ continue. Keep the same backend, client selectors and lock until the single
 effect completes. Do not retain or reuse the result. The lock only coordinates
 cooperating workers. The check cannot exclude external replacement after
 dispatch. Live mutation dispatch and host qualification remain outstanding.
+
+## Inspecting a created node
+
+Use `khufu.adapters.commands.node_inspection.inspect_node` only with a frozen
+`Creation` and an attributed `Origin`. The caller must independently verify the
+backend and the creation window. Each await checks worker policy and executable
+selection before each local Podman read. The container command takes the full
+attributed ID. Its answer must match before the image command can use the full
+config ID. Both commands use fixed field projections and a five-second timeout.
+The journal and node adapters share `creation_window.ByteSink` for bounded
+Latin-1 transport. Node reads reject any stderr or stdout above 16 KiB.
+
+`Creation.platform` uses the packaged candidate that `freeze` verifies.
+`Creation.repository_pin` supplies the exact untagged repository and digest for
+both inspection and bootstrap agreement. Repository order is irrelevant. The
+container and image must agree on their reported digest independently. Never
+copy it to `bootstrap.Image.manifest`. Obtaining that platform manifest
+requires independent evidence. Repeat the reads for each observation and
+preserve the target recheck before dispatch. Neither partial observation alone
+establishes cluster identity.

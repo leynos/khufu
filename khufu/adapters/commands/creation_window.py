@@ -87,8 +87,13 @@ class Anchor:
     record: bytes = dc.field(repr=False)
 
 
-class _Sink(io.StringIO):
+class ByteSink(io.StringIO):
     """Retain at most one byte beyond the limit while draining the child."""
+
+    def __init__(self, limit: int = _BYTES) -> None:
+        """For example, ByteSink(16) retains up to 17 bytes."""
+        super().__init__()
+        self.limit = limit
 
     def write(self, text: str, /) -> int:
         """Count bytes via Cuprum's lossless Latin-1 transport.
@@ -98,10 +103,13 @@ class _Sink(io.StringIO):
         int
             Full consumed length even if overflow discarded the suffix.
         """
-        available = _BYTES + 1 - self.tell()
+        available = self.limit + 1 - self.tell()
         if available:
             super().write(text[:available])
         return len(text)
+
+
+_Sink = ByteSink
 
 
 async def _read(invocation: str, cursor: str | None = None) -> bytes:

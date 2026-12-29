@@ -65,7 +65,7 @@ the independent measurement tool into Khufu.
 
 - [x] Reconcile the command catalogue, worker policy, inspection contract
   and evidence above. Review the exact candidate and freeze the plan.
-- [ ] Add failing tests, then implement the typed adapter. Exercise CmdMox
+- [x] Add failing tests, then implement the typed adapter. Exercise CmdMox
   argv, environment, refusal before follow-up, stderr, exit, timeout,
   cancellation, bounded capture and malformed output. Test pin order, aliases
   and full identifier boundaries. A repeated inspection must issue fresh reads.
@@ -126,3 +126,51 @@ repository pin. Do not fill `bootstrap.Image.manifest` with the reported
 digest. The raw platform digest requires independent qualification. A second
 observation can expose replacement between reads. Keep the pre-dispatch
 verification even after two matching reads.
+
+## Adapter verification
+
+The first focused run on 873a593 exited 2 at collection because the adapter was
+absent. CmdMox initially reused a single command double for both calls. The
+test now clears the environment before interception, supplies ordered responses
+and checks every observed argument vector. On staged Python tree
+`9eba76e39a80d3c8e4046f2c9e80bb0ceb442f56`, both focused pytest commands above
+exited 0 with 44 and 33 cases respectively. Scoped Ruff, ty, Pylint, DF12 and
+Nose checks passed. The two consumer names exercise the packaged candidate in
+isolation. Their application builds remain unqualified here.
+
+In a separate export, removing the container comparison permitted a dependent
+read. Removing repository membership accepted a different repository and an
+empty list. Ignoring the config ID or the reported digest independently
+accepted a mismatch. Removing the size check accepted 16,385 bytes. Removing
+the worker policy check tried to proceed after a connection override. Each
+mutation exited 1. Restoring the tree passed all 44 cases. These checks cover
+only the two Podman projections. The installed and host evidence belongs to the
+next milestone.
+
+### Installed operator evidence
+
+On tree `9eba76e39a80d3c8e4046f2c9e80bb0ceb442f56`, package
+`88e7bd5beba81625ec54c4b61dd698c7706cb5f2`, the locked CPython 3.14.7 wheel
+SHA-256 was `e579fb9c674a531a96b96d668c4d16031d6197e15bc7f1918c263fbdeedcd66b`.
+All 126 members matched. The installed node suite passed 44 cases and bootstrap
+and handover passed 33 more without skips. The exact worker environment ran two
+fresh pairs of local rootless reads against
+`fab89b00e2df442072e8b14b4c49758f78e2cb74bd22b286417efb62285dfc65`.
+
+Create a disposable container using the config ID above and retain the full
+returned ID. Never start it. Use the installed adapter twice with that ID, a
+controlled origin and `candidate("preview")`. Check both vectors on each call
+and compare the five returned fields against the exact container, config,
+reported digest, platform and repository pin above.
+
+```sh
+podman --remote=false create --network=none --pull=never --entrypoint=/bin/true "$config"
+podman --remote=false rm -v "$cid"
+podman --remote=false container exists "$cid"
+```
+
+All fields matched. Removal succeeded, the existence check returned 1 and
+another inspection raised `TargetMismatchError` without an image read. The CID
+file had already gone. Teardown verified absence. The receipt digest is
+`4c961191cbc8d79e2cca1eaa9201eff25f21f795cda5ebdcedade495a1d29f72`. This
+controlled origin supplies no backend attestation or readiness.
