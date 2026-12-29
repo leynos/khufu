@@ -113,9 +113,34 @@ def test_reject_missing_binding(variable: str) -> None:
 @pytest.mark.parametrize("source", [None, {}, {"configMapKeyRef": {}}])
 def test_reject_missing_secret_reference(source: object) -> None:
     """An existing variable without a Secret reference cannot pass comparison."""
+    resources = list(yaml.safe_load_all(_render()))
+    deployment = {item["kind"]: item for item in resources}["Deployment"]
+    app = deployment["spec"]["template"]["spec"]["containers"][0]
+    app["env"][0]["valueFrom"] = source
     with pytest.raises(
         pytest.fail.Exception, match="Wrong rendered Secret binding for DATABASE_URL"
     ):
-        corbusier_render._check_bindings(
-            [{"name": "DATABASE_URL", "valueFrom": source}], {"DATABASE_URL": {}}
-        )
+        _compare(yaml.safe_dump_all(resources))
+
+
+_AUXILIARY = ("ServiceAccount", "ConfigMap", "Ingress")
+
+
+@pytest.mark.parametrize(
+    ("kind", "count"),
+    [
+        *((kind, 1) for kind in ("Deployment", "Service", *_AUXILIARY)),
+        *((kind, count) for kind in _AUXILIARY for count in (0, 2)),
+    ],
+)
+def test_reject_inventory_drift(kind: str, count: int) -> None:
+    """Reject renamed resources and missing or duplicated auxiliary objects."""
+    resources = list(yaml.safe_load_all(_render()))
+    target = next(item for item in resources if item["kind"] == kind)
+    resources.remove(target)
+    if count == 1:
+        target["metadata"]["name"] = "foreign"
+    with pytest.raises(
+        pytest.fail.Exception, match="Corbusier rendered resource inventory changed"
+    ):
+        _compare(yaml.safe_dump_all([*resources, *([target] * count)]))

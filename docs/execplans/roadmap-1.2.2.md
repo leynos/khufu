@@ -404,3 +404,19 @@ Refresh the assessment and formal review on the new head.
 [^3]: [CI run 52476982208](https://github.com/leynos/khufu/actions/runs/52476982208)
 
 [^4]: [Act run 52476982254](https://github.com/leynos/khufu/actions/runs/52476982254)
+
+### Inventory controls after review 6541922223
+
+All six inline threads were resolved. The subsequent pre-merge testing check
+identified missing identity controls. The lead approves up to 35 further net
+test lines (550 total) to exercise every resource name and the three remaining
+resource multiplicities. Keep the 65-line guide limit. Exercise malformed
+references through the full YAML comparison. Reject a kind-only comparison and
+a comparison ignoring each auxiliary kind in separate disposable copies.
+
+The repair adds 25 net test lines for 540 total. The guide remains at 52. All
+40 focused cases passed. In a disposable copy a comparison of kinds alone
+failed all five name cases. Independently omitting ServiceAccount, ConfigMap
+and Ingress from both sides of the comparison failed exactly the three
+corresponding cases each time. All failures reached the assertion requiring
+rejection. The lease records the four logs in `identity59.YOEmqPb1`.
