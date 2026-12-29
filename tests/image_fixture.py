@@ -26,7 +26,7 @@ def start_worker(store: ControlStore, *, invocation: str = _UID) -> None:
     AssertionError
         If the durable fixture does not admit its worker.
     """
-    graph.enqueue(store)
+    graph.enqueue_supervised(store)
     with store.transaction():
         store.save_worker(OWNER)
     seen = Observation("loaded", "active", "success", invocation)

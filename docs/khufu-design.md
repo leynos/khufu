@@ -269,12 +269,21 @@ khufu/
     services/      # CNPG, Hyperspike Valkey, secret bindings
     jobs/          # SQLite ledger and worker supervision
     artefacts/     # bounded collection, redaction, atomic delivery
-  cli/             # Cyclopts registration and command descriptors
+  cli/             # Cyclopts registration, descriptors, and protocol projections
+  console.py       # installed command entry point and shared CLI composition
   tui/             # espresso models, messages, update and views
   schemas/         # versioned contract, plan, result, and context schemas
   platform/        # platform.lock.toml, operator manifests, CRD schemas
   skills/          # generated and validated agent workflow guidance
 ```
+
+Within `cli/`, `agent_context.py` projects command descriptors and validated
+public application and profile IDs into the bounded machine-readable index.
+`context_page.py` assembles that projection into the shared page representation
+and accounts for record sizes. `paging.py` owns the shared cursor and page
+selection mechanics. `console.py` is the installed entry point and composes
+Cyclopts parsing, the shared dispatcher, and the machine protocol; it does not
+provide a second execution path.
 
 The `cluster` adapter contains one implementation. It is a module, not a
 registry. See [ADR 0002](adrs/adr-0002-fixed-kind-rootless-substrate.md).
@@ -301,9 +310,13 @@ reconciliation tests verify both (§11).
 **femtologging** handles diagnostic logging behind a narrow adapter.[^22] Khufu
 serializes its own redacted event objects before handing messages to handlers
 when the selected femtologging version lacks a suitable structured-field API,
-and assumes no Journald or OpenTelemetry integration. The SQLite ledger, not an
-asynchronous logging queue, records correctness-critical transitions. A logging
-failure never produces a successful validation result.
+and assumes no Journald or OpenTelemetry integration. The initial installed CLI
+slice leaves the private diagnostic observer unset until roadmap 1.3.3 supplies
+a configured private femtologging handler. A reporter callback or a public
+error response alone does not mean that a private diagnostic record was
+persisted or delivered. The SQLite ledger, not an asynchronous logging queue,
+records correctness-critical transitions. A logging failure never produces a
+successful validation result.
 
 **espressoTUI**, imported as `espresso`, implements the optional
 dashboard.[^23] Its model/update/view structure consumes the same versioned
@@ -355,6 +368,15 @@ separates detached snapshots from serialized edits. Application discovery and
 workspace readers supply sparse inputs to the same pure resolver. Each key
 retains its first supplied value and source, even if a lower layer offers the
 same value. The agent context receives only validated public names.
+
+The profile composition boundary receives host paths through an explicit
+environment mapping. Only the installed console supplies the standard account
+home when neither an absolute XDG root nor a home variable is present.
+Inspection and profile queries preserve existing snapshot bytes and
+modification time. The adapter generates temporary names from random bytes and
+checks the staging file identity. The optional invocation observer can
+distinguish unsafe storage, a filesystem failure and an uncertain publication
+without receiving paths or preference values.
 
 ### 6.2. Application contract schema
 
@@ -416,6 +438,12 @@ image. Promoting that driver into the runtime image is an application change;
 Khufu never conceals it by installing a host package.
 
 #### Version 1 decoding rules
+
+The immutable application requirements enforce the same value constraints when
+constructed in memory. The domain owns their lexical rules and closed choices.
+The schema checks those rules at the original document location for
+diagnostics. The domain distinguishes checkout references from container mounts
+without resolving either against the host.
 
 The decoder accepts only the tables and fields described here. The fixed
 forbidden fields from §4.2 are `chart_version`, `cluster_engine`,
@@ -697,8 +725,9 @@ incompatible plan rather than replanning under an approved ID.
 Recovery and deliberate deletion use:
 
 ```bash
-khufu jobs get job_93bd --wait --wait-timeout 60s --json
-khufu logs get --job job_93bd --step application-check --limit 100 --json
+JOB=job_93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd
+khufu jobs get "$JOB" --wait --wait-timeout 60s --json
+khufu logs get --job "$JOB" --step application-check --limit 100 --json
 khufu report get report_93bd --deliver file:./validation-report.json --json
 khufu environment delete env_5c9a --dry-run --json
 khufu environment delete env_5c9a --force --allow-data-loss --wait --json
@@ -737,6 +766,12 @@ explicitly.[^27] JSON output alone does not satisfy them.
 
 _Table 3: Agent-native principles and Khufu contracts._
 
+For pageable results, the 65,536-byte wire ceiling is also the aggregate log
+byte budget. Measure the complete JSON document after UTF-8 encoding and JSON
+escaping, including metadata and the terminating LF. The same ceiling therefore
+applies to the full response and to a page of log records; these are not
+separate byte allowances.
+
 ### 10.2. Envelopes
 
 Every machine-mode success shares a stable outer shape. Values below are
@@ -748,8 +783,8 @@ illustrative.
   "command": "run.create",
   "request_id": "req_671d",
   "status": "succeeded",
-  "job_id": "job_93bd",
-  "environment_id": "env_5c9a",
+  "job_id": "job_93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd",
+  "environment_id": "env_5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a",
   "result": {
     "plan_id": "plan_7e4c",
     "report_id": "report_93bd",
@@ -786,6 +821,18 @@ Errors use the same versioned envelope:
 }
 ```
 
+A pageable success sets `truncated` when more records remain and supplies the
+continuation in `next_cursor`; a null cursor ends the sequence. A cursor binds
+the offset, source revision, canonical command, collection key, resource
+filters, and effective limit. Its versioned, fixed-width token includes a
+checksum that detects accidental changes but does not authorize access. The
+producer must authorize each read and change its revision whenever records,
+ordering, or metadata change. An invalid limit or cursor returns `INVALID_PAGE`
+(exit `2`); a changed source revision returns `STALE_PAGE` (exit `5`). An
+indivisible response that cannot fit returns `RESPONSE_TOO_LARGE` (exit `70`),
+and a producer that cannot provide the requested continuation returns
+`CONTINUATION_UNAVAILABLE` (exit `70`).
+
 ### 10.3. Exit codes
 
 | Code  | Meaning                                                     |
@@ -800,7 +847,7 @@ Errors use the same versioned envelope:
 | `8`   | Failed validation checks.                                   |
 | `9`   | Deadline or observer wait expiry.                           |
 | `10`  | Interrupted or indeterminate work.                          |
-| `70`  | Internal defect.                                            |
+| `70`  | Internal defect or bounded protocol failure.                |
 | `130` | Client interrupted by SIGINT; the durable worker continues. |
 
 _Table 4: Exit code taxonomy._
@@ -811,22 +858,42 @@ classification for shells.
 ### 10.4. Output channels
 
 In machine mode, successful stdout contains exactly one JSON document, and a
-failure emits one structured error document. Incidental stderr chatter is
-suppressed; diagnostics and progress remain available through job artefacts and
-bounded event queries. In human mode, stdout carries static summaries and
-stderr carries progress. The TUI owns its own terminal session and never shares
-the machine result channel.
+failure emits one structured error document. When a stream has a binary buffer,
+write UTF-8 followed by exactly one LF to that buffer, bypassing text encoding
+and newline translation. A text-only sink receives the same framed string.
+Incidental stderr chatter is suppressed; diagnostics and progress remain
+available through job artefacts and bounded event queries. In human mode,
+stdout carries static summaries and stderr carries progress. The TUI owns its
+own terminal session and never shares the machine result channel.
 
 ### 10.5. Agent context
 
-`agent-context` returns a bounded index by default: schema versions, command
-names, effect classes, available profiles, and application IDs. `--command`,
-`--application`, and `--detail` expand individual contracts. Metadata covers
-local-state writes, cluster writes, destructive effects, execution and network
-requirements, valid enums, idempotency semantics, and examples. Profile names
-use the shared pagination contract. Each continuation preserves the command
-metadata and remains bound to the selected index. The index never loads every
-chart value or Secret path into an agent's context.
+The installed `khufu` script calls `khufu.console.main`. The console routes
+`agent-context` and `skill-path` through the shared command descriptors and
+machine protocol. By default, `agent-context` returns a bounded, cursor-paged
+index of schema versions, command names, effect classes, application IDs and
+profile IDs. Callers must validate the public IDs before passing them to
+`agent_context()`. The projection trusts the supplied inventory and does not
+screen IDs for private checkout paths or credential values. `--application`
+filters the application ID list. Use `--command` or `--detail` to expand
+command contracts within the same response bounds and continuation rules.
+Profile names use the shared pagination contract. Each continuation preserves
+the command metadata and remains bound to the selected index.
+
+Command metadata declares capabilities and potential effects. It is descriptive
+input for a caller; it does not authorize an operation or prove that a command
+is safe in a particular environment. The application service, target checks,
+and—where required—durable job ledger enforce the applicable policy. In
+particular, an idempotency declaration describes a contract; it is not evidence
+that scoped idempotency is enforced when the required ledger or other enforcing
+dependency is absent.
+
+For `skill-path`, an absent or non-regular skill returns `SKILL_UNAVAILABLE`
+with exit 4. Other filesystem faults, including a permission error or a symlink
+loop, return `INTERNAL_ERROR` with exit 70 and a fixed public diagnostic.
+Private diagnostic delivery remains conditional on the configured handler
+described in §5.3. The commands never load every chart value or Secret path
+into an agent's context.
 
 ## 11. Durable jobs and concurrency
 
@@ -838,6 +905,13 @@ write-ahead logging (WAL) on a supported local filesystem, never on a network
 filesystem or inside a repository. Profiles live under XDG config, reusable
 immutable artefacts under XDG cache, and short-lived sockets and locks under
 XDG runtime storage.
+
+The ledger adapter matches the procfs mount ID of the backing path against
+`/proc/self/mountinfo`. It accepts only `ext4`, `xfs`, `btrfs`, `f2fs` and
+`zfs`. It refuses other mounts, including `tmpfs`, and unresolved mount
+identities. A supported mount can sit below an unsupported ancestor mount.
+Every existing ancestor is still checked for symlinks, a `.git` marker or the
+combination of `HEAD` and `objects` that identifies a bare repository.
 
 The ledger stores environments, plans, jobs, steps, resource inventories,
 idempotency keys, events, artefact references and ordered job history. Schema
@@ -866,6 +940,11 @@ enumerates all steps, including those without events, and each event's evidence
 digests. This excludes general payload columns. The schema alone cannot certify
 the provenance of arbitrary digest bytes.
 
+The version 1 schema indexes artefact references by event and then digest.
+Recovery can enumerate one event's evidence in digest order without scanning
+unrelated references. The digest-first primary key still supports direct
+lookup. Both access modes verify the index declaration before exposing data.
+
 ### 11.2. Submission and idempotency
 
 Submission transactionally creates or finds a job by its scope-qualified
@@ -881,11 +960,12 @@ so even a repeat after completion preserves the original state. A uniqueness
 collision rolls back both inserts before one fresh lookup. Without a matching
 mapping the caller receives an integrity failure.
 
-The ledger port resolves scoped submissions, supplies new job identities and
-stores reservations. The adapter checks the integrity of each link. The
-application coordinates the transaction and returns a domain receipt or
-refusal. The CLI alone translates these outcomes into public acknowledgements
-and error envelopes.
+The pure function `khufu.domain.submission.decide` selects creation, replay or
+conflict from the request and previously mapped plan. The ledger port resolves
+scoped submissions, supplies new job identities and stores reservations. The
+adapter checks the integrity of each link. The application coordinates the
+transaction and returns a domain receipt or refusal. The CLI alone translates
+these outcomes into public acknowledgements and error envelopes.
 
 ### 11.3. Supervision
 
@@ -911,6 +991,17 @@ job; read-only commands are never refused. The deferred mode must record
 foreground execution in the job and report, never claim detached durability,
 and mark the job interrupted when its process is lost. It never masquerades as
 detached execution.
+
+The execution mode belongs to the job and is committed with its scoped key.
+Only the session selection policy may choose the mode for fresh work. A replay
+retains the original choice. A missing mode on a legacy job remains unresolved.
+Cancellation and resume must verify supervised ownership before using a systemd
+service observation. Neither a worker receipt nor a missing unit can supply an
+absent mode. Confirmed session absence permits identity replay without dispatch
+or inspection. A manager probe that times out or uses an untrusted address
+cannot establish session absence. Foreground selection remains internal until
+the shared worker can hold the environment lock and record cancellation and
+recovery.
 
 ### 11.4. Job state machine
 
@@ -1361,20 +1452,27 @@ unresolved effects available for reconciliation.
 
 ### Job control persistence and process identity
 
-Ledger schema version 5 adds a control row per affected job. A cancellation
-request survives a client exiting before the service manager replies. A
-retention tombstone supersedes the request and excludes the job from history
-and listing. The original job and idempotency mapping remain, preventing a
-repeated submission from starting another worker. Retention removes only
-job-local detail and artefact associations. It does not authorize removal of
-shared content or infrastructure.
+Ledger schema version 5 adds one control row per job. A cancellation request
+survives a client exiting before the service manager replies. A retention
+tombstone supersedes the request and excludes the job from history and listing.
+The original job and idempotency mapping remain, preventing a repeated
+submission from starting another worker. Retention removes only job-local
+detail and artefact associations. It does not authorize removal of shared
+content or infrastructure.
+
+Job listing reads a bounded window in full job identifier order. Partial
+indexes cover visible identifiers globally and by environment. Registration and
+pruning advance a collection revision in the same writer transaction. The
+reader selects that revision and at most one extra identifier in a single
+statement. A cursor binds the last returned identifier, revision, effective
+limit and environment filter. It conveys no authority.
 
 The stop adapter verifies the recorded unit and invocation, pins the leader
 with a Linux process file descriptor, then checks the manager identity and main
 process again. Both the initial termination signal and bounded escalation
-target that descriptor. A missing or changed identity prevents signalling. Only
-a durable service result for the same attempt permits settlement. An unresolved
-effect still requires reconciliation after process exit.
+target that descriptor. A missing or changed identity prevents signalling.
+Settlement requires a durable service result or verified loss of the same
+attempt. An unresolved effect still requires reconciliation after process exit.
 
 ### Explicit retention and recovery selection
 
@@ -1389,3 +1487,10 @@ transaction rechecks the job and plan and binds any supplied recovery key to
 the selected job in the separate `jobs.resume` operation scope. Until an effect
 observer can establish the external outcome, the reconciliation barrier
 prevents replay and the console reports uncertainty.
+
+An inspection belongs to the attempt record and job state observed before the
+manager call. Recheck both under the writer reservation before recording loss.
+A worker can claim a queued job without changing its invocation. Persist a
+definite start denial against the pending attempt before inspecting the
+manager. Only confirmed absence permits that queued job to pass through
+interruption and reconciliation to failure. A foreign unit is never adopted.

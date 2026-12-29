@@ -4,7 +4,7 @@ import dataclasses as dc
 import typing as typ
 
 from khufu.application.job_controls import mutation
-from khufu.application.jobs import record_change
+from khufu.application.jobs import record_change, recover
 from khufu.domain.image_receipts import ImageReceipt, Phase
 from khufu.domain.images import BuildFailedError
 
@@ -53,7 +53,7 @@ def _dispatch(
     frozen.verify()
     reserved = ImageReceipt.reserve(frozen.plan)
     with store.transaction():
-        record_change(store, job, reserved.intent(step))
+        record_change(store, job, recover(store, job), reserved.intent(step))
         store.save_image(job, step, reserved)
     pending = reserved.advance(Phase.DISPATCHING)
     with store.transaction():
@@ -67,6 +67,6 @@ def _dispatch(
     outcome = completed.observation(step)
     if outcome is not None:
         with store.transaction():
-            record_change(store, job, outcome)
+            record_change(store, job, recover(store, job), outcome)
             store.save_image(job, step, completed)
     return completed.identity

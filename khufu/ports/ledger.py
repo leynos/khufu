@@ -23,7 +23,7 @@ if typ.TYPE_CHECKING:
         Step,
     )
     from khufu.domain.plans import FrozenPlan
-    from khufu.domain.submission import Request
+    from khufu.domain.submission import Mode, Request
 
 
 class ObjectReader(typ.Protocol):
@@ -60,6 +60,16 @@ class LedgerWriter(typ.Protocol):
 
 class LedgerReader(typ.Protocol):
     """Observe committed identities independently of the writer."""
+
+    def execution_mode(self, job: Digest) -> Mode | None:
+        """Read ownership, for example store.execution_mode(job).
+
+        Returns
+        -------
+        Mode | None
+            Persisted mode or unresolved legacy ownership.
+        """
+        ...
 
     def plan_body(self, identity: Plan) -> bytes:
         """Read a scoped immutable plan by digest.
@@ -195,6 +205,11 @@ class Ledger(LedgerReader, LedgerWriter, ImageLedger, typ.Protocol):
         -------
         tuple[Job, Plan] | None
             The existing submission and its plan, or no mapping.
+
+        Raises
+        ------
+        LedgerReferenceError
+            When a mapping cannot resolve its own job and frozen plan.
         """
         ...
 
@@ -209,8 +224,10 @@ class Ledger(LedgerReader, LedgerWriter, ImageLedger, typ.Protocol):
         """
         ...
 
-    def reserve_submission(self, request: Request, identity: Digest) -> Job | None:
-        """Insert a job and its key under the caller's writer lock.
+    def reserve_submission(
+        self, request: Request, identity: Digest, mode: Mode
+    ) -> Job | None:
+        """Insert a job, mode and key under the caller's writer lock.
 
         Returns
         -------

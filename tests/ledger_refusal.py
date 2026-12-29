@@ -12,6 +12,7 @@ from khufu.adapters.ledger import ledger, read_ledger
 from khufu.domain.ledger import LedgerError
 
 if typ.TYPE_CHECKING:
+    import sqlite3
     from pathlib import Path
 
 
@@ -20,3 +21,18 @@ def require_refusal(path: Path, reason: str, *, read_only: bool = False) -> None
     access = read_ledger if read_only else ledger
     with pytest.raises(LedgerError, match=reason), access(path):
         pytest.fail(f"Ledger opened despite {reason} refusal")
+
+
+def remove_worker_extensions(db: sqlite3.Connection) -> None:
+    """Restore the pre-event worker layout for legacy migration fixtures."""
+    db.executescript(
+        "DROP TABLE image_receipts; DROP TABLE controls; DROP TABLE worker_events;"
+    )
+
+
+def remove_mode_extensions(db: sqlite3.Connection, *, keep_modes: bool = False) -> None:
+    """Return disposable fixtures to the indexed image-receipt layout."""
+    statements = "DROP TABLE plan_bodies;"
+    if not keep_modes:
+        statements += "DROP TABLE execution_modes;"
+    db.executescript(statements)

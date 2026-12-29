@@ -100,9 +100,9 @@ build qualification. Reuse those boundaries and keep archive handling out of
 scope.
 
 - Files: review the revised scope below before adding unrelated files.
-- Code: stop above the revised 2,380 net Python lines.
+- Code: stop above the revised 2,900 net Python lines.
 - Configuration: stop above 100 net lines.
-- Documentation: stop above 140 net lines, excluding ExecPlans.
+- Documentation: stop above 160 net lines, excluding ExecPlans.
 - Interface: stop if a second build engine or production extension point is
   required.
 - Dependencies: stop if a new dependency is required.
@@ -1210,3 +1210,201 @@ removing each owned tag without pruning. Removed the fixture.
 
 The focused suite passed 243 tests. Ruff, ty, Pylint, DF12, Nose and the
 CodeScene delta passed. Full gates and hosted acceptance remain pending.
+
+## Integrating the revised job controls on 29 December 2026
+
+The previous tree `a061a436` passed 1,268 tests and eight snapshots locally
+(`/tmp/test-khufu-roadmap-2.3.1-staged-a061a436.out`). GitHub reported a merge
+conflict for PR 77 at `a587dc6` and no check runs. Hosted acceptance remains
+pending. Merge PR 82 at `98d2119` with `git merge --no-ff --no-commit` before
+repeating the gates. Preserve the version 5 partial indexes, control rows and
+cancellation status. Populate controls only when upgrading from before version
+5. Add the image table in the same writer transaction and validate its
+declaration as a one-element tuple. Use the job projection recovered inside
+each image transaction when recording intent or outcome.
+
+Five checks failed when verification iterated the image declaration as text.
+Another 21 failed with the earlier job transition signature. The corrected
+candidate passed all 158 focused checks, including WAL initialization,
+migration rollback, version 5 cancellation and concurrent receipt reads.
+
+```sh
+uv run --locked pytest -q tests/test_image*.py tests/test_frozen_images.py \
+    tests/test_job_migration.py tests/test_ledger_schema.py \
+    tests/test_job_listing.py tests/test_worker_supervision.py \
+    tests/test_jobs_commands.py --tb=short
+```
+
+The host took 282 ms and then 77 ms on replay for a filesystem history in
+`tests/test_image_boundaries.py::TestReservations::runTest`. Keep the original
+200 ms deadline, 20 examples and 15 steps. Focused Ruff and ty checks passed.
+Repeat full gates and installed qualification on this integration before
+claiming acceptance.
+
+The full gate on `ca940b47` caught an invalid version 4 fixture in
+`tests/test_jobs_wheel.py`. It retained the version 6 image table while
+dropping the version 5 controls. The writer correctly refused that shape. Drop
+both extensions before resetting the fixture version. Seven focused checks
+passed, including the independent observer processes, all five published job
+examples, version 4 migration and version 5 rollback. Production schema
+verification remains unchanged.
+
+## Reconcile interrupted image builds and bound ignore syntax
+
+Assessment 8175000632 on `ada2a94` identified a mismatch in Buildah's
+interpretation of plus signs and an event-only settlement path for interrupted
+images. The candidate already adds 2,665 net Python lines and 144 guide and
+design lines against `98d2119`. The lead approved 2,900 and 160 respectively
+before this repair to cover both controls and the atomic receipt update. Keep
+the existing observer boundary. A digest alone cannot recover an image ID.
+
+The preceding local gate log for `8702f5f1` recorded 1,292 tests and eight
+snapshots. Hosted runs 52452905212 and 52452905180 passed on `ada2a94`. Neither
+result qualifies this subsequent change.
+
+Before the fix, five unsupported rules reached staging. The digest-only resume
+case failed on reopening with `image receipt lacks matching history`. Two typed
+completion cases failed because the image observer was missing. With rootless
+Podman 5.8.2, create `foo`, `foo+` and `keep` alongside a Dockerfile containing
+`FROM scratch` and `COPY . /`. Write `foo+` to `.containerignore`. Build once
+from the source and once from the private stage, using a fresh local tag and ID
+file each time. Export without starting the container.
+
+```sh
+podman --remote=false build --quiet --network=none --pull=never --no-cache \
+    -t "$tag" --iidfile "$iid" "$src"
+cid=$(podman --remote=false create --network=none "$tag" /never)
+podman --remote=false export "$cid" | tar -tf - | grep -E 'foo|keep'
+podman --remote=false rm "$cid"
+```
+
+The direct image contained `foo+` and `keep`. The stage lost `foo+`. The new
+matcher refuses that rule. With `foo*` both exports contained only `keep` among
+the probes. Removed all four test tags with `image rm --no-prune` after
+checking the tag against its ID file.
+
+The existing observer now accepts a checked terminal image receipt. Reject a
+different declaration, leave a digest-only observation unresolved and roll back
+the event when saving the receipt fails. Independent readers verified both
+successful and failed outcomes after retrying reconciliation.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_image*.py tests/test_job_controls.py \
+    tests/test_frozen_images.py tests/test_job_migration.py --tb=short
+```
+
+All 123 focused tests passed. Moving local imports to resolve Pylint's local
+variable limit left all 16 recovery checks green. Focused Ruff, ty, Pylint and
+CodeScene delta checks passed. Net changes against `98d2119` are 2,798 Python
+lines and 154 guide and design lines. Repeat full gates, installed consumer
+qualification and review before closing this task.
+
+## Reconcile a competing receipt and reject ambiguous paths
+
+Assessment 8175541611 identified two defects at `958489e`. Both new tests
+failed before repair. The recursive pattern `**/foo` let the freezer omit a
+file below a directory named `line` followed by a newline and `break`. A direct
+rootless Podman 5.8.2 build with that rule, `FROM scratch` and `COPY . /`
+included the file. The exported container from image
+`195e0e2467570548095c7cf5db7a248be78327890f78804f3bce1788a9fd1e00` contained
+the literal newline path. The probe used `--network=none`, `--pull=never` and
+`--no-cache`. After comparing the unique tag with the ID file, remove the
+created container and the tag with `image rm --no-prune`. Both removals
+succeeded and the tag was absent. Staging now refuses newline paths before
+invoking the builder. The earlier real consumer witnesses do not establish
+installed qualification of this revision.
+
+The second test commits a failed receipt and outcome on another connection
+between history and receipt reads. The stale observer ran before repair.
+Recheck the history before offering an image receipt to the observer and retain
+the final check under the writer reservation. This keeps callbacks outside
+transactions. The test verifies the competing commit happened, the stale
+callback was never called and the failed receipt survived.
+
+The preceding focused command passed 125 tests. After extracting the history
+check, all 18 recovery tests passed. Scoped Ruff, ty, DF12 Pylint and staged
+CodeScene checks passed. Net Python growth is 2,873 against `98d2119`. Repeat
+all gates and installed qualification before completion.
+
+## Integrate the revised job controls and ledger
+
+Hosted run 52458590194 failed on the synthetic merge of the image branch.
+Pylint C0302 reported 401 lines in `khufu/application/job_controls.py`.
+Integrating `ed3f6fa` into `825b65d` preserves both checks around observation
+and shortens the explanatory comment. Both that module and the ledger writer
+now occupy 400 lines. Net Python growth against `ed3f6fa` is 2,885 lines.
+
+The merged writer installs the artefact index on initialization, migrates
+controls only below version 5 and installs image receipts at version 6.
+Verification requires the index in every non-empty predecessor. The first
+focused run exposed a stale fault injection against the old writer import.
+Patching `khufu.adapters.ledger_schema.IMAGES` now injects invalid SQL during
+the version 5 upgrade. The test verifies rollback, then retries and checks
+worker identity and cancellation.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_image*.py tests/test_job_controls.py \
+    tests/test_frozen_images.py tests/test_job_migration.py \
+    tests/test_ledger_schema.py --tb=short
+```
+
+All 142 cases passed. The pinned Nose 0.20.0 check passed, as did both Pylint
+4.0.9 configurations on changed Python files. Full gates, hosted checks and
+installed qualification remain outstanding for this integration.
+
+## Split ignore rules at line feeds
+
+The integration published as `8812501` passed 1,556 tests and ten snapshots.
+The installed receipt `wheel77-4a24c91a` records 74 package files checked with
+CPython 3.14.7. The wheel SHA-256 was
+`83ff025d4fc8ba1ac859e7422a8d7df70ac2b85431853e73a180c5a798e40e02`. Ghillie
+still lacked the asynchronous database driver. Those results predate the parser
+repair requested in assessment 8176415599.
+
+Repeat the preceding rootless Podman probe with empty files `foo`, `bar` and
+`keep`. Use `printf 'foo\\vbar\\n' > .containerignore` in the source directory.
+Build directly and from the frozen stage, then compare the three names in each
+container export. Before repair the direct image
+`166fd1fecd3746f307df1f6cc58bfb17ac31741361e7ce62789b4f7f817e8b33` included all
+three, while the staged image
+`af3fa4061b0d9b57fc2e3a1dc23dfd897b58c447fe07f24232b272b229cd27bb` included only
+`keep`. Splitting at LF leaves the embedded vertical tab inside one
+unsupported rule and now stops staging before invocation.
+
+Repeat with `printf 'foo\\r\\nbar\\n' > .containerignore`. The direct image
+`8f98f3f6a3ac225a3a9c186c339a710e3e1805d5c223d0158a6294afae0b3b9d` and staged
+image `ae60318f4fdf800712bc863c78ae4d802f539ee88a4752c75bcc37324c7be85e` each
+contained only `keep` among those names. Each tag matched its ID file. The four
+containers and tags were removed and tag absence checked.
+
+All nine alternative separator cases failed before repair. The preceding
+focused suite passed 152 cases after repair. Ruff, ty, Pylint, Nose and staged
+CodeScene checks passed. Net Python growth is 2,899 against `ed3f6fa`. Repeat
+full gates and installed qualification for this change.
+
+## Keep each complete history within its own test timeout
+
+Hosted run `52464258925` interrupted the generated `get` case during command
+parsing at the 30-second pytest timeout. Hypothesis could not reproduce the
+failure on replay. The earlier foreground integration in PR #86 used the same
+three paired cases. After integrating `4733714` into `fe77cad`, those four
+instrumented tests passed locally in 29.86 seconds including 7.47 seconds for
+the paired `get` case. This does not reproduce hosted scheduling pressure.
+
+Exercise all six permutations of the three reads explicitly, each with one
+complete generated history. The total stays at six histories. Rotate the
+generated state permutation by the case index so even the simplest examples
+start at different states. Each history still requires all nine states, the
+exact 19 outcomes, snapshot comparisons and the conflicting key refusal.
+Preserve the separate evolving job scenario, pytest timeout and Hypothesis
+deadline policy. The integrated Python delta is 2,900 lines against `4733714`.
+
+```sh
+uv run --locked --offline --with slipcover==1.1.0 python -m slipcover --branch --xml \
+    --out "$d/race77d/final.xml" -m pytest -n 2 -q tests/test_jobs_stateful.py \
+    --durations=8 --tb=short
+```
+
+All seven instrumented cases passed in 31.96 seconds, with a maximum case
+duration of 10.96 seconds. SlipCover emitted one assertion rewrite warning.
+Full gates and hosted qualification of this integration remain outstanding.

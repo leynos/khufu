@@ -87,13 +87,18 @@ TABLES: dict[type[model.Record], _Table] = {
 }
 
 
-CURRENT_VERSION = 7
-IMAGE_VERSION = 6
+CURRENT_VERSION = 8
+MODE_VERSION = 7
 PLAN_BODIES = (
     "CREATE TABLE plan_bodies (plan BLOB NOT NULL, environment BLOB NOT NULL,"
     " body BLOB NOT NULL CHECK(length(body) BETWEEN 1 AND 1048576),"
     " PRIMARY KEY(plan,environment),"
     " FOREIGN KEY(plan,environment) REFERENCES plans) STRICT"
+)
+IMAGE_VERSION = 6
+MODES = (
+    "CREATE TABLE execution_modes (job BLOB NOT NULL PRIMARY KEY REFERENCES jobs,"
+    " mode INTEGER NOT NULL CHECK(mode IN (1,2))) STRICT"
 )
 CONTROL_VERSION = 5
 IMAGES = (
@@ -113,6 +118,7 @@ IMAGES = (
     " CHECK(phase='failed' OR exit_code IS NULL),"
     " CHECK((phase='succeeded')=(identity IS NOT NULL))) STRICT"
 )
+ARTEFACT_INDEX = "CREATE INDEX artefacts_by_event ON artefacts(event,digest)"
 HISTORY_VERSION = 2
 WORKERS = (
     "CREATE TABLE workers (job BLOB NOT NULL REFERENCES jobs,"
@@ -125,6 +131,33 @@ WORKERS = (
     " CHECK(NOT finalized OR invocation IS NOT NULL),"
     " PRIMARY KEY(job,attempt)) STRICT"
 )
+
+
+def _expected_schema(version: int, extension: tuple[str, ...]) -> set[str]:
+    """Collect declarations for one recorded version, including its indexes.
+
+    Returns
+    -------
+    set[str]
+        Exact schema statements, for example an empty set for version zero.
+    """
+    expected = set(map(_Table.ddl, TABLES.values())) if version else set()
+    if version:
+        expected.add(ARTEFACT_INDEX)
+    if version >= HISTORY_VERSION:
+        expected.update(extension)
+    additions = {
+        WORKER_VERSION: (WORKERS,),
+        EVENT_VERSION: (WORKER_EVENTS,),
+        CONTROL_VERSION: CONTROLS,
+        IMAGE_VERSION: (IMAGES,),
+        MODE_VERSION: (MODES,),
+        CURRENT_VERSION: (PLAN_BODIES,),
+    }
+    for since, declarations in additions.items():
+        if version >= since:
+            expected.update(declarations)
+    return expected
 
 
 def verify(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
@@ -151,40 +184,21 @@ def verify(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
         }
     finally:
         db.execute("RELEASE schema_inspection")
-    expected = set(map(_Table.ddl, TABLES.values())) if version else set()
-    if version >= HISTORY_VERSION:
-        expected.update(extension)
-    additions = {
-        WORKER_VERSION: WORKERS,
-        EVENT_VERSION: WORKER_EVENTS,
-        CONTROL_VERSION: CONTROLS,
-        IMAGE_VERSION: IMAGES,
-        CURRENT_VERSION: PLAN_BODIES,
+    supported = {
+        0,
+        1,
+        HISTORY_VERSION,
+        WORKER_VERSION,
+        EVENT_VERSION,
+        CONTROL_VERSION,
+        IMAGE_VERSION,
+        MODE_VERSION,
+        CURRENT_VERSION,
     }
-    expected.update(ddl for since, ddl in additions.items() if version >= since)
-    if version not in {0, 1, HISTORY_VERSION, *additions} or actual != expected:
+    if version not in supported or actual != _expected_schema(version, extension):
         message = "unsupported ledger schema"
         raise model.LedgerError(message)
     return version
-
-
-def migrate(db: sqlite3.Connection, extension: tuple[str, ...]) -> None:
-    """Recheck version under the writer lock before additive migration."""
-    current = verify(db, extension)
-    if current == CURRENT_VERSION:
-        return
-    initial = () if current else (table.ddl() for table in TABLES.values())
-    for statement in itertools.chain(
-        initial,
-        extension if current < HISTORY_VERSION else (),
-        (WORKERS,) if current < WORKER_VERSION else (),
-        (WORKER_EVENTS,) if current < EVENT_VERSION else (),
-        (CONTROLS,) if current < CONTROL_VERSION else (),
-        (IMAGES,) if current < IMAGE_VERSION else (),
-        (PLAN_BODIES,),
-    ):
-        db.execute(statement)
-    db.execute(f"PRAGMA user_version={CURRENT_VERSION}")
 
 
 _WIDTH = 32
@@ -254,6 +268,39 @@ WORKER_EVENTS = (
 
 EVENT_VERSION = 4
 CONTROLS = (
-    "CREATE TABLE controls (job BLOB NOT NULL PRIMARY KEY REFERENCES jobs,"
-    " pruned INTEGER NOT NULL CHECK(pruned IN (0,1))) STRICT"
+    (
+        "CREATE TABLE controls (sequence INTEGER PRIMARY KEY,"
+        " job BLOB NOT NULL UNIQUE,environment BLOB NOT NULL,"
+        " revision BLOB NOT NULL DEFAULT(randomblob(32)) CHECK(length(revision)=32),"
+        " pruned INTEGER CHECK(pruned IN (0,1)),"
+        " FOREIGN KEY(job,environment) REFERENCES jobs(job,environment)) STRICT"
+    ),
+    "CREATE INDEX visible_jobs ON controls(job) WHERE pruned IS NOT 1",
+    "CREATE INDEX environment_jobs ON controls(environment,job) WHERE pruned IS NOT 1",
 )
+
+INSTALL_CONTROLS = (
+    *CONTROLS,
+    "INSERT INTO controls(job,environment) SELECT job,environment FROM jobs",
+)
+
+
+def migrate(db: sqlite3.Connection, extension: tuple[str, ...]) -> None:
+    """Recheck version under the writer lock before additive migration."""
+    current = verify(db, extension)
+    if current == CURRENT_VERSION:
+        return
+    initial = () if current else (table.ddl() for table in TABLES.values())
+    for statement in itertools.chain(
+        initial,
+        () if current else (ARTEFACT_INDEX,),
+        extension if current < HISTORY_VERSION else (),
+        (WORKERS,) if current < WORKER_VERSION else (),
+        (WORKER_EVENTS,) if current < EVENT_VERSION else (),
+        INSTALL_CONTROLS if current < CONTROL_VERSION else (),
+        (IMAGES,) if current < IMAGE_VERSION else (),
+        (MODES,) if current < MODE_VERSION else (),
+        (PLAN_BODIES,),
+    ):
+        db.execute(statement)
+    db.execute(f"PRAGMA user_version={CURRENT_VERSION}")

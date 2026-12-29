@@ -450,3 +450,147 @@ reached the manifest refusal. See `/tmp/85-consumer-final.out` and
 `/tmp/85-focus2.out`. No cluster was contacted. The preview does not authorize
 an upgrade. M2 ordering, live observation and compatibility checks, durable
 ownership and M3–M5 acceptance remain outstanding.
+
+### Direct Secret comparison after CodeScene review
+
+The prior nine local gates passed with 1,400 tests and eight snapshots. Logs are
+`/tmp/<target>-khufu-roadmap-2.3.3-staged-2047c1b.out`. Hosted Act validation
+52452435624 passed at `2b1594d034bce2dada9bca3ef6852a518f906207`.
+
+CodeScene reported complexity 9 in `_binding` against `b98fd12`. The direct key
+comparison now owns the checks against imported Secrets and the exact required
+reference, including the literal boolean. The whole-Secret path still rejects
+shadowing. CodeScene scored the module 10.0. Comparing the staged code tree
+`6022fa6d15cc89cddcec2985c22f6c92806835d3` against `b98fd12` in an isolated
+index reported no findings. The 52 Helm, binding and ownership tests passed, as
+did Ruff, ty, Pylint and Nose.
+
+Rebuilt and installed the wheel as above. SHA-256 was
+`f166370c0d193a693ada2d067a2dd5192e3eceaa506f070cf36925219f206b43`. The
+isolated installed probe reproduced the two local and two nondefault render
+hashes and all four refusals byte for byte. See `/tmp/85-refactor-probe.out`.
+This remains client-only evidence.
+
+### Release namespace and workload coverage after assessment 8175219896
+
+At `c87e5bfff60b606533ad78297fcc7d894bffc807`, Act validation 52454442877 and
+lint-test 52454442822 passed. Eleven new CmdMox controls then showed that an
+otherwise successful Helm render could bypass the release namespace or leave
+extra workloads or containers unexamined. All eleven failed before the repair.
+The caller now binds the Secret reference to the release namespace. The
+workload selector accepts the single Deployment and supporting resource types
+observed in both pinned local charts. Reject other resources, explicit foreign
+namespaces and additional init or ephemeral containers. Keep an omitted
+namespace valid because both Helm renders depend on that default.
+
+The five-module pytest command above passed 151 tests. Ruff and ty passed.
+CodeScene scored all four changed Python files 10.00. A further control
+substituted a StatefulSet for the Deployment. All 12 controls passed with
+`.venv/bin/pytest -q --tb=line tests/test_helm_deployment.py -k unverified`. See
+`/tmp/r85-scope-<case>.out` for `red`, `green`, `lint` and `recheck`.
+
+Built and installed source tree `0efd9a3b5eee33d303c031c62b971b9bf8dde448`
+before the last test-only addition using the offline wheel procedure above.
+Wheel SHA-256 was
+`e530a4223c883c88038d64f2e97d475b21a29a4482933e7296e6c6a5ef268407`. The
+isolated interpreter verified the installed module origin. Repeating the direct
+Helm template commands with the `verify233-dedf964` overrides and the two
+`85-preview.tog0AnBf` chart copies produced these raw stdout digests.
+
+- Episodic `f6ddcd33bb0a7e53cda6af916be6d92920433c1cf08c40f3efb366a4c9107a22`.
+- Ghillie `345dd001f1193089eb19b386a4af8be273807aad8a5c3df96759123f16343b71`.
+
+For both, installed verification accepted the original documents, rejected a
+foreign namespace on the Deployment and independently on the ServiceAccount,
+and accepted matching explicit namespaces. See `/tmp/r85-scope-probe.out`.
+These checks cover client preview only. M2 ordering, compatibility, live
+ownership, actual deployment and M3–M5 acceptance remain outstanding.
+
+### Image volume refusal after assessment 8175802703
+
+Hosted Act validation 52457861208 and lint-test 52457861182 passed for
+`7794644f2070efdb3d40a2d752454cb0a0d062a3`. The admitted preview has image
+evidence for the application container alone. Before repair, appending an image
+volume after a valid scratch volume passed verification under all three
+policies. Running the following command failed all three refusal assertions.
+
+```sh
+.venv/bin/pytest -q --tb=line tests/test_helm_deployment.py -k image_volume
+```
+
+Reject any volume with an `image` field, including a null value, and malformed
+volume collections. The five-module pytest command above passed 159 tests,
+including the three policy cases and four malformed inputs. Ruff and ty passed.
+CodeScene scored both changed Python modules 10.00.
+
+Repeated the offline installation and direct Helm procedure above for tree
+`183e2da66250cd150d691fee637792f31bb3f191`. Wheel SHA-256 was
+`0f47e45e60b7437dcde66a667931613efc0e0d0a33263bc46ccfe56dcf68fa76`. The
+isolated interpreter verified the installed module origin and both raw render
+digests matched the namespace checks above. Episodic retained its `emptyDir`
+and Ghillie had no volumes. For each render, append an image volume referencing
+`other.invalid/assets:local` with `Always`, `IfNotPresent` and `Never` in turn.
+All six attempts returned only `Rendered workload refused` without an exception
+context. Removing the volume restored both documents and both passed
+verification. The namespace controls also passed. See `/tmp/r85-vol-<case>.out`
+for `red`, `green`, `lint` and `probe`. This remains preview evidence only. No
+cluster or image registry was contacted.
+
+### Integrating image recovery and job controls
+
+Hosted lint-test run 52460857605 checked out merge `4f105a4` of
+`48330c30cd44b65f9cda8f07da50885bdf0b4a8d` into
+`ea7666e032509bc35084bd3b6b2ed91583026234`. Integrating the same predecessor
+locally reproduced the Nose finding between the type imports in
+`application/job_controls.py` and `adapters/commands/chart.py`. Qualifying the
+domain types alone left a smaller match. The chart adapter now also imports its
+client and projection types alongside the existing imports from those same
+adapter modules. Job controls remain unchanged. No dependency across those two
+components or duplication suppression was introduced.
+
+On tree `ce7d6dce764aed76bf4ddb30a93d3edeb2d9b2eb`, `make duplication` passed
+with Nose 0.20.0. Ruff and ty passed and CodeScene scored the chart module
+10.00. The following command passed 175 tests.
+
+```sh
+.venv/bin/pytest -q --tb=line tests/test_helm_deployment.py tests/test_chart_bindings.py \
+  tests/test_release_ownership.py tests/test_runtime_wheels.py tests/test_import_boundaries.py \
+  tests/test_job_controls.py
+```
+
+See `/tmp/r85-merge-<case>.out` for `red`, `green` (partial repair, failed),
+`green2`, `cs` and `focused`. Full gates and fresh hosted checks remain due.
+
+### Integrating the revised application contracts and archive recovery
+
+Integrated PR #83 `8f93b3699801cde6662fb3cb6207ce4878292251` into
+`719430cf89229452e213f1a20f498467e5f2de52`. Kept the archive recovery guidance
+before the direct Helm section. The merged lock passed
+`uv lock --check --offline`. The first focused run passed 204 tests and failed
+ten during fixture construction. The parent now rejects upward traversal in a
+chart path and requires a complete ingress binding pair.
+
+Keep the lexical traversal rejection and exercise the checkout boundary with a
+valid relative path pointing through a real symlink outside the root. The
+CmdMox assertion still requires zero Helm invocations. Supply both ingress keys
+so the four collision cases reach the override policy. Neither production
+contract required a change.
+
+The following run passed 214 tests on staged tree
+`93ad111de9b57041574777e6702253be3a11623e`. See `/tmp/r85-merge8f93b36.out` and
+`/tmp/r85-merge8f-green.out`. No cluster was contacted. Full integration gates
+and hosted checks remain outstanding.
+
+```sh
+.venv/bin/pytest -q --tb=line tests/test_helm_deployment.py tests/test_chart_bindings.py \
+  tests/test_release_ownership.py tests/test_runtime_wheels.py tests/test_import_boundaries.py \
+  tests/test_archive_recovery.py tests/test_image_receipts.py tests/test_image_recovery.py
+```
+
+The nine local gates passed with 1,720 tests and ten snapshots on the `8f93b36`
+integration. Hosted coverage on that parent revealed a child interpreter
+failure. Replaying the same chart changes on `7d547e6` preserved the complete
+binary patch relative to the parent. Only the archive test and its plan changed
+between the two integration trees. Repeat the nine gates before publication.
+The ledger adapter files match the indexed v6 image predecessor `8812501`. No
+v7 layout is introduced here.

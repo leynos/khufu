@@ -10,6 +10,7 @@ import typing as typ
 import yaml
 from yaml.events import AliasEvent, CollectionEndEvent, CollectionStartEvent
 
+from khufu.adapters.commands.chart_workload import application_container
 from khufu.domain.releases import BindingError
 
 _MAX_BYTES = 2 * 1024 * 1024
@@ -86,13 +87,30 @@ def _binding(
     values = [
         item for item in container.get("env", []) if item["name"] == expected.variable
     ]
-    imports = [item for item in container.get("envFrom", []) if "secretRef" in item]
     if not expected.variable:
         return False
     if expected.key is None:
         return not values and container.get("envFrom") == [
             {"secretRef": {"name": reference}}
         ]
+    return _direct_binding(container, values, reference, expected)
+
+
+def _direct_binding(
+    container: dict[str, typ.Any],
+    values: list[dict[str, typ.Any]],
+    reference: str,
+    expected: Projection,
+) -> bool:
+    """Check one required key without whole-Secret imports.
+
+    Returns
+    -------
+    bool
+        Whether exactly one variable uses the named key and literal false
+        optional flag. Numeric zero compares equal but is not a YAML boolean.
+    """
+    imports = [item for item in container.get("envFrom", []) if "secretRef" in item]
     if imports or not expected.key:
         return False
     source = {"name": reference, "key": expected.key, "optional": False}
@@ -102,8 +120,15 @@ def _binding(
     )
 
 
+class SecretTarget(typ.NamedTuple):
+    """Bind the required Secret name to its release namespace."""
+
+    namespace: str
+    reference: str
+
+
 def verify_manifest(
-    text: str, image: str, reference: str, expected: Projection
+    text: str, image: str, target: SecretTarget, expected: Projection
 ) -> None:
     """Require the imported image and exact application Secret before hashing.
 
@@ -117,14 +142,13 @@ def verify_manifest(
     valid = False
     try:
         if _bounded(text):
-            documents = yaml.safe_load_all(text)
-            (workload,) = [item for item in documents if item["kind"] == "Deployment"]
-            (container,) = workload["spec"]["template"]["spec"]["containers"]
+            container = application_container(
+                yaml.safe_load_all(text), target.namespace
+            )
             valid = all((
-                workload["apiVersion"] == "apps/v1",
                 container["image"] == image,
                 container["imagePullPolicy"] == "Never",
-                _binding(container, reference, expected),
+                _binding(container, target.reference, expected),
             ))
     except (
         yaml.YAMLError,

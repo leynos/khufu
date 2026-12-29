@@ -141,14 +141,10 @@ At 2.3.1 worktree head `46b9e81d077f087caf311815fa101361b8286e8a`, package tree
   `PlanStore` port, storage service, repository hierarchy, or parallel SQLite
   layer. Store typed, redacted `FrozenPlan` bytes with the existing
   `Plan(plan_digest, environment_digest)` identity in one transaction.
-- Start plan persistence from the actual schema-v6 ledger at #88 base
-  `67f01a9`. This isolated candidate adds schema v7 after v6. The unpublished
-  #86 v7-mode is incompatible and must be rejected before migration or any
-  WAL/database write. At integration, whichever migration lands first owns v7;
-  the other migration composes as the next version from the actual base.
-  Recheck the exact base and schema marker under the write lock before applying
-  any migration. This independent storage milestone has no dependency on
-  roadmap phase 5.
+- Store plans at version 8 over the verified indexed version 7 schema
+  from `d2d30c8`. Refuse the unpublished version 7 plan layout before writes.
+  This integration preserves execution ownership without enabling roadmap phase
+  5.
 - Do not add a dependency, public option, command alias, alternate provider,
   new source-freezing implementation or second response writer.
 - Do not change accepted ADRs or broaden 2.4.1 into run submission, worker
@@ -221,10 +217,9 @@ Python lines; stop if other categories or interfaces grow.
   Likelihood: medium. Mitigation: reuse the existing validator and add a direct
   `bad..name` refusal plus generated field-class counters before storage
   changes.
-- Risk: #86's unpublished schema-v7 mode collides with this plan's v6-to-v7
-  migration. Severity: high. Likelihood: high. Mitigation: reject the exact #86
-  mode before writes; use a migration integration-base/version gate and compose
-  the second migration from whichever schema version actually landed.
+- Risk: unpublished version 7 plan bodies collide with the supported modes
+  layout. Verify the complete declarations and exact marker in one snapshot
+  before any writes. Refuse draft databases without rewriting them.
 
 ## Progress
 
@@ -237,7 +232,7 @@ Python lines; stop if other categories or interfaces grow.
 - [x] EP-M1.1 corrective checks for shared Secret-name validation and
   generated semantic mutations (assessment `8175182135`).
 - [ ] Independent Ledger/SQLiteReader storage milestone: immutable redacted
-  plan bytes, schema-v7 migration and atomic retrieval.
+  plan bytes, schema-v8 migration and atomic retrieval.
 - [ ] Integrated installed-wheel `plan create` / `plan get` acceptance.
 - [ ] Documentation, roadmap and required gate completion.
 
@@ -267,14 +262,10 @@ Python lines; stop if other categories or interfaces grow.
   already owns source freezing and image identity; the plan owns the
   higher-level validation input and effects. This preserves one implementation
   of each responsibility. Date/Author: 2026-12-27, planning agent.
-- D3. Decision: persist immutable `FrozenPlan` bytes by extending the existing
-  Ledger writer and `SQLiteReader`; migrate actual schema v6 to this branch's
-  v7 and reject the incompatible unpublished #86 v7-mode before writes.
-  Rationale: this reuses the established typed ledger and avoids a new
-  PlanStore port or storage hierarchy. At integration, whichever migration
-  lands first owns v7 and the other composes from the actual base as the next
-  version. This storage milestone does not depend on phase 5. Date/Author:
-  2026-12-29, planning agent.
+- D3. Extend the existing ledger and reader with immutable plan bodies.
+  The initial prototype used version 7. The joined predecessor now owns that
+  marker for execution modes. Version 8 adds plan bodies without changing any
+  earlier declarations or enabling foreground work.
 
 ## Outcomes & retrospective
 
@@ -336,19 +327,14 @@ duplicate identity paired with different bytes, malformed/corrupt encoding,
 digest mismatch, environment mismatch and unknown environment without changing
 any rows. Inject failure after identity insertion but before body insertion; a
 second connection must observe neither partial row. Inject failure during the
-v6-to-v7 migration and verify transaction rollback leaves a usable v6 ledger.
-Open the exact incompatible unpublished #86 schema-v7-mode fixture and prove it
-is rejected before migration, database writes or WAL changes. Use two
-deterministic openers with a test-owned barrier: both read v6, one acquires
-`BEGIN IMMEDIATE` and completes migration, then the second acquires the lock
-and re-reads the schema marker before deciding whether to migrate. The second
-opener must observe v7 and avoid rerunning the v6-to-v7 migration. At
-integration, record the exact base and schema version; whichever migration owns
-v7 first, compose the other as the next version from that actual base. Do not
-assume either PR is the mandatory parent of the other. The integration gate
-records the base commit, schema marker and migration signature. If the observed
-base is not the expected version, stop before writes and revise the migration
-step to target the actual next version.
+last DDL from v6 and v7. Verify that rollback preserves all previous rows,
+declarations and the original marker. Refuse both the actual draft v7 plan
+layout and a collision differing only in the final table. A competing writer
+must be able to commit between the inspection queries. Recheck under
+`BEGIN IMMEDIATE` and do not repeat the committed migration. The integration
+gate records the base commit, schema marker and migration signature. If the
+observed base is not the expected version, stop before writes and revise the
+migration step to target the actual next version.
 
 Keep a SQLite connection open in WAL mode while scanning generated canaries in
 the database, `-wal` and `-shm` bytes. Inspect any journal present. Exercise
@@ -438,12 +424,11 @@ unapproved schema field.
 
 This is an independently deliverable storage milestone between the pure plan
 domain and EP-M2. It may proceed while roadmap 2.3.3 and 1.5.3 remain open,
-because it does not expose a CLI or resolve/execute consumer checks. It has no
-artificial dependency on roadmap phase 5. The base is #88 at
-`67f01a91d4b58d4a9dc57ceb03ec4f3151aae7dc`, whose actual ledger schema is v6.
+because it does not expose a CLI or resolve/execute consumer checks. The
+verified comparison is `d2d30c8` with indexed v7 modes.
 
 Use the existing typed `FrozenPlan.encoding` and `FrozenPlan.digest`, and the
-existing `Plan(plan_digest, environment_digest)` identity. Add a v6-to-v7
+existing `Plan(plan_digest, environment_digest)` identity. Add a v7-to-v8
 schema migration and extend the current Ledger writer transaction plus
 `SQLiteReader` retrieval. A plan identity and its canonical redacted bytes
 commit atomically. Enforce body-size and exact-digest checks before returning
@@ -454,23 +439,18 @@ five files within the storage ceiling. Derive and justify its byte bound from
 the complete typed plan projection, independently of the 64 KiB structural-
 summary cap; never truncate valid canonical bytes to fit that summary cap.
 
-The unpublished #86 v7-mode is incompatible with this plan's schema v7. Use a
-test-owned fixture derived from its exact schema marker/signature and prove
-opening that database refuses it before migration or data/WAL mutation. The
-v6-to-this-v7 migration must be transactional. At integration, inspect the
-exact base and schema marker: whichever migration first lands on v6 owns v7;
-the other migration composes as v8 from that actual v7 base. Neither PR is a
-mandatory parent. This does not make phase 5 a prerequisite for #88's isolated
-v7 storage milestone.
+Keep version 7 execution modes exactly. Refuse the unpublished version 7 plan
+shape before writing. Retain the integrated indexes at their original versions.
+No earlier plan reference receives a fabricated body.
 
 Acceptance evidence: identical plan identity and bytes replay successfully; the
 same identity with different bytes conflicts; malformed data, digest mismatch,
 wrong environment, unsupported schema and unknown environment are rejected with
 no partial changes. A fault between plan-reference and body inserts leaves
 neither row visible to a second connection. A fault during migration leaves a
-usable v6 database. Bounded retrieval returns immutable bytes only after digest
-and environment verification. Raw canaries do not appear in database, WAL, SHM,
-journal, or public output while the database is open.
+usable prior database. Bounded retrieval returns immutable bytes only after
+digest and environment verification. Raw canaries do not appear in database,
+WAL, SHM, journal, or public output while the database is open.
 
 Milestone gates: run focused storage/schema tests, the existing Ledger tests,
 then the ordinary formatting, type, lint and test gates sequentially. Build and
@@ -482,12 +462,12 @@ prerequisites are qualified. Record rollback and reopened-reader evidence.
 Select exact focused test paths from the current Ledger test layout; do not
 create a second hierarchy of storage tests.
 
-Conformance check: no new database/port hierarchy; the isolated schema-v7
-candidate is based on actual v6; unsupported #86 v7-mode refuses before writes;
-the migration lock race rechecks the marker; canonical bytes are redacted and
-immutable; no CLI or cluster command executes. Recovery: interrupting the
-migration keeps v6; failed insert transactions leave no plan reference/body; a
-populated schema-v7 database is never downgraded by deleting its plan data.
+Conformance check: no new database/port hierarchy; the schema-v8 candidate
+extends the actual indexed v7 and rejects draft plan collisions; the migration
+lock race rechecks the marker; canonical bytes are redacted and immutable; no
+CLI or cluster command executes. Recovery: interrupting the migration keeps the
+original marker; failed insert transactions leave no plan reference/body; a
+populated schema-v8 database is never downgraded by deleting its plan data.
 
 ### EP-M2. Resolve and persist consumer plans
 
@@ -1054,3 +1034,44 @@ Only the strict execution modes table was added. Integrity and foreign keys
 were checked. Assign immutable storage version 8 against that comparison.
 Reject either missing prerequisite and the competing version 7 draft before any
 write. The joined candidate still awaits landed dependency qualification.
+
+### Version 8 integration evidence
+
+The join of `9963fd2e` with `d2d30c8` retains the latter's indexed schema and
+adds only the strict plan bodies table. The SQLite writer delegates the two
+inserts to `khufu.adapters.plan_records` inside the caller's existing
+transaction. This keeps the writer within 400 lines. Against the joined
+predecessor the task changes 19 non-plan files and adds 1,234 net Python lines.
+These totals include the historical migration fixture adaptations.
+
+A source-level upgrade preserved the environment through writer and reader
+reopen. The sorted declarations had the verified version 7 digest before
+upgrade. Version 8 had 19 entries and SHA-256
+`645fc791f6018ac1bbc549cb0c52720bdecd2c2c144a05dd7480a574385b0500`. The focused
+command above passed 188 cases, including image and worker history,
+cancellation, ownership, rollback and both race windows. Removing the
+declaration comparison in a disposable copy failed all five schema refusal
+cases. They cover the original draft and isolated collision, missing index and
+weakened mode and body constraints. Ruff, ty and the pinned duplication
+detector passed on the updated code. Integrated full gates and installed
+predecessor handover are still pending.
+
+### Legacy observer fixture repair
+
+The first integrated suite on tree `19b48653` passed 1,817 tests and failed
+`test_observers_end_independently`. Its disposable version 4 fixture retained
+the new version 8 plan table. Strict schema validation correctly refused the
+hybrid. Exclude that table when constructing the fixture. The production
+verifier and the checks for reader refusal, unchanged database bytes, writer
+migration and all five job examples remain intact. The following command passed
+21 cases after the repair.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_jobs_processes.py tests/test_ledger_schema.py --tb=short
+```
+
+The separate installed predecessor handover passed 45 tests using the version 7
+and version 8 wheels. It retained job identity and supervised ownership and
+verified teardown. The version 8 wheel had SHA-256
+`cc32654157e2377aca6787cf3c150cb1cd7b5566e6a41736cd042e8871ecc403`. Repeat the
+integrated gates including the corrected observer fixture.

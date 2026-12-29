@@ -6,19 +6,19 @@ services, including clients which disconnect while waiting.
 """
 
 import dataclasses as dc
-import json
 import re
 import typing as typ
 
-from khufu.application.job_controls import observe
+from khufu.application.job_controls import SYSTEM_CLOCK, observe
 from khufu.cli.paging import NamePage
 from khufu.domain.jobs import State
+from khufu.schemas.bounds import list_window
 from khufu.schemas.envelope import Exit, Failure, Success
 
 if typ.TYPE_CHECKING:
     from khufu.cli.registry import Request
     from khufu.domain import ledger as model
-    from khufu.ports import ledger, supervision
+    from khufu.ports import supervision
 
 MISSING = Failure(Exit.MISSING_RESOURCE, "JOB_NOT_FOUND", "Job not found.")
 _INVALID = Failure(
@@ -37,21 +37,49 @@ _OUTCOMES = {
 }
 
 
-def listing(store: supervision.JobIndex) -> NamePage:
-    """List only durable identifiers, for example listing(observer).
+def _environment(value: object) -> bytes | Failure | None:
+    """Accept an exact persisted environment reference or no filter.
 
     Returns
     -------
-    Page
-        An ordered snapshot whose revision changes on creation or pruning.
+    bytes | Failure | None
+        A binary lookup key, an input diagnostic or an unrestricted query.
     """
-    identities = []
-    after = None
-    while batch := store.job_ids(after=after):
-        identities.extend(identity(job) for job in batch)
-        after = batch[-1]
+    if value is None:
+        return None
+    if isinstance(value, str) and re.fullmatch(r"env_[0-9a-f]{64}", value):
+        return bytes.fromhex(value[4:])
+    return Failure(
+        Exit.INVALID_INPUT,
+        "INVALID_ENVIRONMENT_ID",
+        "Expected a full environment identifier.",
+        field="/environment",
+    )
+
+
+def listing(
+    store: supervision.JobObserver | None, request: Request
+) -> NamePage | Failure:
+    """Select one visible keyset window, for example jobs list --limit 20.
+
+    Returns
+    -------
+    NamePage | Failure
+        At most the requested limit and one lookahead identity.
+    """
+    window = list_window("jobs.list", request.values)
+    if isinstance(window, Failure):
+        return window
+    environment = _environment(request.values.get("environment"))
+    if isinstance(environment, Failure):
+        return environment
+    after, limit = window
+    revision, jobs = store.job_page(after, environment, limit) if store else ("", ())
     return NamePage(
-        identities, json.dumps(identities), metadata=Success({}, summary="No jobs.")
+        tuple(map(identity, jobs)),
+        revision,
+        anchors=tuple(job.value for job in jobs),
+        metadata=Success({}, summary="No jobs."),
     )
 
 
@@ -135,7 +163,7 @@ def status(job: model.Job, state: State, *, waiting: bool = False) -> Success | 
 
 
 def get(
-    store: ledger.LedgerReader, job: model.Job, request: Request
+    store: supervision.JobObserver, job: model.Job, request: Request
 ) -> Success | Failure:
     """Wait independently, for example jobs get JOB --wait-timeout 60s.
 
@@ -150,9 +178,9 @@ def get(
     waiting = bool(request.values.get("wait")) or timeout is not None
     while True:
         seconds = timeout if timeout is not None else (30.0 if waiting else None)
-        current = observe(store, job.job, wait=seconds)
+        current = observe(store, job.job, wait=seconds, clock=SYSTEM_CLOCK)
         if current is not None:
-            return status(job, current, waiting=waiting)
+            return _observed(store, job, current, waiting=waiting)
         if timeout is not None:
             return Failure(
                 Exit.DEADLINE,
@@ -161,3 +189,26 @@ def get(
                 job_id=identity(job.job),
                 retryable=True,
             )
+
+
+def _observed(
+    store: supervision.JobObserver, job: model.Job, current: State, *, waiting: bool
+) -> Success | Failure:
+    """Distinguish a worker lock timeout from other interruptions.
+
+    Returns
+    -------
+    Success | Failure
+        Only waiting propagates the worker conflict to the client.
+    """
+    if not waiting:
+        return status(job, current)
+    if current is State.INTERRUPTED and store.lock_conflict(job.job):
+        return Failure(
+            Exit.CONFLICT,
+            "JOB_BUSY",
+            "Environment mutation lock unavailable.",
+            job_id=identity(job.job),
+            retryable=True,
+        )
+    return status(job, current, waiting=waiting)

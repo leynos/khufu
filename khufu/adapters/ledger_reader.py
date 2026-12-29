@@ -19,6 +19,8 @@ from khufu.adapters.ledger_schema import (
 from khufu.domain import ledger as model
 from khufu.domain.plan_shape import canonical_plan
 from khufu.domain.plans import MAX_PLAN_BYTES
+from khufu.domain.submission import Mode
+from khufu.domain.supervision import valid_invocation
 
 if typ.TYPE_CHECKING:
     from khufu.domain.jobs import Change
@@ -26,6 +28,7 @@ if typ.TYPE_CHECKING:
 
 
 _PAGE = 100
+_MAX_WINDOW = 201
 
 
 class SQLiteReader(ImageQueries):
@@ -210,6 +213,28 @@ class SQLiteReader(ImageQueries):
             message = "ledger unavailable"
             raise model.LedgerError(message) from None
 
+    def execution_mode(self, job: Digest) -> Mode | None:
+        """Read durable ownership, for example store.execution_mode(job).
+
+        Returns
+        -------
+        Mode | None
+            No inferred ownership for legacy jobs.
+
+        Raises
+        ------
+        LedgerError
+            For a damaged mode field.
+        """
+        rows = self._query(
+            "SELECT mode FROM execution_modes WHERE job=?", (bind_digest(job),)
+        )
+        try:
+            return Mode(rows[0][0]) if rows else None
+        except ValueError:
+            message = "invalid execution mode"
+            raise model.LedgerError(message) from None
+
     def job_ids(
         self, *, after: Digest | None = None, environment: Digest | None = None
     ) -> tuple[Digest, ...]:
@@ -220,14 +245,59 @@ class SQLiteReader(ImageQueries):
         tuple[Digest,...]
             Stable keyset page without tombstones.
         """
-        owner = bind_digest(environment) if environment else None
-        rows = self._query(
-            "SELECT j.job FROM jobs j LEFT JOIN controls c USING(job) "
-            "WHERE j.job>? AND (? IS NULL OR j.environment=?) "
-            "AND coalesce(c.pruned,0)=0 ORDER BY j.job LIMIT ?",
-            (bind_digest(after) if after else b"", owner, owner, _PAGE),
+        _, jobs = self.job_page(
+            bind_digest(after) if after else b"",
+            bind_digest(environment) if environment else None,
+            _PAGE,
         )
-        return tuple(restore_digest(row[0]) for row in rows)
+        return jobs
+
+    def job_page(
+        self, after: bytes, environment: bytes | None, limit: int
+    ) -> tuple[str, tuple[Digest, ...]]:
+        """Seek past a digest, for example reader.job_page(b"", None, 21).
+
+        Returns
+        -------
+        tuple[str, tuple[Digest, ...]]
+            One snapshot, including the collection revision and lookahead.
+
+        Raises
+        ------
+        LedgerError
+            For a window beyond the list limit plus one lookahead.
+        """
+        if not 1 <= limit <= _MAX_WINDOW:
+            message = "invalid job window"
+            raise model.LedgerError(message)
+        query = (
+            "SELECT (SELECT revision FROM controls ORDER BY sequence DESC LIMIT 1),job "
+            "FROM controls WHERE pruned IS NOT 1 AND job>?"
+        )
+        values: tuple[bytes, ...] = (after,)
+        if environment is not None:
+            query += " AND environment=?"
+            values += (environment,)
+        rows = self._query(query + " ORDER BY job LIMIT ?", (*values, limit))
+        revision = rows[0][0].hex() if rows else ""
+        return revision, tuple(restore_digest(row[1]) for row in rows)
+
+    def lock_conflict(self, job: Digest) -> bool:
+        """Inspect the latest invocation, for example reader.lock_conflict(job).
+
+        Returns
+        -------
+        bool
+            Whether the verified worker reported its reserved lock expiry exit.
+        """
+        rows = self._query(
+            "SELECT invocation,finalized,result,status FROM workers"
+            " WHERE job=? ORDER BY attempt DESC LIMIT 1",
+            (bind_digest(job),),
+        )
+        if not rows or rows[0][1:] != (1, "exit-code", "5"):
+            return False
+        return valid_invocation(rows[0][0] or "")
 
     def control(self, job: Digest) -> str | None:
         """Read a durable request, for example store.control(job).
@@ -242,7 +312,7 @@ class SQLiteReader(ImageQueries):
         LedgerError
             For an unknown marker in the ledger.
         """
-        markers = {None: None, (0,): "cancelling", (1,): "pruned"}
+        markers = {None: None, (None,): None, (0,): "cancelling", (1,): "pruned"}
         query = "SELECT pruned FROM controls WHERE job=?"
         rows = self._query(query, (bind_digest(job),))
         row = rows[0] if rows else None

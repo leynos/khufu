@@ -12,7 +12,7 @@ import pytest
 
 from khufu.adapters.ledger import ledger
 from khufu.adapters.ledger_schema import CURRENT_VERSION
-from tests.ledger_refusal import require_refusal
+from tests.ledger_refusal import remove_mode_extensions, require_refusal
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
@@ -62,6 +62,14 @@ def test_schema(tmp_path: Path) -> None:
         )
         _check_history(db, tables.pop("job_history"))
         assert tables.pop("plan_bodies").endswith(" STRICT"), "Untyped plan data"
+        assert tables.pop("execution_modes").endswith(" STRICT"), "Mode type drift"
+        expected_modes = [
+            ("job", "BLOB", 1, None, 1, 0),
+            ("mode", "INTEGER", 1, None, 0, 0),
+        ]
+        assert [
+            row[1:] for row in db.execute("PRAGMA table_xinfo(execution_modes)")
+        ] == expected_modes, "Mode declarations changed"
         assert tables.pop("image_receipts").endswith(" STRICT"), "Untyped image data"
         expected_images = {
             "job": "BLOB",
@@ -248,7 +256,8 @@ def test_concurrent_initializer(tmp_path: Path, initial: int) -> None:
             ledger(tmp_path),
             contextlib.closing(sqlite3.connect(tmp_path / "ledger.db")) as db,
         ):
-            db.executescript("DROP TABLE plan_bodies; PRAGMA user_version=6;")
+            remove_mode_extensions(db)
+            db.execute("PRAGMA user_version=6")
     original = adapter.verify
     owner = model.Environment(model.Digest.of(b"first"))
 
@@ -346,7 +355,7 @@ def test_control_migration(tmp_path: Path) -> None:
     with ledger(tmp_path) as store:
         enqueue(store)
     with contextlib.closing(sqlite3.connect(tmp_path / "ledger.db")) as db, db:
-        db.execute("DROP TABLE plan_bodies")
+        remove_mode_extensions(db)
         db.execute("DROP TABLE image_receipts")
         db.execute("DROP TABLE controls")
         db.execute("PRAGMA user_version=4")
@@ -354,3 +363,21 @@ def test_control_migration(tmp_path: Path) -> None:
         assert updated.job_ids() == (JOB,), "lost legacy job"
         assert not updated.cancelling(JOB), "invented cancellation"
         assert updated.control(JOB) is None, "invented control marker"
+
+
+def test_unpublished_control_shape(tmp_path: Path) -> None:
+    """An obsolete same-version development ledger must remain untouched."""
+    from tests.job_fixture import enqueue
+
+    with ledger(tmp_path) as store:
+        enqueue(store)
+    path = tmp_path / "ledger.db"
+    with contextlib.closing(sqlite3.connect(path)) as db, db:
+        db.execute("DROP TABLE controls")
+        db.execute(
+            "CREATE TABLE controls (job BLOB NOT NULL PRIMARY KEY REFERENCES jobs,"
+            " pruned INTEGER NOT NULL CHECK(pruned IN (0,1))) STRICT"
+        )
+    before = path.read_bytes()
+    require_refusal(tmp_path, "unsupported ledger schema")
+    assert path.read_bytes() == before, "Unpublished shape rewritten"

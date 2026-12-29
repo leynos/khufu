@@ -43,9 +43,10 @@ surface.
 - Lock contention and observer deadline expiry are separate outcomes. A
   mutation that cannot acquire the environment lock within its finite
   acquisition deadline returns conflict exit `5` with a stable retryable
-  diagnostic and no effect. Exit `9` means only that a `jobs get --wait`
-  observer's `--wait-timeout` expired. Read-only `jobs get` and `jobs list`
-  never wait for or acquire the mutation lock.
+  diagnostic and no effect. Under design §10.3, exit `9` covers both retryable
+  observer expiry (`WAIT_TIMEOUT`) and a job that reached its own terminal
+  deadline (`JOB_TIMED_OUT`). Read-only `jobs get` and `jobs list` never wait
+  for or acquire the mutation lock.
 - Plain `jobs get` succeeds when it retrieves a job, even when that job has a
   failed terminal state. `jobs get --wait` propagates the job's terminal
   outcome. A finite `--wait-timeout` applies only to the observer and returns
@@ -338,13 +339,25 @@ independent start receipt and version 4 worker event migration. The control
 migration now advances version 4 to version 5. The earlier service-only
 checkpoint's version number is superseded.
 
-| Command       | Store and effects                               | Outcome                              | Response             |
-| ------------- | ----------------------------------------------- | ------------------------------------ | -------------------- |
-| `jobs list`   | Read-only job index, shared name pager          | 0 or invalid or stale cursor         | `jobs.list.result`   |
-| `jobs get`    | Read-only history, independent observer         | Plain 0, wait 7, 9 or 10, SIGINT 130 | `jobs.get.result`    |
-| `jobs cancel` | Durable request then verified stop              | 0 or unconfirmed 10                  | `jobs.cancel.result` |
-| `jobs resume` | Profile budget, lock, plan and scoped key check | Conflict 5, unresolved 10            | `jobs.resume.result` |
-| `jobs prune`  | One explicit `--job`, terminal detail only      | 0 or retention refusal 6             | `jobs.prune.result`  |
+| Command       | Store and effects                                   | Outcome                                            | Response             |
+| ------------- | --------------------------------------------------- | -------------------------------------------------- | -------------------- |
+| `jobs list`   | Read-only indexed environment filter and cursor     | 0, invalid 2, stale 5                              | `jobs.list.result`   |
+| `jobs get`    | Read-only history and independent wait              | Plain 0, missing 4, wait 5, 7, 9 or 10, SIGINT 130 | `jobs.get.result`    |
+| `jobs cancel` | Durable request, verified stop and loss observation | 0 or unconfirmed 10                                | `jobs.cancel.result` |
+| `jobs resume` | Lock, plan and scoped key, effect observations      | 0, conflict 5, failure on wait 7, unresolved 10    | `jobs.resume.result` |
+| `jobs prune`  | One explicit terminal job, retain orphan candidates | 0, refusal 6 or inspection failure 10              | `jobs.prune.result`  |
+
+Assessment 8175435202 prompted the transition and ownership matrix below.
+Integration base `880e050` includes the supervision, profile, context and
+protocol predecessors at `4862e97`, `23e441f`, `f4478fe` and `c29894f`. These
+are reviewed branch inputs. Landed-parent qualification remains open.
+
+| Operation    | Allowed changes                                                                                                                                          | Owner and checks                                                                                                                    |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| List and get | None, including on wait timeout or observer interruption                                                                                                 | Task 2.2.1 owns ledger reads. Task 2.2.2 supplies the history projection.                                                           |
+| Cancel       | Queued or running to cancelled on verified stop with resolved effects, or interrupted with unresolved effects. A pending stop keeps the request durable. | Task 2.2.4 owns invocation and finalizer evidence. Task 2.2.5 rechecks the attempt and prior state.                                 |
+| Resume       | Interrupted to reconciling, then failed on definitive failure or indeterminate without sufficient evidence. A reconciling job can resume observation.    | Task 2.2.3 owns submission identity. Task 2.2.5 checks the frozen plan, recovery key and worker loss before recording observations. |
+| Prune        | No execution transition. Retain the identity and mark selected terminal detail pruned only after resolving effects and releasing the worker.             | Task 2.2.5 owns retention. An unsafe selector or retained worker refuses with 6. Failed inspection returns 10 without deletion.     |
 
 The registry and shared protocol still own parsing, paging, envelopes and
 stream selection. The control integration reuses the observation port from the
@@ -516,3 +529,264 @@ respectively. Both repeated cancellations preserved the terminal outcome and
 pruning removed the selected job. Checksummed receipts are in the leased
 `controls225-092197` directory. This evidence covers supervised job control
 without deploying either application.
+
+### Assessment 8127489201 and dependency boundary
+
+The nine gates at `1722f328ac1cb7ed7df007c45c89be30fa0c9dd0` passed with 1,171
+tests and eight snapshots. The audit excluded the unpublished project. Hosted
+[CI](https://github.com/leynos/khufu/actions/runs/52152103261) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52152103251)
+passed on this head. Neither run includes the subsequent changes.
+
+The assessed base was `f6c0a8a5554103c1e698a6ed3b13a4a994f85140`. A fresh
+`git merge-base --is-ancestor` check returned 1 for the following heads against
+the assessed head. Restack and requalify before marking the task complete.
+
+- PR 67, command registry and agent metadata,
+  `5ab3ce142409e43203a726c57c430572a458ba79`.
+- PR 70, profile resolution and deadlines,
+  `d7485437177525e6f8d270e5e1d68de2c46fe4a8`.
+- PR 76, worker receipt and finalizer reconciliation,
+  `296267268d8f359808d02226bdbd09bcc2a08585`.
+
+The production worker now enters the verified mutation context after claim. The
+second worker in the installed probe uses the production module without an
+entry override. The first is a controlled barrier, so the second must report
+conflict before any operation. Without an operation registered by the
+application slices, an uncontended worker still fails closed with exit 7.
+
+### Recovery rules and induction argument
+
+For each environment the initial set of holders is empty. The only acquisition
+step uses exclusive non-blocking file locking on a validated private inode. A
+successful acquisition requires the prior owner to have released its
+descriptor. Failed acquisition changes no effect history. Scope exit closes the
+descriptor, and the kernel closes it on process death. Khufu never unlinks an
+active lock. This preserves at most one holder by induction. The deadline
+bounds each attempt, without promising fairness among waiters.
+
+The initial job state is queued. Each accepted history extension uses a
+permitted edge or a matching step observation. Plain reads, previews, malformed
+requests and refused pruning preserve the prior history. The tests compare
+complete SQLite snapshots for these cases. A cancellation persists the request
+before a verified stop. A missing invocation authorizes inspection only. A
+collected or matching inactive service permits settlement only when the prior
+job and attempt still match. Any unresolved effect forces interruption. A
+foreign unit prevents pruning with `JOB_ORPHAN` and exit 6.
+
+Resume requires the same plan and environment, ownership of the mutation lock
+and evidence that the old service cannot still run. The writer retires the old
+cancellation marker when entering reconciliation. Typed effect observers run
+outside the writer transaction. The writer compares the worker and history
+again, then records matched evidence and the terminal decision together. A
+definitive failure can end in failure. An unavailable observer or ambiguous
+effect remains indeterminate. No application executor or external observer
+exists for the future deployment operations. This task cannot demonstrate
+successful continuation of those operations.
+
+Version 5 remains unpublished. Its indexed control row distinguishes SQL `NULL`
+for no request, 0 for cancellation and 1 for a tombstone. A creation or prune
+advances the list revision. The first draft of version 5 is rejected unchanged.
+The environment filter takes `env_` and 64 lowercase hexadecimal digits.
+Removing the visibility indexes exhausted a 500-step SQLite budget over 596
+tombstones and four visible rows for filtered and unfiltered pages. The shared
+descriptor examples now use complete job identifiers.
+
+The generated command histories exercise all nine states, vary observation and
+command ordering, and require lock refusal, independent expiry, cancellation,
+uncertain recovery, pruning and refusal. A foreign-service negative control
+reproduced deletion on the old retention path and now proves unchanged storage.
+Replacing the worker during an effect observation leaves the new attempt
+untouched. A service exit cannot certify external effects.
+
+### Installed qualification after the recovery review
+
+Tree `b0e01fcfb16f10f9ca3c25c5d379e59bb51159dc` produced wheel SHA-256
+`5916d377c5022255a26285b732418be0521e96d8e07dbdde61414073c9274553`. Repeat the
+isolated jobs witness above, followed by
+`"$b/.venv/bin/python" -I tests/protocol_wheel.py`. The lock holder was
+invocation `816c9be906b54e08bd891cbd3c12afb0`. A second submission in the same
+environment ran the production worker under invocation
+`381dff4c82884c06a85ae8ae0c3db375`. Its finalizer recorded exit 5 and the
+installed waiting CLI returned retryable `JOB_BUSY`. The holder remained active
+through observer exits 9 and 130 and then succeeded. Both services were
+collected. The protocol probe passed paging, framing, help, invalid input and
+both consumer parser bindings.
+
+Both pinned checkouts passed live group cancellation, descendant teardown, lock
+release and pruning. The Episodic and Ghillie invocations were
+`1d1894786b4b4d208ec8b4feaeebb94d` and `53e97a0c0d6745cd8a2304f3c4c8aba4`. The
+lease holds their verified checksums in `controls225-5916d3/SHA256SUMS`. The
+scope remains job control with fixture operations. No application deployment is
+claimed. The focused SlipCover job and worker run passed 166 tests. The
+separate listing and registry run passed 204 tests and three snapshots. Full
+gates, predecessor integration and fresh review remain open.
+
+### Assessment 8128040546 and retention safety
+
+At `e81c33a365ec3f5c7216be62c117928d68c629a6` the local record reports nine
+green gates, 1,194 tests and eight snapshots. The audit excluded the
+unpublished local project. Hosted
+[CI](https://github.com/leynos/khufu/actions/runs/52155597632) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52155597609)
+succeeded on that head. These results precede the following changes.
+
+On the old head, an eligible terminal job was deleted when service inspection
+returned no result. The paired foreign-service control already refused
+deletion. Both now preserve an identical logical database snapshot. Missing
+inspection returns retryable `JOB_INSPECTION_UNAVAILABLE` and exit 10. A
+positive foreign observation keeps `JOB_ORPHAN` and exit 6.
+
+The generated controls now require the exact set of 19 outcomes in every
+history. A successful response contributes a checked command or durable state.
+Each failure contributes its actual public diagnostic after checking the exit
+and output channels. This distinguishes observer expiry, a terminal deadline,
+lock contention, conflicting resume keys, definitive failure, ambiguous
+recovery, refusal, cancellation and retention. The model checks storage before
+and after read-only operations and rejected writes, including stale key reuse.
+The focused SlipCover run passed 167 tests. After extracting the refusal
+diagnostic, all 19 command cases passed again. CodeScene reported no new issues
+relative to `f6c0a8a`.
+
+### Installed upgrade and live qualification
+
+Tree `a5d1b738c8b5c6d8be088945968c9021cfdc05d9` produced wheel SHA-256
+`ba8e9411ab82aa6dc62adabbc44dc6dcff8b37acdf8f35a3afcec344219c263e`. The
+isolated witness now verifies an unchanged version 4 database after a refused
+read, opens the writer and runs all five published job examples against the
+migrated job. The protocol probe also passed.
+
+A second run used the actual supervision wheel with SHA-256
+`9e9e456759f4a28224fc8a93a447cd6859b00937b519b094a6ba0132f9c2aa60` to create a
+queued job in a separate private directory. The initial fixture inherited a
+set-group-ID bit from scratch and failed the owner-only permission check.
+Recreating the test directory with mode 0700 resolved that fixture issue.
+Before upgrade, all five installed commands returned `JOB_STORAGE` and exit 6
+without changing the database bytes. The
+[operator procedure](../users-guide.md#upgrade-a-version-4-job-ledger) ran
+twice. The same job remained visible and queued, resume preview succeeded,
+cancellation and pruning succeeded, and the final lookup returned exit 4. The
+fixture directory was removed. The leased receipt is
+`qualification82-retention/upgrade.log`.
+
+The production contender `46487ef334034aeabbd5f150cc9d0f30` reported conflict 5
+while invocation `332d1d96f9224704bff35c82628f144a` survived exits 9 and 130
+before completing successfully. Both units were collected. The pinned Episodic
+and Ghillie control fixtures passed live cancellation and descendant teardown
+with invocations `0929bce5139e48c7bc558e28b5e62a8a` and
+`25abe5e0527a4c129585a602c7e53ab2`, respectively. The lease contains
+`controls225-ba8e94/SHA256SUMS`.
+
+Application-specific effect observation and successful continuation still
+require the future application operations. Cancellation cannot prove ownership
+of a legacy running job without a worker record. It records the request, leaves
+the state running and reports uncertainty. Predecessor integration, fresh gates
+and review remain open.
+
+## Hosted control history timeout
+
+Hosted run `52449213037` on `98d2119` interrupted the generated controls at the
+30-second pytest timeout. The four histories shared a single test budget. The
+resulting Hypothesis failure included the timeout during command execution.
+Preserve each history and the real CLI and ledger boundary. Partition the cases
+by the first read operation. Each of get, list and preview now starts a
+separate case with two generated histories. Both permutations of the remaining
+reads and every state order remain possible. This raises the total from four
+histories to six while retaining all nine states, the exact 19 outcomes and the
+original transition and snapshot checks in each history. Neither timeout nor
+Hypothesis deadline settings changed.
+
+```sh
+uv run --locked --with slipcover==1.1.0 python -m slipcover --branch --xml --out build/r82-history.xml \
+  -m pytest -n 2 -q tests/test_jobs_stateful.py --durations=3 --tb=short
+```
+
+All three cases passed locally in 47.02 seconds overall. The individual call
+times were 17.90, 17.81 and 16.43 seconds. SlipCover emitted one assertion
+rewriting warning. See `/tmp/r82-history.out`. Ruff and ty passed. CodeScene
+rated the test module 10.00. Full local gates and hosted verification remain
+pending.
+
+## M3 follow-up for assessment 8174787601
+
+Head `a74f3a7e3c6dddec14a59179570c047e2578386c` against
+`f6c0a8a5554103c1e698a6ed3b13a4a994f85140` passed the nine local gates with
+1,197 tests and eight snapshots.
+[CI](https://github.com/leynos/khufu/actions/runs/52451687726) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52451687580)
+passed on that head. Those results supersede the pending hosted check above and
+predate the following repairs.
+
+Keep the six complete histories and all 19 outcomes per history. Add six
+isolated histories that mix cancellation, repeated cancellation, resume,
+listing and retrieval on one queued job. Check every reopened prefix against
+the expected history, then prune the cancelled job. Verify the cluster marker
+across refusals and successful deletion. With two jobs referencing one digest,
+remove both selected references and verify the other job retains its copy.
+
+Interleave resume on a separate connection during a cancellation stop. Require
+the late caller to return the committed reconciliation decision. Inject
+interruptions on either side of the cancellation marker, stop call, settlement,
+reconciliation barrier, effect evidence and final decision. Reopen the ledger
+and verify the committed prefix before retrying.
+
+The domain permits a retry only after a retryable failure during execution. A
+success followed by a retry therefore requires a refusal test. Cover both legal
+replacement outcomes, retain both observations and verify the durable decision.
+Counting every historical failure in a separate process made the
+failure-then-success control report failure instead of uncertainty, while the
+repeated-failure control passed. See `/tmp/r82-mutation.out`.
+
+The earlier inspection warning described a superseded implementation. The
+assessed head already refused unknown inspection without deletion. Name all
+three ownership results explicitly and preserve that behaviour. Use one
+injected clock for observation and finalization, and separate the resume result
+from the caller's optional wait.
+
+The installed probe above ran against staged tree
+`5d18b4ff7f363fc19a0e6746d5e9710adeb4c28c` with wheel SHA-256
+`2791ac05846faba93c0b9cb680164328b201069035ea40532e2b1b7361d4bad6`. The version
+4 upgrade and five examples passed. The contender invocation
+`942a3fc7940544d28ea388de25905b36` reported lock conflict. Invocation
+`0100e5bb8c1c4302b30da7e4148f7eae` survived exits 9 and 130 and the fixture
+completed. Both units were collected. Pruning retained the cluster marker and
+the final lookup confirmed absence. See `/tmp/r82-wheel.out`.
+
+Successful application continuation and real application effect observation
+remain pending the application operations. Integrate the reviewed predecessors
+and repeat full local gates, installed qualification, hosted checks and review
+on the integrated candidate.
+
+The focused command below passed 86 tests in 44.11 seconds, with one SlipCover
+assertion rewriting warning. The longest case took 10.80 seconds. Ruff, ty,
+Interrogate, Pylint, DF12, Vulture, Skylos, Nose and the staged CodeScene
+comparison passed. Logs are `/tmp/r82-final-m3.out` and `/tmp/r82-qual.out`.
+
+```sh
+uv run --locked --with slipcover==1.1.0 python -m slipcover --branch --xml --out build/r82-m3.xml \
+  -m pytest -n 2 -q tests/test_{jobs_stateful,job_recovery,job_controls,control_boundaries}.py \
+  tests/test_{jobs_commands,job_listing,job_queries}.py --durations=6 --tb=short
+```
+
+## Recovery histories for assessment 8176219424
+
+The integrated `ed3f6fa` revision passed all nine local gates, with 1,449 tests
+and ten snapshots. The queued cancellation history alone did not exercise
+recovery on one evolving job. Keep that test and the complete state matrix. Add
+a separate history for each definitive observation, with up to six generated
+examples per case. Each history starts a job, records up to two failed attempts
+with explicit retries, interrupts the latest attempt and permutes a read and
+two resumes. Reopening the ledger checks the exact attempt evidence and state
+after each command. Only the pending attempt may reach the observer, exactly
+once. A successful effect alone cannot certify job completion.
+
+```sh
+uv run --locked --with slipcover==1.1.0 python -m slipcover --branch --xml --out build/recovery.xml \
+  -m pytest -q tests/test_job_recovery_sequences.py --durations=2 --tb=short
+```
+
+With a leased XML destination both cases passed under the existing pytest
+timeout in 0.19 and 0.17 seconds of call time. SlipCover emitted one assertion
+rewriting warning. An isolated copy returning no observation instead of the
+matching evidence failed both cases. Ruff, ty, both pinned Pylint passes and
+the duplication check passed. Repeat full gates before publication.

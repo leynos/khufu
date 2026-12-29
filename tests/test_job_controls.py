@@ -133,15 +133,20 @@ def test_prune_preserves_replay(tmp_path: Path, running: Worker) -> None:
     """Pruning cannot remove live history or reopen the idempotency key."""
     from khufu.application.lifecycle import prune
 
+    sentinel = tmp_path / "cluster"
+    sentinel.write_bytes(b"untouched")
     job = running.attempt.job
     with ledger(tmp_path) as store:
         assert not prune(store, job), "live job removed"
+        assert sentinel.read_bytes() == b"untouched", "Prune altered cluster"
         advance(store, job, State.SUCCEEDED)
         assert not prune(store, job), "unconfirmed worker removed"
+        assert sentinel.read_bytes() == b"untouched", "Prune altered cluster"
         assert finalize(store, running.attempt, _UID, Stop("success", "0", "f" * 32)), (
             "finalization failed"
         )
         assert prune(store, job), "terminal job not pruned"
+        assert sentinel.read_bytes() == b"untouched", "Prune altered cluster"
     with ledger(tmp_path) as reopened:
         assert not prune(reopened, job), "tombstone removed twice"
         assert not reopened.job_ids(), "pruned job listed"
@@ -195,8 +200,8 @@ def test_resume_requires_evidence(tmp_path: Path, running: Worker) -> None:
         assert finalize(
             store, running.attempt, _UID, Stop("signal", "TERM", "d" * 32)
         ), "finalization failed"
-        assert resume(store, expected) is State.RECONCILING, "missing barrier"
-        assert resume(store, expected) is State.RECONCILING, "unexpected replay"
+        assert resume(store, expected) is State.FAILED, "missing failed service"
+        assert resume(store, expected) is State.FAILED, "unexpected replay"
 
 
 @pytest.mark.parametrize("dispatched", [False, True])
@@ -233,6 +238,8 @@ def test_unresolved_effect(tmp_path: Path, running: Worker) -> None:
     from khufu.domain.ledger import Step
     from tests.job_fixture import FIRST
 
+    sentinel = tmp_path / "cluster"
+    sentinel.write_bytes(b"untouched")
     job = running.attempt.job
     with ledger(tmp_path) as store:
         append(store, Step(FIRST.step, job))
@@ -247,6 +254,7 @@ def test_unresolved_effect(tmp_path: Path, running: Worker) -> None:
         assert result is State.INTERRUPTED, "lost intent"
         assert store.cancelling(job), "Missed cancellation race"
         assert not prune(store, job), "removed uncertainty"
+        assert sentinel.read_bytes() == b"untouched", "Prune altered cluster"
         assert store.events(job), "missing intent event"
 
 
@@ -288,9 +296,10 @@ def test_expired_stop(tmp_path: Path, running: Worker) -> None:
     from khufu.application import lifecycle
 
     job = running.attempt.job
-    with ledger(tmp_path) as store, mock.patch.object(lifecycle, "time") as clock:
-        with mock.patch.object(clock, "monotonic", side_effect=[0, 1, 5]):
-            result = lifecycle.cancel(store, job, lambda _: True)
+    clock = mock.Mock()
+    clock.monotonic.configure_mock(side_effect=[0, 1, 5])
+    with ledger(tmp_path) as store:
+        result = lifecycle.cancel(store, job, lambda _: True, clock=clock)
         assert result is State.RUNNING, "Lost pending worker"
         assert store.cancelling(job), "Lost stop request"
         assert store.worker(job) == running, "Invented a finalizer"

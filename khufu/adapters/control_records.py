@@ -13,12 +13,30 @@ from khufu.domain.ledger import Digest, LedgerError
 if typ.TYPE_CHECKING:
     import sqlite3
 
+    from khufu.domain.ledger import Job
+
+
+def register(db: sqlite3.Connection, job: Job) -> None:
+    """Publish a new job in the same transaction as its immutable receipt."""
+    db.execute(
+        "INSERT INTO controls(job,environment) VALUES (?,?)",
+        (bind_digest(job.job), bind_digest(job.environment)),
+    )
+
+
+def clear_cancel(db: sqlite3.Connection, job: Digest) -> None:
+    """Return a pending control to idle without reviving a tombstone."""
+    db.execute(
+        "UPDATE controls SET pruned=NULL WHERE job=? AND pruned=0",
+        _control_args(db, job),
+    )
+
 
 def request_cancel(db: sqlite3.Connection, job: Digest) -> None:
     """Record intent, for example store.request_cancel(job)."""
     args = _control_args(db, job)
     db.execute(
-        "INSERT INTO controls VALUES (?,0) ON CONFLICT(job) DO NOTHING",
+        "UPDATE controls SET pruned=0 WHERE job=? AND pruned IS NULL",
         args,
     )
 
@@ -27,7 +45,9 @@ def discard(db: sqlite3.Connection, job: Digest) -> None:
     """Remove only selected job details, for example store.discard(done)."""
     args = _control_args(db, job)
     db.execute(
-        "INSERT INTO controls VALUES (?,1) ON CONFLICT(job) DO UPDATE SET pruned=1",
+        "UPDATE controls SET pruned=1, revision=randomblob(32),"
+        " sequence=(SELECT max(sequence)+1 FROM controls)"
+        " WHERE job=? AND pruned IS NOT 1",
         args,
     )
     db.execute("DELETE FROM workers WHERE job=?", args)

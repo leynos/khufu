@@ -1,10 +1,11 @@
 # 2.2.4. Supervise durable workers with systemd user services
 
-Status: IMPLEMENTED. Hosted review remains open. This task lets a committed job
-continue when its invoking process exits. Success is observable when an
-isolated installed Khufu worker runs in a transient systemd user service, a
-separate observer can disconnect, and restart reconciliation never invents or
-adopts an unowned worker.
+Status: INTEGRATION PENDING.
+
+This task lets a committed job continue when its invoking process exits.
+Success is observable when an isolated installed Khufu worker runs in a
+transient systemd user service, a separate observer can disconnect, and restart
+reconciliation never invents or adopts an unowned worker.
 
 ## Scope and design traceability
 
@@ -104,9 +105,10 @@ warranted.
 - Missing and degraded managers are tested separately. Missing manager fails
   before persistence with exit code `3` and no queued job. A degraded but
   reachable manager is not treated as absent. Lingering status emits the
-  documented warning without repair. A reachable manager that denies start is
-  tested after commit and yields the legal interruption/reconciliation path to
-  failed with exit code `7`.
+  documented warning without repair. This acceptance criterion depends on
+  integrating and verifying the 2.1.1 diagnostic. It remains open. A reachable
+  manager that denies start is tested after commit and yields the legal
+  interruption/reconciliation path to failed with exit code `7`.
 - A similarly named foreign unit, a unit with missing invocation identity,
   and a unit with mismatched identity are each reported as orphan/ambiguous.
   Tests prove Khufu neither signals nor adopts them.
@@ -338,8 +340,8 @@ worker cgroup and the clean environment. Service
 retained invocation `26d6c8e1e6d54384a411bfd306b9509e` after observer exit
 `-15`. The reopened ledger contained `success` and `0` after release. The unit
 was collected and the fixture directory removed. No cluster, image, published
-package, application operation or consumer adoption is claimed. Lingering
-diagnostics remain in the separate doctor implementation.
+package, application operation or consumer adoption is claimed. This witness
+does not verify the lingering warning. That acceptance criterion remains open.
 
 ### Initial focused checks
 
@@ -504,3 +506,265 @@ tests but covered only 8,164 of 8,424 project lines. Naming expected values
 keeps the assertions readable and separates checks from their failure text. The
 revised focused run passed 70 cases. The full coverage gate remains
 authoritative.
+
+### Assessment 8126858120 on 27 December 2026
+
+At `87280971d65625367b228b2abcd57989ffff71bf` the integrated local gates
+reported 809 tests and five snapshots, with 97.32% instrumented project
+coverage. Hosted [CI](https://github.com/leynos/khufu/actions/runs/52147870177)
+and [Act validation](https://github.com/leynos/khufu/actions/runs/52147870167)
+passed on this head. Those results precede the following repair.
+
+Bind each observation to both the attempt record and the job state before
+inspection. Revalidate under the writer reservation before recording loss. A
+claim can leave the worker row identical while moving the job from queued to
+running. Never hold the reservation across a manager call. Persist a definitive
+denial in the existing version 4 flag before inspection. Only a confirmed
+absence authorizes the legal failure transitions. Unavailable or foreign
+observations do not authorize a new dispatch, claim or signal.
+
+Generate all declared service results and interruption categories and require
+their coverage. Verify rejection of inconsistent identity against an actual
+held service. The lingering diagnostic belongs to 2.1.1. Draft PR #78 has
+separate source evidence only. Keep that warning acceptance outstanding until
+its behaviour is verified on the combined tree.
+
+### Review repair evidence
+
+The three regression cases failed at `8728097`. Both delayed absence reads
+interrupted the winning claim, including the case with an unchanged worker row.
+Replay after an unavailable inspection lost the denial. The repaired runtime
+tree `793be18c2d7d034c872369ada9480290795cb907` kept the winning job running
+and retained the denial across reopen, a foreign observation and eventual
+collection. Version 4 needs no migration.
+
+The following focused command passed 78 cases. The state machine generates the
+full state and identity matrix, all declared service results, missing and
+partial events, manager loss and denial in each example. Removing failed units,
+signal results or lost finalization independently trips its coverage assertions.
+
+```sh
+uv run --locked pytest -q tests/test_worker_supervision.py tests/test_supervision*.py tests/test_systemd_commands.py
+```
+
+Repeat the installed user-service witness above with
+`b=build/supervision-review` and a private directory in the marathon lease.
+CPython 3.14.7 loaded the isolated wheel with SHA-256
+`02011487093e1bfa2bee5d94c76fbb29a874c3afc7c98c2f038606daf155d68e`. The first
+witness passed but removing its outer directory failed because using it for the
+build left an empty uv lock. Remove that owned lock after uv exits and keep the
+build temporary directory separate. The repeat on systemd 257 passed through
+collection and directory removal. Service
+`khufu-job-aa459bf9191be48a3b6c8d130e47e20090b7f57355daa042bf0ce1e74b4b6b3a-a1.service`
+retained invocation `9a87cf1005994e27920a0e04cb1b146a` after observer exit
+`-15`. The real held unit was observed against deliberately missing and
+conflicting receipts. Both classifications were orphaned and both attempted
+finalizations were rejected without changing the running job. No foreign
+service was created or signalled. Reopening confirmed event
+`67ec2027a4a24fdc910500d1ae897d82` with success and zero status.
+
+Independent checks on the separate draft PR #78 at head `e684f9a` with staged
+tree `7f187abedf1eef377d7e7bc3b886cc6d7131a433` passed four doctor cases and
+one snapshot. They cover the `loginctl` query, a degraded reachable manager
+with lingering disabled and a successful result with one warning. This is
+source evidence only. Integrated and installed warning evidence remains open.
+
+### Assessment 8127321274 and outstanding integration
+
+The published candidate `fe98db4f7698abc2e8da83cd17c40a471becafde` passed all
+nine local gates with 817 tests and five snapshots. The dependency audit
+excluded the unpublished local project. Hosted
+[CI](https://github.com/leynos/khufu/actions/runs/52151156116) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52151156181) both
+succeeded on that head. Those results precede the following repairs.
+
+Four regression cases failed at that head. A replay without a worker record
+skipped inspection entirely. It now inspects the deterministic first attempt
+once. An absent unit or unavailable inspection gives `UNKNOWN`. A present unit
+without a receipt gives `ORPHAN`. No case authorizes a start, adoption, signal
+or ledger write. The tests compare the complete logical database before and
+after replay and check the manager calls.
+
+A competing observer also demonstrated that loss can commit `INTERRUPTED`
+without changing the worker row. Returning `LIVE` now requires both the same
+worker and the same running job state inside one transaction after inspection.
+The external manager call stays outside the transaction. This preserves the
+version 4 ledger format.
+
+The focused supervision suite passed 81 tests. The repaired tree
+`0670a94c0ed264082c70213fda3969ed9b0c452d` produced wheel SHA-256
+`3049da35c4a2fde7778b26f6e819a4c45116c7dc8e3c2e93ff50fcd14825143c`. CPython
+3.14.7 loaded the isolated installation for 20 passing replay and worker tests.
+The installed user-service witness rejected missing and foreign receipts.
+Invocation `d1a0fb2b262a4ae481fcd111e890ea11` remained active after observer
+termination, recorded successful exit zero with finalizer event
+`703cac86535e49019cb24f8ead58b563` and was collected.
+
+The lingering warning still requires an installed combined candidate with
+[PR 78](https://github.com/leynos/khufu/pull/78). Keep the roadmap task open
+until that check and the repaired candidate gates have passed.
+
+### Assessment 8127581041 and manager identity controls
+
+Local tree `d2c0c1a63f91786077d390fc6e0d85bcf04eb2fe` passed the nine gates
+with 820 tests and five snapshots. The audit excluded unpublished local
+`khufu-cli` 0.1.0. Only this plan differed from the published head
+`296267268d8f359808d02226bdbd09bcc2a08585`, where both
+[CI](https://github.com/leynos/khufu/actions/runs/52152911062) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52152911134)
+succeeded. Those results precede this repair.
+
+On that head a second connection committed a receipt and claimed the worker
+during inspection. Replay incorrectly returned `ORPHAN`. After the external
+read, a short transaction now verifies that the worker is still absent. A
+concurrent receipt yields `UNKNOWN` without retrying dispatch or changing the
+claim. The lead approved 2,450 net Python lines for these controls. The
+comparison with `083fda7` uses 2,445.
+
+The isolated wheel procedure above ran offline with CPython 3.14.7 and systemd
+257. Test tree `6b5a266d9d1dc41522c6ac4380cafa694f51504a` exercised wheel
+SHA-256 `625d187fe338554e6c5053938303630a1059db6cd4b02ae097fd28a979eda25b`.
+Invocation `f33a1cc0037440cc82a6028d04ca5bd0` remained active after observer
+exit by signal 15. Finalizer event `95f97cdd4bfa4641b08dcaa959d8b9de` recorded
+success and exit zero. The service was collected.
+
+After confirming absence of both service and timer names, the test created a
+transient four-second timer for a three-second sleep under the exact service
+name. Replay returned `ORPHAN` for the pending service with an empty manager
+identity and again for active invocation `9fbe2475547e44809244e8f47cd9a12d`.
+The original receipt survived unchanged. Both units expired without signals and
+the witness verified their absence. No other unit was modified.
+
+The 82 focused tests passed, including the formerly failing receipt race. Ruff,
+ty, Pylint and the DF12 checks passed on the four edited Python files.
+
+The combined installed lingering warning with PR 78 remains outstanding. Keep
+the roadmap checkbox open pending that evidence and fresh gates.
+
+Nose identified duplicate replay assertions in the installed witness. A shared
+assertion now calls replay afresh for each observation. The final comparison
+uses 2,450 net Python lines. Nose, both observer tests, Ruff and ty passed. The
+same installed wheel repeated both real identity checks with test tree
+`6ac0eca521ff5f9aa92ea767843bcd6b79184876`. Invocation
+`3b8eb12abae74b49abd970e7373f56e6` survived observer termination. Event
+`501019a6cc904ade8f2b66e3278947e2` recorded successful exit zero. The pending
+service and replacement `8ecf8b918eec4ebcbb07ed5bd6c59fd2` were both classified
+as orphans. The service and timer were collected.
+
+### Assessment 8127939914 and the existing-intent race
+
+The local gate record for `ec267138171ec6289b67ea2b526b05c17bfb27f4` reports
+nine successful gates, 821 tests and five snapshots. The audit excluded the
+unpublished local project. Hosted
+[CI](https://github.com/leynos/khufu/actions/runs/52155076821) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52155076819) both
+succeeded on that head. These results precede this repair.
+
+Run the paired control with the following command.
+
+```sh
+uv run --locked pytest -q tests/test_supervision_replay.py -k receipt_during_inspection
+```
+
+At the assessed head the missing-record case passed. The existing intent
+returned `ORPHAN` after a competing connection had committed the matching
+receipt and claim. The manager read still occurs outside the transaction.
+Classification now follows the transactional worker and job-state recheck. Both
+interleavings return `UNKNOWN`, preserve the winning receipt and single running
+transition, and issue no further start.
+
+Tree `0ba73e5f0fd78fce88898c79a4c9dcb18544328a` passed 83 focused SlipCover
+tests. The isolated wheel had SHA-256
+`9e9e456759f4a28224fc8a93a447cd6859b00937b519b094a6ba0132f9c2aa60`. All 22
+installed replay and worker cases passed. The user-service witness kept
+invocation `a2f1a2fd6ef946d9afebcf7ceda998ce` active after observer termination
+and recorded successful exit zero with event
+`ac960f8bed5a41778f8aaa377545625a`. The service was collected. The separate
+replacement service `71eceb7c08bf4bc7bb69e711e2349d94` exercised rejection of
+empty and conflicting identities. Combined lingering-warning verification and
+fresh full gates remain outstanding.
+
+### Integrating the updated submission and command base
+
+The lead approved raising the 2,450 net Python line ceiling to 2,455 to retain
+the paired orphan race controls for missing and existing worker intents. The
+staged comparison against `63a4e8ec25a415046165f6ca6c14970b695571ec` uses 2,455
+net Python lines. The first run exposed a missing artefact index import. The
+next run caught a version 2 expectation on failed creation. The rollback
+control now requires the exact version 4 error and an empty database. Versions
+1 through 4 require the original event index. The version 2 history and later
+worker migrations remain additive.
+
+Tree `0c5f3ae9bd2a36422701b6168bf84dbd79a10259` passed focused Ruff and ty
+checks, 191 tests and both consumer snapshots with the following test command.
+
+```sh
+uv run --locked pytest -q -x tests/test_supervision*.py tests/test_worker_supervision.py \
+  tests/test_systemd_commands.py tests/test_ledger*.py tests/test_job_migration.py tests/test_submission*.py
+```
+
+The offline installed witness above used `build/supervision-63a4e8e`, CPython
+3.14.7 and wheel SHA-256
+`6945d60d3f4d1ebb48a2403e87e19b87beb185ba3e2b492c562d07909131d68f`. Invocation
+`453e57da1f3d40f598b86b90fcf8ea19` survived observer exit by signal
+15. Finalizer event `a03adbc5c5bc400598393e2cc8f1d82f` recorded success and
+exit zero. The service was collected. The replacement probe rejected empty and
+conflicting identities for invocation `a09501e29e0c4386a773890ba333d86f`. The
+scratch directory was removed. All 22 replay and worker tests passed against
+the isolated installation. Full gates and the combined PR 78 warning witness
+remain outstanding.
+
+### CodeScene review and combined doctor witness
+
+The lead recorded nine successful local gates with 1,003 tests for
+`637cff5ff71b86beda9d0afa8b65681339e363b3`. CodeScene compared that head with
+`63a4e8e`. It identified two nested blocks in `_migrate` and complexity nine in
+`verify`. The lead approved a revised ceiling of 2,485 net Python lines for
+extracting the initial schema creation and the expected declarations for a
+recorded version. Keep transaction ownership and the exact schema comparison at
+the existing boundaries.
+
+A separate private integration applied the doctor changes from
+`bd5da77ce7f3f788e38a00f6818fffbfadae385f` to the staged PR 76 tree
+`543152fa1b11071e86d926e95d4335511d047fd1`. The first combined catalogue exposed
+`systemd-run` to the doctor project. The installed probe test rejected the
+extra authority. Keeping that command in the supervision project and sharing
+only the existing `systemctl` binding preserved both allowlists. The combined
+guides and locked dependencies yielded tree
+`4666484886f18a5c2b0b30314eacd6bfb9da48a4`. Its lock SHA-256 was
+`8ba0c4abcdd325940dcbaf4c96265c10af4b1e45bf572407e38d342d4ee4954f`. The
+isolated CPython 3.14.7 wheel SHA-256 was
+`e20f41d4a7bbf6ec90f5f67eb071b6518f0854f0e2ac241a3428bbefc67e0d0a`. The
+installed doctor, replay, worker and systemd suites passed 90 tests and one
+snapshot.
+
+With closed stdin, `khufu doctor --json` returned 43 findings and empty stdout.
+The real manager was reachable. Lingering remained enabled before and after the
+run. Redirecting only the marker directory inside the installed process produced
+`LINGERING_DISABLED` for absence and `LINGERING_UNAVAILABLE` for inaccessible
+metadata, both warnings. A regular marker and the real host produced
+`LINGERING_OK`. Every run exited 3 because forwarding was disabled and four
+kernel modules were unloaded. No logout or host policy change took place. The
+installed service retained invocation `b32ad068eb3446a3ab48b25d0a035f95` after
+observer termination. Finalizer `15b0164a98414ab79edd69ad479b8fee` recorded
+success and exit zero. The service was collected. Replacement invocation
+`ffc582628fa844bcb33a06dcafad18ad` was rejected. This private combination is
+separate from the published branches. Repeat against the eventual integrated
+candidate before qualification.
+
+The private integration used Git 2.52.0 with the recursive common base of
+`4f0f1c61` and `23f94bdd`. The marathon lease retains the combined patch, probe
+scripts and receipts under `wit7678-543152fa`. In an unused alternate Git
+index, read the staged tree above with `git read-tree`, apply `combined.patch`
+with `git apply --cached` and compare `git write-tree` with the recorded
+combined tree. This reproduction matched. Run `uv lock --check` and
+`uv build --wheel --out-dir ../b` in the archived source, then run
+`bash repeat.sh` from its parent with fresh fixture directories.
+
+The focused refactor adds 14 net Python lines for 2,469 against `63a4e8e`. The
+two helpers remain private to SQLite initialization and verification. Tree
+`13d8ed9c036fa1e321dffda717a73cb0e4f15ca0` passed the 191 focused tests above
+and both snapshots. Ruff formatting, Ruff checks, ty and
+`cs delta --staged --error-on-warnings` passed. Direct `cs review` scored both
+ledger modules 10.0 without findings. The earlier full gates and combined wheel
+predate this refactor.

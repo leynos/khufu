@@ -1,8 +1,6 @@
-"""Coordinate SQLite access to the private ledger.
+"""Coordinate private SQLite ledger access and writer-only migrations.
 
-Use ledger_location to verify storage and ledger_schema for the exact table
-contract. Writers initialize or migrate the database. Independent observers
-verify a read-only connection and never enter a write transaction.
+Readers verify location and schema without starting a write transaction.
 """
 
 import contextlib
@@ -10,7 +8,7 @@ import secrets
 import sqlite3
 import typing as typ
 
-from khufu.adapters import control_records, job_history
+from khufu.adapters import control_records, job_history, plan_records
 from khufu.adapters.image_records import ImageRecords
 from khufu.adapters.ledger_location import prepare
 from khufu.adapters.ledger_reader import SQLiteReader
@@ -30,9 +28,8 @@ if typ.TYPE_CHECKING:
     import collections.abc as cabc
     from pathlib import Path
 
+    from khufu.domain import submission
     from khufu.domain.jobs import Change
-    from khufu.domain.ledger import Digest
-    from khufu.domain.submission import Request
 
 
 def _busy(error: Exception) -> bool:
@@ -91,26 +88,20 @@ class _Store(SQLiteReader, ImageRecords, Ledger):
         Raises
         ------
         LedgerError
-            For malformed plans, conflicts or missing writer ownership.
+            For malformed plans or conflicts.
         """
-        if not self._db.in_transaction:
-            message = "ledger transaction required"
-            raise model.LedgerError(message)
         if type(body) is not FrozenPlan or not body.matches(identity.plan):
             message = "invalid plan body"
             raise model.LedgerError(message)
-        key = bind_digest(identity.plan), bind_digest(identity.environment)
-        self._db.execute("INSERT INTO plans VALUES (?,?) ON CONFLICT DO NOTHING", key)
-        self._db.execute(
-            "INSERT INTO plan_bodies VALUES (?,?,?) ON CONFLICT DO NOTHING",
-            (*key, body.encoding),
-        )
+        plan_records.insert_plan(self._db, identity, body.encoding)
         if self.plan_body(identity) != body.encoding:
             message = "conflicting plan body"
             raise model.LedgerError(message)
 
     @_writing()
-    def record(self, job: Digest, change: Change, event: Digest | None) -> None:
+    def record(
+        self, job: model.Digest, change: Change, event: model.Digest | None
+    ) -> None:
         """Append a typed change to an open writer transaction."""
         job_history.record(self._db, job, change, event)
 
@@ -136,7 +127,9 @@ class _Store(SQLiteReader, ImageRecords, Ledger):
                 with _writing(migration=migration):
                     self._db.rollback()
 
-    def find_submission(self, request: Request) -> tuple[model.Job, model.Plan] | None:
+    def find_submission(
+        self, request: submission.Request
+    ) -> tuple[model.Job, model.Plan] | None:
         """Resolve the scoped mapping through its own job and frozen plan.
 
         Returns
@@ -146,7 +139,7 @@ class _Store(SQLiteReader, ImageRecords, Ledger):
 
         Raises
         ------
-        LedgerError
+        LedgerReferenceError
             If storage cannot substantiate the mapping.
         """
         env = request.plan.environment
@@ -156,27 +149,28 @@ class _Store(SQLiteReader, ImageRecords, Ledger):
         job = self.lookup(model.Job, key.job)
         message = "broken submission reference"
         if job is None or job.environment != env:
-            raise model.LedgerError(message)
+            raise model.LedgerReferenceError(message)
         plan = self.lookup(model.Plan, job.plan, env)
         if plan is None:
-            raise model.LedgerError(message)
+            raise model.LedgerReferenceError(message)
         return job, plan
 
     @staticmethod
-    def new_job_id() -> Digest:
+    def new_job_id() -> model.Digest:
         """Allocate a fresh identity, for example store.new_job_id().
 
         Returns
         -------
-        Digest
+        model.Digest
             Independent job identity without caller-controlled components.
         """
         return model.Digest.of(secrets.token_bytes(32))
 
+    @_writing()
     def reserve_submission(
-        self, request: Request, identity: Digest
+        self, request: submission.Request, identity: model.Digest, mode: submission.Mode
     ) -> model.Job | None:
-        """Store both halves of a reservation under the caller's writer lock.
+        """Store job, key and execution mode under the caller's writer lock.
 
         Returns
         -------
@@ -189,6 +183,9 @@ class _Store(SQLiteReader, ImageRecords, Ledger):
         job = model.Job(identity, request.plan.plan, env)
         self.insert(job)
         self.insert(model.Idempotency(env, request.scope, request.key, identity))
+        self._db.execute(
+            "INSERT INTO execution_modes VALUES (?,?)", (bind_digest(identity), mode)
+        )
         return job
 
     @_writing()
@@ -218,7 +215,10 @@ class _Store(SQLiteReader, ImageRecords, Ledger):
             " ".join(("INSERT INTO", table.name, f"VALUES ({placeholders})")), values
         )
 
-    def worker(self, job: Digest) -> Worker | None:
+        if isinstance(record, model.Job):
+            control_records.register(self._db, record)
+
+    def worker(self, job: model.Digest) -> Worker | None:
         """Read the newest attempt, for example store.worker(job).
 
         Returns
@@ -239,11 +239,15 @@ class _Store(SQLiteReader, ImageRecords, Ledger):
         stop = Stop(result, status, event) if finalized else None
         return Worker(Attempt(job, number), identity, stop, denied=bool(denied))
 
-    def request_cancel(self, job: Digest) -> None:
+    def request_cancel(self, job: model.Digest) -> None:
         """Record cancellation, for example store.request_cancel(job)."""
         control_records.request_cancel(self._db, job)
 
-    def discard(self, job: Digest) -> None:
+    def clear_cancel(self, job: model.Digest) -> None:
+        """Clear a pending request, for example store.clear_cancel(job)."""
+        control_records.clear_cancel(self._db, job)
+
+    def discard(self, job: model.Digest) -> None:
         """Prune selected job detail, for example store.discard(done)."""
         control_records.discard(self._db, job)
 
