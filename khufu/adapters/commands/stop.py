@@ -23,6 +23,23 @@ _MAX_PID = 4194304
 _GRACE_MS = 5000
 
 
+def _main_pid(lines: list[str]) -> int | None:
+    """Extract a single bounded MainPID from the manager response.
+
+    Returns
+    -------
+    int | None
+        A candidate PID above one, or None for ambiguous or unsafe input.
+    """
+    pids = [line[8:] for line in lines if line.startswith("MainPID=")]
+    if len(pids) != 1 or not pids[0].isdecimal():
+        return None
+    if len(pids[0]) > len(str(_MAX_PID)):
+        return None
+    pid = int(pids[0])
+    return pid if 1 < pid <= _MAX_PID else None
+
+
 def _leader(owner: Worker) -> int | None:
     """Check a live manager identity, for example _leader(claimed).
 
@@ -40,20 +57,32 @@ def _leader(owner: Worker) -> int | None:
     reply = asyncio.run(_run(command, INSPECT_SECONDS))
     if not reply or reply.exit_code:
         return None
-    lines = (reply.stdout or "").splitlines()
-    pids = [line[8:] for line in lines if line.startswith("MainPID=")]
-    if len(pids) != 1 or not pids[0].isdecimal():
+    lines: list[str] = list((reply.stdout or "").splitlines())
+    pid = _main_pid(lines)
+    if pid is None:
         return None
-    if len(pids[0]) > len(str(_MAX_PID)):
-        return None
-    pid = int(pids[0])
     properties = "\n".join(line for line in lines if not line.startswith("MainPID="))
     seen = _parse(properties)
     if not seen or not seen.matches(owner.invocation):
         return None
-    if seen.active != "active" or not 1 < pid <= _MAX_PID:
-        return None
-    return pid
+    return pid if seen.active == "active" else None
+
+
+def _signal_leader(fd: int) -> bool:
+    """Escalate only through the authenticated process descriptor.
+
+    Returns
+    -------
+    bool
+        Whether the kernel observed exit before the second deadline.
+    """
+    poller = select.poll()
+    poller.register(fd, select.POLLIN)
+    for request in (signal.SIGTERM, signal.SIGKILL):
+        signal.pidfd_send_signal(fd, request)
+        if poller.poll(_GRACE_MS):
+            return True
+    return False
 
 
 def stop(owner: Worker) -> bool:
@@ -76,12 +105,6 @@ def stop(owner: Worker) -> bool:
             stack.callback(os.close, fd)
             if _leader(owner) != pid or pid == os.getpid():
                 return False
-            poller = select.poll()
-            poller.register(fd, select.POLLIN)
-            for request in (signal.SIGTERM, signal.SIGKILL):
-                signal.pidfd_send_signal(fd, request)
-                if poller.poll(_GRACE_MS):
-                    return True
+            return _signal_leader(fd)
     except OSError:
         return False
-    return False

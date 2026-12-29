@@ -355,3 +355,59 @@ no resource teardown was necessary. Platform lock, authenticated target, worker
 lock, live imports, durable owner recording, actual Helm command ordering, full
 canary checks and application operations remain pending. Roadmap 2.3.3 stays
 open through M3–M5 and the remaining M2 command controls.
+
+### M2 client rendering on the integrated image base
+
+Integrated parent `0249f2a5e38e7a2691cf0ebc396223483ec5d64c` into
+`44338040da5ab8fdd94d25b3b777decb8525ea96`. The latter missed hosted coverage
+at 96.98%. Repeat aggregate measurement on the new candidate.
+
+The new adapter initially failed collection. Real Helm 4.1.1 rejected an
+unquoted comma-containing values filename and accepted its CSV encoding. The
+corresponding CmdMox assertion failed before encoding. Disabling ownership
+checks in memory defeated all three Flux, unknown and foreign no-dispatch
+controls. Stale imports, invalid references and escaping paths also refuse
+before Helm. The tests check exact arguments, client selectors, private file
+mode, cleanup, child diagnostic isolation and empty or failed output.
+
+```sh
+uv run --offline --locked --with slipcover==1.1.0 python -m slipcover --json --out /tmp/85-scoped.json \
+  -m pytest -q tests/test_helm_deployment.py tests/test_release_ownership.py tests/test_chart_bindings.py \
+  tests/test_command_builders*.py tests/test_image_identity.py tests/test_application_contract.py \
+  tests/test_import_boundaries.py::test_production_dependencies
+```
+
+All 189 passed with one SlipCover rewrite warning. Only type-checking imports
+were missed in the chart, ownership and command files and their new tests. The
+installed probe used source tree `1fa7f7e3718019ffe743ffde510cbcb3a250dc4d`
+before test-only additions, wheel SHA-256
+`64dff1d0810afc64219762644fa686e718eacc1ed26d06eb9d6d2947d977ac62` and the
+unchanged dependency lock. The old ledger was refused as unsupported. Use
+private copies from `wheel77-7c15dfb` and the current digest decoder. Rebuild
+and install as above in leased `verify85-0249f2a`, then run both probes.
+
+```sh
+v="$PWD/.venv/bin/python"
+(cd "$s" && env -i PATH=/usr/bin:/bin HOME="$s" .venv/bin/python -I admitted.py)
+(cd "$s" && env -i PATH=/usr/bin:/bin HOME="$s" "$v" -I render.py)
+```
+
+The two successful receipts, tags, config IDs and manifest descriptors are
+recorded in
+[2.3.1](roadmap-2.3.1.md#review-repair-on-the-combined-lifecycle-base). Chart
+and overlay hashes were unchanged. The installed Cuprum command matched the
+independent stdin render for each application. The following hashes cover the
+rendered text.
+
+- Episodic `93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c`, tag
+  `109da94173114b018689fd15c28e0abd`, digest
+  `d65a02b4d4cf77497a0a340289a05771d36e0680c7fc8d09733de6a4a724ef05`.
+- Ghillie `fcd348bb52c7dd934aeca7973ce43e4a443657ae`, tag
+  `2189ad74319a46d595c599cc9f26312c`, digest
+  `2fb9c124aa561dd2cf13a00aee7f7b9bc20f644d97ba6024cd9373e6925f9c5b`.
+
+Both wrong tags and both wrong binding controls still failed as required. The
+explicit private path was absent for the client-only probe. The archive, nodes
+and ownership observations remained controlled. No cluster resources were
+created. M2 mutation ordering, M3–M5, production target authentication, durable
+owner recovery and live acceptance remain open.

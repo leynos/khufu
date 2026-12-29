@@ -21,6 +21,7 @@ from khufu.domain.ledger import Digest, LedgerError
 from khufu.ports.mutation_lock import LockBusyError
 from tests import job_fixture as graph
 from tests.image_fixture import OWNER, run_build, start_worker
+from tests.ledger_refusal import require_refusal
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
@@ -204,6 +205,7 @@ def test_reject_unowned_receipt(tmp_path: Path, staged: frozen.Frozen) -> None:
             "matching history",
         ),
         ("UPDATE image_receipts SET recipe='../Dockerfile'", "invalid stored image"),
+        ("UPDATE image_receipts SET arguments=zeroblob(31)", "invalid ledger identity"),
         (
             (
                 "UPDATE image_receipts SET nonce=lower(hex(zeroblob(16))),"
@@ -233,6 +235,8 @@ def test_evidence_tamper(
         with pytest.raises(LedgerError, match="conflicting"), store.transaction():
             store.save_image(graph.JOB, graph.STEP, receipt)
     with closing(sqlite3.connect(directory / "ledger.db")) as db, db:
+        # Simulate damaged storage beyond the SQLite CHECK constraints.
+        db.execute("PRAGMA ignore_check_constraints=ON")
         db.execute(statement)
     with (
         ledger(directory) as reader,
@@ -241,14 +245,33 @@ def test_evidence_tamper(
         reader.image_receipt(graph.JOB, graph.STEP, staged.plan.attempt)
 
 
-def test_upgrade_v4(tmp_path: Path) -> None:
-    """Migration retains the job and never guesses legacy image ownership."""
-    with ledger(tmp_path) as store:
-        graph.enqueue(store)
-    with closing(sqlite3.connect(tmp_path / "ledger.db")) as db, db:
+def test_upgrade_v5(tmp_path: Path, staged: frozen.Frozen) -> None:
+    """Preserve cancellation and worker identity through rollback and upgrade."""
+    directory = tmp_path / "db"
+    path = directory / "ledger.db"
+    with ledger(directory) as store, store.transaction():
+        store.request_cancel(graph.JOB)
+    with closing(sqlite3.connect(path)) as db, db:
         db.execute("DROP TABLE image_receipts")
-        db.execute("PRAGMA user_version=4")
-    with ledger(tmp_path) as upgraded:
+        db.execute("PRAGMA user_version=5")
+    require_refusal(directory, "unsupported ledger settings", read_only=True)
+    with mock.patch("khufu.adapters.ledger.IMAGES", "invalid DDL"):
+        require_refusal(directory, "^ledger migration v6 transaction failed$")
+    with closing(sqlite3.connect(path)) as db:
+        assert db.execute("PRAGMA user_version").fetchone() == (5,), "Version leaked"
+        columns = db.execute("PRAGMA table_info(image_receipts)").fetchall()
+        assert not columns, "Partial upgrade"
+        assert not db.execute("PRAGMA foreign_key_check").fetchall(), "Broken links"
+    with ledger(directory) as upgraded:
+        assert upgraded.worker(graph.JOB) == OWNER, "Worker lost"
+        assert upgraded.cancelling(graph.JOB), "Cancellation lost"
+        with (
+            mock.patch.object(frozen.Frozen, "build", return_value=_ID) as build,
+            pytest.raises(jobs.TransitionError),
+        ):
+            run_build(upgraded, directory, staged)
+        build.assert_not_called()
+        assert not job_service.recover(upgraded, graph.JOB).attempts, "Intent leaked"
         assert upgraded.steps(graph.JOB)[0].step == graph.STEP, "Step lost"
         legacy = upgraded.image_receipt(graph.JOB, graph.STEP, Digest(b"legacy"))
         assert legacy is None, "Invented receipt"
@@ -324,6 +347,30 @@ def test_stale_worker(tmp_path: Path, staged: frozen.Frozen) -> None:
         with pytest.raises(jobs.TransitionError):
             execute(store, worker, graph.STEP, staged)
         build.assert_not_called()
-        assert not job_service.recover(store, graph.JOB).attempts, (
-            "Reserved while stale"
-        )
+        run = job_service.recover(store, graph.JOB)
+        assert not run.attempts, "Reserved while stale"
+        assert store.worker(graph.JOB) == OWNER, "Stale worker replaced claimant"
+
+
+def test_terminal_prune(tmp_path: Path, staged: frozen.Frozen) -> None:
+    """Prune the receipt only after the step and owning worker have finished."""
+    from khufu.application.lifecycle import prune
+    from khufu.application.supervision import finalize
+    from khufu.domain.supervision import Stop
+
+    directory = tmp_path / "db"
+    key = graph.JOB, graph.STEP, staged.plan.attempt
+    with (
+        ledger(directory) as store,
+        mock.patch.object(frozen.Frozen, "build", return_value=_ID),
+    ):
+        assert run_build(store, directory, staged) == _ID, "No verified result"
+        job_service.advance(store, graph.JOB, jobs.State.SUCCEEDED)
+        assert not prune(store, graph.JOB), "Pruned while worker active"
+        assert store.image_receipt(*key), "Lost active receipt"
+        stop = Stop("success", "0", "b" * 32)
+        assert finalize(store, OWNER.attempt, "a" * 32, stop), "Worker not finalized"
+        assert prune(store, graph.JOB), "Terminal job retained"
+    with ledger(directory) as reader:
+        assert reader.control(graph.JOB) == "pruned", "Lost tombstone"
+        assert reader.image_receipt(*key) is None, "Orphan receipt"

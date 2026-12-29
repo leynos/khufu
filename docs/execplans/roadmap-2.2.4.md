@@ -412,3 +412,95 @@ The service witness uses the test barrier to exercise claim and finalization.
 No application executor is wired into the production entry point yet. A worker
 without an operation fails closed with exit 7. The next integration must
 preserve the ownership checks before invoking any application effect.
+
+### Review corrections after integrating 24cf19d
+
+Assessment 8125081240 identified four gaps. A red test reproduced unauthorized
+self-claim with the right manager properties but no accepted start. The
+launcher now requests the JSON start receipt, validates its unit and invocation
+and records the latter while the job remains queued. The worker waits at most
+16 seconds for that receipt and rechecks the live manager identity before
+recording the running transition. Lost or malformed receipts confer no
+authority.
+
+Schema version 4 adds a finalizer event table keyed by job and attempt. The
+migration preserves version 3 workers without manufacturing historical event
+identities. An exact replay requires the same event, invocation and bounded
+payload. A verified stop or confirmed disappearance interrupts an unfinished
+job through the existing transition model. Application recovery must still
+reconcile uncertain effects. The lifecycle model now varies manager results and
+exercises every service verdict under a deterministic coverage check.
+
+The isolated CPython 3.14.7 wheel with SHA-256
+`b49d0356b4b9b5a909270eba1a392a4430ed8d1ecc4ae615848ac5cfe71352cc` passed the
+real systemd 257 witness. Invocation `8b5313dd59b34755a905612d0048947e`
+remained active after observer termination. The finalizer persisted event
+`ea358b93826f4933adb3344028ef4a6e` with success and status zero. The test
+confirmed collection and removed its temporary ledger. This verifies
+supervision only. Consumer deployment is still pending.
+
+The focused supervision, systemd command and migration run passed 73 tests.
+Ruff, ty, Pylint, DF12, interrogate and the duplication check passed. The full
+gates and hosted assessment must be repeated for the repaired candidate.
+
+### Verification of dispatch identity and finalizer replay
+
+The combined candidate on `3f81788` passed all nine Make gates with 761 tests
+and five snapshots. The local instrumentation also ran 761 cases. Its explicit
+source root includes unimported files, so the percentage cannot substitute for
+the hosted coverage comparison. The earlier stale migration assertion and
+unused mock attribute both failed before repair. The real user service evidence
+above applies to the installed worker, independently of the observer's process
+lifetime.
+
+### Coverage controls after integrating 083fda7
+
+The parent `083fda7f62ed929382b41f95498f5bcfc747bac2` requires fresh
+qualification. The service record tests check the declared types of receipt,
+attempt, observation, stop and durable worker fields. They resolve type-only
+names with Python 3.14 forward references and pin the supervisor capability set
+to probe, start and inspect. The initial type checks raised `NameError` for
+type-only imports until the tests used forward-reference resolution.
+
+The controlled witness now rejects missing memory or process delegation before
+probing the manager. With both controllers available, a failed probe must
+prevent dispatch. The observer script refuses a queued job, and an observer of
+a committed running job takes its normal return path. A second child disconnect
+case persists exit status 7 and must fail the witness at the stop-result
+assertion. These tests use private storage and a controlled manager. The
+installed real-service check remains separate.
+
+```sh
+files="tests/test_supervision_processes.py tests/test_systemd_commands.py"
+.venv/bin/python -m pytest -q $files tests/test_worker_supervision.py tests/test_supervision_state_machine.py
+uv run --offline --no-sync --with slipcover==1.1.0 python -m slipcover \
+    --xml --out build/reg224-control.xml -m pytest -q $files --tb=short
+cs delta --staged 083fda7
+```
+
+All 69 focused tests passed. SlipCover passed 39 tests with one pytest
+assertion rewriting warning. The focused report covers the targeted record
+annotations and wheel lines 117–120, 167–168 and 179. The standalone script
+test reaches the queued-state assertion through `runpy`, but the report still
+marks its module entry line 188 as missed. CodeScene found no issues. Repeat
+project coverage and all gates on the final staged candidate.
+
+The full SlipCover run on tree `14c1a152` subsequently failed in the import
+loader when `runpy` requested `get_resource_reader`. The queued observer test
+now starts a real child with closed stdin and a five-second timeout. It
+requires status 1, empty stdout, the precise running-state assertion on stderr
+and no readiness file. The child entry point is outside the parent
+instrumentation. Repeating the focused SlipCover command with `--branch`,
+`-n 2` and output `build/reg224-child.xml` passed 39 tests with the same
+rewriting warning. Recheck full coverage on the merged tree.
+
+### Observer process coverage
+
+Integrating `083fda7` exposed a SlipCover loader failure while importing
+`runpy`. Run the actual observer as a bounded child instead. Confirm the
+queued-job refusal, then exercise a running worker, wait for the observer
+handshake, time out and reap the observer. The intermediate suite passed 808
+tests but covered only 8,164 of 8,424 project lines. Naming expected values
+keeps the assertions readable and separates checks from their failure text. The
+revised focused run passed 70 cases. The full coverage gate remains
+authoritative.

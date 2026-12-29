@@ -14,6 +14,7 @@ import khufu
 from khufu.adapters.commands import _systemctl, service_argv
 from khufu.adapters.commands import supervision as adapter
 from khufu.adapters.ledger import ledger
+from khufu.adapters.ledger_schema import restore_digest
 from khufu.application.jobs import recover
 from khufu.application.ledger import append
 from khufu.application.supervision import supervise
@@ -160,19 +161,26 @@ def _exercise(host: adapter.UserServices, uid: int) -> None:
     with ledger(directory) as reader:
         worker = reader.worker(attempt.job)
         assert worker, "Missing reopened worker"
-        assert worker.stop == Stop("success", "0"), "Wrong stop result"
+        _assert_success(worker.stop)
         _wait(lambda: getattr(host.inspect(attempt), "load", None) == "not-found")
         collected = supervise(reader, host, req, owner)
         assert collected is Verdict.COMPLETE, "Lost collected outcome"
         print(worker.stop, "collected")
 
 
+def _assert_success(stop: Stop | None) -> None:
+    """Require the persisted event to identify a successful zero exit."""
+    assert stop, "Missing finalizer"
+    assert stop.event, "Lost event identity"
+    expected = Stop("success", "0", stop.event)
+    assert stop == expected, "Wrong stop result"
+
+
 def main() -> None:
     """Dispatch only the witness and its independent observer."""
     if sys.argv[1] == "observe":
-        _observe(
-            Path(sys.argv[2]), Attempt(Digest._restore(bytes.fromhex(sys.argv[3])))
-        )
+        job = restore_digest(bytes.fromhex(sys.argv[3]))
+        _observe(Path(sys.argv[2]), Attempt(job))
         return
     with tempfile.TemporaryDirectory(dir=sys.argv[1]) as private:
         path = Path(private)

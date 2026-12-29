@@ -36,7 +36,7 @@ def owner(tmp_path: Path) -> Worker:
     with ledger(tmp_path) as store:
         enqueue(store)
         with store.transaction():
-            store.save_worker(Worker(attempt))
+            store.save_worker(Worker(attempt, invocation))
         seen = Observation("loaded", "active", "success", invocation)
         assert claim(store, attempt, invocation, seen), "Missing initial claim"
     return Worker(attempt, invocation)

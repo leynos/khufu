@@ -1,4 +1,9 @@
-"""Typed expectations for published command examples."""
+"""Typed expectations for published command examples.
+
+Pair literal argv with independent bindings for the descriptor registry.
+SMOKE_PLANS supplies the two consumer examples for plan creation. The parser
+checks each example with matches so booleans and integers cannot alias.
+"""
 
 import dataclasses as dc
 import shlex
@@ -47,3 +52,19 @@ def aligned(argv: tuple[tuple[str, ...], ...], bindings: tuple[Bindings, ...]) -
         True for one or more matching pairs.
     """
     return bool(argv) and len(argv) == len(bindings)
+
+
+SMOKE_PLANS = (
+    example(
+        "--app ghillie --suite smoke --json",
+        app="ghillie",
+        suite="smoke",
+        json=True,
+    ),
+    example(
+        "--app episodic --suite smoke --json",
+        app="episodic",
+        suite="smoke",
+        json=True,
+    ),
+)

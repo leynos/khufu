@@ -15,10 +15,11 @@ from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, rule
 
 from khufu.adapters import image_ignore, image_snapshot
+from khufu.adapters.commands import images as commands
 from khufu.adapters.frozen import Frozen, freeze
 from khufu.adapters.ledger import ledger
 from khufu.application.jobs import recover
-from khufu.domain import images
+from khufu.domain import images, jobs
 from khufu.domain.images import Entry, Inputs, StaleBuildError, fingerprint
 from tests.image_fixture import run_build, start_worker
 from tests.job_fixture import JOB
@@ -31,9 +32,9 @@ def test_framing(payload: bytes, name: str) -> None:
     """A byte moved across field boundaries cannot alias another record."""
     first = Entry(name, "file", 0o600, b"x" + payload)
     second = dc.replace(first, path=name + "x", payload=payload)
-    assert fingerprint(PARAMS, b"", [first]) != fingerprint(PARAMS, b"", [second]), (
-        "Framing lost"
-    )
+    expected = fingerprint(PARAMS, b"", [first])
+    assert expected != fingerprint(PARAMS, b"", [second]), "Framing lost"
+    assert expected != fingerprint(PARAMS, b"x", [first]), "Ignore rules omitted"
 
 
 def test_duplicate_argument() -> None:
@@ -311,3 +312,51 @@ def test_failed_enumeration(reservation: Frozen) -> None:
     ):
         tuple(image_snapshot.entries(reservation.source, b""))
     assert caught.value is failure, "Lost original enumeration failure"
+
+
+def test_unclaimed_image(tmp_path: Path, reservation: Frozen) -> None:
+    """A foreign service observation cannot qualify a queued worker."""
+    directory = tmp_path / "state"
+    with (
+        ledger(directory) as store,
+        pytest.raises(AssertionError, match="Image worker claim failed"),
+    ):
+        start_worker(store, invocation="f" * 32)
+    with (
+        ledger(directory) as reopened,
+        mock.patch.object(Frozen, "build") as build,
+    ):
+        with pytest.raises(jobs.TransitionError):
+            run_build(reopened, directory, reservation)
+        build.assert_not_called()
+        run = recover(reopened, JOB)
+        assert run.state is jobs.State.QUEUED, "Foreign invocation claimed work"
+        assert not run.attempts, "Unclaimed worker recorded intent"
+
+
+def test_unregistered_step(tmp_path: Path, reservation: Frozen) -> None:
+    """A missing step must roll back both intent and image reservation."""
+    from khufu.adapters.mutation_lock import EnvironmentLocks
+    from khufu.application.images import ImageWorker, execute
+    from khufu.domain.ledger import Digest, LedgerError
+    from tests.image_fixture import OWNER
+
+    directory = tmp_path / "state"
+    unknown = Digest.of(b"absent")
+    worker = ImageWorker(OWNER, EnvironmentLocks(directory), timeout=0)
+    with ledger(directory) as store:
+        start_worker(store)
+        with mock.patch.object(Frozen, "build") as build, pytest.raises(LedgerError):
+            execute(store, worker, unknown, reservation)
+        build.assert_not_called()
+    with ledger(directory) as reader:
+        assert not recover(reader, JOB).attempts, "Intent leaked after rollback"
+        receipt = reader.image_receipt(JOB, unknown, reservation.plan.attempt)
+        assert receipt is None, "Orphan receipt"
+        assert not reader.events(JOB), "Uncommitted event"
+
+
+def test_invalid_reservation(reservation: Frozen) -> None:
+    """Never use a malformed reservation in a local image tag."""
+    with pytest.raises(ValueError, match="Invalid image reservation"):
+        commands.inspect_image(dc.replace(reservation.plan, nonce="a" * 31))

@@ -15,7 +15,14 @@ from khufu.application.supervision import claim, finalize, supervise
 from khufu.domain.jobs import State
 from khufu.domain.ledger import Digest, Environment, Plan
 from khufu.domain.submission import Manager, Refusal, Request
-from khufu.domain.supervision import Attempt, Observation, Start, Stop, Verdict
+from khufu.domain.supervision import (
+    Accepted,
+    Attempt,
+    Observation,
+    Start,
+    Stop,
+    Verdict,
+)
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
@@ -37,7 +44,7 @@ class ManagerFixture:
         """Begin with a reachable manager but no service."""
         self.path = path
         self.owner: Manager | None = _OWNER
-        self.reply = Start.UNCERTAIN
+        self.reply: Start | Accepted = Start.UNCERTAIN
         self.seen = _ABSENT
         self.calls: list[Attempt] = []
 
@@ -52,12 +59,12 @@ class ManagerFixture:
         assert environment == _ENV, "Wrong manager environment"
         return self.owner
 
-    def start(self, attempt: Attempt) -> Start:
+    def start(self, attempt: Attempt) -> Start | Accepted:
         """Reopen storage at dispatch to prove both commits precede it.
 
         Returns
         -------
-        Start
+        Start | Accepted
             Configured reply.
         """
         self.calls.append(attempt)
@@ -129,24 +136,27 @@ def test_denial_follows_legal_path(host: ManagerFixture) -> None:
         assert len(host.calls) == 1, "Retried denied service"
 
 
-def test_lost_reply_and_collection(host: ManagerFixture) -> None:
+def test_accepted_reply_and_collection(host: ManagerFixture) -> None:
     """Never adopt by name, replay dispatch or replace a terminal event."""
     host.seen = _ACTIVE
+    host.reply = Accepted(_ID)
     with ledger(host.path) as store:
-        assert _launch(store, host) is Verdict.ORPHAN, "Adopted by name"
+        assert _launch(store, host) is Verdict.UNKNOWN, "Worker has not claimed"
         (attempt,) = host.calls
         foreign = "b" * 32
         assert not claim(store, attempt, foreign, host.seen), "Foreign claim"
         assert claim(store, attempt, _ID, host.seen), "Verified worker refused"
         assert not claim(store, attempt, _ID, host.seen), "Duplicate worker claimed"
         assert _launch(store, host) is Verdict.LIVE, "Live worker not recognized"
-        event = Stop("success", "0")
+        event = Stop("success", "0", "c" * 32)
         stale = Attempt(attempt.job, 2)
         assert not finalize(store, attempt, foreign, event), "Foreign finalizer"
         assert not finalize(store, stale, _ID, event), "Stale finalizer"
         assert finalize(store, attempt, _ID, event), "Finalizer rejected"
         assert finalize(store, attempt, _ID, event), "Duplicate event rejected"
-        missing = Stop(None, None)
+        other = Stop("success", "0", "d" * 32)
+        assert not finalize(store, attempt, _ID, other), "Different event replayed"
+        missing = Stop(None, None, "c" * 32)
         assert not finalize(store, attempt, _ID, missing), "Overwrote result"
         host.seen = _ABSENT
     with ledger(host.path) as reopened:
@@ -154,16 +164,35 @@ def test_lost_reply_and_collection(host: ManagerFixture) -> None:
         assert len(host.calls) == 1, "Dispatched twice"
 
 
-def test_lost_finalizer(host: ManagerFixture) -> None:
-    """A missing stop event and a partial one both preclude success."""
+@pytest.fixture
+def claimed(host: ManagerFixture) -> Attempt:
+    """Start an authenticated service through the same submission path.
+
+    Returns
+    -------
+    Attempt
+        The independently verified running attempt.
+    """
+    host.reply = Accepted(_ID)
+    host.seen = _ACTIVE
     with ledger(host.path) as store:
-        assert _launch(store, host) is Verdict.UNKNOWN, "Missing unit accepted"
+        assert _launch(store, host) is Verdict.UNKNOWN, "Unclaimed worker accepted"
         (attempt,) = host.calls
         assert claim(store, attempt, _ID, _ACTIVE), "Start refused"
+    return attempt
+
+
+def test_lost_finalizer(host: ManagerFixture, claimed: Attempt) -> None:
+    """A missing stop event and a partial one both preclude success."""
+    attempt = claimed
+    with ledger(host.path) as store:
+        host.seen = _ABSENT
         assert _launch(store, host) is Verdict.UNKNOWN, "Guessed missing stop result"
-        assert finalize(store, attempt, _ID, Stop(None, None)), "Lost partial evidence"
+        assert recover(store, attempt.job).state is State.INTERRUPTED, "Still running"
+        partial = Stop(None, None, "e" * 32)
+        assert finalize(store, attempt, _ID, partial), "Lost partial evidence"
         assert _launch(store, host) is Verdict.UNKNOWN, "Guessed absent status"
-        success = Stop("success", "0")
+        success = Stop("success", "0", "e" * 32)
         assert not finalize(store, attempt, _ID, success), "Replaced missing fields"
 
 
@@ -179,11 +208,17 @@ def test_replay_before_dispatch(host: ManagerFixture) -> None:
         assert store.worker(observed.job) is None, "Invented a service"
 
 
+def _drop_worker_extensions(db: sqlite3.Connection) -> None:
+    """Remove schema additions shared by the version two and three fixtures."""
+    db.executescript(
+        "DROP TABLE image_receipts; DROP TABLE controls; DROP TABLE worker_events;"
+    )
+
+
 def test_migration(host: ManagerFixture) -> None:
     """Preserve v2 rows across the additive migration and a second open."""
     with contextlib.closing(sqlite3.connect(host.path / "ledger.db")) as db:
-        db.execute("DROP TABLE image_receipts")
-        db.execute("DROP TABLE controls")
+        _drop_worker_extensions(db)
         db.execute("DROP TABLE workers")
         db.execute("PRAGMA user_version=2")
     with ledger(host.path) as migrated:
@@ -203,29 +238,140 @@ def test_unregistered_plan_stays_a_refusal(host: ManagerFixture) -> None:
         assert not host.calls, "Started an unregistered plan"
 
 
-def test_late_denial_cannot_overwrite_worker(host: ManagerFixture) -> None:
+@pytest.mark.parametrize("reply", [Start.DENIED, Accepted("f" * 32)])
+def test_late_reply_cannot_overwrite_worker(
+    host: ManagerFixture, reply: Start | Accepted
+) -> None:
     """A committed finalizer outranks a contradictory late transport reply."""
 
-    def finish_before_reply(attempt: Attempt) -> Start:
+    def finish_before_reply(attempt: Attempt) -> Start | Accepted:
         """Publish the outcome before the client observes collection.
 
         Returns
         -------
-        Start
-            A deliberately stale failure response.
+        Start | Accepted
+            A deliberately stale launch response.
         """
         host.calls.append(attempt)
         with ledger(host.path) as worker:
+            from khufu.domain.supervision import Worker
+
+            with worker.transaction():
+                worker.save_worker(Worker(attempt, _ID))
             assert claim(worker, attempt, _ID, _ACTIVE), "Start not durable"
-            stop = Stop("exit-code", "4")
+            stop = Stop("exit-code", "4", "c" * 32)
             assert finalize(worker, attempt, _ID, stop), "Stop not durable"
-        return Start.DENIED
+        return reply
 
     with (
         ledger(host.path) as store,
         mock.patch.object(host, "start", side_effect=finish_before_reply),
     ):
-        assert _launch(store, host) is Verdict.STOPPED, "Late denial won"
+        assert _launch(store, host) is Verdict.STOPPED, "Late response won"
         assert _launch(store, host) is Verdict.STOPPED, "Replay lost outcome"
         (attempt,) = host.calls
-        assert store.history(attempt.job) == (State.RUNNING,), "Invented a failure"
+        history = store.history(attempt.job)
+        assert history == (State.RUNNING, State.INTERRUPTED), "Lost interruption"
+
+
+def test_foreign_service_cannot_self_claim(host: ManagerFixture) -> None:
+    """Matching name, cgroup and manager identity alone cannot grant ownership."""
+    host.seen = _ACTIVE
+    with ledger(host.path) as store:
+        assert _launch(store, host) is Verdict.ORPHAN, "Adopted by name"
+        (attempt,) = host.calls
+        assert not claim(store, attempt, _ID, host.seen), "Foreign service claimed"
+        assert recover(store, attempt.job).state is State.QUEUED, "Foreign work ran"
+
+
+def test_previous_worker_schema(host: ManagerFixture, claimed: Attempt) -> None:
+    """Reopen a v3 service record without inventing a finalizer event."""
+    attempt = claimed
+    with contextlib.closing(sqlite3.connect(host.path / "ledger.db")) as db:
+        _drop_worker_extensions(db)
+        db.execute("PRAGMA user_version=3")
+    event = Stop("signal", "TERM", "b" * 32)
+    with ledger(host.path) as migrated:
+        assert finalize(migrated, attempt, _ID, event), "Lost historical invocation"
+    with ledger(host.path) as reopened:
+        assert finalize(reopened, attempt, _ID, event), "Lost event across reopen"
+        different = Stop("signal", "TERM", "a" * 32)
+        assert not finalize(reopened, attempt, _ID, different), "Wrong event"
+        recovered = recover(reopened, attempt.job)
+        assert recovered.state is State.INTERRUPTED, "False success"
+
+
+def test_mismatched_start_receipt(host: ManagerFixture) -> None:
+    """A later service reusing the accepted name cannot claim the old job."""
+    host.reply = Accepted("f" * 32)
+    host.seen = _ACTIVE
+    with ledger(host.path) as store:
+        assert _launch(store, host) is Verdict.ORPHAN, "Foreign service accepted"
+        (attempt,) = host.calls
+        assert not claim(store, attempt, _ID, _ACTIVE), "Ignored start identity"
+        forged = Stop("success", "0", "c" * 32)
+        assert not finalize(store, attempt, _ID, forged), "Forged stop"
+
+
+def test_failed_service_without_finalizer(
+    host: ManagerFixture, claimed: Attempt
+) -> None:
+    """A failed unit owned by the worker must not leave the job running."""
+    host.seen = Observation("loaded", "failed", "signal", _ID)
+    with ledger(host.path) as store:
+        assert _launch(store, host) is Verdict.UNKNOWN, "Invented a service result"
+        assert recover(store, claimed.job).state is State.INTERRUPTED, "Lost failure"
+        anonymous = Stop("signal", "KILL")
+        assert not finalize(store, claimed, _ID, anonymous), "Missing event"
+        assert recover(store, claimed.job).state is State.INTERRUPTED, "State changed"
+
+
+def test_replacement_during_inspection(host: ManagerFixture, claimed: Attempt) -> None:
+    """An old absence observation cannot interrupt the replacement attempt."""
+    from khufu.domain.supervision import Worker
+
+    replacement = Worker(Attempt(claimed.job, 2), "f" * 32)
+    host.seen = _ABSENT
+    with ledger(host.path) as store:
+        read = store.worker
+
+        def interleave(job: Digest) -> Worker | None:
+            """Replace the worker after the observer sees the original row.
+
+            Returns
+            -------
+            Worker | None
+                The snapshot before the transition.
+            """
+            previous = read(job)
+            if previous and previous.attempt == claimed:
+                with ledger(host.path) as writer, writer.transaction():
+                    writer.save_worker(replacement)
+            return previous
+
+        with mock.patch.object(store, "worker", side_effect=interleave):
+            assert _launch(store, host) is Verdict.UNKNOWN, "Stale loss trusted"
+        assert store.worker(claimed.job) == replacement, "Replacement not exercised"
+        assert recover(store, claimed.job).state is State.RUNNING, "Stale interruption"
+
+
+def test_cancel_after_receipt_before_reservation(host: ManagerFixture) -> None:
+    """A fresh receipt cannot dispatch after a concurrent queued cancellation."""
+    from khufu.application import supervision
+    from khufu.application.lifecycle import cancel
+
+    with ledger(host.path) as store:
+        receipt = submit(store, _REQUEST, _OWNER, _OWNER)
+        assert not isinstance(receipt, Refusal), "Expected durable submission"
+        assert receipt.created, "Replay would bypass reservation"
+        job = receipt.job.job
+        stop = mock.Mock()
+        with ledger(host.path) as writer:
+            assert cancel(writer, job, stop) is State.CANCELLED, "Not cancelled"
+        stop.assert_not_called()
+        # Resume the original caller at the return from its completed submit.
+        with mock.patch.object(supervision, "submit", return_value=receipt):
+            assert _launch(store, host) is Verdict.UNKNOWN, "Invented a service verdict"
+        assert not host.calls, "Dispatched a cancelled job"
+        assert store.worker(job) is None, "Reserved a worker after cancellation"
+        assert recover(store, job).state is State.CANCELLED, "Lost cancellation"
