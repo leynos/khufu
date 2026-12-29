@@ -1023,6 +1023,14 @@ intent. Only the committed readiness path reports `succeeded`. Other outcomes
 classify transition, target, ledger, unexpected or interrupted failures. A
 process crash can prevent delivery. Recover from the ledger.
 
+When reconciling interrupted work, call `readiness.requires_readiness` before
+dispatching any generic observer. Either the job's reserved creation step or
+the creation observer digest suffices to keep the attempt open, even when the
+request is missing. A matching success or failure cannot establish cluster
+identity. Reuse these markers from `readiness.intent` for creation. Other
+deployments must use their own steps and observer identifiers. If both markers
+are lost the intent alone cannot establish creation provenance.
+
 Use `CreationWorker.complete` only for an open intent. Its evidence port
 requires a verified prior origin and two authenticated inspections. The journal
 adapter checks the complete anchored window against the supervised unit,

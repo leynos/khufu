@@ -11,6 +11,7 @@ import math
 import time
 import typing as typ
 
+from khufu.application import readiness
 from khufu.application.jobs import record_change, recover
 from khufu.domain.job_transitions import transition
 from khufu.domain.jobs import (
@@ -277,6 +278,8 @@ def _observations(
         if attempt.phase is not Phase.NEEDS_RECONCILIATION:
             continue
         intent = attempt.intent
+        if readiness.requires_readiness(job, intent):
+            continue
         prior = _pending_image(store, job, intent)
         # Discard receipts committed after the history read.
         if prior is not None and _history_changed(store, job, run):

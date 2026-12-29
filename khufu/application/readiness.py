@@ -52,6 +52,31 @@ def registered(store: RetentionStore, job: m.Job) -> tuple[Creation, m.Digest]:
     return creation, key
 
 
+_OBSERVER = m.Digest.of(b"environment.create.kind.exit.v1")
+
+
+def _step(job: m.Digest) -> m.Digest:
+    """Derive the reserved step independently of the stored request.
+
+    Returns
+    -------
+    m.Digest
+        The same step for every attempt to create the job's environment.
+    """
+    return m.Digest.of(b"environment.create" + job.value)
+
+
+def requires_readiness(job: m.Digest, pending: jobs.Intent) -> bool:
+    """Reserve either creation marker even if the other has been lost.
+
+    Returns
+    -------
+    bool
+        True, for example, for an interrupted creation missing its request.
+    """
+    return pending.step == _step(job) or pending.observer == _OBSERVER
+
+
 def intent(job: m.Job, key: m.Digest) -> jobs.Intent:
     """Derive the only admissible creation intent.
 
@@ -60,13 +85,13 @@ def intent(job: m.Job, key: m.Digest) -> jobs.Intent:
     jobs.Intent
         Stable effect and observation identities for one submission.
     """
-    step = m.Digest.of(b"environment.create" + job.job.value)
+    step = _step(job.job)
     return jobs.Intent(
         step,
         m.Digest.of(step.value + key.value),
         jobs.Effect.DEPLOY,
         job.plan,
-        m.Digest.of(b"environment.create.kind.exit.v1"),
+        _OBSERVER,
         jobs.Retry.NEVER,
         jobs.Recovery.NO_REPLAY,
     )

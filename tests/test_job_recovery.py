@@ -1,5 +1,6 @@
 """Reconcile service loss, effect observations and a lock-starved worker."""
 
+import dataclasses as dc
 import typing as typ
 from unittest import mock
 
@@ -11,7 +12,7 @@ from khufu.adapters.mutation_lock import EnvironmentLocks
 from khufu.application.jobs import advance, recover
 from khufu.application.lifecycle import Observers, cancel, resume
 from khufu.application.supervision import claim
-from khufu.domain.jobs import Result, State
+from khufu.domain.jobs import Effect, Result, State
 from khufu.domain.ledger import Job
 from khufu.domain.supervision import Attempt, Observation, Worker
 from tests.job_fixture import FIRST, JOB, enqueue_supervised, observed
@@ -75,15 +76,18 @@ def test_lost_worker(tmp_path: Path, running: Job) -> None:
 
 
 @pytest.mark.parametrize(
-    ("result", "expected"),
+    "case",
     [(Result.FAILURE, State.FAILED), (Result.AMBIGUOUS, State.INDETERMINATE)],
 )
+@pytest.mark.parametrize("effect", [Effect.MIGRATE, Effect.DEPLOY])
 def test_observed_resume(
-    tmp_path: Path, running: Job, result: Result, expected: State
+    tmp_path: Path, running: Job, case: tuple[Result, State], effect: Effect
 ) -> None:
     """Persist matching observations exactly once and retire old cancellation."""
+    result, expected = case
     with ledger(tmp_path) as store:
-        advance(store, JOB, FIRST)
+        intent = dc.replace(FIRST, effect=effect)
+        advance(store, JOB, intent)
         state = cancel(store, JOB, lambda _: False, inspect=lambda _: _ABSENT)
         assert state is State.INTERRUPTED, "Lost external effect"
         assert store.cancelling(JOB), "Cancellation forgotten before recovery"
@@ -93,7 +97,7 @@ def test_observed_resume(
                 resume(store, running, observers=Observers(lambda _: _ABSENT, observer))
                 is expected
             ), "Recovery not durable"
-        observer.assert_called_once_with(FIRST)
+        observer.assert_called_once_with(intent)
         assert not store.cancelling(JOB), "Leaked attempt cancellation"
         assert recover(store, JOB).attempts[0].outcome == observed(result), (
             "Lost evidence"

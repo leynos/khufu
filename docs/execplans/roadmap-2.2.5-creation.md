@@ -1,6 +1,7 @@
 # 2.2.5. Keep interrupted creation pending without readiness
 
-Status: Approved for implementation under the roadmap mandate.
+Status: Implemented and locally qualified. Hosted verification, formal review
+and post-landing qualification remain open.
 
 ## Purpose / big picture
 
@@ -79,8 +80,9 @@ production continuation disabled until the invariant is restored.
 ## Progress
 
 - [x] Compare generic reconciliation and typed creation in CodeGraph.
-- [ ] Reproduce and correct the routing defect.
-- [ ] Qualify installed behaviour and submit the increment.
+- [x] Reproduce and correct the routing defect.
+- [x] Qualify installed behaviour.
+- [x] Run all nine gates and repeat the installed checks.
 
 ## Surprises and discoveries
 
@@ -95,19 +97,51 @@ in the application layer. No provider-specific callback is required.
 
 ## Outcomes and retrospective
 
-Implementation and installed qualification remain pending.
+On `b801453`, eight creation cases failed at the callback assertion. An
+isolated parent export checked that both success and failure callbacks received
+the exact intent and persisted the supplied outcome in each variant. The
+ordinary control passed.
+
+The repair shares the reserved step and observer with `readiness.intent` and
+checks them before looking up an image or calling an observer. The existing
+transition relation marks the attempt `NEEDS_RECONCILIATION` on interruption and
+`INDETERMINATE` when reconciliation ends without evidence. Both phases remain
+unresolved for retention and rival checks. The regression checks these phases
+at their respective boundaries and compares reopened histories and event
+counts. The installed qualification appears below.
+
+The following focused run exited 0 with 336 tests passing on package tree
+`401e26941fc4e77ad224697faadb6041c60bcd6d`.
+
+```sh
+uv run --locked pytest -q -n 1 tests/test_creation*.py tests/test_job_controls.py tests/test_job_recovery.py --tb=short
+```
+
+In four isolated index exports, verify the import resolves inside the export
+and run the following selection with the candidate environment's Python.
+
+```sh
+python -m pytest -q tests/test_creation_reconciliation.py tests/test_job_recovery.py::test_observed_resume --tb=short
+```
+
+All four mutations exited 1. Removing either marker check failed exactly the
+two cases retaining only that marker. Disabling the guard failed all eight
+creation cases at the callback assertion. Blocking all deployments failed both
+ordinary deployment controls. The typed completion control remains in
+`test_creation_readiness.py`.
 
 ### Review refinements
 
 Start with the genuinely open attempt before the child returns. A returned
 child can already have an ambiguous outcome. On the parent first prove both
-matching callbacks run. After repair require zero calls, `INDETERMINATE`,
-`NEEDS_RECONCILIATION`, no new outcome and no readiness. Check each reserved
-marker alone. If both are missing there is no intent-level identifier and this
-guard cannot establish provenance. Keep the scoped idempotency link in the
-missing-request case. Finalize a timeout so active worker retention cannot mask
-pruning. A different key for the same environment must fail before dispatch.
-Check exact histories and counts after a second resume.
+matching callbacks run. After repair require zero calls, `NEEDS_RECONCILIATION`
+at interruption and `INDETERMINATE` after resume, with no new outcome and no
+readiness. Check each reserved marker alone. If both are missing there is no
+intent-level identifier and this guard cannot establish provenance. Keep the
+scoped idempotency link in the missing-request case. Finalize a timeout so
+active worker retention cannot mask pruning. A different key for the same
+environment must fail before dispatch. Check exact histories and counts after a
+second resume.
 
 With `probe` set to a fresh leased directory outside the checkout, copy only
 the test tree and run from the lease. Include both submission witnesses.
@@ -123,3 +157,40 @@ cd "$probe"
 env/bin/python -I -c 'import khufu, sys; print(sys.executable, khufu.__file__)'
 env/bin/python -m pytest -n 1 -q tests/test_submission_consumers.py tests/test_creation*.py
 ```
+
+### Installed result
+
+Export `dfacf73012a536af978b9c0f89e23357a902e8ad` differed from the M2
+checkpoint `25ee8e9b` only in this plan. The isolated CPython 3.14 environment
+loaded `env/lib/python3.14/site-packages/khufu/__init__.py`. The wheel SHA-256
+was `ecb37e31f505f565aee028850e6388c19296fd1280893e0b3cbe8240d006ad52` with
+lock SHA-256
+`4e4b4b35d93df7a258d2f3bf944a99801583e5185d4bb58a31bb062e32b09e1c`. The
+installed selection passed all 292 cases and two snapshots. The Episodic and
+Ghillie submission fixtures produced four distinct job identities for run and
+environment creation. The interrupted creation tests separately verified the
+absence of generic callbacks and fabricated outcomes. These checks made no
+cluster calls and do not establish application parity.
+
+The full duplication gate caught repeated imports missed by the scoped
+selection. After qualifying the context manager by module, the original
+two-file duplication count fell from one to zero. Repeating the isolated
+procedure on `09eae7f0` produced the same wheel and lock digests. Both JUnit
+reports contained 292 cases without skips, failures or errors. Both private
+exports and probe environments were removed after verification.
+
+The second lint run caught another shared import block, this time with
+`test_control_boundaries.py`. The two creation tests now share one SQLite
+fixture for removing the request while preserving its scope. It checks the
+exact number of readiness rows removed, zero after interruption and one after
+success. Running `.tools/nose/nose query --root tests` over 134 files reduced
+the two families to one unrelated pair in the existing archive and creation
+recovery modules. All 39 focused scope, reconciliation, atomicity and control
+boundary cases passed. No suppression was added.
+
+The final shared fixture on tree `18a8bd0b` passed all nine local gates,
+including 2,498 tests and eleven snapshots. The isolated procedure produced the
+same wheel and lock digests again. All 292 installed cases passed with two
+snapshots and zero JUnit skips, errors or failures. The third export and its
+probe environment were removed. Hosted checks and review are tracked on the
+branch pull request.
