@@ -38,7 +38,7 @@ if typ.TYPE_CHECKING:
 from tests import job_fixture as graph
 from tests.image_archive_fixture import image_tar
 from tests.image_fixture import OWNER, run_build, start_worker
-from tests.protocol_wheel import capture
+from tests.protocol_child import capture
 from tests.service_fixture import ABSENT_SERVICE
 
 _GONE = Observers(inspect=lambda _: ABSENT_SERVICE)

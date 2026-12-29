@@ -13,7 +13,7 @@ import uuid
 from pathlib import Path
 
 from tests.manual.image_witness import _require
-from tests.protocol_wheel import capture
+from tests.protocol_child import capture
 
 _ATTEMPTS = 2
 

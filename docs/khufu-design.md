@@ -302,6 +302,25 @@ the generated surface. Khufu adapts Cyclopts parsing exceptions before Cyclopts
 prints its default presentation or exits, so malformed invocations honour the
 machine protocol (§10).
 
+A descriptor classifies the potential effect before any dry run or
+argument-specific policy applies. The four classes are read-only observation
+(`READ`), a local change (`LOCAL`), a cluster change (`CLUSTER`) and
+destructive action (`DESTRUCTIVE`). A classification does not authorize an
+operation. Application services enforce the policy for the selected arguments.
+
+Submission is a separate decision. For example, `jobs cancel` records a local
+cancellation request. The supervisor handles the resulting stop (§11.5).
+Resuming a job and changing an endpoint's lifecycle are supervised submissions.
+Pruning job history and deleting resources are destructive regardless of
+whether they require submission.
+
+The catalogue is independent of Cyclopts. Construction tokenizes paths and
+examples, rejecting malformed quoting before registration. Each descriptor uses
+the same read-only parameter vocabulary. Preflight checks the descriptors and
+checks for path collisions before creating any Cyclopts application. The
+generated parser then checks the published examples against independently
+declared bindings.
+
 **cuprum** is the sole external-command execution boundary.[^21] Khufu uses its
 approved-program catalogue, argument-vector builders, structured results,
 asynchronous runtime, and bounded concurrency. There is no public arbitrary
@@ -444,10 +463,13 @@ Khufu never conceals it by installing a host package.
 #### Version 1 decoding rules
 
 The immutable application requirements enforce the same value constraints when
-constructed in memory. The domain owns their lexical rules and closed choices.
-The schema checks those rules at the original document location for
-diagnostics. The domain distinguishes checkout references from container mounts
-without resolving either against the host.
+constructed in memory. Nested values must have their declared requirement
+types, including services without environment references. The domain sorts
+environment bindings by variable name while preserving the order of overlays
+and checks. It also owns lexical rules and closed choices. The schema checks
+those rules at the original document location for diagnostics. The domain
+distinguishes checkout references from container mounts without resolving
+either against the host.
 
 The decoder accepts only the tables and fields described here. The fixed
 forbidden fields from §4.2 are `chart_version`, `cluster_engine`,
@@ -456,12 +478,25 @@ forbidden fields from §4.2 are `chart_version`, `cluster_engine`,
 exact field pointer. Other unknown keys fail at the containing table's JSON
 Pointer with the local alternatives. Never copy untrusted key text into
 diagnostics, even when it resembles a known name. Known fields and validated
-dynamic names retain their locations. Every table is closed except the variable
-names under `environment`. Version 1 requires the integer version, application
-ID, image and chart from the example. Values overlays default to an empty list.
-The four binding paths in the example are required. Each path is a
-dot-separated sequence of chart keys. The optional `ingress_enabled` and
-`ingress_host` binding paths must occur together.
+dynamic names retain their locations. Tables are closed except for variable
+names under `environment` and check IDs under `checks.declarations`.
+
+Each check ID must appear exactly once across the three category lists and have
+one declaration with the matching category. An unreferenced declaration fails at
+`/checks/declarations` without exposing its key or any dynamic alternatives,
+even when its spelling is a valid ID. Within a referenced declaration the
+ordinary closed-table rules apply, including the fixed forbidden fields above.
+
+Resolve dependencies before dependants. Among ready checks, select the earliest
+reference in the concatenated migrations, fixtures and functional lists after
+every selection. This preserves an already valid list order even when a
+prerequisite unlocks a higher priority check.
+
+Version 1 requires the integer version, application ID, image and chart from
+the example. Values overlays default to an empty list. The four binding paths
+in the example are required. Each path is a dot-separated sequence of chart
+keys. The optional `ingress_enabled` and `ingress_host` binding paths must
+occur together.
 
 Application, check, database and owner identifiers start with a lowercase ASCII
 letter or digit and continue with lowercase letters, digits, underscores or
@@ -496,7 +531,12 @@ as Kubernetes Jobs using the application image or a separately pinned test
 image, with credentials supplied through Secret references.
 
 An application-owned host test entrypoint requires explicit trust authorization
-in the reviewed plan and runs through cuprum without a shell. Host entrypoints
+in the reviewed plan and runs through cuprum without a shell. The inert
+application planning boundary accepts that authorization as a typed assertion
+from its trusted caller. The caller must issue it from review of the downstream
+plan and bind that plan to the exact application revision and complete check
+declaration. Khufu matches the assertion and revalidates the declaration and
+dependency order; it does not authenticate the reviewer. Host entrypoints
 perform migrations, fixtures, or assertions only; they never provision or tear
 down infrastructure. Host execution is trusted code, not a sandbox, so
 repository checks and review enforce that boundary. No template expression

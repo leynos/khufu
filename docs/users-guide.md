@@ -182,6 +182,52 @@ Host execution is trusted code, not a sandbox, so the reviewed plan is where
 that trust is granted and the design (§6.3) defines the boundary. No template
 expression evaluates arbitrary Python.
 
+For each ID in the migrations, fixtures or functional lists, supply one
+matching declaration. For example, Ghillie's report assertion uses the
+following shape when its database variable is declared in the environment.
+
+```toml
+[checks]
+functional = ["deterministic-report"]
+
+[checks.declarations.deterministic-report]
+category = "functional"
+dependencies = []
+executor = "job"
+deadline_seconds = 90
+required = true
+result_schema = "json-v1"
+artefacts = ["report"]
+secret_refs = ["GHILLIE_DATABASE_URL"]
+```
+
+Khufu chooses the first ready check in migrations, fixtures, then functional
+list order. It checks this priority again after each prerequisite. If `b`
+requires `a`, the list `a, b, c` keeps its order.
+
+Dependencies name other checks and must form an acyclic graph. Declare both
+dependencies and expected artefact IDs even when empty. Use positive integral
+seconds and a Boolean required flag. Select `exit-v1` or `json-v1`. Job checks
+may specify a test image with a SHA-256 digest and environment Secret
+references. Image repository components must be non-empty and use lowercase
+letters or digits separated by dots, single or double underscores, or runs of
+hyphens. The path limit is 255 ASCII bytes, including namespace separators and
+excluding the registry, optional tag and mandatory digest. Host checks instead
+require an opaque `entrypoint` ID. IDs use lowercase letters, digits,
+underscores and hyphens, start with a letter or digit and contain at most 128
+characters.
+
+Each category list, dependency list, artefact list and Secret reference list
+accepts up to 128 distinct entries. Secret references use environment names of
+at most 128 characters. Registry DNS names accept up to 253 ASCII bytes, with
+63 per label. Optional decimal ports use up to five digits and range from 1 to
+65535. A complete image reference including a 128-byte tag and SHA-256 digest
+can occupy at most 716 ASCII bytes.
+
+The current service validates and plans these declarations only. Changing a
+host declaration or application revision requires fresh approval. A consumer
+cannot grant itself trust in TOML.
+
 ## Workspace and profiles
 
 Two further inputs select how a contract runs:

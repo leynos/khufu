@@ -1,7 +1,7 @@
-"""Describe immutable application requirements independently of TOML and I/O.
+"""Represent validated application contracts as immutable domain values.
 
-The schema decoder constructs these values for discovery. Consumers can
-inspect service and chart requirements without accessing the checkout.
+Schema decoders construct these types, and application services consume them
+without depending on filesystems, consumer imports, or command adapters.
 """
 
 import dataclasses as dc
@@ -9,6 +9,9 @@ import re
 import typing as typ
 import urllib.parse as urls
 from pathlib import PurePosixPath
+
+from khufu.domain.checks import CATEGORIES, identifier, ordered_checks
+from khufu.domain.checks import Check as Check
 
 QUANTITY = r"[1-9][0-9]*(?:Ki|Mi|Gi|Ti)"
 ENVIRONMENT_NAME = r"[A-Z_][A-Z0-9_]*"
@@ -30,6 +33,8 @@ def checkout_path(value: str) -> bool:
     bool
         True for a chart directory such as charts/app.
     """
+    if not isinstance(value, str):
+        return False
     if not value.strip() or not value.isprintable():
         return False
     path = PurePosixPath(value)
@@ -44,9 +49,7 @@ def health_path(value: str) -> bool:
     bool
         True for /health or /ready%20now, false for //host or /a?b.
     """
-    if not re.fullmatch(
-        r"/(?!/)(?:[A-Za-z0-9._~!$&'()*+,;=:@/-]|%[0-9A-Fa-f]{2})*", value
-    ):
+    if not _matches(r"/(?!/)(?:[A-Za-z0-9._~!$&'()*+,;=:@/-]|%[0-9A-Fa-f]{2})*", value):
         return False
     return b".." not in urls.unquote_to_bytes(value).split(b"/")
 
@@ -60,7 +63,8 @@ def container_path(value: str) -> bool:
         True for /tmp or /var/data.
     """
     return (
-        value.isprintable()
+        isinstance(value, str)
+        and value.isprintable()
         and value.startswith("/")
         and ".." not in PurePosixPath(value).parts
     )
@@ -101,20 +105,22 @@ def _require(*, valid: bool) -> None:
         raise ValueError(message)
 
 
-def _identifier(value: str) -> bool:
-    """Check a service, check or application name.
+def _matches(pattern: str, value: object) -> bool:
+    """Reject non-text values before applying a lexical rule.
 
     Returns
     -------
     bool
-        True for app-1.
+        True for app-1 under the identifier rule.
     """
-    return bool(re.fullmatch(IDENTIFIER, value))
+    return isinstance(value, str) and bool(re.fullmatch(pattern, value))
 
 
 def _distinct(values: tuple[str, ...]) -> None:
     """Require an immutable sequence of distinct valid items, preserving order."""
-    _require(valid=isinstance(values, tuple) and len(values) == len(set(values)))
+    _require(valid=isinstance(values, tuple))
+    _require(valid=all(isinstance(item, str) for item in values))
+    _require(valid=len(values) == len(set(values)))
 
 
 CheckoutPath = typ.NewType("CheckoutPath", str)
@@ -131,6 +137,16 @@ def _input(value: str) -> CheckoutPath:
     """
     _require(valid=checkout_path(value))
     return CheckoutPath(value)
+
+
+class InvalidDeclarationError(ValueError):
+    """Identify a malformed declaration by field components and safe alternatives."""
+
+    def __init__(self, field: tuple[str, ...], allowed: tuple[str, ...]) -> None:
+        """Retain only safe locations and canonical alternatives."""
+        super().__init__("Invalid application contract")
+        self.field = field
+        self.allowed = tuple(sorted(allowed))
 
 
 class UnavailableInputError(ValueError):
@@ -175,9 +191,9 @@ class Bindings:
             self.image_pull_policy,
             self.application_secret,
         )
-        _require(valid=all(re.fullmatch(BINDING, path) for path in paths))
+        _require(valid=all(_matches(BINDING, path) for path in paths))
         for path in (self.ingress_enabled, self.ingress_host):
-            _require(valid=path is None or bool(re.fullmatch(BINDING, path)))
+            _require(valid=path is None or _matches(BINDING, path))
 
 
 @dc.dataclass(frozen=True, slots=True, init=False)
@@ -190,6 +206,7 @@ class Chart:
 
     def __init__(self, path: str, values: tuple[str, ...], bindings: Bindings) -> None:
         """Retain the declared order of distinct overlay references."""
+        _require(valid=isinstance(bindings, Bindings))
         _distinct(values)
         object.__setattr__(self, "path", _input(path))
         object.__setattr__(self, "values", tuple(map(_input, values)))
@@ -207,9 +224,10 @@ class Postgres:
 
     def __post_init__(self) -> None:
         """Enforce postgres invariants for every caller."""
-        _require(valid=_identifier(self.database) and _identifier(self.owner))
+        _require(valid=_matches(IDENTIFIER, self.database))
+        _require(valid=_matches(IDENTIFIER, self.owner))
         _require(valid=instances_valid(self.instances))
-        _require(valid=bool(re.fullmatch(QUANTITY, self.storage)))
+        _require(valid=_matches(QUANTITY, self.storage))
 
 
 @dc.dataclass(frozen=True, slots=True)
@@ -221,6 +239,8 @@ class Cache:
 
     def __post_init__(self) -> None:
         """Enforce cache invariants for every caller."""
+        _require(valid=isinstance(self.client_protocol, str))
+        _require(valid=isinstance(self.topology, str))
         _require(
             valid=self.client_protocol in PROTOCOLS and self.topology in TOPOLOGIES
         )
@@ -236,7 +256,9 @@ class Variable:
 
     def __post_init__(self) -> None:
         """Enforce variable invariants for every caller."""
-        _require(valid=bool(re.fullmatch(ENVIRONMENT_NAME, self.name)))
+        _require(valid=_matches(ENVIRONMENT_NAME, self.name))
+        _require(valid=isinstance(self.source, str))
+        _require(valid=isinstance(self.codec, str))
         _require(valid=self.codec in CODECS.get(self.source, ()))
 
 
@@ -260,12 +282,30 @@ class Checks:
     migrations: tuple[str, ...]
     fixtures: tuple[str, ...]
     functional: tuple[str, ...]
+    ordered: tuple[Check, ...]
 
     def __post_init__(self) -> None:
-        """Enforce checks invariants for every caller."""
-        for group in (self.migrations, self.fixtures, self.functional):
-            _distinct(group)
-            _require(valid=all(map(_identifier, group)))
+        """Reject dangling references and dependency inversions at construction."""
+        _require(valid=self.consistent())
+
+    def consistent(self) -> bool:
+        """Verify group membership and order, for example checks.consistent().
+
+        Returns
+        -------
+        bool
+            Every check occurs once in its category and follows its dependencies.
+        """
+        groups = (self.migrations, self.fixtures, self.functional)
+        if not all(isinstance(group, tuple) for group in (*groups, self.ordered)):
+            return False
+        expected: dict[str, str] = {}
+        for category, group in zip(CATEGORIES, groups, strict=True):
+            for name in group:
+                if not identifier(name) or name in expected:
+                    return False
+                expected[name] = category
+        return ordered_checks(self.ordered, expected)
 
 
 @dc.dataclass(frozen=True, slots=True, init=False)
@@ -305,10 +345,17 @@ class Contract:
 
     def __post_init__(self) -> None:
         """Enforce contract invariants for every caller."""
-        _require(
-            valid=version_valid(self.schema_version) and _identifier(self.application)
-        )
+        _require(valid=version_valid(self.schema_version))
+        _require(valid=_matches(IDENTIFIER, self.application))
+        _require(valid=isinstance(self.image, Image))
+        _require(valid=isinstance(self.chart, Chart))
+        _require(valid=isinstance(self.health, Health))
+        _require(valid=isinstance(self.checks, Checks))
+        _require(valid=isinstance(self.storage, Storage))
+        _require(valid=isinstance(self.postgres, Postgres | None))
+        _require(valid=isinstance(self.cache, Cache | None))
         _require(valid=isinstance(self.environment, tuple))
+        _require(valid=all(isinstance(item, Variable) for item in self.environment))
         _distinct(tuple(item.name for item in self.environment))
         services = {
             "postgres.application-uri": self.postgres,
@@ -317,3 +364,6 @@ class Contract:
         _require(
             valid=all(services[item.source] is not None for item in self.environment)
         )
+        # Environment is a mapping in the declaration, unlike ordered overlays.
+        ordered = tuple(sorted(self.environment, key=lambda item: item.name))
+        object.__setattr__(self, "environment", ordered)
