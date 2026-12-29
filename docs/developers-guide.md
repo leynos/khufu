@@ -1253,10 +1253,16 @@ sequence for local command refusal and confirmed denial. An unverified intent
 still prevents pruning, even when the job has failed.
 
 Use `application.lifecycle` for explicit control requests. Cancellation records
-the request before calling the stop adapter. Resume checks the saved job and
-enters reconciliation only once the old worker is known to have stopped.
-Callers must still establish the outcome of uncertain effects. Prune accepts
-one terminal job at a time and preserves its submission key.
+the request before calling the stop adapter. A reserved worker can be waiting
+for a start reply even while the unit is absent. Use `Observers.gone` to
+evaluate loss outside the writer transaction. Recheck the attempt and state
+inside the transaction before settlement. An unconfirmed launch stays queued
+with cancellation recorded until the start resolves.
+
+Resume checks the saved job and enters reconciliation only once the old worker
+is known to have stopped. Callers must still establish the outcome of uncertain
+effects. Prune accepts one terminal job at a time and preserves its submission
+key.
 
 ### Job command integration
 

@@ -47,13 +47,8 @@ def running(tmp_path: Path) -> Job:
         return job
 
 
-@pytest.mark.parametrize(
-    ("seen", "expected"),
-    [(_ABSENT, State.CANCELLED), (None, State.QUEUED), (_ACTIVE, State.QUEUED)],
-)
-def test_unconfirmed_start(
-    tmp_path: Path, seen: Observation | None, expected: State
-) -> None:
+@pytest.mark.parametrize("seen", [_ABSENT, None, _ACTIVE])
+def test_unconfirmed_start(tmp_path: Path, seen: Observation | None) -> None:
     """Inspect an unconfirmed start without signalling a merely similar unit."""
     stop = mock.Mock()
     inspect = mock.Mock(return_value=seen)
@@ -62,7 +57,9 @@ def test_unconfirmed_start(
         intent = Worker(Attempt(JOB))
         with store.transaction():
             store.save_worker(intent)
-        assert cancel(store, JOB, stop, inspect=inspect) is expected, "Wrong recovery"
+        result = cancel(store, JOB, stop, inspect=inspect)
+        assert result is State.QUEUED, "Premature recovery"
+        assert store.cancelling(JOB), "Cancellation not recorded"
         inspect.assert_called_once_with(intent.attempt)
         stop.assert_not_called()
         assert store.worker(JOB) == intent, "Invented a start or stop receipt"

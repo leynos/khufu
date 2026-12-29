@@ -873,3 +873,14 @@ Keep this milestone open until installed and landed integration passes.
 ```sh
 .venv/bin/python -m pytest -q tests/test_supervision_replay.py tests/test_job_controls.py
 ```
+
+At `a53f6c4`, `test_cancel_during_start` failed with premature cancellation.
+After sharing the owner-aware loss predicate the same test retained the queued
+state and pending request across the late receipt. The worker claim was refused
+and exactly one cancelled transition appeared. The three unconfirmed
+observations retained the request without sending a stop. The focused run
+passed 84 tests, and scoped Ruff formatting, lint and ty checks passed.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_{supervision_replay,job_controls,job_recovery,worker_supervision,jobs_stateful}.py
+```
