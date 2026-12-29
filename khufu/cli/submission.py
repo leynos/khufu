@@ -25,6 +25,10 @@ _ERRORS = {
         "A matching user manager is required.",
     ),
     Refusal.LEDGER_BUSY: (Exit.EXECUTION_FAILURE, "Ledger writer unavailable."),
+    Refusal.LEDGER_BROKEN_REFERENCE: (
+        Exit.EXECUTION_FAILURE,
+        "Submission mapping does not resolve to its job and plan.",
+    ),
     Refusal.LEDGER_FAILURE: (Exit.EXECUTION_FAILURE, "Submission transaction failed."),
 }
 

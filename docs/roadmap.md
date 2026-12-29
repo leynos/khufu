@@ -74,7 +74,7 @@ Its outcome seeds the platform lock and the golden-path assertions, so later
 extraction can be judged by parity rather than memory. See khufu-design.md §3,
 §7.1, and §16.
 
-- [ ] 1.2.1. Capture Episodic's working local validation path as a baseline
+- [x] 1.2.1. Capture Episodic's working local validation path as a baseline
   record under `tests/fixtures/baseline/episodic/`.
   - Requires 1.1.2.
   - Record host prerequisites, tool, image, and chart versions, the kind
@@ -85,6 +85,10 @@ extraction can be judged by parity rather than memory. See khufu-design.md §3,
   - Success: the record lists every command and version needed to reproduce
     the demonstrated run, and each divergence from the inspected source is
     annotated.
+  - Live replay is manual. The
+    [run record](../tests/fixtures/baseline/episodic/preview.toml)
+    identifies the owned, deleted cluster `khufu-dasc6r6c`. Ordinary tests
+    verify that record without provisioning a cluster.
 - [ ] 1.2.2. Capture Corbusier's operator-hosting model as a baseline record
   under `tests/fixtures/baseline/corbusier/`.
   - Requires 1.1.2.
@@ -300,7 +304,7 @@ run as a job. See khufu-design.md §11.
   - Requires 2.2.2.
   - Success: resubmitting a key with the same plan hash returns the same
     job, and a different plan hash returns a conflict with exit code `5`.
-- [x] 2.2.4. Implement transient systemd user-service supervision of workers.
+- [ ] 2.2.4. Implement transient systemd user-service supervision of workers.
   - Requires 2.2.3 and 1.1.3.
   - Commit the job before starting the unit; record and verify the unit
     identity; reconcile the commit-to-start crash window by unit name.

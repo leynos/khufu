@@ -417,6 +417,12 @@ Khufu never conceals it by installing a host package.
 
 #### Version 1 decoding rules
 
+The immutable application requirements enforce the same value constraints when
+constructed in memory. The domain owns their lexical rules and closed choices.
+The schema checks those rules at the original document location for
+diagnostics. The domain distinguishes checkout references from container mounts
+without resolving either against the host.
+
 The decoder accepts only the tables and fields described here. The fixed
 forbidden fields from §4.2 are `chart_version`, `cluster_engine`,
 `controller_image`, `kind`, `lifecycle_hook`, `operator`, `raw_manifest` and
@@ -831,6 +837,13 @@ filesystem or inside a repository. Profiles live under XDG config, reusable
 immutable artefacts under XDG cache, and short-lived sockets and locks under
 XDG runtime storage.
 
+The ledger adapter matches the procfs mount ID of the backing path against
+`/proc/self/mountinfo`. It accepts only `ext4`, `xfs`, `btrfs`, `f2fs` and
+`zfs`. It refuses other mounts, including `tmpfs`, and unresolved mount
+identities. A supported mount can sit below an unsupported ancestor mount.
+Every existing ancestor is still checked for symlinks, a `.git` marker or the
+combination of `HEAD` and `objects` that identifies a bare repository.
+
 The ledger stores environments, plans, jobs, steps, resource inventories,
 idempotency keys, events, artefact references and ordered job history. Schema
 version 2 preserves every version 1 table and row, adding the history table and
@@ -858,6 +871,11 @@ enumerates all steps, including those without events, and each event's evidence
 digests. This excludes general payload columns. The schema alone cannot certify
 the provenance of arbitrary digest bytes.
 
+The version 1 schema indexes artefact references by event and then digest.
+Recovery can enumerate one event's evidence in digest order without scanning
+unrelated references. The digest-first primary key still supports direct
+lookup. Both access modes verify the index declaration before exposing data.
+
 ### 11.2. Submission and idempotency
 
 Submission transactionally creates or finds a job by its scope-qualified
@@ -873,11 +891,12 @@ so even a repeat after completion preserves the original state. A uniqueness
 collision rolls back both inserts before one fresh lookup. Without a matching
 mapping the caller receives an integrity failure.
 
-The ledger port resolves scoped submissions, supplies new job identities and
-stores reservations. The adapter checks the integrity of each link. The
-application coordinates the transaction and returns a domain receipt or
-refusal. The CLI alone translates these outcomes into public acknowledgements
-and error envelopes.
+The pure function `khufu.domain.submission.decide` selects creation, replay or
+conflict from the request and previously mapped plan. The ledger port resolves
+scoped submissions, supplies new job identities and stores reservations. The
+adapter checks the integrity of each link. The application coordinates the
+transaction and returns a domain receipt or refusal. The CLI alone translates
+these outcomes into public acknowledgements and error envelopes.
 
 ### 11.3. Supervision
 
@@ -1350,3 +1369,10 @@ as any interruption transition. Confirmed loss of a running service also
 interrupts the job when the finalizer is missing. A successful service exit
 does not establish application success. The existing job state machine keeps
 unresolved effects available for reconciliation.
+
+An inspection belongs to the attempt record and job state observed before the
+manager call. Recheck both under the writer reservation before recording loss.
+A worker can claim a queued job without changing its invocation. Persist a
+definite start denial against the pending attempt before inspecting the
+manager. Only confirmed absence permits that queued job to pass through
+interruption and reconciliation to failure. A foreign unit is never adopted.
