@@ -125,12 +125,15 @@ def test_interrupted(operation: mock.Mock, expected: int) -> None:
 
 
 @pytest.mark.parametrize("machine", [True, False])
-def test_command_help(*, machine: bool, capfd: pytest.CaptureFixture[str]) -> None:
+@pytest.mark.parametrize("args", [[], ["--app", "ghillie"], ["--suite=smoke"]])
+def test_command_help(
+    args: list[str], *, machine: bool, capfd: pytest.CaptureFixture[str]
+) -> None:
     """Render the generated leaf options on the selected channel only."""
     operation = mock.Mock()
     out = Terminal()
     err = io.StringIO()
-    tokens = ["plan", "create", "--help"]
+    tokens = ["plan", "create", *args, "--help"]
     if machine:
         tokens.append("--json")
     with mock.patch("builtins.input", side_effect=AssertionError("Prompt")):
@@ -310,13 +313,12 @@ def test_assigned_help(flag: str, *, terminal: bool) -> None:
     status, out, err = _help_response(["--help", flag], terminal=terminal)
     assert status == 0, "Assigned flag blocked help"
     assert not err, "Unexpected diagnostic"
-    text = out
     if not terminal or flag in {"--json=true", "--json=1"}:
-        document = json.loads(text)
+        document = json.loads(out)
         assert document["command"] == "help", "Wrong command"
-        text = document["result"]["help"]
-    assert text.startswith("Usage:"), "Expected generated help"
-    assert "--json" in text, "Missing generated flag"
+        out = document["result"]["help"]
+    assert out.startswith("Usage:"), "Expected generated help"
+    assert "--json" in out, "Missing generated flag"
 
 
 @pytest.mark.parametrize(
@@ -351,8 +353,7 @@ def _check_controls(flags: list[str], *, terminal: bool) -> None:
     if len(switches) != len(flags):
         assert status == 2, "Invalid controls accepted"
         assert not out, "Unexpected result"
-        code = json.loads(err)["error"]["code"]
-        assert code == "INVALID_ARGUMENTS", "Wrong control error"
+        assert json.loads(err)["error"]["code"] == "INVALID_ARGUMENTS", "Control error"
         return
     assert status == 0, "Valid controls rejected"
     assert not err, "Unexpected diagnostic"

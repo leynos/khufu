@@ -1,12 +1,17 @@
-"""Translate sparse request values and allowlisted host preferences."""
+"""Translate sparse request values and allowlisted host preferences.
 
-import dataclasses as dc
+Translate a khufu.cli.registry.Request into a query or edit on
+khufu.application.profiles.Profiles. Return khufu.schemas.envelope values
+or a page to the shared response writer so storage stays independent of
+the command transport.
+"""
+
 import json
 import re
 import typing as typ
 
+from khufu.cli.paging import NamePage
 from khufu.domain import profiles as model
-from khufu.schemas.bounds import Page
 from khufu.schemas.envelope import Success
 
 if typ.TYPE_CHECKING:
@@ -14,6 +19,7 @@ if typ.TYPE_CHECKING:
 
     from khufu.application.profiles import Profiles
     from khufu.cli.registry import Request
+    from khufu.schemas.bounds import Page
 
 
 def _environment(env: cabc.Mapping[str, str]) -> model.Settings:
@@ -78,23 +84,6 @@ def effective(
     return {"profile": name, "settings": settings}
 
 
-class _Names(Page):
-    """Render a terminal listing only after the shared selector bounds it."""
-
-    def result(self, items: list[object], cursor: str | None) -> Success:
-        """Show the selected names and any continuation.
-
-        Returns
-        -------
-        Success
-            The standard machine page with its public terminal summary.
-        """
-        lines = [str(name) for name in items] or ["No profiles."]
-        if cursor:
-            lines.append(f"--cursor {cursor}")
-        return dc.replace(super().result(items, cursor), summary="\n".join(lines))
-
-
 def handle(
     request: Request, profiles: Profiles, env: cabc.Mapping[str, str]
 ) -> Success | Page:
@@ -104,19 +93,46 @@ def handle(
     -------
     Success | Page
         Safe public data for the shared response writer.
+    """
+    operation = request.command.path[1]
+    if operation in {"list", "get"}:
+        return _query(request, profiles, env)
+    return _change(request, profiles)
+
+
+def _query(
+    request: Request, profiles: Profiles, env: cabc.Mapping[str, str]
+) -> Success | Page:
+    """Read an inventory or explain an effective selection.
+
+    Returns
+    -------
+    Success | Page
+        One explanation or a paged inventory of public names.
+    """
+    if request.command.path[1] == "list":
+        names = profiles.names()
+        return NamePage(
+            names, json.dumps(names), metadata=Success({}, summary="No profiles.")
+        )
+    result = effective(request, profiles, env)
+    return Success(dict(result), summary=json.dumps(result))
+
+
+def _change(request: Request, profiles: Profiles) -> Success:
+    """Apply one explicit profile edit.
+
+    Returns
+    -------
+    Success
+        The affected public identifier.
 
     Raises
     ------
     InvalidProfileError
-        An unexpected operation reached the handler.
+        The operation is outside the profile edit vocabulary.
     """
     operation = request.command.path[1]
-    if operation == "list":
-        names = profiles.names()
-        return _Names(names, json.dumps(names))
-    if operation == "get":
-        result = effective(request, profiles, env)
-        return Success(dict(result), summary=json.dumps(result))
     name = model.profile_name(request.values.get("identifier"))
     match operation:
         case "create":

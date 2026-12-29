@@ -1,0 +1,150 @@
+# serializer version: 1
+# name: test_acknowledgement
+  dict({
+    'artifacts': list([
+    ]),
+    'command': 'run.create',
+    'environment_id': '<environment>',
+    'job_id': '<job>',
+    'next_cursor': None,
+    'request_id': 'probe',
+    'result': dict({
+      'created': True,
+    }),
+    'schema_version': '1.0',
+    'status': 'accepted',
+    'truncated': False,
+    'warnings': list([
+    ]),
+  })
+# ---
+# name: test_refusal_channels
+  dict({
+    'IDEMPOTENCY_CONFLICT': tuple(
+      5,
+      dict({
+        'error': dict({
+          'allowed': list([
+          ]),
+          'code': 'IDEMPOTENCY_CONFLICT',
+          'field': None,
+          'message': 'The key already references another plan.',
+          'received': None,
+          'retryable': False,
+          'suggested_argv': list([
+          ]),
+        }),
+        'schema_version': '1.0',
+        'status': 'error',
+      }),
+    ),
+    'LEDGER_BROKEN_REFERENCE': tuple(
+      7,
+      dict({
+        'error': dict({
+          'allowed': list([
+          ]),
+          'code': 'LEDGER_BROKEN_REFERENCE',
+          'field': None,
+          'message': 'Submission mapping does not resolve to its job and plan.',
+          'received': None,
+          'retryable': False,
+          'suggested_argv': list([
+          ]),
+        }),
+        'schema_version': '1.0',
+        'status': 'error',
+      }),
+    ),
+    'LEDGER_BUSY': tuple(
+      7,
+      dict({
+        'error': dict({
+          'allowed': list([
+          ]),
+          'code': 'LEDGER_BUSY',
+          'field': None,
+          'message': 'Ledger writer unavailable.',
+          'received': None,
+          'retryable': True,
+          'suggested_argv': list([
+          ]),
+        }),
+        'schema_version': '1.0',
+        'status': 'error',
+      }),
+    ),
+    'LEDGER_FAILURE': tuple(
+      7,
+      dict({
+        'error': dict({
+          'allowed': list([
+          ]),
+          'code': 'LEDGER_FAILURE',
+          'field': None,
+          'message': 'Submission transaction failed.',
+          'received': None,
+          'retryable': False,
+          'suggested_argv': list([
+          ]),
+        }),
+        'schema_version': '1.0',
+        'status': 'error',
+      }),
+    ),
+    'LEDGER_INTEGRITY': tuple(
+      7,
+      dict({
+        'error': dict({
+          'allowed': list([
+          ]),
+          'code': 'LEDGER_INTEGRITY',
+          'field': None,
+          'message': 'No matching submission after a key collision.',
+          'received': None,
+          'retryable': False,
+          'suggested_argv': list([
+          ]),
+        }),
+        'schema_version': '1.0',
+        'status': 'error',
+      }),
+    ),
+    'PLAN_NOT_FOUND': tuple(
+      4,
+      dict({
+        'error': dict({
+          'allowed': list([
+          ]),
+          'code': 'PLAN_NOT_FOUND',
+          'field': None,
+          'message': 'No such frozen plan in this environment.',
+          'received': None,
+          'retryable': False,
+          'suggested_argv': list([
+          ]),
+        }),
+        'schema_version': '1.0',
+        'status': 'error',
+      }),
+    ),
+    'USER_MANAGER_UNAVAILABLE': tuple(
+      3,
+      dict({
+        'error': dict({
+          'allowed': list([
+          ]),
+          'code': 'USER_MANAGER_UNAVAILABLE',
+          'field': None,
+          'message': 'A matching user manager is required.',
+          'received': None,
+          'retryable': False,
+          'suggested_argv': list([
+          ]),
+        }),
+        'schema_version': '1.0',
+        'status': 'error',
+      }),
+    ),
+  })
+# ---

@@ -1,0 +1,230 @@
+"""Describe the ledger's closed SQLite schema.
+
+The ledger adapter uses these declarations both to initialize storage and to
+refuse schema drift on reopen. Value codecs preserve the domain vocabulary.
+"""
+
+import dataclasses as dc
+import typing as typ
+
+from khufu.domain import ledger as model
+
+if typ.TYPE_CHECKING:
+    import sqlite3
+
+
+@dc.dataclass(frozen=True, slots=True)
+class _Table:
+    """Static trusted SQL identifiers and relational invariants."""
+
+    name: str
+    columns: str
+    key: str
+    constraints: str = ""
+
+    def ddl(self) -> str:
+        """Generate the canonical migration statement.
+
+        Returns
+        -------
+        str
+            Exact statement stored by SQLite for schema verification.
+        """
+        if self.name == "events":
+            return (
+                "CREATE TABLE events (sequence INTEGER PRIMARY KEY, "
+                "event BLOB NOT NULL UNIQUE CHECK(length(event)=32), "
+                "step BLOB NOT NULL CHECK(length(step)=32) REFERENCES steps,"
+                "kind INTEGER NOT NULL CHECK(kind IN (1,2))) STRICT"
+            )
+        fields = ", ".join(
+            f"{col} BLOB NOT NULL CHECK(length({col})=32)"
+            for col in self.columns.split(",")
+        )
+        return (
+            f"CREATE TABLE {self.name} ({fields}, "
+            f"PRIMARY KEY({self.key}){self.constraints}) STRICT"
+        )
+
+
+TABLES: dict[type[model.Record], _Table] = {
+    model.Environment: _Table("environments", "environment", "environment"),
+    model.Plan: _Table(
+        "plans",
+        "plan,environment",
+        "plan,environment",
+        ", FOREIGN KEY(environment) REFERENCES environments",
+    ),
+    model.Job: _Table(
+        "jobs",
+        "job,plan,environment",
+        "job",
+        ", UNIQUE(job,environment), FOREIGN KEY(plan,environment) REFERENCES plans",
+    ),
+    model.Step: _Table(
+        "steps", "step,job", "step", ", FOREIGN KEY(job) REFERENCES jobs"
+    ),
+    model.Inventory: _Table(
+        "inventories",
+        "resource,environment",
+        "resource,environment",
+        ", FOREIGN KEY(environment) REFERENCES environments",
+    ),
+    model.Idempotency: _Table(
+        "idempotency",
+        "environment,scope,key,job",
+        "environment,scope,key",
+        ", FOREIGN KEY(job,environment) REFERENCES jobs(job,environment)",
+    ),
+    model.Event: _Table("events", "event,step", "event"),
+    model.Artefact: _Table(
+        "artefacts",
+        "digest,event",
+        "digest,event",
+        ", FOREIGN KEY(event) REFERENCES events(event)",
+    ),
+}
+
+
+CURRENT_VERSION = 5
+ARTEFACT_INDEX = "CREATE INDEX artefacts_by_event ON artefacts(event,digest)"
+HISTORY_VERSION = 2
+WORKERS = (
+    "CREATE TABLE workers (job BLOB NOT NULL REFERENCES jobs,"
+    " attempt INTEGER NOT NULL CHECK(attempt BETWEEN 1 AND 9999),"
+    " invocation TEXT UNIQUE CHECK(length(invocation)=32),"
+    " denied INTEGER NOT NULL CHECK(denied IN (0,1)),"
+    " finalized INTEGER NOT NULL CHECK(finalized IN (0,1)),"
+    " result TEXT CHECK(length(result)<=16), status TEXT CHECK(length(status)<=8),"
+    " CHECK(NOT denied OR invocation IS NULL),"
+    " CHECK(NOT finalized OR invocation IS NOT NULL),"
+    " PRIMARY KEY(job,attempt)) STRICT"
+)
+
+
+def _expected_schema(version: int, extension: tuple[str, ...]) -> set[str]:
+    """Collect declarations for one recorded version, including its indexes.
+
+    Returns
+    -------
+    set[str]
+        Exact schema statements, for example an empty set for version zero.
+    """
+    expected = set(map(_Table.ddl, TABLES.values())) if version else set()
+    if version:
+        expected.add(ARTEFACT_INDEX)
+    if version >= HISTORY_VERSION:
+        expected.update(extension)
+    additions = {
+        WORKER_VERSION: (WORKERS,),
+        EVENT_VERSION: (WORKER_EVENTS,),
+        CURRENT_VERSION: CONTROLS,
+    }
+    for since, declarations in additions.items():
+        if version >= since:
+            expected.update(declarations)
+    return expected
+
+
+def verify(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
+    """Reject alien schema objects, including triggers, before enabling WAL.
+
+    Returns
+    -------
+    int
+        Supported schema version.
+
+    Raises
+    ------
+    LedgerError
+        If existing declarations do not match the recorded version.
+    """
+    version = db.execute("PRAGMA user_version").fetchone()[0]
+    actual = {
+        row[0]
+        for row in db.execute("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL")
+    }
+    supported = {0, 1, HISTORY_VERSION, WORKER_VERSION, EVENT_VERSION, CURRENT_VERSION}
+    if version not in supported or actual != _expected_schema(version, extension):
+        message = "unsupported ledger schema"
+        raise model.LedgerError(message)
+    return version
+
+
+_WIDTH = 32
+
+
+def restore_digest(stored: bytes) -> model.Digest:
+    """Decode an opaque SQLite reference, for example restore_digest(row[0]).
+
+    Returns
+    -------
+    model.Digest
+        A previously hashed identity without a second round of hashing.
+
+    Raises
+    ------
+    LedgerError
+        If storage returned a malformed reference.
+    """
+    if type(stored) is not bytes or len(stored) != _WIDTH:
+        message = "invalid ledger identity"
+        raise model.LedgerError(message)
+    digest = object.__new__(model.Digest)
+    object.__setattr__(digest, "value", stored)
+    return digest
+
+
+def bind_digest(value: model.Digest) -> bytes:
+    """Validate a reference before binding it.
+
+    Returns
+    -------
+    bytes
+        Fixed-width content identity.
+
+    Raises
+    ------
+    LedgerError
+        For untyped data or malformed identities.
+    """
+    valid = type(value) is model.Digest and type(value.value) is bytes
+    if not valid or len(value.value) != _WIDTH:
+        message = "invalid ledger identity"
+        raise model.LedgerError(message)
+    return value.value
+
+
+def decode_event(row: tuple[bytes, bytes, int]) -> model.Event:
+    """Decode a stored event row.
+
+    Returns
+    -------
+    model.Event
+        An event with immutable step identity and typed kind.
+    """
+    event, step, kind = row
+    return model.Event(
+        restore_digest(event), restore_digest(step), model.EventKind(kind)
+    )
+
+
+WORKER_VERSION = 3
+WORKER_EVENTS = (
+    "CREATE TABLE worker_events (job BLOB NOT NULL,attempt INTEGER NOT NULL,"
+    "event TEXT NOT NULL CHECK(length(event)=32),PRIMARY KEY(job,attempt),"
+    "FOREIGN KEY(job,attempt) REFERENCES workers(job,attempt) ON DELETE CASCADE) STRICT"
+)
+
+EVENT_VERSION = 4
+CONTROLS = (
+    (
+        "CREATE TABLE controls (sequence INTEGER PRIMARY KEY,"
+        " job BLOB NOT NULL UNIQUE,environment BLOB NOT NULL,"
+        " revision BLOB NOT NULL DEFAULT(randomblob(32)) CHECK(length(revision)=32),"
+        " pruned INTEGER CHECK(pruned IN (0,1)),"
+        " FOREIGN KEY(job,environment) REFERENCES jobs(job,environment)) STRICT"
+    ),
+    "CREATE INDEX visible_jobs ON controls(job) WHERE pruned IS NOT 1",
+    "CREATE INDEX environment_jobs ON controls(environment,job) WHERE pruned IS NOT 1",
+)
