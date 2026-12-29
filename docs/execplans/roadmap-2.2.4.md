@@ -1,10 +1,9 @@
 # 2.2.4. Supervise durable workers with systemd user services
 
 Status: INTEGRATION PENDING. M6a through M6g passed the checks recorded below on
-`06b588a`. Assessment `8178586857` leaves durable local start evidence, the
-waiting command's exit mapping and installed worker refusal diagnostics open.
-M6h and M6i are proposals. Keep the roadmap item open pending those checks and
-combined qualification on the landed parents.
+`06b588a`. M6h has focused and installed evidence. Repeat the full gates on
+the revised head. Keep 2.2.4 open for M6i durable local start evidence, the
+waiting command's exit mapping and combined qualification on the landed parents.
 
 This task lets a committed job continue when its invoking process exits.
 Success is observable when an isolated installed Khufu worker runs in a
@@ -1189,7 +1188,7 @@ lines (97.29%). Both hosted checks passed on that head,
 package tree still matches M6f. These receipts cover neither later edits nor
 the combined doctor and supervision candidate.
 
-### M6h proposed private worker refusal diagnostics
+### M6h private worker refusal diagnostics
 
 For
 [assessment 8178586857](https://github.com/leynos/khufu/pull/76#issuecomment-8178586857),
@@ -1293,3 +1292,44 @@ even though both paths exit 7. Isolate refusal units from finalizer writes or
 compare history before finalization. Inspect the private worker's stderr
 directly, excluding wrapper output. For the later durable record, verify worker
 disposal and pruning before selecting a foreign key.
+
+### M6h implementation evidence on 29 December 2026
+
+On `893250d` the process test saw no sink call. The preceding M6f wheel failed
+all three installed refusal controls specifically at the missing diagnostic
+assertion. Its matching control still acquired the claim. The revised process
+opens the same private handler for either recognized operation and closes it
+even on refusal. An injected rejecting handler preserved exit 7. The focused
+command above passed 128 cases. Ruff, ty, both pinned Pylint configurations,
+Vulture, Nose and staged CodeScene checks passed.
+
+Python tree `7f3c29c46655c8c1da914558ec3dfcae421a580e` supplied package
+`9f9916187ef38180e94d44f77c494043d4569216`. The M6e build commands with a fresh
+private scratch directory on CPython 3.14.7 yielded wheel SHA-256
+`25ecdd8bfe33b35d43981f906b9d36b7fe05370741efa01dbc96fa4601b6c427`. All 48
+installed modules matched. Run both manual controls against that installation.
+
+```sh
+"$b/.venv/bin/python" -I tests/test_worker_refusals.py "$scratch"
+"$b/.venv/bin/python" -I tests/test_supervision_wheel.py "$scratch"
+```
+
+Four separate units ran the installed module without a finalizer. The cgroup
+control used a different attempt in the unit name. The other three required
+active properties and a valid manager invocation before varying the receipt.
+Only the matching receipt produced `RUNNING`. All four exited 7 with empty
+standard output. The three refusals each emitted one exact bounded diagnostic
+without the canary or private directory. The matching claim emitted none. The
+test read files attached to the worker streams, independently of wrapper output.
+
+Invocation `75318bb089ab4fe4963467b051beb63c` survived observer exit `-15`.
+Finalizer event `512e5579ee5c48a4bed97fef331d3226` recorded success and zero.
+Replacement `492275a527a748818e04a15acd562bca` was rejected. The separate stale
+finalizer exited 7 with its diagnostic. All six service names and the timer
+were absent and inactive afterwards. Private fixtures were removed. Lingering
+remained enabled. No logout or doctor qualification occurred.
+
+M6h adds 178 net Python lines in three Python files and updates the existing
+guide. Across M6 the 17 non-plan files and 1,472 net Python lines remain within
+the reviewed limits, excluding the diagnostic prerequisite. M6i is unchanged
+and remains separate.
