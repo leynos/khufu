@@ -920,3 +920,124 @@ job, worker and history. Get succeeded and waiting returned terminal
 terminal `JOB_CANCELLED` with exit 7. Both terminal errors were non-retryable.
 No worker was dispatched. The probe removed the private state and installation.
 This leaves live effect recovery and predecessor integration open.
+
+### Refresh supervision and profile prerequisites
+
+Merge `85a1c72` into `105b004`. The two common ancestors are `2152b8e` and
+`4184eb4`. A comparison with only the former incorrectly counts the worker
+diagnostics as a recovery change. Run
+`git merge-tree --write-tree 2152b8e 4184eb4` to obtain the clean comparison
+tree `5623a3d6`. The zero-context patch for `khufu` and `tests` against that
+tree and the integrated patch against `85a1c72` share stable ID
+`08a6ff8dbd939c4f0a70cd3a7a2691fad55016a4`. Repeat all nine gates. The
+creation-specific readiness guard requires the later storage layer and is
+tracked separately in #93.
+
+All nine gates passed on `9081bbae`, including 1,717 tests and ten snapshots.
+The CPython 3.14.7 cross-wheel procedure above matched 49 files for #76 at
+`515ec07` and 71 for this integration. The respective wheel digests were
+`176f6d26b223a509b16f2f3574e5f087aaca0de2052040a38999a98ec0892826` and
+`cf95aa264a0724a82e0a2652b54e3762cc13b2f722483ca27be3482eb05cc108`.
+
+Both observer queries refused version 4 with exit 6. The version 5 writer
+preserved the job, worker and history. Get returned 0 and wait returned 7 with
+`JOB_FAILED`. Timeout returned 9 without changing the queued job. Cancellation
+succeeded and wait returned 7 with `JOB_CANCELLED`. No dispatch occurred. Both
+installations, exports and private state were removed.
+
+### Absent effect on resume
+
+Review 8187383282 identified missing application coverage for an absent
+resource. The new test resumes an interrupted, safely retryable intent twice
+through independent ledger opens. The observer supplies `Result.ABSENT` once.
+The stored attempt retains that exact observation and remains `PENDING` for a
+safe retry. The job remains `INDETERMINATE`. Reopening after each resume finds
+only the original intent and no worker.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_job_recovery_sequences.py tests/test_job_recovery.py tests/test_job_controls.py
+```
+
+All 48 focused cases passed. In a separate export, dropping all observation
+writes failed the absence evidence assertion. Classifying safe absence as an
+indeterminate attempt failed the retry eligibility assertion. Each mutation
+exited 1 and was restored. The lease records both in
+`82absent.lyzSXFww/mutants`. This is a controlled observation against the real
+ledger. Live effect recovery and verification after the predecessor lands
+remain open.
+
+### Live worker recheck for review 8187383282
+
+The independent archive of `62dae35e0874acb0bac93f986496664d27f79c96` contained
+package tree `d1cd3b4de0262df70df781b64e0785ac17e0ba6f`. The isolated CPython
+3.14.7 import resolved under the private environment's
+`lib/python3.14/site-packages/khufu`. All 70 Python source files matched. The
+wheel SHA-256 was
+`cf95aa264a0724a82e0a2652b54e3762cc13b2f722483ca27be3482eb05cc108` and the lock
+SHA-256 was `8ba0c4abcdd325940dcbaf4c96265c10af4b1e45bf572407e38d342d4ee4954f`.
+
+Use the private marathon lease as `scratch` with the two pinned archives from
+the live cancellation section. Run from the repository root in Bash. The
+private probe checks the wheel digest before dispatch. The injected modules
+belong only in this temporary test environment.
+
+```bash
+set -eo pipefail
+umask 077
+unset PYTHONPATH
+export UV_OFFLINE=1
+receipt="$scratch/worker82.96QH5S4e"
+probe="$(mktemp -d "$scratch/worker82.XXXXXXXX")"
+b="$probe/build"
+mkdir "$probe/src" "$b"
+chmod 700 "$b"
+git archive 62dae35e0874acb0bac93f986496664d27f79c96 | tar -xf - -C "$probe/src"
+cd "$probe/src"
+uv build --offline --wheel --python 3.14 --out-dir "$b"
+uv venv --python 3.14 "$b/.venv"
+UV_PROJECT_ENVIRONMENT="$b/.venv" uv sync --offline --locked --no-dev --no-build --no-install-project
+py="$b/.venv/bin/python"
+uv pip install --offline --no-deps --python "$py" "$b"/*.whl
+sha256sum "$b"/*.whl uv.lock tests/fixtures/contracts/{episodic,ghillie}.toml
+fixtures="$b/.venv/lib/python3.14/site-packages/tests"
+mkdir "$fixtures"
+touch "$fixtures/__init__.py"
+cp tests/test_{supervision_wheel,supervision_barrier,jobs_barrier}.py "$fixtures/"
+"$py" -I tests/test_jobs_wheel.py "$b"
+"$py" -I tests/protocol_wheel.py
+cp "$receipt/barrier.py" "$fixtures/test_controls225.py"
+cp "$receipt/probe.py" tests/fixtures/contracts/{episodic,ghillie}.toml "$probe/"
+"$py" -I "$probe/probe.py"
+```
+
+The first jobs witness exited 1 while awaiting the finalizer receipt. The
+contender exited 5 but both finalizers reported `INVALID_IDENTITY` and exited
+7. The holder expired at its 30-second bound. Both units were collected.
+User-manager reloads overlapped this failure. Their causal role remains
+unproven. The instrumented diagnostic run does not count towards acceptance.
+
+Two subsequent unmodified jobs runs passed. In the last run the production
+contender `0cc265e1bbf242268fcef639841aa1ff` reported retryable `JOB_BUSY` with
+exit 5. The fixture holder `4b5dbb0f74514a95a26b952b7a093f1a` remained active
+through observer timeout 9 and SIGINT 130, then succeeded after release. Both
+units were collected. Pruning and the missing-job check passed. The protocol
+witness passed both consumer parser checks and wire boundaries.
+
+The first consumer attempt encountered an obsolete `attempt.unit` in the
+private probe. Its finite fixture exited. Using `service_argv.unit_name` in
+that probe preserved the cgroup check. Both consumer file and contract digests
+matched the earlier `controls225-ba8e94` evidence. The following invocations
+passed group cancellation, descendant exit, lock release, replay and pruning.
+
+- Episodic `93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c` ran under
+  `43d08157275042b3bd17f010815a38ee`.
+- Ghillie `bbdfa6177783d620ec905c1f3171669bdb07c6a1` ran under
+  `b7ba69d19af4435a9ac7434bfb4de05c`.
+
+The lease retains `worker82.96QH5S4e/RECEIPT`, `SHA256SUMS`, both consumer JSON
+reports and the failure evidence. Check collection of all owned units before
+deleting the private export and environment. These were removed along with the
+job state and wheel. The production worker has no application handler and
+public resume has no effect observer. This qualifies job controls only. Live
+application continuation, cluster parity and qualification on the landed
+predecessors remain open.

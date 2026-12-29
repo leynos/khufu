@@ -1,9 +1,7 @@
 # 1.4.5. Persist host profiles and explain effective settings
 
-PR #70 passed all nine local gates with 739 tests and seven snapshots for
-revision `33109b0` on `3715843`. Both hosted workflows passed. Reconcile the
-landed revisions of PRs #65 and #67 before final qualification. The
-documentation review and formal review remain open.
+PR #70 integrated #67 at `90e6b98`. Local and hosted verification passed at
+`1275e7a`. Formal review and qualification after landing remain open.
 
 ## Purpose and conformance basis
 
@@ -845,3 +843,65 @@ cases of `test_private_storage_diagnostics` passed again, including the
 operating system failure. They check the public code, exit, clean stdout,
 private classification and absence of the generated fault value on stderr.
 Installed private diagnostic delivery remains dependent on task 1.3.3.
+
+### Integrate the shared command registry at `90e6b98`
+
+Merge the current #67 head into `e394b4f`. Preserve the shared descriptor
+validation and help grammar alongside the existing profile argument pointer.
+Exercise the parser, profiles, installed console and context projections
+together. Recount against the integrated predecessor before the full gates.
+
+The staged comparison against `90e6b98` uses 1,062 production Python lines and
+1,430 test Python lines. The test count is unchanged from the previous parent.
+Reallocate 75 unused production lines to the existing test cases. The resulting
+total is 2,492 of 2,500 Python lines. Fixtures use 31 lines and the guides,
+design and roadmap use 156. The descriptor module has 400 lines.
+
+```sh
+uv run --locked pytest -q tests/test_profiles*.py tests/test_profile_properties.py \
+  tests/test_command_registry.py tests/test_registry_validation.py tests/test_agent_context.py \
+  tests/test_console_context.py tests/test_context_pages.py tests/test_installed_context.py \
+  tests/test_protocol_channels.py --tb=short
+export TMPDIR=$(mktemp -d /tmp/k70.XXXXXXXX)
+export HYPOTHESIS_STORAGE_DIRECTORY=$TMPDIR/hyp
+uv run --locked pytest -q tests/test_profile_properties.py --tb=short
+```
+
+The first command passed 366 cases including the installed probes. The profile
+history property exceeded its 200 ms deadline at 845.86 ms. All five property
+cases passed with private temporary storage and the original deadline. Scoped
+Ruff and ty checks passed. Use fresh private temporary storage during the
+sequential full gates.
+
+### Integrated gate evidence
+
+All nine targets passed for the integration at `e07ab41`. The first test run
+inherited a pytest base directory that caused the nested lint control to reject
+its working directory. Discard that result. Repeating the test with one worker,
+a private temporary directory and private Hypothesis storage, without a base
+directory override, passed 970 cases. Logs for the first four targets use
+`/tmp/<gate>-khufu-roadmap-1.4.5-80f2af01.out`. The test and later targets use
+`/tmp/<gate>-khufu-roadmap-1.4.5-80f2af01-r2.out`.
+[CI](https://github.com/leynos/khufu/actions/runs/52520861294) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52520861316)
+passed. Requalify after the predecessors land.
+
+### Profile link refusal control
+
+Review 8185781868 identified that invalid JSON could mask a followed file link.
+Removing only `O_NOFOLLOW` in `_open_snapshot` from an isolated export of
+`cdee948` still passed `test_unsafe_storage[file]`. The revised control uses a
+valid Episodic profile with mode `0600` and verifies unchanged bytes. The
+hard-link and public-mode cases also use valid input.
+
+In an isolated export of the revised index, the same mutation failed
+`test_unsafe_storage[file]` because the write no longer raised
+`UnsafeStorageError`. The unmodified adapter passed all 58 cases with
+`uv run --locked pytest -q tests/test_profiles.py --tb=short`. Scoped Ruff
+formatting, lint and ty passed. This adds one net test line. Repeat integrated
+qualification after #65 and #67 land.
+
+The repaired test at `1275e7a` passed all nine gates with 970 tests, both
+hosted workflows and CodeScene. The earlier focused run covered 58 profile
+cases. The missing open flag was detected only by the revised control. Repeat
+qualification after the open predecessors land.

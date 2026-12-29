@@ -1,6 +1,7 @@
 # 2.2.2. Implement pure job and step state machines
 
-Status: IMPLEMENTED. Integrated locally. Formal review remains open.
+Status: Integrated with the candidate ledger. Formal review and qualification
+after #71 lands remain open.
 
 This task defines which job and step transitions are legal and how each
 external step is recorded across interruption. Success is observable when
@@ -663,3 +664,16 @@ This task introduces no notification delivery guarantee or logging adapter.
 passed on merge `7d5ce1156e2e7bc4d26445e285badfe9ddf8696e` of that head into
 `d7d31c9146ec04a9878c907ead0fecd7c44f16e4`. Both ran 708 tests and five
 snapshots. Refresh review and checks for the documentation change.
+
+### Integrate the reviewed ledger
+
+Merge #71 at `a4722ef` into `86f5769`. The zero-context patch for `khufu` and
+`tests` kept stable ID `3d65d8e09577fb0721680d807bb4aa46967f60fd` across the
+merge. Repeat the nine gates including the generated transitions and
+interrupted-step cases. Keep 2.2.2 open until the landed ledger has passed
+qualification.
+
+All nine local gates passed for the integration published as `fc477fc`,
+including 976 tests and five snapshots. Both hosted workflows passed and
+CodeScene reported no issues in the delta. These results cover the open
+predecessor at `a4722ef`. Repeat qualification on its landed revision.
