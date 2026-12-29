@@ -1,8 +1,8 @@
 # 2.1.3. Test the creation-to-target handover
 
-Status: APPROVED FOR EXECUTION. This increment adds a test-only integration
-witness for the handover between a verified creation and the target worker. It
-does not wire production dispatch or establish live-cluster acceptance.
+Status: IN PROGRESS. This increment adds a test-only integration witness for
+the handover between a verified creation and the target worker. It does not
+wire production dispatch or establish live-cluster acceptance.
 
 Branch: `roadmap-2.1.3-handover`
 
@@ -212,7 +212,7 @@ PYTHON
 Set `lease` to the active scratch directory before running this block. Record
 the exact wheel digest, interpreter path, import origin, and focused test
 result. The copied focused suite must exercise the installed package, not
-import from the checkout. Remove only the three temporary paths created by this
+import from the checkout. Remove only the private trees created by this
 invocation after recording their non-secret evidence.
 
 Then run all repository gates sequentially from the candidate worktree. Capture
@@ -255,11 +255,37 @@ make nixie
 
 - (2026-12-29) Drafted and approved for execution as a test-only M3 handover
   follow-up.
-- No implementation or gate evidence is claimed yet.
+- (2026-12-29) M1 and M2 implemented in one 197-line test file. The
+  six focused cases passed in a disposable export after restoring the
+  mutations. Scoped Ruff, ty, Pylint and CodeScene passed.
+- M3 installed checks and repository gates passed. Live acceptance is open.
 
 ## Outcomes and retrospective
 
-Pending implementation.
+Reusing the standalone run fixture attempted to register the environment twice
+and raised `LedgerUniqueError`. Register only the run plan against the already
+created environment. The second job gets its own worker claim. An unrelated job
+intervenes before the read by exact creation ID.
+
+Cancellation updates the target control in place. The first expectation of an
+additional row failed. Reopening must show the exact target control change, no
+identity refusal and no changes elsewhere. The matching case compares the
+entire logical dump. Mismatches permit only the two expected refusal records.
+
+For each mutation below run the named case in a fresh source export using
+`.venv/bin/python -m pytest -q tests/test_target_handover.py --tb=short` with
+the absolute interpreter path and the case appended to the file argument with
+`::`. Restore the changed file before applying another mutation.
+
+- Replace the verified read in `_recorded` with the fixture identity.
+  `test_missing_inventory` failed because no reference error was raised.
+- Limit `_inspect` to one sample. `test_mismatch[marker]` failed because the
+  command returned success instead of a mismatch.
+- Remove the worker's environment check. The initial empty mock iterator
+  raised `StopIteration`, so the revised control raises an explicit
+  `Foreign observation` assertion. `test_mismatch[environment]` failed there.
+
+Each mutant exited 1. The restored selection of six exited 0.
 
 ## Verification plan
 
@@ -279,3 +305,30 @@ provenance. Each case compares reopened creation and inventory state with its
 post-injection snapshot. Identity refusals, broken inventory, and cancellation
 retain distinct outcomes. Added an isolated installed-wheel focused test run.
 The three-file and 300-net-Python limits remain unchanged.
+
+### M3 installed handover on 29 December 2026
+
+The broader selection passed 325 cases. The installed copy passed all six cases
+before and after the mock configuration change. Vulture rejected the direct
+attribute assignment. Configuring the child mocks at construction cleared the
+finding and brought the test file to 198 lines. The second export used tree
+`2bef7d9542f7b6e02f2d8b1d3db504e30800032b` and wheel SHA-256
+`3435f772c181293a096bb1f2917a6434fb748c1aa8c240adb1e5ea4bb236adbd`. The
+isolated interpreter resolved Khufu inside
+`env/lib/python3.14/site-packages/khufu/__init__.py`. The six copied tests
+passed in 2.19 seconds on CPython 3.14.7. Observations remained controlled.
+
+The full type gate rejected the dotted constructor keywords. Attaching named
+child mocks with `attach_mock` preserved the call order assertion and passed
+scoped Ruff, Vulture and ty. Export `dfa83b8a4258c74f2bc43d06aa171d9e4c442d71`
+reproduced the wheel digest and passed all six isolated cases in 2.24 seconds.
+
+### Final local handover verification
+
+Pylint required a match statement for the injected fault. The duplication gate
+then identified a repeated block of imports. Reuse the target worker fixture
+with its existing environment lock and retain the independent job-ID assertion.
+The resulting 198-line test file passed all six cases against the same wheel in
+1.95 seconds. All nine local gates passed on
+`7e633156bb81604744ed11735cb12708acd0b697` with 2,696 tests and eleven
+snapshots. Logs use `/tmp/<gate>-khufu-roadmap-2.1.3-handover-7e633156.out`.
