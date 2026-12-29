@@ -2,9 +2,10 @@
 
 import asyncio
 import dataclasses as dc
-import multiprocessing
 import os
+import sys
 import typing as typ
+from pathlib import Path
 from unittest import mock
 
 import pytest
@@ -12,6 +13,7 @@ import pytest
 from khufu.adapters import frozen
 from khufu.adapters.commands import image_transfer
 from khufu.adapters.image_archive import Archive
+from khufu.adapters.image_declaration import local_tag
 from khufu.adapters.ledger import ledger
 from khufu.adapters.mutation_lock import EnvironmentLocks
 from khufu.application.archive_cleanup import (
@@ -25,14 +27,13 @@ from khufu.application.job_controls import Observers
 from khufu.application.jobs import recover
 from khufu.domain import jobs
 from khufu.domain.image_receipts import ImageReceipt, Phase
+from khufu.domain.images import ImagePlan
+from khufu.domain.ledger import Digest
 from khufu.domain.supervision import Observation
 from tests import job_fixture as graph
 from tests.image_archive_fixture import image_tar
 from tests.image_fixture import OWNER, run_build, start_worker
-
-if typ.TYPE_CHECKING:
-    from pathlib import Path
-
+from tests.protocol_wheel import capture
 
 _GONE = Observers(inspect=lambda _: Observation("not-found", "inactive", "", ""))
 
@@ -101,14 +102,40 @@ def _transfer(directory: Path, archive: Archive, boundary: str) -> None:
                 _die()
 
 
+def _restart(directory: Path, nonce: str, boundary: str) -> None:
+    """Reconstruct the controlled build from its ledger in a fresh interpreter."""
+    with ledger(directory) as store:
+        attempt = Digest.of(local_tag(nonce).encode())
+        receipt = store.image_receipt(graph.JOB, graph.STEP, attempt)
+    assert receipt is not None, "Missing image receipt"
+    assert receipt.nonce == nonce, "Wrong image receipt"
+    plan = ImagePlan(
+        receipt.fingerprint,
+        nonce,
+        frozen.Inputs(receipt.platform, receipt.recipe),
+        receipt.name,
+        receipt.arguments,
+    )
+    root = directory.parent
+    context = frozen.Frozen(root / "source", root / nonce / plan.fingerprint, plan)
+    context.verify()
+    _transfer(directory, Archive(graph.JOB, context, receipt), boundary)
+
+
 def _crash(directory: Path, archive: Archive, boundary: str) -> None:
     """Require the child to reach the intended boundary."""
-    child = multiprocessing.get_context("spawn").Process(
-        target=_transfer, args=(directory, archive, boundary)
+    # A fresh exec avoids the frozen runpy import in multiprocessing.spawn
+    # inside SlipCover's instrumented pytest worker.
+    child = capture(
+        sys.executable,
+        "-m",
+        "tests.test_archive_recovery",
+        directory,
+        archive.build.nonce,
+        boundary,
     )
-    child.start()
-    child.join(20)
-    assert child.exitcode == os.EX_TEMPFAIL, "Missed process loss boundary"
+    status, _, _ = asyncio.run(asyncio.wait_for(child, timeout=20))
+    assert status == os.EX_TEMPFAIL, "Missed process loss boundary"
 
 
 @pytest.mark.parametrize("boundary", ["reserve", "link", "write", "export", "complete"])
@@ -229,3 +256,7 @@ def test_foreign_invocation(tmp_path: Path, prepared: Archive) -> None:
             assert not recover(store, graph.JOB).attempts[-1].outcome, "Lost intent"
         assert not prepared.frozen.archive.exists(), "Owner did not remove archive"
         assert recover(store, graph.JOB).attempts[-1].outcome, "Missing outcome"
+
+
+if __name__ == "__main__":
+    _restart(Path(sys.argv[1]), sys.argv[2], sys.argv[3])

@@ -900,3 +900,31 @@ The integrated focused run passed 183 cases in 49.40 seconds.
   tests/test_image_recovery.py tests/test_job_controls.py tests/test_image_archive.py \
   tests/test_import_boundaries.py tests/test_jobs_stateful.py --tb=short
 ```
+
+### Coverage runner repair on 29 December 2026
+
+Hosted run 52464431764 on `8f93b36` reported 1,648 passes and 11 failures.
+Every failure occurred before the archive worker began. Starting a Python
+multiprocessing child lazily imported the frozen `runpy` module under
+SlipCover. Its loader raised `AttributeError` on `get_resource_reader`. The
+following focused command reproduced all 11 failures and two passes.
+
+```sh
+mkdir -p build
+uv run --locked --with slipcover==1.1.0 python -m slipcover --branch --xml \
+  --out build/archive.xml -m pytest -q -n 1 tests/test_archive_recovery.py --tb=short
+```
+
+The test now uses the existing real-pipe capture helper to start a fresh
+interpreter. The child reads the exact image receipt from the reopened ledger
+and verifies the frozen source and stage before entering the transfer window. A
+timeout or startup failure cannot satisfy the required process exit code. This
+reconstruction is limited to the controlled fixture with no build arguments.
+Production recovery still requires a supplied frozen reservation.
+
+The same command passed all 13 cases and emitted the existing pytest assertion
+rewrite warning for SlipCover. All 13 also passed outside the checkout against
+the installed package `dd061bd637656e4b59efb20b90001496ef3a3bd6` from the
+integrated witness. The package is unchanged. Scoped Ruff, ty, Pylint, DF12,
+Nose and CodeScene checks passed. No coverage exclusions were added. Full
+integrated coverage remains subject to the hosted run.
