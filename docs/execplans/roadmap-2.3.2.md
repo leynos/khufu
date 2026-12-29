@@ -1036,3 +1036,29 @@ the step and idempotency key. Close all writer duplicates and the original
 before completing cleanup. Test death before and after close. Neither a missing
 pathname nor a dead worker proves descendant exit. Record containment of Podman
 scratch separately on each installed run, including cancellations.
+
+### M4 descriptor qualification
+
+On 29 December 2026 the private late replacement control failed against the old
+removal path. A second control caught acknowledgement while the original
+descriptor was still open. Keep the pending intent through a rejected nested
+reservation and acknowledge only after close. The focused command above plus
+`tests/test_archive_stream.py` passed 105 cases. Staged CodeScene delta passed.
+
+The CPython 3.14.7 installed wheel for package tree
+`dd8e170a05c875e7739abde53d9a129979422d1e` matched all 84 files. Its SHA-256 was
+`0a9c19d3bba74cba3ef1d50a6faac97a5f71f065beeb7b9d74b0b7b10bbbd58b`. The lock
+digest was `8ba0c4abcdd325940dcbaf4c96265c10af4b1e45bf572407e38d342d4ee4954f`.
+The leased receipt `wheel83-guard.jBB0mL5V/RECEIPT` records both supervised
+warm exports and all seven independently verified layers per image.
+
+- Ghillie `fcd348b` produced 66,342,912 bytes with archive SHA-256
+  `4682bf2e9254b79015cd07475702ddcc0e5ebe1f6fd424eb9f4d253709ad7ebd`.
+- Episodic `93d0a3b` produced 116,431,360 bytes with archive SHA-256
+  `85928a2c12735cba5bad287ad994109cef514824932e08e3830505caa4dfb448`.
+
+Both held mode 0600 with zero links. Both refused premature resolution and
+nested publication, then reopened durable cleanup after descriptor closure.
+Private temporary directories were empty. No controlled tag, stage or service
+remained. Four base digests matched. Live kind import, child lifetime and
+interrupted Podman scratch containment remain unqualified.
