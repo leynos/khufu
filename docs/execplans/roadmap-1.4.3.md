@@ -691,3 +691,22 @@ unchanged. Retain the shared capture path for both probes and revise the code
 and fixture ceiling to exactly 1,265 net lines against `01ab148`. The two
 guides account for 97 net lines. Recount against the landed parent before
 closing the task.
+
+### Integrate the parser and observer amendment
+
+The current parent `a94d5fa` now validates a per-invocation request ID before
+dispatch. Merge that parent into `516a057` without rewriting history. Keep the
+generated parser for help and the shared bounded response selector. Reuse the
+validated ID for page sizing, terminal and machine rendering, and the private
+observer on operation, rendering or overflow faults. Keep the existing public
+error shape and suppress observer failures. A rejected factory result must
+reach neither the operation nor the observer.
+
+Allow 80 additional net code and fixture lines and 15 guide lines over the
+previous ceiling to reconcile the callback and test the combined behaviour. Run
+`uv run --locked pytest -q tests/test_bounds.py tests/test_protocol*.py`.
+Exercise a non-default valid identifier through both overflow paths. Restore
+the three-argument call in an isolated export and require the observer
+assertion to fail. Check the installed probe, both fixed bindings, mixed-case
+help, all nine gates and hosted checks. On failure retain the original branch
+as the recovery point. Do not remove the byte ceiling or relax a deadline.
