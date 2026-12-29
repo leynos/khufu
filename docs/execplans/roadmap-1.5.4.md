@@ -957,3 +957,8 @@ Both predecessor PRs remain open. After landing and final restacking, rerun the
 nine gates, integrated coverage and installed qualification. Refresh pre-merge
 checks including the Developer Documentation warning. The earlier assessment
 does not qualify this merge, publication or application launch.
+
+The integrated revision `2cd28c6` passed all nine local gates, including 867
+tests and ten snapshots, with one pytest worker. Hosted runs 52458991574 and
+52458991563 passed. This result supplements the focused receipt above. Repeat
+on the landed parents before final qualification.
