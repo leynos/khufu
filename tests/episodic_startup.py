@@ -37,6 +37,27 @@ class Claim:
     uid: str
 
 
+def _record_intent(db: sqlite3.Connection, kind: str) -> None:
+    """Reserve the next kind before dispatch, for example Service after Secret.
+
+    Raises
+    ------
+    ValueError
+        If cleanup started, a UID is missing or the order is invalid.
+    """
+    confirmed = db.execute(
+        "SELECT kind FROM resources WHERE uid IS NOT NULL ORDER BY rowid"
+    ).fetchall()
+    prior = tuple(row[0] for row in confirmed)
+    uncertain = db.execute("SELECT 1 FROM resources WHERE uid IS NULL").fetchone()
+    closing = db.execute("SELECT closing FROM run").fetchone()[0]
+    blocked = bool(closing or uncertain)
+    if blocked or (*prior, kind) != _ORDER[: len(prior) + 1]:
+        msg = "Unexpected bootstrap order"
+        raise ValueError(msg)
+    db.execute("INSERT INTO resources (kind) VALUES (?)", (kind,))
+
+
 class Startup:
     """Record each private bootstrap effect before attempting the next one."""
 
@@ -88,19 +109,7 @@ class Startup:
             On uncertain prior creation, repeated effect or invalid response.
         """
         with self._open() as db:
-            confirmed = db.execute(
-                "SELECT kind FROM resources WHERE uid IS NOT NULL ORDER BY rowid"
-            ).fetchall()
-            prior = tuple(row[0] for row in confirmed)
-            uncertain = db.execute(
-                "SELECT 1 FROM resources WHERE uid IS NULL"
-            ).fetchone()
-            closing = db.execute("SELECT closing FROM run").fetchone()[0]
-            blocked = bool(closing or uncertain)
-            if blocked or (*prior, kind) != _ORDER[: len(prior) + 1]:
-                msg = "Unexpected bootstrap order"
-                raise ValueError(msg)
-            db.execute("INSERT INTO resources (kind) VALUES (?)", (kind,))
+            _record_intent(db, kind)
             receipt = send()
             if (receipt.scope, receipt.kind) != (self.scope, kind) or not receipt.uid:
                 msg = "Invalid creation receipt"

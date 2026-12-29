@@ -521,3 +521,18 @@ points.
 PR #85 acceptance, a working migration chain on the selected consumer, live
 authenticated startup, the application operation and verified teardown remain
 outstanding. The fixture stays private until removal after CNPG parity.
+
+### Separate intent admission from receipt validation
+
+The preceding tree `e026e735` passed 1,440 tests and eight snapshots locally
+(`/tmp/test-khufu-roadmap-2.3.4-e026e735.out`). CodeScene reported complexity
+11 in `Startup.create` at `93709c0`. Keep ordering, pending intent and cleanup
+checks together in `_record_intent`. Commit that intent on the same connection
+before dispatch. Validate and persist the returned identity separately.
+
+The 14 startup checks passed before extraction. Afterwards the focused fixture
+command above, without the chart suite, passed 42 checks. Moving the intent
+write after dispatch in an isolated copy let a lost response reach dispatch
+again. The unconfirmed creation test failed as expected. CodeScene checked nine
+eligible files against `2b1594d` with no findings. The startup module scored
+10.00. The live prerequisites above remain open.
