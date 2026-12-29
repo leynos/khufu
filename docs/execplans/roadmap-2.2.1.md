@@ -1,10 +1,13 @@
 # 2.2.1. Implement the durable SQLite ledger
 
-Status: IMPLEMENTED. This task adds the durable storage boundary needed by job
-submission, recovery, inventory cleanup, and independent observers. Success is
-observable when a private local ledger survives process restart, enforces its
-relational constraints, rejects unsafe storage locations, and contains only
-redacted metadata and references.
+Status: Integrated discovery at `0769735`. All nine local gates and both hosted
+checks passed. Formal review and qualification after #66 lands remain open.
+
+This task adds the durable storage boundary needed by job submission, recovery,
+inventory cleanup, and independent observers. Success is observable when a
+private local ledger survives process restart, enforces its relational
+constraints, rejects unsafe storage locations, and contains only redacted
+metadata and references.
 
 ## Scope and design traceability
 
@@ -654,3 +657,19 @@ uv run --locked pytest tests/test_ledger*.py tests/test_import_boundaries*.py -q
 The focused suite passed 154 tests (exit 0). Ruff, ty, Pylint, DF12,
 interrogate, Skylos, Vulture and Nose passed. CodeScene scored each of the
 three changed Python modules 10.00. Full gates and review remain pending.
+
+### Integrate the current discovery contract
+
+Merge #66 at `31ca66e` into `d7d31c9`. The zero-context diff for `khufu` and
+`tests` has the same stable patch ID before and after the integration,
+`497fa2e218627ddbc03a9c5be7fc8d00f7b729bf`. Run all nine gates against the
+combined implementation. Keep 2.2.1 open pending qualification after #66 lands.
+If integration fails, keep the published branch intact while repairing the
+candidate.
+
+Local gates began on staged tree `ef61b12f`. The formatter updated this plan.
+All nine gates passed, including 906 tests. The published tree is
+`7f090a11eec412797018ba02102965b7893f9c6b`.
+[CI](https://github.com/leynos/khufu/actions/runs/52520602170) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52520602321)
+passed at `0769735`. Earlier installed evidence remains scoped to its wheel.
