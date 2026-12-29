@@ -130,9 +130,7 @@ def test_legacy(tmp_path: Path, *, with_worker: bool) -> None:
             with store.transaction():
                 store.save_worker(Worker(Attempt(job), "a" * 32))
         assert store.execution_mode(job) is Mode.SUPERVISED, "Missing supervised mode"
-    with contextlib.closing(sqlite3.connect(tmp_path / "ledger.db")) as db:
-        db.execute("DROP TABLE execution_modes")
-        db.execute("PRAGMA user_version=6")
+    _restore_v6_fixture(tmp_path)
     with ledger(tmp_path) as reopened:
         assert reopened.execution_mode(job) is None, "Inferred legacy ownership"
         assert reopened.find_submission(REQUEST) == (receipt.job, REQUEST.plan), (
@@ -198,9 +196,7 @@ def test_migrated_controls(tmp_path: Path, *, interrupted: bool) -> None:
         advance(store, job, State.RUNNING)
         if interrupted:
             advance(store, job, State.INTERRUPTED)
-    with contextlib.closing(sqlite3.connect(tmp_path / "ledger.db")) as db:
-        db.execute("DROP TABLE execution_modes")
-        db.execute("PRAGMA user_version=6")
+    _restore_v6_fixture(tmp_path)
     inspect = mock.Mock(return_value=Observation("not-found", "inactive", "", ""))
     stop = mock.Mock(return_value=False)
     with ledger(tmp_path) as migrated:
@@ -252,3 +248,63 @@ def test_replay_through_absent_probe(tmp_path: Path) -> None:
         inspect.assert_not_called()
         start.assert_not_called()
         assert snapshot(tmp_path) == before, "Second effect recorded"
+
+
+def _restore_v6_fixture(tmp_path: Path) -> None:
+    """Remove only the mode table from a closed, disposable test database."""
+    with contextlib.closing(sqlite3.connect(tmp_path / "ledger.db")) as db:
+        db.execute("DROP TABLE execution_modes")
+        db.execute("PRAGMA user_version=6")
+
+
+def _assert_prune_refused(tmp_path: Path, job: Digest) -> None:
+    """Check policy refusal before the command can query the service."""
+    from khufu.domain.supervision import Observation
+    from tests.test_jobs_commands import _call
+
+    (tmp_path / "cluster").write_bytes(b"untouched")
+    absent = Observation("not-found", "inactive", "", "")
+    env = {"XDG_STATE_HOME": str(tmp_path), "XDG_CONFIG_HOME": str(tmp_path)}
+    with (
+        mock.patch.dict(os.environ, env, clear=True),
+        mock.patch.object(UserServices, "inspect", return_value=absent) as inspect,
+    ):
+        result = _call(6, "jobs", "prune", "--job", "job_" + job.value.hex())
+    inspect.assert_not_called()
+    assert result["error"]["code"] == "JOB_RETAINED", "Wrong refusal"
+    assert not result["error"]["retryable"], "Legacy ownership cannot be retried"
+
+
+@pytest.mark.parametrize("public", [True, False])
+def test_migrated_prune(tmp_path: Path, *, public: bool) -> None:
+    """A missing unit cannot authorize deletion of legacy terminal evidence."""
+    from khufu.application.jobs import advance
+    from khufu.application.ledger import append
+    from khufu.application.lifecycle import prune
+    from khufu.domain.jobs import Result, State
+    from khufu.domain.ledger import Artefact
+    from tests.job_fixture import FIRST, JOB, enqueue_supervised, observed
+
+    path = tmp_path / "khufu"
+    with ledger(path) as store:
+        enqueue_supervised(store)
+        advance(store, JOB, State.RUNNING)
+        advance(store, JOB, FIRST)
+        advance(store, JOB, observed(Result.SUCCESS))
+        event = store.events(JOB)[-1].event
+        evidence = Artefact(Digest.of(b"retained"), event)
+        append(store, evidence)
+        advance(store, JOB, State.SUCCEEDED)
+    _restore_v6_fixture(path)
+    with ledger(path) as migrated:
+        assert migrated.execution_mode(JOB) is None, "Inferred execution owner"
+        assert migrated.worker(JOB) is None, "Worker could mask unsafe retention"
+    before = snapshot(path)
+    if public:
+        _assert_prune_refused(tmp_path, JOB)
+    else:
+        with ledger(path) as store:
+            assert not prune(store, JOB), "Removed legacy history"
+    with ledger(path) as reopened:
+        assert reopened.artefacts(event) == (evidence,), "Lost step evidence"
+    assert snapshot(path) == before, "Legacy pruning changed durable state"

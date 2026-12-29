@@ -854,3 +854,53 @@ Python lines against `d90ec59`. Repeat full gates and hosted checks.
 uv run --locked --offline --with slipcover==1.1.0 python -m slipcover --branch --xml \
     --out "$d/86d90/recovery.xml" -m pytest -q tests/test_job_recovery_sequences.py --durations=2 --tb=short
 ```
+
+### Retain migrated terminal jobs without an execution owner
+
+Assessment `8177426108` followed the nine local gates, 1,595 passing tests,
+clean CodeScene delta and both successful hosted jobs at `2523f02`. Those
+results precede this repair. Two new controls reproduced the loss. Given a
+migrated terminal job without a worker, the command returned success after a
+missing service observation. Direct pruning also discarded the job detail.
+
+Require supervised ownership before inspection and recheck it inside the
+deletion transaction. Missing ownership yields a policy refusal with
+`JOB_RETAINED` and exit 6. Retrying a manager query cannot recover ownership.
+The command test checks the refusal and zero service inspections. Both tests
+check the step artefact after reopening and compare logical ledger snapshots.
+Existing supervised cases cover successful pruning, shared artefact retention,
+foreign units and temporary inspection failures.
+
+The following run passed 99 tests including the generated controls. Scoped
+Ruff, ty, Pylint and DF12 checks passed. Against `d90ec59`, net additions are
+253 implementation lines, 443 test lines and 65 guide and design lines, within
+the approved tolerances.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_foreground*.py tests/test_jobs_commands.py \
+    tests/test_job_controls.py tests/test_jobs_stateful.py tests/test_job_recovery*.py --tb=short
+```
+
+Repeat gates and hosted checks on the integrated revision. The public
+submission response, live replay and remaining foreground milestones are still
+outstanding. Foreground execution remains disabled.
+
+### Verify both installed retention outcomes
+
+The full test run on `a3c31257` exposed one stale wheel expectation.
+`test_observers_end_independently` expected pruning to succeed for a migrated
+version 4 job. This fixture intentionally has no recorded owner. The installed
+command now has to return non-retryable `JOB_RETAINED` with exit 6 and a
+subsequent read must recover the successful outcome. The separately supervised
+job must return a positive pruning receipt and become unavailable to lookup.
+
+The focused process test and scoped Ruff, ty, Pylint and DF12 checks passed.
+Repeated the offline wheel procedure in
+[the job control plan](roadmap-2.2.5.md) with the test fixtures installed
+separately. On test tree `957878822d49c910578632927df82109cdc7d01f`, the wheel
+SHA-256 was `9312c8547988068e9201f5c0837def62d84650cfb454da122c0afa0385e05347`.
+The isolated Python 3.14.7 run of `tests/test_jobs_wheel.py` passed both
+retention cases on the real user manager. The two observers exited 9 and 130
+while the same worker remained active. Both test services were collected and
+the temporary state removed. This run does not qualify manager absence. The
+task uses 699 net Python lines against `d90ec59`.

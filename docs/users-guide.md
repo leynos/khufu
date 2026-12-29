@@ -829,7 +829,9 @@ application operation is replayed automatically.
 
 For a legacy job without a recorded execution mode, cancellation and resume
 leave the job unchanged. A missing service cannot prove that the original
-worker stopped.
+worker stopped. Even for a completed legacy job, pruning returns `JOB_RETAINED`
+with exit 6 without inspecting a service. The ledger keeps the job history and
+step evidence. Restoring manager access cannot establish missing ownership.
 
 Use `khufu jobs prune --job "$JOB"` to remove one completed job's local detail.
 Omitting the selection or selecting active or uncertain work returns a policy

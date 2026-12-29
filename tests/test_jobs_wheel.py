@@ -160,9 +160,11 @@ def _upgrade(root: Path) -> None:
     for action in ("get", "resume", "cancel"):
         reply = asyncio.run(_command(0, *examples[action]))
         assert reply["result"]["state"] == "succeeded", "Changed migrated outcome"
-    receipt = asyncio.run(_command(0, *examples["prune"]))
-    assert receipt["result"]["pruned"], "Explicit retention failed"
-    asyncio.run(_command(4, "jobs", "get", JOB_ID))
+    refusal = asyncio.run(_command(6, *examples["prune"]))
+    assert refusal["error"]["code"] == "JOB_RETAINED", "Unowned history removed"
+    assert not refusal["error"]["retryable"], "Missing ownership is permanent"
+    retained = asyncio.run(_command(0, *examples["get"]))
+    assert retained["result"]["state"] == "succeeded", "Lost legacy outcome"
     print("v4 upgrade and five published job examples verified")
 
 
@@ -211,7 +213,8 @@ def _controls(name: str) -> None:
     result = asyncio.run(_command(0, "jobs", "cancel", name))
     assert result["result"]["state"] == "succeeded", "Late cancellation won"
     asyncio.run(_command(6, "jobs", "prune"))
-    asyncio.run(_command(0, "jobs", "prune", "--job", name))
+    receipt = asyncio.run(_command(0, "jobs", "prune", "--job", name))
+    assert receipt["result"]["pruned"], "Supervised terminal detail retained"
     asyncio.run(_command(4, "jobs", "get", name))
     print("listed, previewed, retained success, pruned and confirmed missing")
 

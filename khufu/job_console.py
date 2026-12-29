@@ -97,9 +97,11 @@ def _prune(directory: Path, store: ControlStore, job: Job) -> Success | Failure:
     inspection = lifecycle.inspect_ownership(
         store, job.job, UserServices(directory).inspect
     )
-    if inspection is not lifecycle.Inspection.NO_ORPHAN:
+    if inspection in {lifecycle.Inspection.UNKNOWN, lifecycle.Inspection.ORPHAN}:
         return _retention_refusal(name, inspection)
-    if not lifecycle.prune(store, job.job):
+    if inspection is not lifecycle.Inspection.NO_ORPHAN or not lifecycle.prune(
+        store, job.job
+    ):
         return Failure(
             Exit.POLICY_REFUSAL,
             "JOB_RETAINED",

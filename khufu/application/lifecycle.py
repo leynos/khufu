@@ -230,6 +230,7 @@ def _retained(worker: Worker | None) -> bool:
 class Inspection(enum.Enum):
     """Describe service ownership independently of a terminal worker result."""
 
+    NOT_SUPERVISED = enum.auto()
     NO_ORPHAN = enum.auto()
     ORPHAN = enum.auto()
     UNKNOWN = enum.auto()
@@ -245,8 +246,10 @@ def inspect_ownership(
     Returns
     -------
     Inspection
-        A missing unit shows no orphan even without a terminal receipt.
+        A missing unit rules out an orphan only for a supervised job.
     """
+    if not _managed(store, job):
+        return Inspection.NOT_SUPERVISED
     owner = store.worker(job) or Worker(Attempt(job))
     seen = inspect(owner.attempt)
     if seen is None:
@@ -265,7 +268,7 @@ def prune(store: ControlStore, job: Digest) -> bool:
         True only if this request discarded completed history.
     """
     with store.transaction():
-        if store.control(job) == "pruned":
+        if not _managed(store, job) or store.control(job) == "pruned":
             return False
         run = recover(store, job)
         if run.state not in _TERMINAL or unresolved(run):

@@ -1106,6 +1106,12 @@ Cancellation and resume do not consult systemd without a persisted supervised
 mode. Verified absence allows exact replay through the supervisor without
 dispatch or inspection.
 
+Pruning requires a persisted supervised mode before service inspection and
+again inside the deletion transaction. The first check prevents a service query
+for a legacy job. The second protects direct callers of `prune`. Report missing
+authority as `JOB_RETAINED` even for terminal jobs. Reserve the retryable
+inspection failure for supervised jobs whose service cannot be queried.
+
 Use `supervise_with_receipt` when a caller needs the committed job identity. It
 returns a refusal or a pair containing the receipt and the service verdict.
 Pass the receipt to `acknowledgement` for the client response. An exact replay
