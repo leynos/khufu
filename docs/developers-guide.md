@@ -1641,3 +1641,21 @@ unresolved. Use the same typed service observations for build and archive
 recovery. An absent unit during a reserved start cannot establish worker loss
 until the manager resolves the attempt. Cancellation stays pending across a
 late receipt and prevents that worker from claiming the job.
+
+### Observing supervised archive failures
+
+Bind the existing private diagnostic sink on `ImageWorker` for publication and
+on `Observers` for targeted recovery. Within one anonymous reservation,
+`Transfer.publish` yields a `TransferStatus` that remembers the first transport
+failure. Reuse this record only for that supervised transfer. A refused export
+records `EXPORT`. A failed load records `LOAD` even when the command simply
+returns false. An unconfirmed release records `RELEASE` only if no earlier
+transport failure was recorded.
+
+After leaving the mutation lock, `managed` offers the first reason through
+`application.image_diagnostics.report`. Targeted recovery offers
+`CLEANUP_UNRESOLVED` only after a verified pending attempt fails to settle.
+Successful replay and missing attempts stay silent. The private image event
+contains the archive operation, phase, reason and attempt number. Keep paths,
+selectors, command output and exceptions out of the event. Sink failure never
+changes the original result or authorizes cleanup.

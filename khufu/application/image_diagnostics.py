@@ -24,6 +24,10 @@ class Reason(enum.Enum):
     IDENTITY_MISMATCH = enum.auto()
     UNRESOLVED = enum.auto()
     STAGE_REFUSED = enum.auto()
+    EXPORT = enum.auto()
+    LOAD = enum.auto()
+    RELEASE = enum.auto()
+    CLEANUP_UNRESOLVED = enum.auto()
 
 
 _BOUNDARY = {
@@ -34,6 +38,10 @@ _BOUNDARY = {
     Reason.IDENTITY_MISMATCH: ("build", "inspection"),
     Reason.UNRESOLVED: ("recover", "indeterminate"),
     Reason.STAGE_REFUSED: ("stage", "staging"),
+    Reason.EXPORT: ("archive", "export"),
+    Reason.LOAD: ("archive", "load"),
+    Reason.RELEASE: ("archive", "release"),
+    Reason.CLEANUP_UNRESOLVED: ("archive", "recovery"),
 }
 _MAX_EXIT_CODE = 255
 

@@ -13,8 +13,8 @@ import typing as typ
 
 from khufu.adapters import archive_file, oci_archive
 from khufu.adapters.commands import image_transfer
-from khufu.domain import jobs
-from khufu.domain.image_export import Export, ImageMismatchError
+from khufu.domain import image_export, jobs
+from khufu.domain.image_export import Export, ImageMismatchError, TransferStatus
 from khufu.domain.image_receipts import ImageReceipt, Phase
 from khufu.domain.ledger import Digest, LedgerError
 
@@ -47,6 +47,9 @@ class Archive:
     _file: archive_file.Handle = dc.field(
         init=False, default_factory=archive_file.Handle, repr=False
     )
+    _status: TransferStatus = dc.field(
+        init=False, default_factory=TransferStatus, repr=False
+    )
     _load_pending: bool = dc.field(init=False, default=False, repr=False)
     _export: Export | None = dc.field(init=False, default=None, repr=False)
     _pending: tuple[Journal, jobs.Intent] | None = dc.field(
@@ -65,13 +68,15 @@ class Archive:
         return self._file.owner
 
     @contextlib.contextmanager
-    def publish(self, journal: Journal, invocation: str) -> cabc.Generator[None]:
+    def publish(
+        self, journal: Journal, invocation: str
+    ) -> cabc.Generator[TransferStatus]:
         """Publish after durable reservation, for example before export.
 
         Yields
         ------
-        None
-            One transfer window with committed cleanup intent.
+        TransferStatus
+            The first failure in a window with committed cleanup intent.
 
         Raises (from reserve)
         ---------------------
@@ -89,12 +94,16 @@ class Archive:
                     marker = archive_file.marker(self._owned().fileno())
                     intent = journal.reserve(claim, marker)
                     self._pending = journal, intent
-                yield
+                yield self._status
         finally:
             if intent is not None:
                 try:
-                    if self._file.closed:
-                        self.resolve(journal, invocation, intent)
+                    if not self._file.closed or not self.resolve(
+                        journal, invocation, intent
+                    ):
+                        self._record_transfer_failure(
+                            image_export.TransferFailure.RELEASE
+                        )
                 finally:
                     self._pending = None
 
@@ -224,6 +233,27 @@ class Archive:
                 archive_file.require_empty(root, path.name)
             self.cleanup = Cleanup.ABSENT
 
+    def _record_transfer_failure(self, failure: image_export.TransferFailure) -> None:
+        """Keep the first supervised fault, for example a load before release."""
+        if self._pending and self._status.first is None:
+            self._status.first = failure
+
+    @contextlib.contextmanager
+    def _track(self, failure: image_export.TransferFailure) -> cabc.Generator[None]:
+        """Retain the first failed operation without inspecting its exception.
+
+        Yields
+        ------
+        None
+            One transport call, for example a load interrupted by cancellation.
+        """
+        try:
+            yield
+        except BaseException:
+            if self._pending:
+                self._record_transfer_failure(failure)
+            raise
+
     async def export(self) -> Export:
         """Save, hash and verify the tag and platform before any load.
 
@@ -232,19 +262,20 @@ class Archive:
         Export
             A measured export suitable for subsequent inventory checks.
         """
-        self._owned()
-        plan = self.frozen.plan
-        identity = self.build.identity or ""
-        await image_transfer.inspect(plan, identity)
-        self._owned()
-        await image_transfer.save(plan, self._owned())
-        stream = self._owned()
-        digest = oci_archive.measure(stream)
-        manifest = oci_archive.decode(stream, plan.name)
-        self._export = Export(self.build, plan.name, identity, digest, (manifest,))
-        if self._pending:
-            journal, intent = self._pending
-            journal.evidence(intent, digest)
+        with self._track(image_export.TransferFailure.EXPORT):
+            self._owned()
+            plan = self.frozen.plan
+            identity = self.build.identity or ""
+            await image_transfer.inspect(plan, identity)
+            self._owned()
+            await image_transfer.save(plan, self._owned())
+            stream = self._owned()
+            digest = oci_archive.measure(stream)
+            manifest = oci_archive.decode(stream, plan.name)
+            self._export = Export(self.build, plan.name, identity, digest, (manifest,))
+            if self._pending:
+                journal, intent = self._pending
+                journal.evidence(intent, digest)
         return self._export
 
     def _reader_path(self, export: Export, node: Node) -> Path:
@@ -282,19 +313,24 @@ class Archive:
         ImageMismatchError
             The archive belongs to another attempt or platform.
         """
-        path = self._reader_path(export, node)
-        # Cancellation cannot establish that the external reader has exited.
-        self._load_pending = True
-        try:
-            loaded = await image_transfer.load(self.frozen.plan, path, cluster, node)
-        except ImageMismatchError:
-            # The command adapter rejects invalid selectors before launch.
+        with self._track(image_export.TransferFailure.LOAD):
+            path = self._reader_path(export, node)
+            # Cancellation cannot establish that the external reader has exited.
+            self._load_pending = True
+            try:
+                loaded = await image_transfer.load(
+                    self.frozen.plan, path, cluster, node
+                )
+            except ImageMismatchError:
+                # The command adapter rejects invalid selectors before launch.
+                self._load_pending = False
+                raise
             self._load_pending = False
-            raise
-        self._load_pending = False
-        if self._descriptor_path() != path:
-            msg = "Descriptor changed during load"
-            raise ImageMismatchError(msg)
+            if self._descriptor_path() != path:
+                msg = "Descriptor changed during load"
+                raise ImageMismatchError(msg)
+        if not loaded:
+            self._record_transfer_failure(image_export.TransferFailure.LOAD)
         return loaded
 
     def _descriptor_path(self) -> Path:

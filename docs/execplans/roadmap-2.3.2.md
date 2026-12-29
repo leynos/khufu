@@ -1260,3 +1260,30 @@ publisher's close during reconciliation and rejecting committed replay each
 failed the corresponding generated case. Scoped Ruff, ty, Pylint, DF12, Nose
 and CodeScene checks passed. This amendment uses 58 net Python lines for a
 total of 207 of 550. Full gates remain due.
+
+### M4 archive diagnostic amendment
+
+On `d4f1d0f`, reuse the image diagnostic sink from task 2.3.1. Observe the
+first failed export, load or release inside the adapter. Publish its closed
+reason after leaving the supervised scope. Keep the primary exception and the
+ledger outcome independent of the sink. For targeted recovery, distinguish a
+verified but unresolved attempt from an early refusal or a successful replay.
+Offer the recovery reason through the observer sink after unlocking.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_archive_settlement.py -k 'signal or quiet' --tb=short
+.venv/bin/python -m pytest -q tests/test_{image_archive,archive_recovery,archive_holders,archive_settlement}.py \
+  tests/test_{archive_stream,oci_archive,image_identity,image_receipts,job_recovery,import_boundaries}.py \
+  tests/test_image_diagnostics.py --tb=short
+```
+
+Five cases failed on missing diagnostics before implementation. The silent
+replay control passed. All six then passed, followed by 279 focused cases and
+an 18-case settlement recheck. Removing the failed-load report in a disposable
+copy failed the false return case. Allowing a later release fault to replace
+the first reason failed both timeout and cancellation cases. A rejecting or
+broken sink acquired an independent writer before recording each private offer.
+Scoped Ruff, ty, Pylint, DF12, Nose and CodeScene checks passed.
+
+This amendment uses 198 net Python lines for a cumulative 405 of 550. Repeat
+the full gates and installed qualification before advancing.

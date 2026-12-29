@@ -2,8 +2,11 @@
 
 import asyncio
 import dataclasses as dc
+import json
 import os
+import typing as typ
 from pathlib import Path
+from secrets import token_hex
 from unittest import mock
 
 import pytest
@@ -20,10 +23,14 @@ from khufu.domain.image_nodes import Node
 from khufu.domain.ledger import LedgerError
 from khufu.domain.supervision import Stop
 from tests import test_archive_recovery as recovery
+from tests import test_image_diagnostics as diagnostics
 from tests.image_fixture import OWNER
 from tests.job_fixture import JOB, STEP
 from tests.service_fixture import ABSENT_SERVICE
 from tests.test_archive_recovery import prepared as prepared
+
+if typ.TYPE_CHECKING:
+    from khufu.application.images import ImageWorker
 
 _NODE = Node("demo-worker", "a" * 64, "linux/amd64")
 
@@ -234,3 +241,111 @@ def test_unconfirmed_close(
         assert not cleanup.recover_cleanup(reopened, lost, STEP, prepared), (
             "False replay"
         )
+
+
+def _reporting_worker(directory: Path) -> tuple[str, ImageWorker, list[str]]:
+    """Reuse the failing sink and independent writer probe.
+
+    Returns
+    -------
+    tuple[str, ImageWorker, list[str]]
+        Private canary, supervised worker and raw offers.
+    """
+    canary = token_hex(16)
+    sink, events = diagnostics._record(directory, canary, "raise")
+    worker = dc.replace(recovery._worker(directory), sink=sink)
+    return canary, worker, events
+
+
+def _signal(events: list[str], reason: str, phase: str) -> None:
+    """Require exactly one bounded offer, including after sink failure."""
+    fields = {
+        "operation": "archive",
+        "phase": phase,
+        "reason": reason,
+        "attempt": OWNER.attempt.number,
+    }
+    assert [json.loads(event) for event in events] == [
+        {"message": "image", "fields": fields}
+    ], "Unsafe or repeated diagnostic"
+
+
+@pytest.mark.parametrize("operation", ["export", "load", "release"])
+def test_transfer_signal(
+    tmp_path: Path, prepared: Archive, operation: str, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """A broken sink cannot change export refusal, failed load or retained cleanup."""
+    directory = tmp_path / "db"
+    canary, worker, events = _reporting_worker(directory)
+    with ledger(directory) as store:
+        with recovery.supervised(store, worker, STEP, prepared):
+            match operation:
+                case "export":
+                    error = ImageMismatchError(canary)
+                    with (
+                        mock.patch.object(image_transfer, "inspect", side_effect=error),
+                        pytest.raises(ImageMismatchError) as raised,
+                    ):
+                        asyncio.run(prepared.export())
+                    assert raised.value is error, "Lost export error"
+                case "load":
+                    export = _measured(prepared)
+                    with mock.patch.object(image_transfer, "load", return_value=False):
+                        loaded = asyncio.run(prepared.load(export, canary, _NODE))
+                    assert not loaded, "Failed load became success"
+                case "release":
+                    prepared.frozen.archive.touch()
+            assert not events, "Reported before lock release"
+        outcome = recover(store, JOB).attempts[-1].outcome
+        assert (outcome is None) == (operation == "release"), "Changed cleanup"
+    _signal(events, operation.upper(), operation)
+    assert capfd.readouterr() == ("", ""), "Escaped private diagnostics"
+
+
+@pytest.mark.parametrize("failure", [TimeoutError, asyncio.CancelledError])
+def test_load_signal_precedes_release(
+    tmp_path: Path, prepared: Archive, failure: type[BaseException]
+) -> None:
+    """A lost reader and refused diagnostic preserve the original exception."""
+    directory = tmp_path / "db"
+    canary, worker, events = _reporting_worker(directory)
+    error = failure(canary)
+    with (
+        ledger(directory) as store,
+        pytest.raises(failure) as raised,
+        recovery.supervised(store, worker, STEP, prepared),
+        mock.patch.object(image_transfer, "load", side_effect=error),
+    ):
+        asyncio.run(prepared.load(_measured(prepared), canary, _NODE))
+    assert raised.value is error, "Lost primary error"
+    _signal(events, "LOAD", "load")
+    _assert_unconfirmed(directory, prepared)
+    observer, signals = diagnostics._record(directory, canary, "reject")
+    lost = cleanup.LostWorker(worker, dc.replace(recovery._GONE, sink=observer))
+    with ledger(directory) as reopened:
+        assert not cleanup.recover_cleanup(reopened, lost, STEP, prepared), (
+            "False close"
+        )
+    _signal(signals, "CLEANUP_UNRESOLVED", "recovery")
+    _signal(events, "LOAD", "load")
+    _assert_unconfirmed(directory, prepared)
+
+
+def test_quiet_replay(tmp_path: Path, prepared: Archive) -> None:
+    """Unrelated caller failure and successful cleanup replay are silent."""
+    directory = tmp_path / "db"
+    sink = mock.Mock()
+    worker = dc.replace(recovery._worker(directory), sink=sink)
+    lost = cleanup.LostWorker(worker, dc.replace(recovery._GONE, sink=sink))
+    with ledger(directory) as store:
+        assert not cleanup.recover_cleanup(store, lost, STEP, prepared), (
+            "No reservation"
+        )
+        with (
+            pytest.raises(TimeoutError),
+            recovery.supervised(store, worker, STEP, prepared),
+            mock.MagicMock(__exit__=mock.Mock(side_effect=TimeoutError)),
+        ):
+            _measured(prepared)
+        assert cleanup.recover_cleanup(store, lost, STEP, prepared), "Replay failed"
+    sink.emit.assert_not_called()
