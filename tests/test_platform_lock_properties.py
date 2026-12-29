@@ -5,6 +5,7 @@ and canonicalization together, including nested operator and schema records.
 """
 
 import re
+from collections import Counter
 
 import pytest
 from hypothesis import given
@@ -50,3 +51,68 @@ def test_required_key(index: int) -> None:
     del lines[index]
     with pytest.raises(ValueError, match=r"^INVALID_PLATFORM_LOCK$"):
         PlatformLock(b"\n".join(lines))
+
+
+_ALTERNATIVES = {
+    "repository": "https://example.invalid/synthetic/alternate",
+    "version": "2.3.4",
+    "image": "example.invalid/replacement/image",
+    "kube_version": ">=1.2.0",
+    "evidence": "147668c1-cdf6-4779-baea-83f9429ad175",
+}
+
+
+def _field_cases() -> dict[str, bytes]:
+    """Name each non-digest mutation by its table and scalar key.
+
+    Returns
+    -------
+    dict[str, bytes]
+        One independent candidate for each mutable non-digest field.
+    """
+    lines = SOURCE.splitlines()
+    section = "root"
+    cases = {}
+    for index, line in enumerate(lines):
+        if line.startswith(b"["):
+            section = line.decode().strip("[]")
+        key = line.partition(b"=")[0].strip().decode()
+        if key in _ALTERNATIVES:
+            updated = lines.copy()
+            updated[index] = f'{key} = "{_ALTERNATIVES[key]}"'.encode()
+            cases[f"{section}.{key}"] = b"\n".join(updated)
+    return cases
+
+
+_FIELDS = _field_cases()
+
+
+def test_inventory_coverage() -> None:
+    """Require the full mutation set even if fixture formatting changes."""
+    expected = {
+        "repository": 19,
+        "version": 16,
+        "image": 6,
+        "kube_version": 6,
+        "evidence": 1,
+    }
+    counts = Counter(name.rsplit(".", 1)[1] for name in _FIELDS)
+    assert counts == expected, "Incomplete field controls"
+
+
+@pytest.mark.parametrize("field", _FIELDS)
+def test_valid_field_mutation(field: str) -> None:
+    """Bind the inventory and effective identity to each valid scalar change."""
+    original = PlatformLock(SOURCE)
+    changed = PlatformLock(_FIELDS[field])
+    assert changed.digest != original.digest, f"Lock omitted {field}"
+    config = {"kind": "Cluster"}
+    assert changed.fingerprint(config) != original.fingerprint(config), (
+        f"Fingerprint omitted {field}"
+    )
+    if field == "images.node.image":
+        assert (
+            changed.node == _ALTERNATIVES["image"] + "@" + original.node.split("@")[1]
+        ), "Node reference did not follow its repository"
+    else:
+        assert changed.node == original.node, "Unrelated field changed the node"

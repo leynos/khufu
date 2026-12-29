@@ -802,5 +802,47 @@ The focused command above passed 351 tests on staged tree
 `1602fe217f9c7f94742b0c5a40add6335352fe4e` before this receipt update. The
 isolated wheel SHA-256 was
 `88fd2ff92cd96bf4d0059072372163b83c31c79f3dacd00578167eab679d9bee`. Ruff, ty,
-Pylint, DF12 and duplication checks passed. The decoder revision still requires
-its own full gates and hosted checks.
+Pylint, DF12 and duplication checks passed. The decoder gate and review results
+follow below.
+
+### EP-M1 decoder gates and assessment 8127942466
+
+The decoder repair passed all nine local gates against the integrated `1b30b62`
+parent. The local suite passed 1,156 tests and eight snapshots. The audit
+excluded the unpublished local project. Logs are at
+`/tmp/<target>-khufu-roadmap-3.1.1-staged-decoder.out`. Only this plan differs
+between the preceding focused tree and the published decoder revision
+`10d4656eb7a33b51a0d4f60ecd0e8eae1b4718b1`.
+[CI](https://github.com/leynos/khufu/actions/runs/52154668204) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52154668196)
+passed on that revision against hosted base
+`f7dc5f458757f61eaa11e6c832dd5115b962008d`.
+
+The review identified a gap in named mutations. Keep the existing revision and
+digest controls. Independently change 19 source repositories, 16 release
+versions, six image names, six chart constraints and the evidence identifier.
+Require every candidate to parse and change both the lock digest and the
+platform fingerprint. Only changing the node repository among these cases
+changes the derived node reference. Vary address, subnets, IP family, default
+networking and proxy mode alongside the existing port property. Distinguish
+five configurations varying node count, order and labels. These are encoding
+checks. The caller still validates topology.
+
+In a disposable copy, replace Wildside's decoded constraint with the empty
+string and replace the effective configuration with a constant before encoding.
+The named Wildside case, all six network cases and the node sequence test
+failed. The other 47 valid lock changes passed. The unmodified implementation
+passed the preceding focused command with 407 tests on tree
+`75588525500563866a5493810a8c3b8bea31c684`. The installed probe reproduced
+wheel SHA-256
+`88fd2ff92cd96bf4d0059072372163b83c31c79f3dacd00578167eab679d9bee`. Ruff, ty,
+Pylint, DF12, Nose and the CodeScene delta passed. The task now uses 639 net
+Python lines, 130 configuration lines and 39 guide lines in ten non-plan files.
+The added tests still require full gates and hosted checks.
+
+[Nile Valley PR 212](https://github.com/leynos/nile-valley/pull/212) is an open
+aggregate-render harness precursor at
+`0cc2ee22f038c6823ed50f7a406d2305b8293c20` above
+`30cff27b5299b9b8bb9da0ce91684f9e46e7785b`. Its local platform render suite
+passed. Shared fixture parity, an immutable release source and live
+qualification remain open. No production lock ships in this milestone.

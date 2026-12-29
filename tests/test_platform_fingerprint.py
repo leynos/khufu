@@ -59,3 +59,39 @@ def test_configuration_refusal(bad: object) -> None:
     """Never collapse non-string keys, missing data or non-JSON values."""
     with pytest.raises(ValueError, match=r"^Invalid platform configuration$"):
         PlatformLock(SOURCE).fingerprint(bad)
+
+
+@pytest.mark.parametrize(
+    ("field", "original", "changed"),
+    [
+        ("apiServerAddress", "127.0.0.1", "127.0.0.2"),
+        ("podSubnet", "10.244.0.0/16", "10.245.0.0/16"),
+        ("serviceSubnet", "10.96.0.0/16", "10.97.0.0/16"),
+        ("ipFamily", "ipv4", "dual"),
+        ("disableDefaultCNI", False, True),
+        ("kubeProxyMode", "iptables", "ipvs"),
+    ],
+    ids=str,
+)
+def test_effective_network(field: str, original: object, changed: object) -> None:
+    """Distinguish typed networking settings independently of the API port."""
+    lock = PlatformLock(SOURCE)
+    before = {**_CONFIG, "networking": {field: original}}
+    after = {**_CONFIG, "networking": {field: changed}}
+    assert lock.fingerprint(before) != lock.fingerprint(after), f"Omitted {field}"
+
+
+def test_node_sequence() -> None:
+    """Preserve list multiplicity, ordering and per-node settings."""
+    lock = PlatformLock(SOURCE)
+    control = {"role": "control-plane"}
+    worker = {"role": "worker"}
+    variants = [
+        [control],
+        [control, worker],
+        [control, worker, worker],
+        [worker, control],
+        [control, {**worker, "labels": {"pool": "preview"}}],
+    ]
+    fingerprints = {lock.fingerprint({**_CONFIG, "nodes": nodes}) for nodes in variants}
+    assert len(fingerprints) == len(variants), "Node topology collapsed"
