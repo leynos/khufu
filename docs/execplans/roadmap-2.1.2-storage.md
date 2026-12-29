@@ -851,3 +851,31 @@ The first lint passes identified duplicate import blocks and missing slots.
 After consolidating imports and declaring the stage vocabulary, focused Ruff,
 ty, Pylint, DF12 lint, Nose, CodeScene and Skylos passed. The three steps use
 379 net Python lines and 34 guide additions. Full gates remain separate.
+
+### Final storage amendment qualification
+
+The lead accepts 30 non-plan files. The earlier 27 omitted the users' migration
+guide, domain identity codec and new creation diagnostic tests. They explain
+the upgrade, remove storage translation from domain policy and verify delivery
+outside the transaction. This corrects the amendment's file-count omission.
+Against `2da369d` the final delta is 379 net Python lines and 30 net guide
+lines, within the unchanged 380 and 60 limits.
+
+Each step passed all nine gates separately. Commit `70539fb` passed 2,472 tests,
+`8e25b7e` passed 2,475 and `8840f19` passed 2,486. Each passed eleven
+snapshots. The
+[hosted tests](https://github.com/leynos/khufu/actions/runs/52505044363) and
+[workflow validation](https://github.com/leynos/khufu/actions/runs/52505044325)
+passed. The dependency audit excludes the unpublished local package.
+
+At `8840f1932a1811d0c861330424acb0fc42a6102a`, the package tree was
+`f83a696a5055b36e72412c6525c287ed106e734e`. Rechecking the final wheel
+`a8d57f50baf350b7205f747be073ec351e67e2e1e7aef5721b4dbaa80e40abe4` matched all
+119 installed files. In the same isolated run directory as the 373 cases above,
+the following additional command passed all nine digest cases on CPython
+3.14.7. The test blob matched the checkout and the package import came from the
+installed environment.
+
+```sh
+"$r/env/bin/python" -I -m pytest --import-mode=importlib -q tests/test_plan_digest.py --tb=line
+```
