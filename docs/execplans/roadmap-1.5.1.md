@@ -740,3 +740,13 @@ suite passed 84 cases.
 [Act Validation](https://github.com/leynos/khufu/actions/runs/52152629248)
 passed 760 tests and five snapshots. Refresh the user documentation, property
 and proof, and domain architecture warnings before merging.
+
+### Integrate the reviewed protocol boundary
+
+Merge #64 at `1afad43` into `041e51c` without rewriting the published history.
+The resulting tree before this note and the roadmap correction is
+`4618fd701b408322f38c955d5e9aebf687508ad5`. The contract modules and contract
+tests retain their existing content. Run all nine gates against the combined
+registry, protocol and discovery implementation. Check the real predecessor
+after it lands and keep 1.5.1 open until then. A failure during integration
+must leave the published head intact until the repair passes.
