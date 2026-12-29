@@ -744,7 +744,7 @@ change the schema, migration policy or job API.
   outside the transaction in an isolated control and require this test to fail.
   Replace the maximum identity assertion on cleared model state with an
   observation of persisted job behaviour.
-- [ ] Run targeted tests, restore controls and repeat all nine gates above.
+- [x] Run targeted tests, restore controls and repeat all nine gates above.
   Refresh the PR evidence and request reassessment. Revert this increment if it
   alters migration data or caller transaction ownership.
 
@@ -781,8 +781,7 @@ Deleting legacy events or artefacts broke their separate reference checks.
 Moving recovery before reservation admitted a repeated running edge.
 Substituting identity 254 for 255 broke the reopened retry assertion. The
 two-writer test races one job in an initialized ledger. The predecessor's
-file-creation collision tests exercise a different boundary. Full gates and
-hosted review remain pending.
+file-creation collision tests exercise a different boundary.
 
 Tree `629b978e192835940dacf7f72adcf85e90034e65` produced wheel SHA-256
 `e22c1307da655dcc3db9d670f16ae854b59338056c5f4d9672408e0af8578ea3`. All 35
@@ -825,3 +824,8 @@ An automation wake interrupted lint. Verification resumed at lint and repeated
 the first three commands to retain their exit statuses. The index tree remained
 unchanged. Both inline review findings were confirmed resolved on the
 implementation commit.
+
+[Reassessment of the repair](https://github.com/leynos/khufu/pull/74#issuecomment-8194458841)
+found no remaining implementation defect in the inspected paths. The follow-up
+checklist now records the completed gates. Formal review and qualification
+after the predecessor lands remain open.
