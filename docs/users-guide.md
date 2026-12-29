@@ -794,6 +794,11 @@ khufu app get episodic --json
 khufu agent-context --application episodic --limit 60 --json
 ```
 
+On a terminal, `khufu app list` shows one application ID per line or
+`No applications found.` for an empty inventory. If a final `--cursor` argument
+appears, append it to the same command with the same limit to see the next
+page. Redirecting output or supplying `--json` selects the JSON envelope.
+
 A missing workspace gives an empty inventory. A present workspace requires a
 matching selection before any checkout opens. An invalid sibling blocks the
 list and the inventory in agent context. Getting a single application reads

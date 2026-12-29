@@ -1088,3 +1088,28 @@ output and redirected output. Remove the callback in an export and require
 failure on the visible records. Run all nine gates and both hosted checks. If
 pagination or machine output changes, revert the callback and withhold the
 increment.
+
+At `56e2cba` the real pseudo-terminal printed `app.list succeeded` for both the
+first page and an empty inventory. Two tests failed and the machine comparison
+passed. The application page now adds a summary to the shared selector's
+result. It uses only selected public IDs and the supplied cursor. The user
+guide explains replay with an unchanged limit.
+
+All three terminal tests then passed. With a one-record limit the terminal
+showed only Episodic, replayed its printed cursor and showed only Ghillie on
+the final page. Explicit JSON and redirected output agreed after removing
+request IDs. In an isolated export, substituting the base page broke both
+human-output tests. Rendering all records or dropping the cursor separately
+failed the first-page check. The machine comparison passed in each export.
+
+Scoped Ruff 0.17.8 and ty passed. The following related checks passed 161 cases
+and three snapshots. Repeat all nine gates and both hosted checks.
+
+```sh
+uv run --locked pytest -q tests/test_{app_discovery,console_context,discovery_boundary,bounds}.py --tb=short
+```
+
+At `29bd4692` the DF12 lint gate rejected a large inline assertion (R9108).
+Select the four public summary fields from the independent Episodic fixture and
+compare the complete single-row page. All three terminal checks, scoped DF12
+rules, Ruff and ty passed after this change.

@@ -5,6 +5,7 @@ into a bounded Page or a Success or Failure envelope. Expanded agent context
 uses the same field allowlist, keeping private paths and Secret references out.
 """
 
+import dataclasses as dc
 import hashlib
 import json
 import typing as typ
@@ -21,6 +22,25 @@ if typ.TYPE_CHECKING:
     from khufu.domain.contract import Contract
 
 
+class _ApplicationPage(Page):
+    """Render IDs only after the shared selector has bounded the page."""
+
+    def result(self, items: list[object], cursor: str | None) -> Success:
+        """Show selected IDs and a replay argument, for example --cursor TOKEN.
+
+        Returns
+        -------
+        Success
+            The unchanged public fields with a terminal summary.
+        """
+        rows = typ.cast("list[dict[str, object]]", items)
+        lines = [str(row["application"]) for row in rows]
+        if cursor is not None:
+            lines.append(f"--cursor {cursor}")
+        summary = "\n".join(lines) or "No applications found."
+        return dc.replace(super().result(items, cursor), summary=summary)
+
+
 def listing(contracts: tuple[Contract, ...]) -> Page:
     """Return a revision-bound page, for example for app list.
 
@@ -31,7 +51,7 @@ def listing(contracts: tuple[Contract, ...]) -> Page:
     """
     records = tuple(public_contract(item, summary_only=True) for item in contracts)
     revision = hashlib.sha256(json.dumps(records).encode()).hexdigest()
-    return Page(records, revision)
+    return _ApplicationPage(records, revision)
 
 
 def detail(contracts: tuple[Contract, ...]) -> Success | Failure:
