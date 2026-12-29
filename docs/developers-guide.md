@@ -943,7 +943,7 @@ At the composition boundary, call
 `khufu.adapters.ledger.read_ledger(directory)` for observers. It supplies
 `LedgerReader` queries over a SQLite `mode=ro` connection, rejects missing
 storage and never runs a migration. Both access modes enable and verify foreign
-keys on every connection. A reader requires the complete version 8 schema,
+keys on every connection. A reader requires the complete version 9 schema,
 including the job history and control indexes. Use the
 [writer upgrade procedure](users-guide.md#upgrade-a-version-4-job-ledger)
 before observing jobs from an earlier ledger. A reader refuses an initialized
@@ -958,11 +958,39 @@ For writes, open `khufu.adapters.ledger.ledger(directory)` as a context
 manager. It supplies both capabilities through `Ledger`. Pass only
 `LedgerWriter` to `append(store, *records)` for a parent-first batch. Busy
 writers report `ledger busy`, including contention while switching to WAL. A
-busy migration transaction reports `ledger migration v8 busy`. A failed schema
-statement reports `ledger migration v8 transaction failed`. Setup and query
+busy migration transaction reports `ledger migration v9 busy`. A failed schema
+statement reports `ledger migration v9 transaction failed`. Setup and query
 errors expose no SQL, paths, record contents or credentials. Only adapter
 operations translate SQLite failures. A caller exception inside a transaction
 rolls back its writes and propagates unchanged.
+
+### Creation requests and readiness
+
+Schema version 9 adds `creation_requests` and `readiness` after the version 8
+plan-body table. Migration preserves prior rows and does not invent creation
+evidence for legacy jobs. Creation requests use strict tables and foreign keys
+to bind a job to its environment and plan. They store a scoped key digest, the
+bounded name and canonical request bytes. SQLite byte-length constraints
+enforce name, request and identity limits on write. The reader filters name and
+request lengths before projection. `environment.restore` checks the stored
+request against the pinned canonical encoding before returning typed input.
+
+The readiness table records the originating job, environment, identity and
+resource digest. A table row alone does not establish that the current target
+is owned or ready. The application must verify live target identity and the
+claimed job before authorizing work. Authenticated completion remains pending.
+
+After doctor admission, `creation_job.submit` shares manager checks and the
+single collision reread with regular submissions. Replay validates the stored
+creation mapping. Only same-environment `jobs resume` aliases may accompany it.
+`creation_job.reconstruct` requires a running claim. Recheck it under the
+intent writer and reject cancellation, pruning, existing readiness or another
+unresolved creation before any effect. Production dispatch remains disabled.
+
+Reuse the ledger connection and writer transaction for submission and
+completion services. Keep canonical construction in the domain and schema
+enforcement in the adapter. Do not add a second database, transaction owner or
+public request codec for this feature.
 
 ### Immutable plan bodies
 

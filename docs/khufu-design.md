@@ -950,29 +950,36 @@ combination of `HEAD` and `objects` that identifies a bare repository.
 The ledger stores environments, plans, jobs, steps, resource inventories,
 idempotency keys, events, artefact references and ordered job history. Schema
 version 2 preserves every version 1 table and row, adding the history table and
-an index on job identity and sequence for ordered reads. The ledger never
-stores secret values or credential-bearing command input. Large bounded logs
-and reports live in protected files.
+an index on job identity and sequence for ordered reads. Version 9 adds strict
+creation-request and readiness tables while preserving earlier rows. Creation
+requests bind a job, environment, plan, scoped key digest, name and canonical
+request bytes. SQL constrains the stored name, request and identity sizes.
+Legacy jobs receive no reconstructed request evidence. A restored request must
+match the pinned canonical encoding byte for byte. The ledger never stores
+secret values or credential-bearing command input. Large bounded logs and
+reports live in protected files.
 
 The [local ledger adapter](developers-guide.md#local-ledger-storage) checks the
-schema before enabling WAL. Each write reserves the writer at transaction start
-with a 500 ms busy timeout. A `LedgerReader` opens existing storage read-only
-and verifies the schema without migration or writer reservation. SQLite may
-manage auxiliary files to coordinate live readers. Both connection modes verify
-foreign-key enforcement. The adapter owns the codec for restoring stored
-digests. Domain constructors always hash new identities. The `LedgerWriter`
-port exposes transaction and insert operations. Services that must query and
-write atomically retain the combined `Ledger` port. Schema version 2 accepts
-only typed digests for identities and relationships. A sequence number orders
-immutable intent and outcome events. A reader can enumerate per-environment
-plan and inventory references. A separate `ObjectReader` port supplies private
-object bytes. The application verifies the content digest before returning
-those bytes. The inventory key pairs the resource digest with its environment
-because identical content can occur in multiple environments. Ownership must
-still be verified against the live target. Recovery starts with a job ID and
-enumerates all steps, including those without events, and each event's evidence
-digests. This excludes general payload columns. The schema alone cannot certify
-the provenance of arbitrary digest bytes.
+schema before enabling WAL. Readers require the complete version 9 schema and
+refuse older storage without migrating it. Each write reserves the writer at
+transaction start with a 500 ms busy timeout. A `LedgerReader` opens existing
+storage read-only and verifies the schema without migration or writer
+reservation. SQLite may manage auxiliary files to coordinate live readers. Both
+connection modes verify foreign-key enforcement. The adapter owns the codec for
+restoring stored digests. Domain constructors always hash new identities. The
+`LedgerWriter` port exposes transaction and insert operations. Services that
+must query and write atomically retain the combined `Ledger` port. Schema
+version 2 accepts only typed digests for identities and relationships. A
+sequence number orders immutable intent and outcome events. A reader can
+enumerate per-environment plan and inventory references. A separate
+`ObjectReader` port supplies private object bytes. The application verifies the
+content digest before returning those bytes. The inventory key pairs the
+resource digest with its environment because identical content can occur in
+multiple environments. Ownership must still be verified against the live
+target. Recovery starts with a job ID and enumerates all steps, including those
+without events, and each event's evidence digests. This excludes general
+payload columns. The schema alone cannot certify the provenance of arbitrary
+digest bytes.
 
 The version 1 schema indexes artefact references by event and then digest.
 Recovery can enumerate one event's evidence in digest order without scanning

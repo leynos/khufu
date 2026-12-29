@@ -26,31 +26,25 @@ if typ.TYPE_CHECKING:
     from khufu.ports.ledger import Ledger
 
 
-def _reserve(
+def prior(
     store: Ledger, request: Request, mode: Mode, *, reread: bool
-) -> Receipt | Refusal:
-    """Reserve the writer before deciding whether creation is required.
+) -> Receipt | Refusal | None:
+    """Check the scoped reservation inside the caller's writer.
 
     Returns
     -------
-    Receipt | Refusal
-        Only committed job identities leave the transaction.
+    Receipt | Refusal | None
+        For example, None permits a new supervised reservation.
     """
-    with store.transaction():
-        existing = store.find_submission(request)
-        decision = decide(request, existing[1] if existing else None)
-        if decision is Decision.CONFLICT:
-            return Refusal.IDEMPOTENCY_CONFLICT
-        if existing:
-            return Receipt(existing[0], created=False)
-        if mode is Mode.FOREGROUND:
-            return Refusal.USER_MANAGER_UNAVAILABLE
-        if reread:
-            return Refusal.LEDGER_INTEGRITY
-        job = store.reserve_submission(request, store.new_job_id(), mode)
-        if job is None:
-            return Refusal.PLAN_NOT_FOUND
-        return Receipt(job, created=True)
+    existing = store.find_submission(request)
+    decision = decide(request, existing[1] if existing else None)
+    if decision is Decision.CONFLICT:
+        return Refusal.IDEMPOTENCY_CONFLICT
+    if existing:
+        return Receipt(existing[0], created=False)
+    if mode is Mode.FOREGROUND:
+        return Refusal.USER_MANAGER_UNAVAILABLE
+    return Refusal.LEDGER_INTEGRITY if reread else None
 
 
 def _select(
@@ -81,14 +75,53 @@ def submit(
     Receipt | Refusal
         Committed identity or a classified failure. No worker starts.
     """
+
+    def reserve(mode: Mode, *, reread: bool) -> Receipt | Refusal:
+        """Reserve an already frozen application plan.
+
+        Returns
+        -------
+        Receipt | Refusal
+            A committed reservation or a precondition failure.
+        """
+        with store.transaction():
+            if result := prior(store, request, mode, reread=reread):
+                return result
+            job = store.reserve_submission(request, store.new_job_id(), mode)
+            return Receipt(job, created=True) if job else Refusal.PLAN_NOT_FOUND
+
+    return admit(request, expected, observed, reserve)
+
+
+class _Reservation(typ.Protocol):
+    """One transactional attempt under the shared submission policy."""
+
+    def __call__(self, mode: Mode, *, reread: bool) -> Receipt | Refusal:
+        """Reserve or read a job after a uniqueness collision."""
+        ...
+
+
+def admit(
+    request: Request,
+    expected: Manager,
+    observed: Manager | Session | None,
+    reserve: _Reservation,
+) -> Receipt | Refusal:
+    """Apply manager policy and classify failures outside the transaction.
+
+    Returns
+    -------
+    Receipt | Refusal
+        For example, a uniqueness race permits one fresh read after rollback.
+    """
     mode = _select(observed, expected, request)
     if mode is None:
         return Refusal.USER_MANAGER_UNAVAILABLE
     try:
         try:
-            return _reserve(store, request, mode, reread=False)
+            return reserve(mode, reread=False)
         except m.LedgerUniqueError:
-            return _reserve(store, request, mode, reread=True)
+            return reserve(mode, reread=True)
     except m.LedgerBusyError:
         return Refusal.LEDGER_BUSY
     except m.LedgerReferenceError:

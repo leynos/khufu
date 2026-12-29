@@ -8,7 +8,7 @@ import secrets
 import sqlite3
 import typing as typ
 
-from khufu.adapters import control_records, job_history, plan_records
+from khufu.adapters import control_records, creation_records, job_history, plan_records
 from khufu.adapters.image_records import ImageRecords
 from khufu.adapters.ledger_location import prepare
 from khufu.adapters.ledger_reader import SQLiteReader
@@ -78,7 +78,7 @@ def _writing(*, migration: bool = False) -> cabc.Generator[None]:
         raise model.LedgerError(message) from None
 
 
-class _Store(SQLiteReader, ImageRecords, Ledger):
+class _Store(SQLiteReader, ImageRecords, creation_records.CreationRecords, Ledger):
     """Provide write capability only on a writer connection."""
 
     @_writing()

@@ -25,11 +25,12 @@ adoption, new execution modes and release changes outside this increment.
 ## Tolerances (exception triggers)
 
 Allow 22 non-plan files and 1,650 net lines across this increment including
-tests and guides. Target 450 lines for migration and codec, 550 for admission
-and reconstruction and 650 for completion and evidence. Keep files within 400
-lines. Split adapter operations by responsibility. Escalate a required schema
-rewrite, a new dependency, altered public behaviour, a missing trust boundary
-or a cumulative overrun to the integration lead before exceeding scope.
+tests and guides. Target 450 lines for migration and codec. Allow up to 780 for
+admission and reconstruction within the cumulative cap. Reserve the remaining
+budget for completion and evidence. Keep files within 400 lines. Split adapter
+operations by responsibility. Escalate a required schema rewrite, a new
+dependency, altered public behaviour, a missing trust boundary or a cumulative
+overrun to the integration lead before exceeding scope.
 
 ## Risks
 
@@ -45,7 +46,7 @@ alone provides no authority to claim a resource.
 - [x] 2026-12-29. Inspected both parents together and reconciled the storage
   boundaries with the lead's architecture review.
 - [x] EP-M1. Prove exact additive migration and bounded representation.
-- [ ] EP-M2. Prove atomic admission and reconstruction by claimed job.
+- [x] EP-M2. Prove atomic admission and reconstruction by claimed job.
 - [ ] EP-M3. Prove atomic authenticated completion and installed recovery.
 
 ## Surprises & discoveries
@@ -71,9 +72,10 @@ leaves an indeterminate attempt. It cannot precede a success observation.
 
 ## Outcomes & retrospective
 
-Only the joined-tree investigation is complete. Record each failing control,
-repair, gate result and remaining prerequisite here. No host qualification or
-implemented migration is claimed.
+EP-M1 qualified the v9 migration against an installed v8 producer. EP-M2
+implements internal reservation and reconstruction with focused controls. Its
+full gates and installed qualification remain pending. EP-M3 must still prove
+authenticated completion. No dispatch or live host qualification is claimed.
 
 ## Context and orientation
 
@@ -432,3 +434,73 @@ an independent connection to cancel between initial verification and intent.
 Recheck authorization in the intent transaction and assert that no child
 starts. Cancellation after committed intent cannot establish absence of
 effects. Preserve unresolved evidence and the no-replay policy.
+
+### EP-M2 implementation and evidence on 29 December 2026
+
+The lead raised the admission allowance from 550 to 700 net lines for actual
+resume and cancellation interleavings, then to 780 for missing control and
+missing step cases. The cumulative limit remains unchanged. Against `1416c40`
+this checkpoint adds 764 net lines across ten non-plan files, including both
+guides. Against `11b3a87` the total is 1,000 net lines across 19 non-plan
+files. This leaves 650 lines and three additional files for EP-M3. The
+pre-receipt tree was `2b1749fe564c2f95757c7ddab367b8bf9dbf3e78`.
+
+The application shares submission policy and the original collision reread.
+Creation adds its scoped references inside the same writer. A failed
+verification escapes the transaction before becoming a refusal. A replay
+validates the original request, including an explicit control row. A real prune
+tombstone preserves replay but cannot authorize execution. The SQL reader
+filters input sizes and storage classes before projection. It excludes only
+same-environment resume bindings with a digest-sized key, then requires exactly
+one matching creation mapping in a two-row window. The application also
+verifies the forward mapping and supervised mode.
+
+Reuse `job_controls.require_claim` inside the writer that records intent. The
+collision scan checks retained creation jobs independently of the step table. A
+missing step cannot conceal an unresolved attempt in history. Distinct systemd
+invocations were necessary in the competing-worker fixture. Reusing one
+invocation initially hit a uniqueness constraint before reaching the intended
+guard. The repaired case kills a test worker after intent and requires a second
+worker to refuse before its child is called.
+
+The first run produced 18 failures, including absent submission and
+reconstruction entry points, missing request rows and a cold-open barrier
+failure. The race now starts after schema initialization. The final focused
+command passed 185 cases and two snapshots with exit zero.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_creation_submission.py tests/test_creation_storage.py \
+  tests/test_creation_recovery.py tests/test_submission_idempotency.py \
+  tests/test_submission_idempotency_hypothesis.py tests/test_submission_idempotency_race.py \
+  tests/test_submission_consumers.py tests/test_environment_mutation_lock.py \
+  tests/test_environment_create_bdd.py tests/test_jobs_barrier.py tests/test_foreground_selection.py \
+  tests/test_plan_digest.py --tb=line
+```
+
+Four isolated edits each exited 1. Bypassing reverse validation admitted three
+alien aliases. Removing the control join replayed a missing marker. Requiring
+an existing step hid the killed worker. Dropping intent-time verification
+invoked the child after an independent cancellation. Restoring the source
+passed all 32 admission cases. The lease stores the bounded
+`v9m2-mutations.log` and `v9m2-focused.log` receipts.
+
+Ruff and ty passed on the changed Python files. Nose 0.20.0 passed without
+suppressions and `cs delta 11b3a87 --error-on-warnings` reported no new issues
+across 17 eligible files. Full gates remain separate.
+
+Revision on 29 December 2026 corrects the earlier investigation-only assessment
+and records the reviewed admission limits. The caller must still obtain trusted
+doctor evidence before supplying a candidate. The tests use controlled worker
+claims and never dispatch a production command.
+
+### EP-M2 qualification
+
+All nine gates passed on tree `90ce1a01`, with 2419 tests and 11 snapshots. The
+wheel SHA-256 was
+`78e24e53a48a51cc84b0d730da6a387b5fe92698d3703964df9e64f99de8644e`. The lock
+SHA-256 was `4e4b4b35d93df7a258d2f3bf944a99801583e5185d4bb58a31bb062e32b09e1c`.
+Under CPython 3.14.7 all 118 installed files matched package tree `b15297f`.
+After correcting test collection and private directory permissions the isolated
+installation passed all 63 copied cases, including 32 admission cases. The
+lease receipt `v9m2-90ce1a01-evidence/RECEIPT` records the failures, successful
+rerun and removal of the installation and test state. No live dispatch occurred.

@@ -21,7 +21,6 @@ from khufu.adapters.mutation_lock import EnvironmentLocks
 from khufu.application import creation_job as creation
 from khufu.application import lifecycle, submission, supervision
 from khufu.application.jobs import record_change, recover
-from khufu.application.ledger import append
 from khufu.domain import jobs
 from khufu.domain import ledger as m
 from khufu.domain.submission import Manager, Receipt
@@ -29,7 +28,7 @@ from khufu.domain.supervision import Attempt, Observation, Stop, Worker
 from tests.test_environment_create import _request
 
 if typ.TYPE_CHECKING:
-    from khufu.ports.supervision import ControlStore
+    from khufu.ports.supervision import CreationStore
 
 _INVOCATION = "b" * 32
 _ACTIVE = Observation("loaded", "active", "success", _INVOCATION)
@@ -69,7 +68,7 @@ def _lose(*_args: object) -> typ.Never:
     os._exit(_LOST)
 
 
-def _claim(store: ControlStore, boundary: str) -> Worker:
+def _claim(store: CreationStore, boundary: str, key: m.Digest = _KEY) -> Worker:
     """Stop at a reservation boundary or claim the worker.
 
     Returns
@@ -79,23 +78,27 @@ def _claim(store: ControlStore, boundary: str) -> Worker:
     """
     request = creation.request(_request(), _KEY)
     manager = Manager(request.plan.environment, 1000)
-    append(store, m.Environment(manager.environment), request.plan)
     if boundary == "before-submit":
         _lose()
-    receipt = submission.submit(store, request, manager, manager)
+    receipt = creation.submit(
+        store, creation.Candidate(_request(), key), manager, manager
+    )
     assert isinstance(receipt, Receipt), "Missing reservation"
     assert receipt.created, "Replayed reservation"
     if boundary == "queued":
         _lose()
-    owner = Worker(Attempt(receipt.job.job), _INVOCATION)
+    invocation = _INVOCATION if key == _KEY else key.value.hex()[:32]
+    owner = Worker(Attempt(receipt.job.job), invocation)
     with store.transaction():
         store.save_worker(owner)
-    assert supervision.claim(store, owner.attempt, _INVOCATION, _ACTIVE), "Claim"
+    assert supervision.claim(
+        store, owner.attempt, invocation, dc.replace(_ACTIVE, invocation=invocation)
+    ), "Claim"
     return owner
 
 
 def _interrupt_commit(
-    store: ControlStore, job: m.Digest, run: jobs.Run, change: jobs.Change
+    store: CreationStore, job: m.Digest, run: jobs.Run, change: jobs.Change
 ) -> jobs.Run:
     """Lose the worker after writing an observation inside the transaction.
 

@@ -5,23 +5,27 @@ import typing as typ
 from khufu.ports.ledger import Ledger, LedgerReader
 
 if typ.TYPE_CHECKING:
-    from khufu.domain.ledger import Digest
-    from khufu.domain.submission import Manager, Session
-    from khufu.domain.supervision import Accepted, Attempt, Observation, Start, Worker
+    import collections.abc as cabc
+
+    from khufu.domain import environment, ledger, submission, supervision
 
 
 class Supervisor(typ.Protocol):
     """Expose no arbitrary commands or service control by string."""
 
-    def probe(self, environment: Digest) -> Manager | Session | None:
+    def probe(
+        self, environment: ledger.Digest
+    ) -> submission.Manager | submission.Session | None:
         """Return a reachable manager or verified session evidence for replay."""
         ...
 
-    def start(self, attempt: Attempt) -> Start | Accepted:
+    def start(
+        self, attempt: supervision.Attempt
+    ) -> supervision.Start | supervision.Accepted:
         """Request exactly one detached start."""
         ...
 
-    def inspect(self, attempt: Attempt) -> Observation | None:
+    def inspect(self, attempt: supervision.Attempt) -> supervision.Observation | None:
         """Read one bounded snapshot of the named service."""
         ...
 
@@ -29,15 +33,15 @@ class Supervisor(typ.Protocol):
 class WorkerStore(Ledger, typ.Protocol):
     """Use the same writer reservation for job and service changes."""
 
-    def cancelling(self, job: Digest) -> bool:
+    def cancelling(self, job: ledger.Digest) -> bool:
         """Read the current cancellation marker."""
         ...
 
-    def worker(self, job: Digest) -> Worker | None:
+    def worker(self, job: ledger.Digest) -> supervision.Worker | None:
         """Read the latest durable attempt."""
         ...
 
-    def save_worker(self, worker: Worker) -> None:
+    def save_worker(self, worker: supervision.Worker) -> None:
         """Write an attempt inside a reserved writer transaction."""
         ...
 
@@ -47,11 +51,11 @@ class JobObserver(LedgerReader, typ.Protocol):
 
     def job_page(
         self, after: bytes, environment: bytes | None, limit: int
-    ) -> tuple[str, tuple[Digest, ...]]:
+    ) -> tuple[str, tuple[ledger.Digest, ...]]:
         """Read an indexed window and its revision from the same snapshot."""
         ...
 
-    def lock_conflict(self, job: Digest) -> bool:
+    def lock_conflict(self, job: ledger.Digest) -> bool:
         """Read only the most recent verified worker outcome."""
         ...
 
@@ -59,17 +63,20 @@ class JobObserver(LedgerReader, typ.Protocol):
 class JobIndex(typ.Protocol):
     """Expose the same visible job identities to controls and observers."""
 
-    def control(self, job: Digest) -> str | None:
+    def control(self, job: ledger.Digest) -> str | None:
         """Read a cancellation request, retention tombstone or absent marker."""
         ...
 
-    def selected(self, reference: bytes) -> Digest | None:
+    def selected(self, reference: bytes) -> ledger.Digest | None:
         """Resolve one complete identifier, excluding retention tombstones."""
         ...
 
     def job_ids(
-        self, *, after: Digest | None = None, environment: Digest | None = None
-    ) -> tuple[Digest, ...]:
+        self,
+        *,
+        after: ledger.Digest | None = None,
+        environment: ledger.Digest | None = None,
+    ) -> tuple[ledger.Digest, ...]:
         """Read a stable page excluding pruned records."""
         ...
 
@@ -77,14 +84,34 @@ class JobIndex(typ.Protocol):
 class ControlStore(WorkerStore, JobIndex, typ.Protocol):
     """Expose durable cancellation requests and retention under one writer."""
 
-    def request_cancel(self, job: Digest) -> None:
+    def request_cancel(self, job: ledger.Digest) -> None:
         """Record a request without waiting for a worker."""
         ...
 
-    def clear_cancel(self, job: Digest) -> None:
+    def clear_cancel(self, job: ledger.Digest) -> None:
         """Remove only a pending cancellation under the recovery reservation."""
         ...
 
-    def discard(self, job: Digest) -> None:
+    def discard(self, job: ledger.Digest) -> None:
         """Remove eligible detail while retaining replay identities."""
+        ...
+
+
+class CreationStore(ControlStore, typ.Protocol):
+    """Retain the public request and guard a single creation effect."""
+
+    def save_creation(
+        self, job: ledger.Job, key: ledger.Digest, creation: environment.Creation
+    ) -> None:
+        """Record one admitted request inside its reservation."""
+        ...
+
+    def creation_request(
+        self, job: ledger.Job
+    ) -> tuple[environment.Creation, ledger.Digest]:
+        """Restore a bounded request and its original key."""
+        ...
+
+    def creation_rivals(self, job: ledger.Job) -> cabc.Iterator[ledger.Digest]:
+        """Reject readiness and stream other creation intents."""
         ...
