@@ -217,3 +217,19 @@ The integration of `27f286a` into `4d8a38d` produced `d2ac7a2` and retained the
 lockfile in the mutation test workspace. Local gates passed. Hosted CI
 52141992540 passed with 84 boundary checks and 393 tests. Act Validation
 52141992641 passed on the same head.
+
+### Review 6543205090 on 29 December 2026
+
+Integrating `283da6a` with the package descriptions passed all nine gates,
+including 399 tests. The review found two gaps in the static rules. An
+unqualified import of `pty` could reach the domain. Outside the domain the
+checker isolated only espresso and the inspector. Use a single explicit set of
+terminal modules across all machine layers. Keep domain-only exclusions
+separate so the CLI can use Cyclopts and adapters can use Cuprum.
+
+Allow 25 additional net checker and test lines for these two findings. On
+`0cfe519` the new cases failed 51 times, including the alias and every
+previously permitted terminal root. After repair all 144 cases passed with the
+focused developer guide command. Positive controls retain the inspector imports
+and the two permitted machine libraries. This checks static imports only. No
+dynamic attribute tracking or runtime dependencies are introduced.
