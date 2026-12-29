@@ -6,11 +6,10 @@ application inputs without invoking a check or command.
 """
 
 import dataclasses as dc
-import re
 import typing as typ
 
 from khufu.domain.check_validation import valid_checks, valid_review_fields
-from khufu.domain.checks import CheckRefusal, Reason
+from khufu.domain.checks import CheckRefusal, Reason, valid_source_revision
 
 if typ.TYPE_CHECKING:
     from khufu.domain.contract import Check, Contract
@@ -56,9 +55,7 @@ def plan_checks(
     PlannedChecks | CheckRefusal
         For example, plan_checks(episodic, commit) refuses its host migration.
     """
-    if not isinstance(revision, str) or not re.fullmatch(
-        r"[a-f0-9]{40}(?:[a-f0-9]{24})?", revision
-    ):
+    if not valid_source_revision(revision):
         return CheckRefusal(Reason.REVISION)
     if not valid_checks(contract):
         return CheckRefusal(Reason.CHECKS)

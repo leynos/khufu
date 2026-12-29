@@ -3,6 +3,7 @@
 import json
 import re
 
+from khufu.domain.checks import valid_source_revision
 from khufu.domain.jobs import Effect
 from khufu.domain.plans import Binding, valid_binding, valid_version
 
@@ -97,7 +98,7 @@ def _projection(doc: dict) -> bool:
         type(doc["schema_version"]) is int,
         doc["schema_version"] == 1,
         _ID.fullmatch(doc["application"]),
-        re.fullmatch(r"[a-f0-9]{40}", doc["revision"]),
+        valid_source_revision(doc["revision"]),
         doc["suite"] in {"contract", "smoke", "integration"},
         all(_PIN.fullmatch(doc[k]) for k in ("contract", "settings", "chart")),
         all(map(_PIN.fullmatch, doc["overlays"])),

@@ -5,7 +5,7 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current.
 
-Status: Approved for pure projection after architecture and Wyvern review.
+Status: Pure projection implemented. Parent integration is in progress.
 
 Branch: `roadmap-2.4.1-projection`
 
@@ -378,3 +378,47 @@ refused four wrong paths. Ghillie's overlay default is `ghillie`. The
 `ghillie-local` name in the selected receipt is an override. The parent receipt
 in `evidence/khufu-88-9610140-charts` covers the chart boundary with controlled
 image inputs. It does not qualify the new projection.
+
+### Projection checkpoint before the revision update
+
+At `0f2331c` over `9610140`, all nine gates passed with 2,362 tests and 11
+snapshots. The package tree `1e9f7eccca0b92414a53b04e196c2b7afc98a5ba` was
+installed on CPython 3.14.7 from the wheel with SHA-256
+`5598b78708207a6b29e4d2b08c6c53016ffbc07280adfdbdb9ca1a07627e3bba`. All 110
+members matched. The first installed run passed 72 tests without skips but
+omitted the binding test module. Include it and the new revision cases when
+repeating qualification after integrating #88.
+
+The receipt at `evidence/khufu-projection-4971264a/RECEIPT` covers four
+projections and 30 inconsistent evidence refusals. The two Episodic builds
+produced the same selection. The two Ghillie builds produced different
+selections. Independent Helm renders agreed with the recorded chart metadata.
+Tracing and auditing found no external process or network effects during
+projection. The contract bytes came from the Khufu fixtures. The historical
+image receipts and controlled approvals do not establish live deployment,
+platform compatibility or consumer adoption.
+
+### Revision handover on the updated parent
+
+Integrating `977d051` with `0f2331c` produced tree `76d53c9c`. The installed
+wheel had SHA-256
+`69a0b993955db11901df81d93309bb1fa1b538fe79895f9c4fc91919ec01abb0`. All 110
+package members matched. The seven test modules passed 124 cases without skips,
+including 21 binding and 31 revision cases. See
+`evidence/khufu-projection-76d53c9c/RECEIPT`. Fresh Helm renders and the
+historical receipt metadata matched the previous verification. Each of four
+projections retained a synthetic 64-digit revision. Changing its final digit
+changed the digest. The projection rejected conflicting chart evidence and
+stale Episodic approval. No new builds or live application operations ran.
+Repeat on the final parent after its complexity repair.
+
+### Final projection handover
+
+The candidate now integrates `c973d6f` directly into `0f2331c`. The previous
+trial merge was discarded after preserving its patch and receipt. On tree
+`df04759d`, the installed wheel with SHA-256
+`becd10512f8444779bcb6edbcb36f734cc32ed24c650e67da594e3736c4e5d5c` matched all
+110 members. All 124 installed tests passed without skips. The Helm evidence
+and four projection results matched the trial merge, including the longer
+revision controls. The receipt is `evidence/khufu-projection-df04759d/RECEIPT`.
+Temporary resources were removed.
