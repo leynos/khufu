@@ -1,4 +1,8 @@
-"""Authenticate the staging peer and exchange the first-copy barrier."""
+"""Authenticate the staging peer and exchange the first-copy barrier.
+
+The private socket connects the copier to its supervisor. The handshake
+gives the supervisor time to pin the pending directory before work resumes.
+"""
 
 import asyncio
 import dataclasses as dc

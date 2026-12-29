@@ -1,4 +1,8 @@
-"""Typed rootless Podman build and identity queries in the existing catalogue."""
+"""Typed rootless Podman build and identity queries in the existing catalogue.
+
+Keep the local engine checks beside the command builders. A completed build
+still needs independent inspection before its result can become evidence.
+"""
 
 import dataclasses as dc
 import os

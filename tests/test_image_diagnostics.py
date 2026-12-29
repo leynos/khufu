@@ -22,6 +22,7 @@ from khufu.domain.image_receipts import Phase
 from khufu.domain.images import Inputs, StaleBuildError
 from khufu.domain.jobs import State
 from khufu.domain.ledger import Digest, Job
+from khufu.ports.mutation_lock import LockBusyError
 from tests.image_fixture import OWNER, start_worker
 from tests.job_fixture import JOB, STEP
 from tests.service_fixture import ABSENT_SERVICE
@@ -258,3 +259,50 @@ def test_unreadable_identity(tmp_path: Path, *, has_sink: bool, missing: bool) -
         assert saved is not None, "Missing receipt"
         assert saved.phase is Phase.DISPATCHING, "Discarded uncertain ID"
         assert recover(reader, JOB).attempts[-1].outcome is None, "Invented success"
+
+
+@pytest.mark.parametrize("sink_mode", ["reject", "raise"])
+def test_busy_signal(tmp_path: Path, sink_mode: str) -> None:
+    """Preserve the original lock refusal before reservation or dispatch."""
+    directory = tmp_path / "ledger"
+    canary = secrets.token_hex(16)
+    sink, events = _record(directory, canary, sink_mode)
+    busy = LockBusyError(canary)
+    locks = mock.MagicMock()
+    locks.hold.return_value.__enter__.configure_mock(side_effect=busy)
+    worker = ImageWorker(OWNER, locks, 0, sink=sink)
+    stage = mock.Mock()
+    with ledger(directory) as store:
+        start_worker(store)
+        with pytest.raises(LockBusyError) as caught:
+            execute(store, worker, STEP, stage)
+        assert caught.value is busy, "Changed contention outcome"
+        stage.verify.assert_not_called()
+        stage.build.assert_not_called()
+        assert not recover(store, JOB).attempts, "Reserved while busy"
+    _check_event(events, sink, "LOCK_BUSY", "locking")
+
+
+@pytest.mark.parametrize("is_known", [True, False])
+def test_preflight_exception(tmp_path: Path, *, is_known: bool) -> None:
+    """Classify subclasses while preserving unrelated exceptions without a signal."""
+
+    class SourceChangedError(StaleBuildError):
+        """A specialized adapter rejection."""
+
+    error = SourceChangedError() if is_known else ValueError()
+    stage = mock.Mock()
+    stage.verify.configure_mock(side_effect=error)
+    directory = tmp_path / "ledger"
+    sink, events = _record(directory, secrets.token_hex(16), "reject")
+    worker = ImageWorker(OWNER, EnvironmentLocks(directory), 0, sink=sink)
+    with ledger(directory) as store:
+        start_worker(store)
+        with pytest.raises(type(error)) as caught:
+            execute(store, worker, STEP, stage)
+        assert caught.value is error, "Changed exception"
+        stage.build.assert_not_called()
+    if is_known:
+        _check_event(events, sink, "PREFLIGHT_DRIFT", "preflight")
+    else:
+        sink.emit.assert_not_called()

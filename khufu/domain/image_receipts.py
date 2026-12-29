@@ -1,4 +1,8 @@
-"""Recoverable image provenance without a private workspace or argument values."""
+"""Recoverable image provenance without a private workspace or argument values.
+
+Relate each phase to its predecessor so readers can reject impossible
+histories. Keep these rules independent of the ledger storage format.
+"""
 
 import dataclasses as dc
 import enum

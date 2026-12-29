@@ -1529,6 +1529,19 @@ existing job history records transitions. A drift refusal raises
 input propagates `OSError`. A preflight refusal records no intent. A later
 interruption or identity mismatch leaves the dispatch unconfirmed.
 
+### Verify the installed image worker
+
+Run `uv run --locked pytest -q tests/manual/installed_image_build.py` on a
+rootless Podman host with a functioning user manager. The explicit test uses a
+minimal offline context and checks the installed worker, image identity and
+teardown twice. Missing host support is a failure. Keep the separately recorded
+Episodic and Ghillie builds for application evidence.
+
+A busy operation lock produces the private `LOCK_BUSY` reason and preserves the
+original exception even when the diagnostic sink refuses the event. The sink
+does not publish metrics or traces. Reopening stored evidence needs no process
+or ledger write.
+
 ### Check imported image identity
 
 The 2.3.2 policy compares observations supplied by trusted adapters. It does

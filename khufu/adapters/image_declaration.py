@@ -1,4 +1,8 @@
-"""Encode local image references and version 6 argument evidence."""
+"""Encode local image references and version 6 argument evidence.
+
+Share the same derivation between build preparation and receipt validation.
+Persist a digest so replay can check the declaration without storing argv.
+"""
 
 import json
 import typing as typ

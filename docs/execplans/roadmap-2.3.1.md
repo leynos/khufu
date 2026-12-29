@@ -5,10 +5,14 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current.
 
-Status: IN PROGRESS. The integrated wheel built Episodic, reproduced the
-pristine Ghillie failure and built the repaired Ghillie tree on warm layers.
-Those builds predate the revised supervised adapter. Its installed process
-controls passed. Full gates and updated consumer qualification remain open.
+Status: IN PROGRESS. The installed supervised adapter reproduced the warm
+Episodic build, the pristine Ghillie failure and the repaired Ghillie build.
+All nine gates passed with 1,787 tests and ten snapshots. At `846934e`,
+[hosted lint and tests](https://github.com/leynos/khufu/actions/runs/52502139480)
+and
+[workflow validation](https://github.com/leynos/khufu/actions/runs/52502139514)
+passed. Cold builds, automated installed workflow coverage and qualification
+after the predecessor lands remain open.
 
 Branch: `roadmap-2.3.1`
 
@@ -101,9 +105,13 @@ build qualification. Reuse those boundaries and keep archive handling out of
 scope.
 
 - Files: review the revised scope below before adding unrelated files.
-- Code: stop above the revised 3,500 net Python lines.
+- Code: the original 3,500 net Python lines plus 650 for supervised staging
+  and diagnostics and 175 for child protocol tests give a ceiling of 4,325. The
+  delta from `105b004` to `846934e` is 4,305.
 - Configuration: stop above 100 net lines.
-- Documentation: stop above 225 net lines, excluding ExecPlans.
+- Documentation: the original 225 lines plus 80 for supervised staging and
+  diagnostics give a ceiling of 305 net lines outside ExecPlans. The same
+  comparison adds 258.
 - Interface: stop if a second build engine or production extension point is
   required.
 - Dependencies: stop if a new dependency is required.
@@ -1993,3 +2001,84 @@ unchanged. The lease receipt is `ep-prime.PPbWWEl7/qualification.txt`.
 
 The test-only coverage correction passed all nine gates with 1,787 tests and
 ten snapshots. The package tree remains identical to `458d2f5`.
+
+### EP-M1 review amendment for installed builds and lock contention
+
+Following assessment 8182812366, the lead accepts the Wyvern and architecture
+reviews. Keep the supervised build as the only execution path. A caller must
+never select its own local engine identity or supply an arbitrary workspace.
+Preserve the single reconciliation transaction. No cluster loading, public
+command, tracing backend, dependency or alternate engine belongs here.
+
+Allow 550 further net Python lines for automated installed qualification, 160
+for lock diagnostics and recovery controls, 90 for module documentation and 40
+further guide lines. Measure each against `cbe6bb3` independently. Keep the
+configuration ceiling unchanged. The resulting total ceilings are 5,125 Python
+lines and 345 guide lines. Stop and revise if the limits are exceeded.
+
+1. Exercise the installed wheel outside the source tree using the existing
+   wheel fixture conventions. Require a real local rootless Podman build from a
+   minimal offline context twice with distinct attempts. Check the actual
+   inspected identities, ledger outcomes and absence of unintended effects
+   after stage drift. Reject root, remote selectors and invalid reservations. A
+   wrong inspection result cannot qualify an image. Use only owned tags and
+   private staging. On uncertain ownership retain the resource and fail. Run
+   the explicit host test with
+   `uv run --locked pytest -q tests/manual/installed_image_build.py`. Missing
+   prerequisites must fail this invocation. Keep real consumer qualification
+   separate. Corrupt the expected identity to prove failure.
+2. Emit a bounded lock contention reason without changing the exception or
+   dispatching. Exercise a refusing sink. Assert that reopening a receipt
+   requires neither a write nor a child. Remove the signal in an isolated copy
+   to prove the test fails. Run
+   `uv run --locked pytest -q tests/test_*image*.py`.
+3. Clarify module responsibilities, migration and private diagnostic limits.
+   Run all nine gates in the order above. Repeat both hosted checks and
+   CodeScene. Revert each increment separately on a regression and retain only
+   bounded evidence. Do not mark the roadmap complete.
+
+### EP-M1 amendment results
+
+Tree `4b079b390570b3cb4f63639dea02e693f88aca0c` passed the explicit host
+command above with `-s --tb=short`. Installed wheel SHA-256
+`3771180205765fd052af0296085884f395f64fdc0bebf23e3c78e4765fc5a486` ran two
+supervised rootless builds. The inspected IDs were
+`bd425db4d6e882d3b2a24f8c572e4d93165702793a3a4aa739e9626e92a7a083` and
+`618e9a6f7d85f4753a4b14db32c56bdb7234d9149864c4a7bc79f795b3862017`. Both
+verified tags and private stages were removed. Replacing the wrong ID with the
+actual ID caused the missing refusal assertion to fail. The altered run also
+removed its verified tag. Root and remote guard inputs were simulated. The host
+workflow used no cluster.
+
+The focused image selection passed 173 cases. Removing the contention signal,
+injecting a committed write and starting a child on reopen each failed both
+targeted cases. The increment uses 342 host test lines, 68 contention and
+reopen lines and 49 module documentation lines. Keep fresh local engine checks
+inside the adapter and require the existing writer for reconciliation.
+
+Vulture rejected assignment to the mock side effect. Configuring the mock
+directly preserved both passing contention cases. The duplication gate then
+identified repeated witness setup. The repaired 353-line host test on tree
+`baa158a3` passed again with the same wheel and removed the verified tags for
+`2844996a9eac8b47657efb6aac670707036bb753c6b9d250d2b12c6ec9b13c97` and
+`07cf355a44b3379e1ce308cd73d466c729f862e7895711e869d4deb03bdbe009`. The
+same-wheel negative control again detected the missing refusal.
+
+CodeScene flagged the dispatch function at complexity ten after the added lock
+branch. Grouping the closed failure classifications in the existing diagnostic
+module preserved exception propagation. This used 27 additional net lines from
+the contention allowance. All 175 focused cases passed. Repeating the host
+command on `134052ba` with installed wheel SHA-256
+`2d6776a78c886f810c6ec944fb09c4e95b55bed52c0d7c33abb50e32bc1b6bc1` verified and
+removed the tags for both inspected identities
+`67bf91aaf9104296846ec699169fdd1e83e1174abd614f6c8e049e371d745631` and
+`3037cf52a7f526f222bbb71444300bef16cb092e4854b694eae065dfbf6c9bac`.
+
+The duplication gate identified the repeated enumeration pattern. Each reason
+now owns its operation and phase, with a unique discriminator for causes that
+share a phase. All 19 diagnostic tests and the duplication check passed. Tree
+`5d8a073b` passed the host command with installed wheel SHA-256
+`4133ffa872a366bd4970ac6e6ad7d8bbc42dcf5e4f00d70ac6420cded737c553`. Verified
+tag removal covered both inspected image IDs
+`43e06e00ad401c0222dae9630eeca036ffad3df09b5376f8ec042b53d6a0ec69` and
+`2c90e3b83a0f57fa276562196d699daf74cc1b64bebf33ceeb4fe283269b7277`.

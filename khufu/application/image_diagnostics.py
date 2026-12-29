@@ -1,11 +1,23 @@
-"""Offer bounded image failure classifications outside ledger transactions."""
+"""Offer bounded image failure classifications outside ledger transactions.
+
+Map image operations to closed event fields for the private diagnostic sink.
+Keep client text and image identities out of reports so a failed observation
+cannot expose input data or replace a durable receipt.
+"""
 
 import enum
 import typing as typ
 
 from khufu.application.diagnostics import Event
 from khufu.application.publication import publish_diagnostic
+from khufu.domain.images import (
+    IdentityMismatchError,
+    IdentityUnavailableError,
+    PostBuildDriftError,
+    StaleBuildError,
+)
 from khufu.domain.jobs import State
+from khufu.ports.mutation_lock import LockBusyError
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -17,32 +29,45 @@ if typ.TYPE_CHECKING:
 class Reason(enum.Enum):
     """Fixed operation and phase pairs without any client-provided strings."""
 
-    PREFLIGHT_DRIFT = enum.auto()
-    COMMAND_DRIFT = enum.auto()
-    BUILD_EXIT = enum.auto()
-    IDENTITY_UNAVAILABLE = enum.auto()
-    IDENTITY_MISMATCH = enum.auto()
-    UNRESOLVED = enum.auto()
-    STAGE_REFUSED = enum.auto()
-    EXPORT = enum.auto()
-    LOAD = enum.auto()
-    RELEASE = enum.auto()
-    CLEANUP_UNRESOLVED = enum.auto()
+    # Distinct causes may share the same operation and phase.
+    LOCK_BUSY = enum.auto(), "build", "locking"
+    PREFLIGHT_DRIFT = enum.auto(), "build", "preflight"
+    COMMAND_DRIFT = enum.auto(), "build", "dispatching"
+    BUILD_EXIT = enum.auto(), "build", "failed"
+    IDENTITY_UNAVAILABLE = enum.auto(), "build", "inspection"
+    IDENTITY_MISMATCH = enum.auto(), "build", "inspection"
+    UNRESOLVED = enum.auto(), "recover", "indeterminate"
+    STAGE_REFUSED = enum.auto(), "stage", "staging"
+    EXPORT = enum.auto(), "archive", "export"
+    LOAD = enum.auto(), "archive", "load"
+    RELEASE = enum.auto(), "archive", "release"
+    CLEANUP_UNRESOLVED = enum.auto(), "archive", "recovery"
 
 
-_BOUNDARY = {
-    Reason.PREFLIGHT_DRIFT: ("build", "preflight"),
-    Reason.COMMAND_DRIFT: ("build", "dispatching"),
-    Reason.BUILD_EXIT: ("build", "failed"),
-    Reason.IDENTITY_UNAVAILABLE: ("build", "inspection"),
-    Reason.IDENTITY_MISMATCH: ("build", "inspection"),
-    Reason.UNRESOLVED: ("recover", "indeterminate"),
-    Reason.STAGE_REFUSED: ("stage", "staging"),
-    Reason.EXPORT: ("archive", "export"),
-    Reason.LOAD: ("archive", "load"),
-    Reason.RELEASE: ("archive", "release"),
-    Reason.CLEANUP_UNRESOLVED: ("archive", "recovery"),
+# Match the most specific drift first because it also satisfies StaleBuildError.
+_BUILD_REASONS: dict[type[Exception], Reason] = {
+    LockBusyError: Reason.LOCK_BUSY,
+    PostBuildDriftError: Reason.COMMAND_DRIFT,
+    StaleBuildError: Reason.PREFLIGHT_DRIFT,
+    IdentityMismatchError: Reason.IDENTITY_MISMATCH,
+    IdentityUnavailableError: Reason.IDENTITY_UNAVAILABLE,
 }
+BUILD_ERRORS = tuple(_BUILD_REASONS)
+
+
+def build_reason(error: Exception) -> Reason:
+    """Classify a caught BUILD_ERRORS member without reading its text.
+
+    Returns
+    -------
+    Reason
+        The first matching category, for example LOCK_BUSY for a lock refusal.
+    """
+    return next(
+        reason for kind, reason in _BUILD_REASONS.items() if isinstance(error, kind)
+    )
+
+
 _MAX_EXIT_CODE = 255
 
 
@@ -54,7 +79,7 @@ def report(
     exit_code: int | None = None,
 ) -> None:
     """Offer one safe event without changing the caller's primary outcome."""
-    operation, phase = _BOUNDARY[reason]
+    _, operation, phase = reason.value
     fields: dict[str, object] = {
         "operation": operation,
         "phase": phase,

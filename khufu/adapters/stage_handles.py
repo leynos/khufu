@@ -1,4 +1,8 @@
-"""Pin the private staging lineage before publication or partial discard."""
+"""Pin the private staging lineage before publication or partial discard.
+
+Hold directory descriptors across the child handshake. Discard requires a
+fresh identity check so a replacement at the same path survives.
+"""
 
 import dataclasses as dc
 import os

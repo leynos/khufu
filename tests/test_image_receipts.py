@@ -21,7 +21,7 @@ from khufu.domain.images import BuildFailedError, Inputs
 from khufu.domain.ledger import Digest, LedgerError
 from khufu.ports.mutation_lock import LockBusyError
 from tests import job_fixture as graph
-from tests.image_fixture import OWNER, run_build, start_worker
+from tests.image_fixture import OWNER, observe_reopen, run_build, start_worker
 from tests.ledger_refusal import require_refusal
 
 if typ.TYPE_CHECKING:
@@ -66,7 +66,7 @@ def test_reopen(tmp_path: Path, staged: frozen.Frozen, identity: str | None) -> 
     ):
         built = run_build(store, tmp_path / "db", staged)
         assert built == identity, "Wrong return value"
-    with read_ledger(directory) as reader:
+    with observe_reopen(directory), read_ledger(directory) as reader:
         attempt = job_service.recover(reader, graph.JOB).latest(graph.STEP)
         assert attempt, "Missing image attempt"
         receipt = reader.image_receipt(graph.JOB, graph.STEP, attempt.intent.attempt)

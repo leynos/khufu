@@ -1,4 +1,9 @@
-"""Apply the shared durable step protocol to a single image build."""
+"""Apply the shared durable step protocol to a single image build.
+
+Coordinate exclusive worker access with the frozen build adapter. Record
+intent before the external effect and publish diagnostics only after the
+mutation scope unwinds, preserving uncertainty for later recovery.
+"""
 
 import dataclasses as dc
 import typing as typ
@@ -7,13 +12,7 @@ from khufu.application import image_diagnostics
 from khufu.application.job_controls import mutation
 from khufu.application.jobs import record_change, recover
 from khufu.domain.image_receipts import ImageReceipt, Phase
-from khufu.domain.images import (
-    BuildFailedError,
-    IdentityMismatchError,
-    IdentityUnavailableError,
-    PostBuildDriftError,
-    StaleBuildError,
-)
+from khufu.domain.images import BuildFailedError
 
 if typ.TYPE_CHECKING:
     from khufu.domain.ledger import Digest
@@ -46,32 +45,17 @@ def execute(
 
     Raises
     ------
-    StaleBuildError
-        An input changed before or during dispatch.
-    IdentityUnavailableError
-        Inspection failed to establish an identity.
-    IdentityMismatchError
-        Inspection disagreed with the build receipt.
+    BUILD_ERRORS
+        Propagate LockBusyError on contention, StaleBuildError on drift,
+        IdentityUnavailableError on failed inspection or IdentityMismatchError
+        when inspection disagrees with the build receipt.
     """
     try:
         with mutation(store, worker.locks, worker.owner, timeout=worker.timeout) as job:
             result = _dispatch(store, job.job, step, frozen)
-    except StaleBuildError as error:
-        drift = (
-            image_diagnostics.Reason.COMMAND_DRIFT
-            if isinstance(error, PostBuildDriftError)
-            else image_diagnostics.Reason.PREFLIGHT_DRIFT
-        )
-        image_diagnostics.report(worker.sink, drift, worker.owner)
-        raise
-    except IdentityMismatchError:
+    except image_diagnostics.BUILD_ERRORS as error:
         image_diagnostics.report(
-            worker.sink, image_diagnostics.Reason.IDENTITY_MISMATCH, worker.owner
-        )
-        raise
-    except IdentityUnavailableError:
-        image_diagnostics.report(
-            worker.sink, image_diagnostics.Reason.IDENTITY_UNAVAILABLE, worker.owner
+            worker.sink, image_diagnostics.build_reason(error), worker.owner
         )
         raise
     if result.phase is Phase.FAILED:
