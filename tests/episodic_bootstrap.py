@@ -9,7 +9,7 @@ import secrets
 import tomllib
 import typing as typ
 import urllib.parse
-import uuid
+from functools import partial
 from pathlib import Path
 
 import yaml
@@ -18,6 +18,9 @@ from tests.episodic_postgres import KEY, REFERENCE
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
+
+    from tests.episodic_postgres import Ownership
+    from tests.episodic_startup import Claim, Startup
 
 
 FACTS = tomllib.loads(
@@ -75,14 +78,15 @@ def _container(pod: dict[str, typ.Any], preview: Preview) -> bool:
 def bootstrap(
     postgres: cabc.Callable[[Preview], str],
     secret: cabc.Callable[[Preview], str],
-    send: cabc.Callable[[bytes], None],
-) -> str:
+    run: Startup,
+    send: cabc.Callable[[bytes], Claim],
+) -> Ownership:
     """Send only verified bootstrap objects over one test-owned private channel.
 
     Returns
     -------
-    str
-        Unique namespace for checking separately observed ownership receipts.
+    Ownership
+        Completed receipt after all three individual acknowledgements.
 
     Raises
     ------
@@ -92,7 +96,7 @@ def bootstrap(
     password = secrets.token_urlsafe(32) + "@/"
     encoded = urllib.parse.quote(password, safe="")
     preview = Preview(
-        f"extraction-{uuid.uuid4().hex}",
+        run.scope.owner,
         f"postgresql://episodic:{encoded}@postgres:5432/episodic",
         secrets.token_urlsafe(32),
     )
@@ -121,5 +125,5 @@ def bootstrap(
         item["metadata"].setdefault("labels", {})["khufu.test/owner"] = (
             preview.namespace
         )
-    send(yaml.safe_dump_all(resources).encode())
-    return preview.namespace
+        run.create(item["kind"], partial(send, yaml.safe_dump(item).encode()))
+    return run.ownership()

@@ -460,3 +460,42 @@ See `/tmp/234-c4c69d8-focused.out`. The new wheel SHA-256 is
 `64dff1d0810afc64219762644fa686e718eacc1ed26d06eb9d6d2947d977ac62`. The
 isolated installed registry accepted the smoke plan and refused the fixture
 selector. Live migration and consumer qualification remain pending.
+
+### Partial startup recovery after assessment 8174589571
+
+The prior local test run passed 1,387 tests and eight snapshots
+(`/tmp/test-khufu-roadmap-2.3.4-staged-434c4e1.out`). At `3fc7185`, Act
+validation 52449954318 passed. CI 52449954376 passed on attempt two after the
+hosted spelling check fell back to a stale bundled dictionary on the first
+attempt. The tracked dictionaries matched PR #85.
+
+The test-only driver now passes one private document per create, in Secret,
+Service and StatefulSet order. A private, serialized SQLite journal commits
+each intent before invoking the sink. Each acknowledged UID is synchronized
+before the next create. Only the complete receipt may enter the operational
+checks. Reopen the same file and scope after interruption. Cleanup seals
+startup and rechecks every confirmed identity in reverse order. A successful
+removal callback must confirm absence after UID-preconditioned deletion. An
+outstanding intent without an acknowledged UID stays unresolved even when a
+same-named object appears. Missing evidence cannot authorize removal.
+
+The initial focused run failed to collect the absent journal. In an isolated
+copy, dropping UID writes prevented the next create, bypassing UID comparison
+removed a replacement and inferring a lost response from a lookup caused an
+extra removal. Each mutation failed its targeted test. The intact candidate
+passed 42 focused tests, including the pinned source witness, all four startup
+prefixes, interrupted deletion and the wheel boundary. See
+`/tmp/87-partial-mut.out` and `/tmp/87-partial-green.out`. Ruff, ty, Pylint,
+DF12 lint and Nose passed. With the pinned archive in `SOURCE`, run
+
+```sh
+.venv/bin/pytest -q --tb=line tests/episodic_postgres_source.py tests/test_episodic*.py \
+  tests/test_public_fixture_exclusion.py tests/test_package_boundaries.py::test_installed_boundaries
+```
+
+The pinned original migration chain rolled back at `20261010_000013` because
+asyncpg returned the catalogue constraint type as bytes and the validator
+expected text. The separate `9692aaa32c73a0974ddef17e5ec81743c1496816`
+candidate cast the field to text and reached `20261123_000019` twice. This does
+not satisfy the original-chain requirement. The live authenticated driver, real
+operation and teardown remain open. No cluster was contacted.

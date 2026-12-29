@@ -8,12 +8,14 @@ import hashlib
 import importlib.util
 import os
 import urllib.parse
+import uuid
 from pathlib import Path
 
 import pytest
 import yaml
 
 from tests.episodic_bootstrap import FACTS, Preview, bootstrap
+from tests.episodic_startup import Claim, Scope, Startup
 
 
 def _private_check(payload: bytes) -> bool:
@@ -45,7 +47,7 @@ def _private_check(payload: bytes) -> bool:
     ))
 
 
-def test_pinned_bootstrap() -> None:
+def test_pinned_bootstrap(tmp_path: Path) -> None:
     """Exercise the locked consumer renderers without a cluster or file sink."""
     source = Path(os.environ["SOURCE"]) / "scripts/local_k8s/manifests.py"
     if hashlib.sha256(source.read_bytes()).hexdigest() != FACTS["manifest_sha256"]:
@@ -55,11 +57,21 @@ def test_pinned_bootstrap() -> None:
         pytest.fail("Missing renderer")
     consumer = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(consumer)
-    checks: list[bool] = []
+    scope = Scope("cluster", "ns-uid", f"extraction-{uuid.uuid4().hex}")
+    run = Startup(tmp_path / "receipt.db", scope)
+    documents: list[bytes] = []
 
-    def inspect(payload: bytes) -> None:
-        """Retain a boolean receipt for the private input only."""
-        checks.append(_private_check(payload))
+    def inspect(payload: bytes) -> Claim:
+        """Acknowledge one object without persisting its manifest.
+
+        Returns
+        -------
+        Claim
+            Synthetic response scoped to this source witness.
+        """
+        documents.append(payload)
+        kind = yaml.safe_load(payload)["kind"]
+        return Claim(scope, kind, f"uid-{kind}")
 
     def wrong_image(preview: Preview) -> str:
         """Change only the container image.
@@ -76,14 +88,15 @@ def test_pinned_bootstrap() -> None:
     accepted = False
     rejected = False
     try:
-        namespace = bootstrap(
-            consumer.local_postgres_manifest, consumer.secret_manifest, inspect
+        receipt = bootstrap(
+            consumer.local_postgres_manifest, consumer.secret_manifest, run, inspect
         )
-        accepted = namespace.startswith("extraction-")
-        bootstrap(wrong_image, consumer.secret_manifest, inspect)
+        accepted = receipt.complete() and _private_check(b"---\n".join(documents))
+        documents.clear()
+        bootstrap(wrong_image, consumer.secret_manifest, run, inspect)
     except ValueError as error:
         rejected = str(error) == "Unexpected Episodic bootstrap"
     except KeyError, TypeError, IndexError, AttributeError, yaml.YAMLError:
         pytest.fail("Invalid private bootstrap", pytrace=False)
-    if not all((accepted, rejected, checks == [True])):
+    if not all((accepted, rejected, not documents)):
         pytest.fail("Invalid material or unexpected delivery", pytrace=False)
