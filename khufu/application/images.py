@@ -55,20 +55,18 @@ def _dispatch(
     with store.transaction():
         record_change(store, job, reserved.intent(step))
         store.save_image(job, step, reserved)
-    pending = dc.replace(reserved, phase=Phase.DISPATCHING)
+    pending = reserved.advance(Phase.DISPATCHING)
     with store.transaction():
         store.save_image(job, step, pending)
-    exit_code = None
     try:
         identity = frozen.build()
     except BuildFailedError as error:
-        identity = None
-        exit_code = error.exit_code
-    phase = Phase.SUCCEEDED if identity is not None else Phase.FAILED
-    completed = dc.replace(pending, phase=phase, identity=identity, exit_code=exit_code)
+        completed = pending.advance(Phase.FAILED, exit_code=error.exit_code)
+    else:
+        completed = pending.advance(Phase.SUCCEEDED, identity=identity)
     outcome = completed.observation(step)
     if outcome is not None:
         with store.transaction():
             record_change(store, job, outcome)
             store.save_image(job, step, completed)
-    return identity
+    return completed.identity

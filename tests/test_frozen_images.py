@@ -1,7 +1,6 @@
 """Verify the frozen input set, build identity and interruption boundaries."""
 
 import dataclasses as dc
-import os
 import typing as typ
 from concurrent.futures import ThreadPoolExecutor
 from unittest import mock
@@ -384,12 +383,12 @@ def test_remote_build(
 ) -> None:
     """An inherited connection override cannot redirect either Podman command."""
     build = freeze(source, tmp_path, PARAMS)
-    monkeypatch.setattr(os, "geteuid", lambda: 0 if setting == "root" else 1000)
-    for name in ("CONTAINER_HOST", "CONTAINER_CONNECTION"):
-        monkeypatch.delenv(name, raising=False)
-    if setting != "root":
-        monkeypatch.setenv(setting, "remote")
+    process = mock.Mock(environ={setting: "remote"})
+    process.geteuid.return_value = 0 if setting == "root" else 1000
+    monkeypatch.setattr(commands, "os", process)
+    identity = tmp_path / "iid"
+    identity.write_bytes(b"a" * 64)
     with pytest.raises(ValueError, match="Local rootless Podman required"):
-        commands.image_build(build.plan, build.stage)
+        build.build()
     with pytest.raises(ValueError, match="Local rootless Podman required"):
-        commands.inspect_image(build.plan)
+        commands.verify_identity(build.plan, identity)

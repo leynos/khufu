@@ -515,3 +515,50 @@ copies. No source ledger was modified.
 Both successful builds rendered the exact tag and `Never` in the consumer
 chart. Both passed the installed controlled node checks and refused missing
 inventory. The prior live acceptance limitations remain.
+
+### Review 8128034792 and updated predecessor
+
+Nine negative controls initially accepted a missing filesystem declaration or
+layers whose descriptors were internally consistent but contradicted the built
+config. The repaired decoder compares the ordered uncompressed layer digests
+with `rootfs.diff_ids` using strict cardinality. Plain tar reuses its verified
+blob digest. Gzip is read in chunks. Reordered, shortened, extended,
+substituted, truncated and unsupported inputs now fail. Two simultaneous
+reservations for the same source also proved distinct paths and receipts.
+Cleaning up the second left the first file intact.
+
+At recheck both predecessors were open drafts without a review decision. PR 77
+at `a587dc6383efc86403be3039caa5758750542a59` on
+`1722f328ac1cb7ed7df007c45c89be30fa0c9dd0` had an empty check rollup. PR 81 at
+`1837a0d3a49609226b1892030b849b48d0ab99d7` on
+`86a7de09f8c7ccfafe310378736beba74f182516` passed `act-validation` and
+`lint-test`. Merging the PR 77 revision above exposed a stale test declaration
+and a missing local process check. The fixture uses the shared declaration
+helpers. The adapter now requires local rootless execution immediately before
+each of the three effects. A remote selector reached the mocked invocation
+before repair and now prevents every call.
+
+Repeat the preceding focused command with `tests/test_image_recovery.py`
+included. All 178 tests passed. Repeating the installed commands with private
+copies of the `d911d80` parent ledgers used the new read-only ledger interface
+and replayed the nonce via the reservation allocator. All 79 package files
+matched the checkout, isolated installation and wheel. Package tree
+`f0541bc8f01c52c9e722c81273648c8b8d5a79b0` produced wheel SHA-256
+`ad0954393525bd2bea5fed1eed34542049e8fe8b9dd0676ad8323279e5d56664`.
+
+The lock, consumer revisions, fingerprints and Episodic config and archive
+manifest above were unchanged. Episodic nonce
+`ba455a468053442d81090bb68e71d191` yielded normal and cancelled export digests
+`c430f9bb55082c318649916aa4f638b8bf7779e9fad1ad2291e9d5b5f241db77` and
+`d224808efc2fbc550e4476bd83fc81a369997bb903bd0348663fe18d2a782bbf`. Both
+verified the actual compressed layers and removed the private archive (device
+2306, inode 10621111 in separate lifetimes). The replay stage and temporary tag
+were absent afterwards, with the retained reference unchanged.
+
+Pristine Ghillie nonce `b3dbb6983e604b9da7e9591ae2f3c006` failed closed.
+Corrected Ghillie nonce `2328ebe23e7249819f69ceba6d22171b` used config
+`sha256:b96e720bb8642b489fbaf3798a4c0413a9ddfb45fd925ef057085daec8446357` and
+the parent manifest `87e3c9c6` for controlled observations only. Both charts
+rendered the exact successful tags with `Never`. Runtime inventory and Pod
+status command adapters, authenticated dispatch through scheduling drift,
+durable cleanup recovery and live acceptance remain outstanding.

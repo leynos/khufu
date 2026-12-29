@@ -29,6 +29,7 @@ async def inspect(plan: ImagePlan, expected: str) -> None:
         A failed lookup or changed image cannot authorize export.
     """
     async with asyncio.timeout(30):
+        images.require_local()
         result = await images.inspect_image(plan).run()
     local = (result.stdout or "").strip().removeprefix("sha256:")
     if result.exit_code != 0 or "sha256:" + local != expected:
@@ -56,6 +57,7 @@ async def save(plan: ImagePlan, path: Path) -> None:
         plan.name,
     )
     async with asyncio.timeout(300):
+        images.require_local()
         result = await command.run(capture=False)
     if result.exit_code != 0:
         msg = "Image export failed"
@@ -95,5 +97,6 @@ async def load(plan: ImagePlan, path: Path, cluster: str, node: Node) -> bool:
     )
     context = cuprum.ExecutionContext(env={"KIND_EXPERIMENTAL_PROVIDER": "podman"})
     async with asyncio.timeout(120):
+        images.require_local()
         result = await command.run(context=context, capture=False)
     return result.exit_code == 0
