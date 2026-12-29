@@ -13,6 +13,7 @@ from cmd_mox import CmdMox
 
 from khufu.adapters.commands import ClusterTarget
 from khufu.adapters.commands.chart import Preview, render
+from khufu.adapters.commands.chart_manifest import Projection, verify_manifest
 from khufu.domain.contract import Chart
 from khufu.domain.ledger import Digest
 from khufu.domain.releases import BindingError
@@ -48,6 +49,7 @@ def preview(tmp_path: Path) -> Preview:
         "app-local",
         imports,
         imports.nodes,
+        Projection("DATABASE_URL", "database-url"),
     )
 
 
@@ -56,6 +58,7 @@ def test_render(
     preview: Preview, status: int, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Capture a real shim invocation and verify temporary file lifetime."""
+    manifest = _manifest(preview)
     canary = secrets.token_hex(32)
     paths: list[Path] = []
     values: list[dict[str, object]] = []
@@ -72,7 +75,7 @@ def test_render(
         paths.append(path)
         if stat.S_IMODE(path.stat().st_mode) == 0o600:
             values.append(json.loads(path.read_text(encoding="utf-8")))
-        return "manifest", canary, status
+        return manifest, canary, status
 
     expected = (
         "template",
@@ -106,7 +109,7 @@ def test_render(
             assert canary not in str(error.value), "Child output escaped"
         else:
             actual = asyncio.run(render(preview))
-            assert actual == Digest.of(b"manifest"), "Wrong render"
+            assert actual == Digest.of(manifest.encode()), "Wrong render"
     (path,) = paths
     (call,) = helm.invocations
     assert tuple(call.args) == (*expected, str(path)), "Incorrect Helm arguments"
@@ -145,3 +148,97 @@ def test_empty_manifest(preview: Preview) -> None:
         mox.replay()
         with pytest.raises(BindingError, match="Chart rendering failed"):
             asyncio.run(render(preview))
+
+
+def _manifest(request: Preview) -> str:
+    """Produce a single application Deployment.
+
+    Returns
+    -------
+    str
+        Direct or whole-Secret input for controlled render checks.
+    """
+    app = {
+        "name": "app",
+        "image": request.imports.export.name,
+        "imagePullPolicy": "Never",
+    }
+    reference = {"name": request.reference}
+    binding: dict[str, object]
+    if request.projection.key is None:
+        binding = {"envFrom": [{"secretRef": reference}]}
+    else:
+        source = {**reference, "key": "database-url", "optional": False}
+        binding = {
+            "env": [{"name": "DATABASE_URL", "valueFrom": {"secretKeyRef": source}}]
+        }
+    template = {"spec": {"containers": [{**app, **binding}]}}
+    return json.dumps({
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "spec": {"template": template},
+    })
+
+
+@pytest.mark.parametrize("nested", [False, True], ids=["episodic", "ghillie"])
+@pytest.mark.parametrize(
+    "fault", ["image", "policy", "reference", "shape", "duplicate", "optional"]
+)
+def test_ignored_values(preview: Preview, fault: str, *, nested: bool) -> None:
+    """A successful Helm exit must not certify ignored or shadowed overrides."""
+    if nested:
+        path = "secrets.existingSecretName"
+        fields = dc.replace(_FIELDS, application_secret=path)
+        preview = dc.replace(
+            preview,
+            chart=dc.replace(preview.chart, bindings=fields),
+            projection=Projection("GHILLIE_DATABASE_URL", None),
+        )
+    valid = _manifest(preview)
+    image = preview.imports.export.name
+    verify_manifest(valid, image, preview.reference, preview.projection)
+    mutations = {
+        "image": valid.replace(image, "other:local"),
+        "policy": valid.replace("Never", "Always"),
+        "reference": valid.replace(preview.reference, "another"),
+        "shape": valid.replace("secretRef", "configMapRef")
+        if nested
+        else valid.replace("database-url", "wrong"),
+        "optional": valid.replace('"secretRef": {', '"secretRef": {"optional": true,')
+        if nested
+        else valid.replace('"optional": false', '"optional": true'),
+        "duplicate": valid + "\n---\n" + valid,
+    }
+    with CmdMox() as mox:
+        mox.mock("helm").returns(stdout=mutations[fault])
+        mox.replay()
+        with pytest.raises(BindingError, match="Rendered workload refused"):
+            asyncio.run(render(preview))
+
+
+@pytest.mark.parametrize(
+    "text", ["bad: [", "a: &a {}\nb: *a", "kind: one\nkind: two", "[" * 100]
+)
+def test_bad_render(preview: Preview, text: str) -> None:
+    """Malformed or ambiguous inputs yield a fixed public refusal."""
+    with pytest.raises(BindingError, match="Rendered workload refused") as error:
+        verify_manifest(
+            text, preview.imports.export.name, preview.reference, preview.projection
+        )
+    assert error.value.__context__ is None, "Parser diagnostic retained"
+
+
+@pytest.mark.parametrize(
+    "extra",
+    ['"kind":"Service",', '"bad": &name 1, "other": *name,', '"tagged": !!str value,'],
+)
+def test_ambiguous_render(preview: Preview, extra: str) -> None:
+    """Reject ambiguous YAML even if the remaining Deployment would pass."""
+    candidate = "{" + extra + _manifest(preview)[1:]
+    with pytest.raises(BindingError, match="Rendered workload refused"):
+        verify_manifest(
+            candidate,
+            preview.imports.export.name,
+            preview.reference,
+            preview.projection,
+        )

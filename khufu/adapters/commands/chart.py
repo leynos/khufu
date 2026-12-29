@@ -16,6 +16,7 @@ import typing as typ
 import cuprum
 
 from khufu.adapters.commands import _check_release, _helm
+from khufu.adapters.commands.chart_manifest import verify_manifest
 from khufu.adapters.contract import Checkout
 from khufu.domain.ledger import Digest
 from khufu.domain.releases import BindingError, overrides, permits
@@ -24,6 +25,7 @@ if typ.TYPE_CHECKING:
     from pathlib import Path
 
     from khufu.adapters.commands import ClusterTarget
+    from khufu.adapters.commands.chart_manifest import Projection
     from khufu.domain.contract import Chart
     from khufu.domain.image_identity import Imports
     from khufu.domain.image_nodes import Node
@@ -44,6 +46,7 @@ class Preview:
     reference: str
     imports: Imports
     current: tuple[Node, ...]
+    projection: Projection
 
 
 def _values_path(path: str) -> str:
@@ -127,4 +130,7 @@ async def render(request: Preview) -> Digest:
     if result.exit_code != 0 or not manifest.strip():
         msg = "Chart rendering failed"
         raise BindingError(msg)
+    verify_manifest(
+        manifest, request.imports.export.name, request.reference, request.projection
+    )
     return Digest.of(manifest.encode())

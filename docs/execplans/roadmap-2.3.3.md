@@ -411,3 +411,42 @@ explicit private path was absent for the client-only probe. The archive, nodes
 and ownership observations remained controlled. No cluster resources were
 created. M2 mutation ordering, M3–M5, production target authentication, durable
 owner recovery and live acceptance remain open.
+
+### Render inspection after assessment 8174289938
+
+PR #85 at `c4c69d85ce8f8484175fcfac9788e44889bf0b8e` passed hosted Act
+validation 52448235297 and lint-test 52448235251. Integrated PR #83 at
+`b98fd1263fb8d3d7037049408491a8f0dcc986c6`. The repaired code and tests before
+this documentation update formed tree
+`8437fc33952411e845b279b791f81bc2a2ac9b52`. The PyYAML 6.0.3 pin moved from
+development to runtime dependencies, matching the private client work. The
+manifest adapter uses bounded safe parsing and requires a single application
+container with the imported name, pull policy and caller-supplied Secret
+projection. It publishes only a fixed refusal or the digest.
+
+The following focused checks passed 140 tests. Ruff, ty, Pylint, DF12 lint and
+Nose also passed.
+
+```sh
+.venv/bin/pytest -q --tb=line tests/test_helm_deployment.py tests/test_chart_bindings.py \
+  tests/test_release_ownership.py tests/test_runtime_wheels.py tests/test_import_boundaries.py
+```
+
+Built with `uv build --offline --wheel`, installed in a fresh directory using
+`uv pip install --offline --no-deps --target`, and verified the loaded module
+location with CPython 3.14 in isolated mode using locked dependencies. Wheel
+SHA-256 was `5aaace1fc96210f2b5e1d3d78203ecef122325bf365d8e0800b88e8b6bba8874`.
+The leased `85-preview.tog0AnBf/final.py` witness used the real charts and
+overlays at the two revisions above and controlled `_imports()` test image
+evidence. The local-name renders produced these SHA-256 digests.
+
+- Episodic `863630316e102a7a69efca331a99cfef9313bdeb748852206891d0a3d66f9df6`.
+- Ghillie `1e6ec642c6a070b755f891a0a3c3eadd38a16e87fb9ca1bfe7282fe251171705`.
+
+The first ignored Secret override still matched the overlay default. Repeated
+both successful renders with `nondefault-probe` and independently redirected
+the tag and Secret overrides to an unused path. Each of the four commands
+reached the manifest refusal. See `/tmp/85-consumer-final.out` and
+`/tmp/85-focus2.out`. No cluster was contacted. The preview does not authorize
+an upgrade. M2 ordering, live observation and compatibility checks, durable
+ownership and M3–M5 acceptance remain outstanding.

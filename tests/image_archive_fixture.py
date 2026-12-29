@@ -1,12 +1,26 @@
 """Build a miniature OCI layout without depending on the production decoder."""
 
+import gzip
 import hashlib
 import io
 import json
 import tarfile
+from itertools import starmap
+
+type Layer = tuple[bytes, str]
+LAYERS: tuple[Layer, ...] = (
+    (b"overlay", "layer.v1.tar"),
+    (gzip.compress(b"upper", mtime=0), "layer.v1.tar+gzip"),
+)
 
 
-def image_tar(name: str, *, variant: str | None = None) -> tuple[bytes, str]:
+def image_tar(
+    name: str,
+    *,
+    variant: str | None = None,
+    layers: tuple[Layer, ...] = LAYERS,
+    rootfs: bool = True,
+) -> tuple[bytes, str]:
     """Encode the single-image layout independently of the decoder.
 
     Returns
@@ -32,16 +46,23 @@ def image_tar(name: str, *, variant: str | None = None) -> tuple[bytes, str]:
             "size": len(content),
         }
 
-    platform = {"os": "linux", "architecture": "amd64"}
+    platform: dict[str, object] = {"os": "linux", "architecture": "amd64"}
     if variant:
         platform["variant"] = variant
+    if rootfs:
+        platform["rootfs"] = {
+            "type": "layers",
+            "diff_ids": [
+                "sha256:" + hashlib.sha256(data).hexdigest()
+                for data in (b"overlay", b"upper")
+            ],
+        }
     config = blob(json.dumps(platform).encode(), "config.v1+json")
-    layer = blob(b"overlay", "layer.v1.tar")
     body = {
         "schemaVersion": 2,
         "mediaType": "application/vnd.oci.image.manifest.v1+json",
         "config": config,
-        "layers": [layer],
+        "layers": list(starmap(blob, layers)),
     }
     manifest = blob(json.dumps(body).encode(), "manifest.v1+json")
     manifest["annotations"] = {"org.opencontainers.image.ref.name": name}
