@@ -1070,3 +1070,21 @@ After sharing the invocation setup, all nine local gates passed at `4baf8c6e`
 with 1,140 tests and ten snapshots. The formatter updated this plan. The
 discovery service and CLI classification change still require hosted review and
 qualification against the landed parents.
+
+### Review 5082538212. Terminal application listing
+
+At `ebbe34e` the default terminal summary omits the selected applications. Use
+the shared page formatter callback after selection. Render only the IDs on the
+selected page, a usable continuation when present and an explicit empty result.
+Keep discovery, revision binding, JSON and non-terminal behaviour unchanged. No
+new command, prompt or terminal dependency is needed.
+
+Against `5187598` allow 60 additional production lines, 160 additional test
+lines, two additional files and 190 total guide lines. Run
+`uv run --locked pytest -q tests/test_app_terminal.py` before and after.
+Exercise a real pseudo-terminal including a first page, its cursor replay, the
+final page and no records. Check absence of off-page IDs, then compare machine
+output and redirected output. Remove the callback in an export and require
+failure on the visible records. Run all nine gates and both hosted checks. If
+pagination or machine output changes, revert the callback and withhold the
+increment.
