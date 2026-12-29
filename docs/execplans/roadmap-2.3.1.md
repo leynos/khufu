@@ -1842,3 +1842,25 @@ unverified data. Repeat installed controls after integration. The existing user
 upgrade instructions apply to these unreleased schema changes. There is no
 published previous Khufu release or ratified next release number for a
 release-to-release migration guide.
+
+### EP-M1 nonterminal observation control
+
+On `59aa961` the real resume service read an interrupted reservation and passed
+that receipt to the image observer exactly once. Advancing it from reserved to
+dispatching is legal but supplies no terminal observation. Resume raised
+`TransitionError` without calling the outcome writer. A fresh read-only
+connection found the original reservation, the same pending intent and no
+outcome.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_image_recovery.py tests/test_image_receipts.py tests/test_job_recovery.py
+.venv/bin/python -m pytest -q tests/test_image_recovery.py -k requires_terminal_image --tb=short
+```
+
+All 118 focused cases passed. In a disposable checkout, remove only the
+`not outcome` guard from `job_controls._confirmed` and repeat the second
+command. The writer spy rejects a late call with the same exception as the
+observer boundary. Its zero-call assertion caught exactly one invocation in the
+altered copy. The test therefore distinguishes an early refusal from an
+accidental downstream failure. Scoped Ruff, ty, Pylint, DF12, Nose and
+CodeScene checks passed. No runtime files changed.
