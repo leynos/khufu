@@ -105,8 +105,8 @@ def _running_job(store: ControlStore, identity: Digest) -> Job:
     return job
 
 
-def _verified(store: ControlStore, owner: Worker) -> Job:
-    """Check the durable attempt, for example _verified(store, worker).
+def verified_job(store: ControlStore, owner: Worker) -> Job:
+    """Check the durable attempt, for example verified_job(store, worker).
 
     Returns
     -------
@@ -149,9 +149,9 @@ def mutation(
     """
     if owner.stop or owner.denied:
         raise TransitionError
-    job = _verified(store, owner)
+    job = verified_job(store, owner)
     with locks.hold(job.environment, timeout):
-        if _verified(store, owner) != job:
+        if verified_job(store, owner) != job:
             raise TransitionError
         yield job
 

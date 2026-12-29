@@ -1,7 +1,7 @@
 # 2.1.3. Verify private kubeconfig and mutation target
 
-Status: M2 selection and controlled command checks are implemented. M1 and
-M3–M5 remain pending, including real dispatch and host qualification.
+Status: M2 selection and the controlled M3 lock boundary are implemented. M1,
+live M3 dispatch, durable refusal recording and M4–M5 remain pending.
 
 This task binds every Kubernetes mutation to the exact fresh rootless kind
 environment recorded by Khufu. Success means a correct target works through an
@@ -424,3 +424,44 @@ and rejected insecure TLS, remote server, executable provider and duplicate
 keys after a successful control. The shared scratch ancestor refused private
 publication, so the temporary fixture used an owner-only directory under sticky
 `/tmp`. The fixture was removed. No client or cluster was contacted.
+
+### M3 controlled worker verification on 29 December 2026
+
+At `dda9fb3`, the shared mutation service was available from PR #82.
+`TargetWorker.dispatch` takes its lock only once. The existing worker entry
+already owns the same lock, so the controlled path runs independently. The
+ledger checks the running job, worker invocation and cancellation before and
+after acquisition. Match the submitted environment to the SHA-256 digest of the
+ASCII creation name, as in the preview fixture. Repeat the durable claim checks
+after each blocking observation. Keep the lock through one controlled command,
+including exceptional exit. An external replacement or cancellation after the
+final check cannot be excluded.
+
+The first focused test could not import the absent worker. Run these checks
+from the repository root in the locked environment.
+
+```sh
+.venv/bin/pytest -q tests/test_target_verification*.py tests/test_target_worker.py \
+  tests/test_environment_mutation_lock.py tests/test_job_controls.py \
+  tests/test_private_kubeconfig.py tests/test_client_document.py tests/test_bootstrap.py --tb=short
+```
+
+All 156 cases passed. In an isolated copy all nine new cases passed intact.
+Removing the lock failed the exclusion and contention cases. Omitting the job
+environment comparison allowed a foreign observation. Removing the claim
+recheck let cancellation during either sample pass through. In an independent
+process probe a fresh interpreter tried the same environment lock with zero
+timeout during each read and during the effect. All three attempts reported
+contention and the caller reacquired the lock afterwards. The refusal cases
+compared the entire SQLite dump before and after the guarded operation. Focused
+Ruff, ty, Pylint, DF12 lint, Nose and CodeScene checks passed.
+
+A durable refusal remains blocked. The ledger records step intent and outcome.
+A target mismatch occurs before either event. Recording a failed effect would
+invent an attempt, and a generic failed job cannot preserve the policy
+classification. Add a typed pre-dispatch refusal tied to the admitted job and
+attempt when the ledger contract supports it. Keep the inventory unchanged. No
+schema change, real client operation, public wiring or host qualification is
+included. A qualified creation receipt, live observation and the remaining
+consumer checks are still required. To roll back, revert the controlled entry
+and its tests together. No stored records need conversion.

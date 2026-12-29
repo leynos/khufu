@@ -1423,6 +1423,21 @@ current effective input fingerprint. The domain function
 `khufu.domain.bootstrap.recheck` shares creation checks without manufacturing a
 second claim of initial absence.
 
+For controlled worker checks, use
+`TargetWorker(owner, locks, timeout).dispatch(store, recorded, observe, command)`
+as the sole owner of the mutation window. The worker uses
+`khufu.application.job_controls.mutation` and reuses `verified_job` after each
+observation. A missing claim, a changed invocation or pending cancellation
+raises `TransitionError`. A busy environment raises `LockBusyError`. Keep the
+same ledger directory for the worker and its lock adapter.
+
+The controlled fixture hashes the ASCII creation name with `Digest.of` and
+checks it against the submitted job's environment. This only tests agreement.
+An authenticated creation receipt must establish provenance before live use. Do
+not nest this entry point inside `khufu.worker.main`, which already owns the
+lock. Keep production dispatch disabled until a qualified observer and a
+durable pre-dispatch refusal record are available.
+
 A missing observation or mismatch returns a policy refusal. A classified host
 failure retains its category. Only two matching observations let the caller
 continue. Keep the same backend, client selectors and lock until the single

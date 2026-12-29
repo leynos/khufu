@@ -1,0 +1,155 @@
+"""Check the real lock and worker ledger around controlled target dispatch."""
+
+import dataclasses as dc
+import typing as typ
+from unittest import mock
+
+import pytest
+
+from khufu.adapters.ledger import ledger
+from khufu.adapters.mutation_lock import EnvironmentLocks
+from khufu.application import target as verification
+from khufu.domain.jobs import TransitionError
+from khufu.ports.mutation_lock import LockBusyError
+from khufu.schemas.envelope import Failure
+from tests.rejected_effect import assert_rejected
+from tests.submission_fixture import ENV, snapshot
+from tests.test_job_controls import queued as queued
+from tests.test_job_controls import running as running
+from tests.test_target_verification import _LIVE, _RECORDED
+
+if typ.TYPE_CHECKING:
+    from pathlib import Path
+
+    from khufu.domain.supervision import Worker
+
+
+@pytest.fixture
+def worker(tmp_path: Path, running: Worker) -> verification.TargetWorker:
+    """Bind the existing durable claim to an immediate lock deadline.
+
+    Returns
+    -------
+    verification.TargetWorker
+        The controlled worker for this private ledger.
+    """
+    return verification.TargetWorker(running, EnvironmentLocks(tmp_path), 0)
+
+
+def test_exclusion(tmp_path: Path, worker: verification.TargetWorker) -> None:
+    """An independent descriptor cannot enter at either sample or dispatch."""
+    other = EnvironmentLocks(tmp_path)
+    order = []
+
+    def competing_writer(stage: str) -> None:
+        """Check exclusion via a different open file description."""
+        with pytest.raises(LockBusyError):
+            assert_rejected(other.hold(ENV, 0), "unlocked target")
+        order.append(stage)
+
+    def sample() -> verification.Live:
+        """Read the fixed sample under contention.
+
+        Returns
+        -------
+        verification.Live
+            Controlled authenticated observations.
+        """
+        competing_writer("observe")
+        return _LIVE
+
+    def apply(target: verification.Recorded) -> None:
+        """Check that the admitted operation receives the original identity."""
+        assert target is _RECORDED, "Reconstructed target"
+        competing_writer("apply")
+
+    with ledger(tmp_path) as store:
+        result = worker.dispatch(store, _RECORDED, sample, apply)
+        assert result is None, "Current target refused"
+    with other.hold(ENV, 0):
+        assert order == ["observe", "observe", "apply"], "Wrong effect window"
+
+
+@pytest.mark.parametrize("at", [0, 1])
+def test_locked_drift(
+    tmp_path: Path, worker: verification.TargetWorker, at: int
+) -> None:
+    """Neither sample may drift before a controlled mutation."""
+    before = snapshot(tmp_path)
+    read = mock.Mock(
+        side_effect=[_LIVE] * at + [dc.replace(_LIVE, fingerprint="stale")]
+    )
+    command = mock.Mock()
+    with ledger(tmp_path) as store:
+        result = worker.dispatch(store, _RECORDED, read, command)
+    assert isinstance(result, Failure), "Expected refusal"
+    assert result.exit == 6, "Wrong refusal"
+    command.assert_not_called()
+    assert read.call_count == at + 1, "Continued after mismatch"
+    assert snapshot(tmp_path) == before, "Created an effect record"
+
+
+def test_wrong_environment(tmp_path: Path, worker: verification.TargetWorker) -> None:
+    """A claim for another environment cannot even start a target inspection."""
+    identity = _RECORDED.identity
+    request = dc.replace(identity.request, environment_id="other")
+    wrong = dc.replace(_RECORDED, identity=dc.replace(identity, request=request))
+    never = mock.Mock(side_effect=AssertionError("foreign operation"))
+    with ledger(tmp_path) as store:
+        result = worker.dispatch(store, wrong, never, never)
+    assert isinstance(result, Failure), "Expected refusal"
+    assert result.exit == 6, "Foreign job admitted"
+
+
+@pytest.mark.parametrize("after", [0, 1, 2])
+def test_cancel_before_effect(
+    tmp_path: Path, worker: verification.TargetWorker, after: int
+) -> None:
+    """A cancellation committed during observation must preclude dispatch."""
+    samples = []
+
+    def cancel() -> None:
+        """Commit cancellation through an independent connection."""
+        with ledger(tmp_path) as writer, writer.transaction():
+            writer.request_cancel(worker.owner.attempt.job)
+
+    def observe() -> verification.Live:
+        """Introduce cancellation at the requested sample.
+
+        Returns
+        -------
+        verification.Live
+            Otherwise matching evidence.
+        """
+        samples.append(_LIVE)
+        if len(samples) == after:
+            cancel()
+        return _LIVE
+
+    if not after:
+        cancel()
+    command = mock.Mock()
+    with ledger(tmp_path) as store, pytest.raises(TransitionError):
+        worker.dispatch(store, _RECORDED, observe, command)
+    command.assert_not_called()
+    assert len(samples) == after, "Checked beyond cancellation"
+
+
+def test_contended(tmp_path: Path, worker: verification.TargetWorker) -> None:
+    """A busy environment and a replaced claim each prevent observation."""
+    never = mock.Mock(side_effect=AssertionError("unexpected work"))
+    with ledger(tmp_path) as store:
+        with worker.locks.hold(ENV, 0), pytest.raises(LockBusyError):
+            worker.dispatch(store, _RECORDED, never, never)
+        wrong = dc.replace(worker.owner, invocation="b" * 32)
+        with pytest.raises(TransitionError):
+            dc.replace(worker, owner=wrong).dispatch(store, _RECORDED, never, never)
+
+
+def test_interrupted_effect(tmp_path: Path, worker: verification.TargetWorker) -> None:
+    """Propagate the uncertain outcome and release exclusion without replay."""
+    effect = mock.Mock(side_effect=InterruptedError)
+    with ledger(tmp_path) as store, pytest.raises(InterruptedError):
+        worker.dispatch(store, _RECORDED, lambda: _LIVE, effect)
+    with EnvironmentLocks(tmp_path).hold(ENV, 0):
+        effect.assert_called_once_with(_RECORDED)

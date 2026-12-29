@@ -9,13 +9,19 @@ import dataclasses as dc
 import typing as typ
 from pathlib import PurePosixPath
 
+from khufu.application.job_controls import mutation, verified_job
 from khufu.domain.bootstrap import TargetMismatchError, recheck
+from khufu.domain.jobs import TransitionError
+from khufu.domain.ledger import Digest
 from khufu.schemas.envelope import Exit, Failure
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
     from khufu.domain.bootstrap import Identity, Observation
+    from khufu.domain.supervision import Worker
+    from khufu.ports.mutation_lock import MutationLocks
+    from khufu.ports.supervision import ControlStore
 
 
 @dc.dataclass(frozen=True, slots=True)
@@ -111,3 +117,54 @@ def dispatch(
     if refusal is not None:
         return refusal
     return command(recorded)
+
+
+@dc.dataclass(frozen=True, slots=True)
+class TargetWorker:
+    """Own one controlled verification window outside any existing worker lock."""
+
+    owner: Worker
+    locks: MutationLocks
+    timeout: float
+
+    def dispatch(
+        self,
+        store: ControlStore,
+        recorded: Recorded,
+        observe: cabc.Callable[[], Live | Failure | None],
+        command: cabc.Callable[[Recorded], Failure | None],
+    ) -> Failure | None:
+        """Reserve the job environment for both samples and one controlled effect.
+
+        For example, worker.dispatch(store, recorded, sample, apply) refuses
+        a different environment before reading any client evidence.
+
+        Returns
+        -------
+        Failure | None
+            The target refusal, observer failure or single command result.
+        """
+        with mutation(store, self.locks, self.owner, timeout=self.timeout) as job:
+            name = recorded.identity.request.environment_id
+            if Digest.of(name.encode("ascii")) != job.environment:
+                return _REFUSED
+
+            def sample() -> Live | Failure | None:
+                """Recheck the claim after each independently blocking read.
+
+                Returns
+                -------
+                Live | Failure | None
+                    The original evidence when the worker still owns the job.
+
+                Raises
+                ------
+                TransitionError
+                    When the claim changes or cancellation intervenes.
+                """
+                current = observe()
+                if verified_job(store, self.owner) != job:
+                    raise TransitionError
+                return current
+
+            return dispatch(recorded, sample, command)
