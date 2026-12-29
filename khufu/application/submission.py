@@ -43,6 +43,8 @@ def _reserve(
             return Refusal.IDEMPOTENCY_CONFLICT
         if existing:
             return Receipt(existing[0], created=False)
+        if mode is Mode.FOREGROUND:
+            return Refusal.USER_MANAGER_UNAVAILABLE
         if reread:
             return Refusal.LEDGER_INTEGRITY
         job = store.reserve_submission(request, store.new_job_id(), mode)
@@ -52,7 +54,10 @@ def _reserve(
 
 
 def submit(
-    store: Ledger, request: Request, expected: Manager, observed: Manager | None
+    store: Ledger,
+    request: Request,
+    expected: Manager,
+    observed: Manager | Session | None,
 ) -> Receipt | Refusal:
     """Reserve or replay a job, for example submit(store, request, owner, probe).
 
@@ -63,9 +68,13 @@ def submit(
     """
     if observed is None:
         return Refusal.USER_MANAGER_UNAVAILABLE
-    session = Session(observed.environment, observed.uid, Status.REACHABLE)
+    session = (
+        observed
+        if isinstance(observed, Session)
+        else Session(observed.environment, observed.uid, Status.REACHABLE)
+    )
     mode = session.select(expected, request)
-    if mode is not Mode.SUPERVISED:
+    if mode is None:
         return Refusal.USER_MANAGER_UNAVAILABLE
     try:
         try:

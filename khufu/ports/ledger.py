@@ -60,6 +60,16 @@ class LedgerWriter(typ.Protocol):
 class LedgerReader(typ.Protocol):
     """Observe committed identities independently of the writer."""
 
+    def execution_mode(self, job: Digest) -> Mode | None:
+        """Read ownership, for example store.execution_mode(job).
+
+        Returns
+        -------
+        Mode | None
+            Persisted mode or unresolved legacy ownership.
+        """
+        ...
+
     def lookup[T: Record](self, kind: type[T], *identity: Digest) -> T | None:
         """Read a record by its primary identity.
 
@@ -191,16 +201,6 @@ class Ledger(LedgerReader, LedgerWriter, ImageLedger, typ.Protocol):
         -------
         Digest
             The identity to pass to reserve_submission.
-        """
-        ...
-
-    def execution_mode(self, job: Digest) -> Mode | None:
-        """Read ownership, for example store.execution_mode(job).
-
-        Returns
-        -------
-        Mode | None
-            Persisted mode or unresolved legacy ownership.
         """
         ...
 

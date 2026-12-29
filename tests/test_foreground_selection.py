@@ -113,13 +113,20 @@ def test_mode_rollback(tmp_path: Path) -> None:
         assert snapshot(tmp_path) == before, "Partial reservation"
 
 
-def test_legacy(tmp_path: Path) -> None:
+@pytest.mark.parametrize("with_worker", [False, True])
+def test_legacy(tmp_path: Path, *, with_worker: bool) -> None:
     """Preserve pre-existing queued jobs without guessing ownership."""
+    from khufu.application.supervision import supervise
+    from khufu.domain.supervision import Attempt, Verdict, Worker
+
     with ledger(tmp_path) as store:
         seed(store)
         receipt = submit(store, REQUEST, MANAGER, MANAGER)
         assert isinstance(receipt, Receipt), "Missing initial job"
         job = receipt.job.job
+        if with_worker:
+            with store.transaction():
+                store.save_worker(Worker(Attempt(job), "a" * 32))
         assert store.execution_mode(job) is Mode.SUPERVISED, "Missing supervised mode"
     with contextlib.closing(sqlite3.connect(tmp_path / "ledger.db")) as db:
         db.execute("DROP TABLE execution_modes")
@@ -129,3 +136,42 @@ def test_legacy(tmp_path: Path) -> None:
         assert reopened.find_submission(REQUEST) == (receipt.job, REQUEST.plan), (
             "Migration lost queued job"
         )
+        host = mock.Mock()
+        host.probe.return_value = MANAGER
+        before = snapshot(tmp_path)
+        assert supervise(reopened, host, REQUEST, MANAGER) is Verdict.UNKNOWN, (
+            "Assumed legacy ownership"
+        )
+        host.start.assert_not_called()
+        host.inspect.assert_not_called()
+        assert snapshot(tmp_path) == before, "Legacy replay changed evidence"
+
+
+@pytest.mark.parametrize("mode", list(Mode))
+def test_absent_replay(tmp_path: Path, mode: Mode) -> None:
+    """Return only exact committed identities after confirmed manager loss."""
+    absent = Session(ENV, MANAGER.uid, Status.ABSENT)
+    with ledger(tmp_path) as store:
+        seed(store)
+        assert (
+            submit(store, REQUEST, MANAGER, absent) is Refusal.USER_MANAGER_UNAVAILABLE
+        ), "Fresh request admitted"
+        job = store.new_job_id()
+        with store.transaction():
+            store.reserve_submission(REQUEST, job, mode)
+        before = snapshot(tmp_path)
+        result = submit(store, REQUEST, MANAGER, absent)
+        assert isinstance(result, Receipt), "Replay lost original identity"
+        assert not result.created, "Duplicate dispatch"
+        assert result.job.job == job, "Replay returned a different job"
+        assert store.execution_mode(job) is mode, "Changed original owner"
+        other = dc.replace(REQUEST.plan, plan=Digest.of(b"other"))
+        conflict = submit(store, dc.replace(REQUEST, plan=other), MANAGER, absent)
+        assert conflict is Refusal.IDEMPOTENCY_CONFLICT, "Lost scoped conflict"
+        for unsafe in (
+            dc.replace(absent, uid=0),
+            dc.replace(absent, status=Status.UNKNOWN),
+        ):
+            denied = submit(store, REQUEST, MANAGER, unsafe)
+            assert denied is Refusal.USER_MANAGER_UNAVAILABLE, "Unverified replay"
+        assert snapshot(tmp_path) == before, "Replay changed durable state"

@@ -29,9 +29,8 @@ if typ.TYPE_CHECKING:
     import collections.abc as cabc
     from pathlib import Path
 
+    from khufu.domain import submission
     from khufu.domain.jobs import Change
-    from khufu.domain.ledger import Digest
-    from khufu.domain.submission import Mode, Request
 
 
 def _busy(error: Exception) -> bool:
@@ -84,7 +83,9 @@ class _Store(SQLiteReader, ImageRecords, Ledger):
     """Provide write capability only on a writer connection."""
 
     @_writing()
-    def record(self, job: Digest, change: Change, event: Digest | None) -> None:
+    def record(
+        self, job: model.Digest, change: Change, event: model.Digest | None
+    ) -> None:
         """Append a typed change to an open writer transaction."""
         job_history.record(self._db, job, change, event)
 
@@ -110,7 +111,9 @@ class _Store(SQLiteReader, ImageRecords, Ledger):
                 with _writing(migration=migration):
                     self._db.rollback()
 
-    def find_submission(self, request: Request) -> tuple[model.Job, model.Plan] | None:
+    def find_submission(
+        self, request: submission.Request
+    ) -> tuple[model.Job, model.Plan] | None:
         """Resolve the scoped mapping through its own job and frozen plan.
 
         Returns
@@ -137,19 +140,19 @@ class _Store(SQLiteReader, ImageRecords, Ledger):
         return job, plan
 
     @staticmethod
-    def new_job_id() -> Digest:
+    def new_job_id() -> model.Digest:
         """Allocate a fresh identity, for example store.new_job_id().
 
         Returns
         -------
-        Digest
+        model.Digest
             Independent job identity without caller-controlled components.
         """
         return model.Digest.of(secrets.token_bytes(32))
 
     @_writing()
     def reserve_submission(
-        self, request: Request, identity: Digest, mode: Mode
+        self, request: submission.Request, identity: model.Digest, mode: submission.Mode
     ) -> model.Job | None:
         """Store job, key and execution mode under the caller's writer lock.
 
@@ -196,7 +199,10 @@ class _Store(SQLiteReader, ImageRecords, Ledger):
             " ".join(("INSERT INTO", table.name, f"VALUES ({placeholders})")), values
         )
 
-    def worker(self, job: Digest) -> Worker | None:
+        if isinstance(record, model.Job):
+            control_records.register(self._db, record)
+
+    def worker(self, job: model.Digest) -> Worker | None:
         """Read the newest attempt, for example store.worker(job).
 
         Returns
@@ -217,11 +223,15 @@ class _Store(SQLiteReader, ImageRecords, Ledger):
         stop = Stop(result, status, event) if finalized else None
         return Worker(Attempt(job, number), identity, stop, denied=bool(denied))
 
-    def request_cancel(self, job: Digest) -> None:
+    def request_cancel(self, job: model.Digest) -> None:
         """Record cancellation, for example store.request_cancel(job)."""
         control_records.request_cancel(self._db, job)
 
-    def discard(self, job: Digest) -> None:
+    def clear_cancel(self, job: model.Digest) -> None:
+        """Clear a pending request, for example store.clear_cancel(job)."""
+        control_records.clear_cancel(self._db, job)
+
+    def discard(self, job: model.Digest) -> None:
         """Prune selected job detail, for example store.discard(done)."""
         control_records.discard(self._db, job)
 
@@ -286,12 +296,7 @@ def _configure(db: sqlite3.Connection, store: _Store) -> None:
 
 @contextlib.contextmanager
 def _opening() -> cabc.Generator[None]:
-    """Translate only setup failures before control passes to the caller.
-
-    Yields
-    ------
-    None
-        A bounded adapter-owned operation.
+    """Translate setup failures before yielding control to the caller.
 
     Raises
     ------

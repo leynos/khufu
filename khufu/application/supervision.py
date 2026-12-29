@@ -160,7 +160,7 @@ def supervise(
     if isinstance(receipt, Refusal):
         return receipt
     job = receipt.job.job
-    if store.execution_mode(job) is Mode.FOREGROUND:
+    if store.execution_mode(job) is not Mode.SUPERVISED:
         return Verdict.UNKNOWN
     attempt = Attempt(job)
     reply = _start_new(store, host, attempt) if receipt.created else Start.UNCERTAIN

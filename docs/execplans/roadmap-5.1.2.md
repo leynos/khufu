@@ -471,10 +471,12 @@ user records.
   2.2.5 before mutations and separate owner loss from observer interruption.
 - [x] Reviewed the verified predecessor runtime and incorporated independent
   design review before the planning checkpoint.
-- [x] 2026-12-27 16:12 UTC. EP-M1 implemented and verified with focused
+- [x] 2026-12-27 16:12 UTC. EP-M1 storage and selection verified with focused
   tests and managed witness. The gate receipts follow below.
 - [x] Record the gates for `dc67787` and integrate `a587dc6` locally.
-- [ ] Repeat full gates and hosted checks after integration.
+- [x] Record full gates and hosted checks on `f67c4b4`.
+- [x] Verify explicit session replay and integrate `ada2a94` locally.
+- [ ] Repeat gates and qualify manager-change replay through the live path.
 - [ ] EP-M2. Verify loss and report semantics.
 - [ ] EP-M3. Qualify real sessions and the integrated report.
 
@@ -648,3 +650,48 @@ PR 82 controls at `e81c33a365ec3f5c7216be62c117928d68c629a6` are absent from
 both parents. Repeat migration checks after they land. EP-M3 still requires a
 real manager-absent host, the managed control and integrated consumer and
 report evidence.
+
+### Assessment 8174908898 and version 5 controls
+
+Head `f67c4b4cef9300110d16ac484d702c11894b21fb` passed the nine local gates
+with 1,286 tests and eight snapshots, plus 88 installed checks.
+[CI](https://github.com/leynos/khufu/actions/runs/52452339756) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52452340209)
+passed. The review withdrew the four image findings on that revision.
+
+Integrated `ada2a949679e037c3bcd1d8ffb6d0fec2a49ab0c` from PR 77, including the
+PR 82 controls. Validate only the version 5 table and indexes against the
+stored schema. Execute the additional population statement only during
+migration from earlier versions. Keep version 6 image receipts and version 7
+modes. Drop the mode table when constructing the version 4 jobs fixture.
+
+Before the repair, passing a session directly to the manager-only interface
+could be mistaken for reachability. Legacy replay also reached inspection. The
+typed submission path now accepts an explicit session. Confirmed absence with
+matching local identity permits exact replay or a conflict without authorizing
+a new job. Missing and unsafe evidence still refuses admission. A replay
+retains the committed ID and mode. Competing callers now verify one supervised
+mode row for the winning job. The read-only port declares the mode query.
+Without a persisted mode, even a worker receipt cannot establish the original
+execution policy. The supervisor returns uncertainty without inspection,
+dispatch or mutation.
+
+The focused ledger, migration, job and image tests passed 102 cases. Nose
+detected duplicate type imports. Reusing the existing ledger model namespace
+resolved the finding. Tree `2a9357f792d1e10d165f5934e6b25fb6301899bf` produced
+wheel SHA-256
+`49df0c3493cc2d81c8b24fabe19a17f6e088492b735e2b85a4c3e1164915bd4e`. The
+preceding isolated procedure passed 91 tests. Use the separate runtime-only
+installation from the 2.2.5 plan for the jobs witness because the development
+environment already contains a tests package.
+
+The same wheel passed the installed version 4 upgrade, all five published jobs
+examples and the lock contention control. Observer exits 9 and 130 left
+invocation `e3f43cf4b8674503b44e7dd24085390e` active. The worker succeeded and
+was collected. The focused foreground and submission race run passed 25 tests.
+The change uses 478 net Python lines against `ada2a94`.
+
+Foreground execution remains disabled. The detached probe does not convey
+confirmed absence. Live replay across manager changes, foreground lifetime
+ownership, process death, cancellation, report and consumer qualification
+remain outstanding under EP-M2 and EP-M3. Repeat gates on this integration.

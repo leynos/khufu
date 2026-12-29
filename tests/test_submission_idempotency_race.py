@@ -76,6 +76,8 @@ def test_writers(tmp_path: Path, second: str) -> None:
             assert db.execute("SELECT job FROM idempotency").fetchall() == [(job,)], (
                 "Extra key or orphan"
             )
+            modes = db.execute("SELECT job,mode FROM execution_modes").fetchall()
+            assert modes == [(job, 1)], "Winner missing unique supervised mode"
         winner = outputs.index("created " + job.hex())
         assert plan == Digest.of(variants[winner].encode()).value, "Winner plan changed"
         loser = (
