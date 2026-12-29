@@ -300,13 +300,20 @@ def _bind_resume(store: ControlStore, expected: Job, key: Digest) -> None:
         raise ValueError(message)
 
 
+def fail_start(store: WorkerStore, current: svc.Worker, run: Run) -> None:
+    """Commit a definite start failure through the legal queued transitions."""
+    if run.state is not State.QUEUED:
+        return
+    for target in (State.INTERRUPTED, State.RECONCILING, State.FAILED):
+        run = transition(run, target)
+        store.record(current.attempt.job, target, None)
+
+
 def interrupt(store: WorkerStore, current: svc.Worker, run: Run) -> None:
     """Preserve unresolved effects, for example interrupt(db, owner, run)."""
     job = current.attempt.job
     if current.denied and run.state is State.QUEUED:
-        for target in (State.INTERRUPTED, State.RECONCILING, State.FAILED):
-            run = transition(run, target)
-            store.record(job, target, None)
+        fail_start(store, current, run)
         return
     if run.state not in {State.QUEUED, State.RUNNING}:
         return
