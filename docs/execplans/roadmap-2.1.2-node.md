@@ -1,6 +1,7 @@
 # Inspect the exact created node and its image (2.1.2)
 
-Status: Approved for implementation after review.
+Status: Installed inspection and local and hosted checks passed on `7c43cf6`.
+Live acceptance and qualification after the parent lands remain open.
 
 ## Purpose and context
 
@@ -72,7 +73,7 @@ the independent measurement tool into Khufu.
   Verify a replacement between reads cannot be mistaken for the original.
   Remove identity and membership checks separately and require the
   corresponding assertions to fail.
-- [ ] Verify installed module bytes in an isolated locked CPython 3.14
+- [x] Verify installed module bytes in an isolated locked CPython 3.14
   environment. Repeat the focused cases there and exercise the real local
   adapter with a dedicated disposable stopped container, preserving the
   distinction from a running authorized node. Record candidate, image,
@@ -174,3 +175,29 @@ another inspection raised `TargetMismatchError` without an image read. The CID
 file had already gone. Teardown verified absence. The receipt digest is
 `4c961191cbc8d79e2cca1eaa9201eff25f21f795cda5ebdcedade495a1d29f72`. This
 controlled origin supplies no backend attestation or readiness.
+
+### Integrated candidate verification
+
+The following sequential commands each exited 0 on the candidate with index tree
+`307555ec96d1c808135341e829db93b57bc5ff7e`. The test suite passed 2,758 cases
+and eleven snapshots with one worker.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+PYTEST_XDIST_WORKERS=1 make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+Formatting affected only documentation. The published tree was
+`26703ccea7a0300ccbe738f29bdba04325a1f2f8` at
+`7c43cf60e7b039c7f56bb24f88c03f89dcd3fb66`. Both
+[CI](https://github.com/leynos/khufu/actions/runs/52565633634) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52565633538)
+passed on that commit. The audit excludes the unpublished project itself.
+Repeat qualification on the landed stack.
