@@ -34,7 +34,7 @@ access a cluster. Do not merge those results into an end-to-end pass while the
 2.1.2 qualification remains open.
 
 The 2.1.2 creation API context from the parent describes
-`khufu.domain.bootstrap.authenticate` returning a typed `Identity` with
+`khufu.domain.bootstrap.confirm_agreement` returning a typed `Identity` with
 `Creation`, `Backend`, container and image identities, manifest digest,
 `Marker`, and endpoint. `Backend` records UID, storage and connection SHA-256
 fingerprints, and rootless-local status. `Marker` records CA fingerprint and
@@ -393,3 +393,34 @@ command passed 109 cases. These include the CmdMox drift controls, the matching
 dry run and the existing selection fault injection. Verified that unrelated I/O
 failure yields exit 7 and unsafe paths retain exit 6. Full gates and hosted
 checks must run on the integrated revision.
+
+### Assessment 8174210230 and private client checks
+
+Integrated PR 80 `227d77dda5cfeb76075a691d3590a42ee436ab63` into
+`1837a0d3a49609226b1892030b849b48d0ab99d7`. Corrected the creation API
+reference. M1 still requires a qualified creation receipt and its durable
+representation. M3 still requires the live observer, locked mutation and
+durable refusal. M4 and M5 consumer and fresh-cluster receipts remain open.
+
+Before the selection change all 19 document substitutions succeeded
+unexpectedly. After the change those cases refused with exit 6. Exact size and
+one-byte-over checks passed. Replaced opaque positive fixtures with inert
+embedded bytes. The following focused command passed 138 tests.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_target_verification*.py tests/test_bootstrap.py \
+  tests/test_client_document.py tests/test_private_kubeconfig.py \
+  tests/test_target_dispatch.py tests/test_runtime_wheels.py
+```
+
+Staged tree `bd6342254bb25cbb709e5b84f09829dd0dc20929` before the final test
+fixture correction built wheel SHA-256
+`c767834376c2b5ac4d135532d266a2cc00e7f84622dd3a8e2bf672575be6b146`. The lock
+SHA-256 was `09b25c01adff3d9d1583c28e3fcf87577cd7e71ab78ff8eb33cfa830165f4631`.
+Pinned PyYAML 6.0.3 for bounded event parsing. The offline CPython 3.14.7
+runtime installation with builds disabled succeeded. In leased directory
+`81-227d77d-installed`, `.venv/bin/python -I check.py` verified wheel origin
+and rejected insecure TLS, remote server, executable provider and duplicate
+keys after a successful control. The shared scratch ancestor refused private
+publication, so the temporary fixture used an owner-only directory under sticky
+`/tmp`. The fixture was removed. No client or cluster was contacted.

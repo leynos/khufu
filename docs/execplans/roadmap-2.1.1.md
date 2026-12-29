@@ -6,7 +6,8 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 current.
 
 Status: IN PROGRESS. Integrated the qualified parent `82eb4b9` locally. Local
-gates passed. Isolated host qualification remains open.
+gates passed for `cc8e05a`. Renew gates and coverage on the review repair.
+Isolated host qualification remains open.
 
 Branch: `roadmap-2.1.1`
 
@@ -113,7 +114,8 @@ logging frameworks.
 - [x] Preserve profile and context routing when adding doctor dispatch.
 - [x] Repeat installed warm and cold host observations on the integrated tree.
 - [x] Renew integrated gates and coverage on `060b956` after the host tests.
-- [ ] Repeat integrated gates and coverage after assessment 8126257352.
+- [x] Repeat ordinary integrated gates after assessment 8126257352.
+- [ ] Renew integrated gates and coverage after assessment 8127136289.
 - [ ] Establish strict host isolation separately from shared-host observations.
 
 ## Surprises & discoveries
@@ -796,3 +798,124 @@ connections to IPv4 or IPv6, or blocked programs appeared. These shared-host
 traces do not establish atomicity against concurrent directory removal or
 isolated service non-activation. Keep EP-M3 and the roadmap item open pending
 that qualification.
+
+### Assessment 8127136289
+
+At `cc8e05a1fc335fff9e4bc82b2754a49a91c325a4` the local suite reported 905
+tests. [CI](https://github.com/leynos/khufu/actions/runs/52150047074) and
+[Act](https://github.com/leynos/khufu/actions/runs/52150047090) passed. The
+97.26% measurement belongs to the earlier 882-test source. Recheck coverage
+separately after the changes below.
+
+Rocky Linux packages Podman 5.8.2 and containers-common 5.8. Its installed
+`containers.conf(5)` describes `/etc/containers/containers.rootless.conf` after
+general system settings and before user settings, and the directory
+`containers.rootless.d`. The
+[Red Hat unified configuration guide](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/deploy-configuring_unified_configuration)
+also describes `containers.rootless.conf.d`, including per-user
+subdirectories. The packaged `containers-storage.conf(5)` describes replacement
+files, without documenting storage drop-ins. Do not infer support from naming.
+Withhold Podman if either connection layout or a storage drop-in could affect
+the admitted default. Verify a warm positive control before adding each
+override. Use explicit system rootless settings for passive findings and
+withhold ambiguous observations. Distinguish missing linger markers from
+inaccessible metadata. Repeat installed probes without changing host
+configuration.
+
+### Review repair and installed evidence
+
+The initial focused run failed six cases at `cc8e05a`. System and user
+connection and storage overrides retained admission, the conflicting system
+rootless log setting was lost and a permission error became disabled lingering.
+The new checks require a warm control before every override. The consolidated
+precedence test checks general settings, the rootless journal and cgroup
+overrides, then user logging with the inherited cgroup setting. Unexpected
+rootless locations and unreadable files cannot supply a positive observation.
+The final focused command above passed 219 tests and one snapshot. This count
+includes a combined precedence test. The changes against `82eb4b9` use 24
+non-plan files, 2,520 net code and fixture lines, 25 configuration lines and
+141 documentation lines.
+
+The package tree `9ebdd8313eb4eb35d0f0147854c4c3848bc5802e` produced wheel
+SHA-256 `4041fbb36576a512886f7a185c246cdf63dcf016f8eb7ac33424f88a8194edfc`.
+Repeat the earlier wheel procedure in the private lease directory
+`211-doctor-review-cc8e05a`. From there run `.venv/bin/python -I check.py`.
+This harness extends the recorded in-memory trace with two temporary
+`XDG_CONFIG_HOME` cases. Confirm warm Podman admission with an empty root. Add
+`containers/containers.rootless.conf.d/test.conf` with engine remote enabled or
+`containers/storage.conf.d/test.conf` with a different rootless storage path.
+Confirm admission is withdrawn and the directory entries and modification times
+remain unchanged through the probe.
+
+All six cases returned 43 findings, exit 3 and empty stdout. The cold home
+produced 6,023 stderr bytes, each empty remote selector 5,912, both drop-in
+cases 5,924 and the existing warm environment 5,755. Only the warm case
+attempted Podman, exclusively with `--version`. It observed 5.8.2 and reported
+the same five forwarding and module failures. Each trace showed one failed
+write-capable open of `/dev/tty` with `ENXIO`. The only directory creation
+attempt returned `EEXIST` for the existing warm `libpod` directory. No traced
+filesystem mutation succeeded, no IPv4 or IPv6 connection appeared and no
+blocked program ran. These are shared-host observations. Strict isolated-host
+qualification remains outstanding.
+
+A separate installed Python 3.14.7 check used `host_files.local` and
+`preflight.assess`. The actual host reported `LINGERING_OK`. Redirecting only
+the marker directory in that process to a temporary fixture yielded
+`LINGERING_DISABLED` for absence, `LINGERING_OK` for a regular marker and
+`LINGERING_UNAVAILABLE` after removing directory access. Restore mode 0700 in a
+finally block and remove the fixture. The check verified cleanup. No host login
+policy, engine configuration or service was changed.
+
+### Complexity review at 6741ac7
+
+The lead reported 914 local tests passing before this refactor. The CodeScene
+delta against `82eb4b9` flagged mean complexity 4.06 in `host_files.py`.
+Separate lingering evidence from general host collection and split each account
+record once. The existing permission and absence tests remain intact.
+`cs delta --staged --error-on-warnings --output-format json --include-metadata`
+reported the finding fixed at 3.95 and file health 10.00. The focused run above
+passed 219 tests and one snapshot. Renew full gates on the new tree.
+
+### Assessment 8127665605 on cb640ea
+
+The first controls exposed a lost log setting after SQLite failure, a false
+unloaded module and a hidden directory reported missing. The directory control
+now models denial of both following and non-following metadata reads. Python
+3.14 boolean file probes suppress inspection errors. Use a single directory
+lookup and typed marker reads for store files, loaded modules and the manager
+socket. The text reader and session allowlist already withhold evidence or
+commands on either absence or error. Separate graph, configuration and pause
+observations. The reverse control also preserves storage when settings fail.
+The focused suite above passed 222 tests and one snapshot. Ruff and ty passed.
+CodeScene scored all eight edited Python files 10.00. The change against
+`82eb4b9` uses 25 non-plan files and 2,638 net code and fixture lines.
+
+Package tree `365ea9a38d8ad8c173c1ecea2219bdabb0703cca` produced wheel SHA-256
+`f3ebf9ca9a8a2d19af850c5d4bb2302c9c21129eec4c87615b912d22b2cfd539` under the
+earlier offline procedure. In lease `pr78-cb640ea`, run
+`.venv/bin/python -I warm.py` for the preceding warm trace and
+`.venv/bin/python -I passive.py` for temporary fixtures. Both exited zero. The
+warm installed CLI refused the host with exit 3 and empty stdout while
+preserving the verified store and version observations. The XDG state finding
+moved from missing to OK after creation, unavailable under a mode 000 parent,
+then OK after restoring mode 0700. A corrupt private database yielded
+`STORAGE_UNAVAILABLE` alongside `LOG_DRIVER_TAIL_RISK` for explicit journald.
+Fixture removal was verified. No host configuration was changed.
+
+### Version qualification for downstream assessment 8127812397
+
+A shared doctor reading must distinguish a qualified release from a pre-release
+before creation compares the numeric pin. Withhold the reading for a hyphen
+suffix after the numeric version or malformed build metadata. Accept the public
+numeric version of a release with a valid build suffix, including Helm's Git
+identifier. Keep kind's trailing Go and platform fields out of the observation.
+No suffix text reaches the report.
+
+The lead reported nine local gates and 917 tests passing at `2282b71`. Six
+negative controls then failed and the dotted Helm metadata control passed.
+After the change, 229 focused cases and one snapshot passed. Ruff, ty and
+CodeScene passed. Staged package tree
+`461e1a1bfba3efccbbbb3a100796e9dd10978343` produced wheel SHA-256
+`f38518e54ffe0a41d8ec76d3ed380ba39431f267debafe6097c687c15b2e97cf`. The same
+isolated warm trace and passive permission and SQL controls passed again under
+`pr80-releases/doctor`. The installed doctor still returned exit 3.

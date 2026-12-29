@@ -14,6 +14,7 @@ import stat
 import typing as typ
 from pathlib import Path
 
+from khufu.adapters import client_document
 from khufu.schemas.envelope import Exit, Failure
 
 if typ.TYPE_CHECKING:
@@ -114,11 +115,17 @@ def _check(info: os.stat_result) -> None:
         raise ValueError(msg)
 
 
-def _verify(directory: int) -> None:
-    """Check metadata without reading credentials or opening a device."""
+def _verify(directory: int, context: str | None = None) -> None:
+    """Pin the regular file before reading any client input."""
     fd = os.open(_NAME, os.O_PATH | os.O_NOFOLLOW, dir_fd=directory)
     try:
-        _check(os.fstat(fd))
+        info = os.fstat(fd)
+        _check(info)
+        if context is not None:
+            with Path(f"/proc/self/fd/{fd}").open("rb") as stream:
+                client_document.validate(
+                    stream.read(client_document.MAX_BYTES + 1), context
+                )
     finally:
         os.close(fd)
 
@@ -240,7 +247,7 @@ def select(
         return _REFUSED
     try:
         with _parent(target, create=False) as directory:
-            _verify(directory)
+            _verify(directory, target.context)
     except ValueError, FileNotFoundError, NotADirectoryError, PermissionError:
         return _REFUSED
     except OSError as error:

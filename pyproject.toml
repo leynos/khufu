@@ -10,6 +10,7 @@ dependencies = [
     "cyclopts==4.25.2",
     "espressoTUI==1.4.0",
     "femtologging==0.2.0b1",
+    "pyyaml==6.0.3",
 ]
 
 [project.scripts]

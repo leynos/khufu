@@ -12,6 +12,7 @@ from khufu.application.target import Live, Recorded, dispatch, guard
 from khufu.domain import bootstrap as b
 from khufu.schemas.envelope import Exit, Failure
 from tests.test_bootstrap import _ORIGIN, _SAMPLE, _both_views
+from tests.test_client_document import document
 from tests.test_environment_create import _request
 
 if typ.TYPE_CHECKING:
@@ -114,7 +115,9 @@ def test_select_each_time(tmp_path: Path, conflict: str) -> None:
     """Project both selectors from the same private target immediately before use."""
     path = str(tmp_path / "preview" / "kubeconfig")
     target = ClusterTarget(path, "kind-preview")
-    assert publish(target, b"fixture") is None, "Control publication failed"
+    assert publish(target, document(target.context)) is None, (
+        "Control publication failed"
+    )
     stored = dc.replace(_RECORDED, kubeconfig=path)
     events = []
 

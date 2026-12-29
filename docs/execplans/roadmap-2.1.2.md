@@ -603,3 +603,35 @@ call to `creation.check_worker(request)` refused the prerequisites and
 independently refused a replaced search path. These checks used the consumer
 names only. They created no cluster and provide no supervised execution,
 consumer adoption or teardown evidence.
+
+### Assessment 8127812397 on 86a7de0
+
+Eight cases first failed because the shared doctor decoder promoted
+pre-releases of kind, Helm, kubectl and Podman to the pinned releases. Both
+admission and the worker accepted each substitution. Test with one tool changed
+at a time after admitting the normal output. Clear every simulated version
+first so a withheld observation cannot leave a previous value behind. The
+worker must request fresh readings again. The parser belongs to task 2.1.1.
+Reuse its stable release observation for both checks.
+
+Integrated PR 78 at `c909ae9a75b79b2e86932d383ffb192380d77cbb`. The creation,
+bootstrap, import, substrate and doctor module controls passed 327 cases and
+one snapshot. The delta covers 18 non-plan files and 1,862 net Python lines.
+Package tree `55cab288ccf083d5d11fae7400e27c7bfb5fecbc` produced wheel SHA-256
+`de80e1804b69fb988f10bb069a2673729a4362e96aa4219eda3cf6d46e73b630` with the
+same offline procedure and lock.
+
+From the `pr80-releases` lease outside the checkout, run
+`venv/bin/python -I pins.py` and `venv/bin/python -I probe.py`. Both exited
+zero. The former supplied controlled readings with actual release formats,
+including Helm's Git suffix. Admission and worker revalidation accepted those
+readings and independently refused each tool with an inserted `-rc.1`. The
+latter exercised the installed `creation.check_worker` against fresh host
+probes. It reproduced the five prerequisite failures and the changed search
+path refusal above for both consumer names. These are isolated Python
+observations only. No cluster was created and neither consumer ran.
+
+EP-M1 still needs positive execution through normal installed supervised worker
+resolution on a suitable rootless host. Live delegation comparison, retention
+after partial failure, cancellation, authenticated readiness and teardown
+remain open. No host configuration was changed.

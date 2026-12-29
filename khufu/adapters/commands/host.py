@@ -15,7 +15,10 @@ if typ.TYPE_CHECKING:
     from khufu.domain.preflight import Readings
 
 _MAX_OUTPUT = 131072
-_VERSION = r"v?([0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5})(?:[+ -]|$)"
+_VERSION = (
+    r"v?([0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5})"
+    r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?: |$)"
+)
 _PREFIX = {"kind": "kind ", "kubectl": "Client Version: ", "helm": "", "podman": ""}
 
 
@@ -36,7 +39,7 @@ class _Capture(io.StringIO):
 
 
 def _version(program: str, text: str) -> Readings:
-    """Parse only a numeric release, excluding vendor suffixes.
+    """Observe a stable release, allowing build metadata such as Helm's Git ID.
 
     Returns
     -------

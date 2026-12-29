@@ -16,6 +16,7 @@ from hypothesis import strategies as st
 from khufu.adapters.commands import ClusterTarget, namespace_query, release_status
 from khufu.adapters.private_kubeconfig import publish, select, selectors
 from khufu.schemas.envelope import Failure
+from tests.test_client_document import document
 
 
 @pytest.fixture
@@ -42,13 +43,13 @@ def test_publish(target: ClusterTarget) -> None:
     """Only a complete owner-only file becomes selectable."""
     path = Path(target.kubeconfig)
     _refused(select(target, {}))
-    assert publish(target, b"fixture") is None, "Publication refused"
+    assert publish(target, document(target.context)) is None, "Publication refused"
     assert stat.S_IMODE(path.stat().st_mode) == 0o600, "Wrong mode"
     assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700, "Public parent"
-    assert path.read_bytes() == b"fixture", "Incomplete publication"
+    assert path.read_bytes() == document(target.context), "Incomplete publication"
     assert select(target, {}, context=target.context) == target, "Wrong selection"
     _refused(publish(target, b"second"))
-    assert path.read_bytes() == b"fixture", "Overwrote private file"
+    assert path.read_bytes() == document(target.context), "Overwrote private file"
     assert list(path.parent.iterdir()) == [path], "Pending file survived"
 
 
@@ -158,7 +159,7 @@ def installed(target: ClusterTarget) -> ClusterTarget:
     ClusterTarget
         An existing private file.
     """
-    assert publish(target, b"fixture") is None, "Missing control file"
+    assert publish(target, document(target.context)) is None, "Missing control file"
     return target
 
 

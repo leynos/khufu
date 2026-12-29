@@ -19,6 +19,7 @@ from khufu.adapters.commands import ClusterTarget, namespace_query, release_stat
 from khufu.adapters.private_kubeconfig import publish, select, selectors
 from khufu.application.target import Live, Recorded, dispatch
 from khufu.schemas.envelope import Failure
+from tests.test_client_document import document
 from tests.test_target_verification import _LIVE, _RECORDED
 
 _FOREIGN = "00000000-0000-4000-8000-000000000001"
@@ -91,7 +92,9 @@ def _client(tmp_path: Path) -> ClusterTarget:
     """
     path = str(Path(tmp_path, "preview", "kubeconfig"))
     target = ClusterTarget(path, "kind-preview")
-    assert publish(target, b"fixture") is None, "Control publication failed"
+    assert publish(target, document(target.context)) is None, (
+        "Control publication failed"
+    )
     return target
 
 

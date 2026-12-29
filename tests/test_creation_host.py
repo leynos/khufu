@@ -11,6 +11,7 @@ import pytest
 from khufu.adapters import doctor
 from khufu.adapters.commands import creation, worker_tools
 from khufu.adapters.commands import creation_host as host
+from khufu.adapters.commands import host as commands
 from khufu.adapters.commands.worker_inputs import (
     Account,
     Worker,
@@ -18,11 +19,15 @@ from khufu.adapters.commands.worker_inputs import (
     WorkerPolicyError,
     worker_environment,
 )
+from khufu.application.environment import admit
 from khufu.domain.preflight import assess
+from khufu.schemas.envelope import Exit, Failure
 from tests.test_environment_create import PRIVATE, TOOLS, _facts, _request
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
+
+    from khufu.domain.preflight import Readings
 
 
 _ACCOUNT = Account(1000, "alice", "/home/alice")
@@ -239,3 +244,49 @@ def test_inspection_errors() -> None:
                 _request(), _worker(), mock.AsyncMock(side_effect=OSError)
             )
         )
+
+
+_RELEASES = {
+    "kind": "kind v0.32.0{} go1.26.3 linux/amd64",
+    "helm": "v4.1.1{}+g5123004",
+    "kubectl": "Client Version: v1.36.2{}\nKustomize Version: v5.8.1",
+    "podman": "podman version 5.8.2{}",
+}
+
+
+def _versions(candidate: str | None = None) -> Readings:
+    """Parse fresh outputs without retaining any prefilled tool version.
+
+    Returns
+    -------
+    Readings
+        A normal toolchain with an optional single pre-release substitution.
+    """
+    readings = _facts()
+    for program, text in _RELEASES.items():
+        del readings[program.upper() + "_VERSION"]
+        output = text.format("-alpha.0" if candidate == program else "")
+        readings.update(commands._version(program, output))
+    return readings
+
+
+@pytest.mark.parametrize("program", _RELEASES)
+def test_admission_release(program: str) -> None:
+    """Admit qualified output and reject pre-releases with the same core."""
+    assert admit("preview", _versions(), "linux/amd64") == _request(), "Release lost"
+    result = admit("preview", _versions(program), "linux/amd64")
+    assert isinstance(result, Failure), "Pre-release matched a candidate pin"
+    assert result.exit == Exit.HOST_PREREQUISITE, "Wrong refusal"
+    assert program.upper() + "_VERSION_UNAVAILABLE" in result.message, "Missing finding"
+
+
+@pytest.mark.parametrize("program", _RELEASES)
+def test_worker_release(program: str) -> None:
+    """An approved request cannot authorize a substituted pre-release."""
+    worker = _worker()
+    probe = mock.AsyncMock(side_effect=[_versions(), _versions(program)])
+    with mock.patch.object(host, "identities", return_value=()):
+        asyncio.run(host.probe_and_revalidate(_request(), worker, probe))
+        with pytest.raises(WorkerPolicyError, match="prerequisites"):
+            asyncio.run(host.probe_and_revalidate(_request(), worker, probe))
+    assert probe.await_count == 2, "Worker reused the submission readings"

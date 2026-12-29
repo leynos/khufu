@@ -44,19 +44,26 @@ def test_device(tmp_path: Path) -> None:
 
 
 def test_settings(tmp_path: Path) -> None:
-    """Prefer explicit user settings over vendor configuration."""
-    vendor = tmp_path / "vendor"
-    vendor.mkdir()
-    (vendor / "containers.conf").write_text(
-        '[engine]\ncgroup_manager="systemd"\n[containers]\nlog_driver="journald"',
+    """Apply system, rootless and user settings in documented order."""
+    system = tmp_path / "system"
+    system.mkdir()
+    (system / "containers.conf").write_text(
+        '[engine]\ncgroup_manager="systemd"\n[containers]\nlog_driver="k8s-file"',
         encoding="utf-8",
     )
+    roots = (system, tmp_path)
+    assert engine.settings(roots) == ("k8s-file", "systemd"), "General settings lost"
+    (system / "containers.rootless.conf").write_text(
+        '[containers]\nlog_driver="journald"\n[engine]\ncgroup_manager="cgroupfs"',
+        encoding="utf-8",
+    )
+    assert engine.settings(roots) == ("journald", "cgroupfs"), (
+        "Rootless override ignored"
+    )
     (tmp_path / "containers.conf").write_text(
-        '[containers]\nlog_driver="k8s-file"', encoding="utf-8"
+        '[containers]\nlog_driver="json-file"', encoding="utf-8"
     )
-    assert engine.settings((vendor, tmp_path)) == ("k8s-file", "systemd"), (
-        "Wrong defaults"
-    )
+    assert engine.settings(roots) == ("json-file", "cgroupfs"), "User setting ignored"
 
 
 @pytest.mark.parametrize(
@@ -84,10 +91,62 @@ def test_observation(tmp_path: Path) -> None:
             side_effect=["mounts", "invalid", "mounts", "123", "/podman-pause-1.scope"],
         ),
     ):
-        assert not engine.observe(tmp_path, tmp_path, {}, ()), "Bad PID accepted"
+        invalid = engine.observe(tmp_path, tmp_path, {}, ())
+        assert invalid.get("PODMAN_ROOTLESS") is None, "Bad PID accepted"
+        assert invalid["STORAGE"] is True, "Lost independent storage"
+        assert invalid["LOG_DRIVER"] == "k8s-file", "Lost independent logging"
         result = engine.observe(tmp_path, tmp_path, {}, ())
     assert result["PODMAN_ROOTLESS"] is True, "Missing rootless evidence"
     assert result["PODMAN_CGROUP"] is True, "Missing scope evidence"
     assert result["STORAGE"] is True, "Missing storage"
     assert result["LOG_DRIVER"] == "k8s-file", "Log driver lost"
-    assert not engine.observe(tmp_path, tmp_path, {}, ()), "Absent store accepted"
+    assert engine.observe(tmp_path, tmp_path, {}, ())["STORAGE"] is None, (
+        "Absent store accepted"
+    )
+
+
+def test_ambiguous_settings(tmp_path: Path) -> None:
+    """Never infer effective settings from incomplete or ambiguous files."""
+    user = tmp_path / "user"
+    user.mkdir()
+    roots = (tmp_path, user)
+    (user / "containers.rootless.conf").touch()
+    with pytest.raises(ValueError, match="ambiguous"):
+        engine.settings(roots)
+    (tmp_path / "containers.conf").mkdir()
+    with pytest.raises(ValueError, match="unreadable"):
+        engine.settings(roots)
+
+
+def test_corrupt_database(tmp_path: Path) -> None:
+    """A failed SQLite query leaves configuration and process evidence intact."""
+    store = tmp_path / ".local/share/containers/storage"
+    store.mkdir(parents=True)
+    (store / "db.sql").write_bytes(b"invalid database")
+    settings = tmp_path / ".config/containers"
+    settings.mkdir(parents=True)
+    (settings / "containers.conf").write_text(
+        '[containers]\nlog_driver="journald"', encoding="utf-8"
+    )
+    state = tmp_path / "libpod/tmp"
+    state.mkdir(parents=True)
+    (state / "pause.pid").write_text(str(os.getpid()), encoding="ascii")
+    with pytest.raises(sqlite3.DatabaseError):
+        engine.graph_driver(store)
+    observed = engine.observe(tmp_path, tmp_path, {}, ())
+    assert observed["LOG_DRIVER"] == "journald", "Lost valid log setting"
+    assert observed["PODMAN_ROOTLESS"] is True, "Lost admitted user"
+    assert observed["STORAGE"] is None, "Invented a graph driver"
+
+
+def test_unreadable_settings(tmp_path: Path) -> None:
+    """A settings failure must preserve independently verified storage."""
+    with (
+        mock.patch.object(engine, "settings", side_effect=PermissionError),
+        mock.patch.object(engine, "graph_driver", return_value="overlay"),
+        mock.patch.object(engine, "backing", return_value="ext4"),
+    ):
+        result = engine.observe(tmp_path, tmp_path, {}, ())
+    assert result["STORAGE"] is True, "Storage evidence discarded"
+    assert result.get("LOG_DRIVER") is None, "Invented a log setting"
+    assert result.get("PODMAN_CGROUP") is None, "Invented a manager"
