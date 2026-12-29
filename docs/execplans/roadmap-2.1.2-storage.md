@@ -638,3 +638,46 @@ Episodic and Ghillie fixture jobs, plans and execution modes. The foreign key
 check was clean. Both private installations and databases were removed. This
 proves storage behaviour with controlled observations. No live dispatch or
 authenticated cluster acceptance follows from this result.
+
+### Hosted coverage repair for PR 89
+
+The hosted test job `52491935544` on `50d14e9` failed all seven crash cases
+before starting the child. Multiprocessing imported frozen `runpy` lazily.
+SlipCover 1.1.0 attempted to remove a missing `get_resource_reader` attribute
+from its loader. The earlier isolated command restricted tracing to
+`--source khufu`, leaving that import outside its active scope. Removing the
+restriction reproduced all seven failures on local CPython 3.14.7. The hosted
+interpreter was 3.14.11.
+
+Following the environment-lock process test, the crash fixture now starts the
+current Python interpreter with `-m tests.test_creation_crash`. The child
+reopens the private ledger and reconstructs its one claimed job instead of
+receiving a serialized work object. Keep the 20-second writer deadline, the
+independent barrier file, exit 73, pre-commit snapshot comparisons and the
+post-commit assertions. The timeout control requires a killed and reaped child
+within five seconds. No coverage filter or production change is needed.
+
+In two isolated environments with the same locked dependencies and SlipCover
+1.1.0, run this focused form of the hosted command from the source export and
+then from the copied tests directory outside the source tree.
+
+```sh
+PYTEST_XDIST_AUTO_NUM_WORKERS=2 python -m slipcover --branch --xml --out coverage.xml \
+  -m pytest -v -n auto tests/test_creation_crash.py
+```
+
+Both runs passed seven cases and emitted the same pytest import-rewrite
+warning. Both XML reports measured 56 of 86 crash-module lines and 50% of its
+branches. The child interpreter has independent imports. The coverage figures
+describe the focused module in the parent, not whole-project coverage. The
+ordinary crash and readiness selection passed 31 cases in the worktree and 31
+with `--import-mode=importlib` outside the checkout. All 119 installed package
+files matched the wheel and source. The wheel SHA-256 was
+`f095eb7a83d7c01fdcd4ace52c49e3368dbba56258d9208911ce689958ff4068`. The lease
+`coverage89.4KiTzO4a` holds the failure, both XML files, test logs and package
+identity receipt.
+
+Revision on 29 December 2026 records the coverage-specific test harness repair.
+The cumulative non-plan change is 2,042 net lines across 26 files. Ruff, ty,
+Nose and CodeScene delta passed. Full gates and the hosted rerun remain
+separate from the focused results.
