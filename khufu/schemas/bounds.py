@@ -20,6 +20,7 @@ if typ.TYPE_CHECKING:
 WIRE_LIMIT = 65_536
 _ID_WIDTH = len(json.dumps("req_" + "0" * 16))
 _LIST_MAX = 200
+_SEEK = re.compile(r"v2\.([0-9a-f]{64})\.([0-9a-f]{64})\.[0-9a-f]{64}")
 _TOKEN = re.compile(r"v1\.([0-9a-f]{16})\.([0-9a-f]{64})\.[0-9a-f]{64}")
 _INVALID = Failure(Exit.INVALID_INPUT, "INVALID_PAGE", "Invalid limit or cursor.")
 _STALE = Failure(Exit.CONFLICT, "STALE_PAGE", "Revision mismatch. Restart the query.")
@@ -39,6 +40,7 @@ class Page:
     revision: str
     _: dc.KW_ONLY
     key: str = "items"
+    anchors: tuple[bytes, ...] | None = None
     metadata: Success = dc.field(default_factory=lambda: Success({}))
 
     @staticmethod
@@ -98,6 +100,7 @@ class _Query:
     binding: str
     limit: int
     logs: bool
+    anchors: tuple[bytes, ...] | None
 
     def token(self, offset: int) -> str:
         """Encode a fixed-width continuation.
@@ -107,8 +110,46 @@ class _Query:
         str
             A versioned token scoped to this source and request.
         """
+        if self.anchors is not None:
+            anchor = self.anchors[offset - 1] if offset else bytes(32)
+            return _seek_token(self.binding, self.source, anchor.hex())
         check = _digest((self.binding, self.source, offset))
         return f"v1.{offset:016x}.{self.source}.{check}"
+
+
+def _seek_token(binding: str, source: str, anchor: str) -> str:
+    """Bind the final returned identity to the revision and effective query.
+
+    Returns
+    -------
+    str
+        A fixed-width continuation that conveys no authority.
+    """
+    check = _digest((binding, source, anchor))
+    return f"v2.{anchor}.{source}.{check}"
+
+
+def list_window(
+    command: str, values: cabc.Mapping[str, object]
+) -> tuple[bytes, int] | Failure:
+    """Validate a keyset query before opening its bounded window.
+
+    Returns
+    -------
+    tuple[bytes,int] | Failure
+        For example, an unfiltered first list page starts at b"" and reads 21.
+    """
+    query = _query(Page([], ""), command, values)
+    if isinstance(query, Failure):
+        return query
+    cursor = values.get("cursor")
+    if cursor is None:
+        return b"", query.limit + 1
+    if not isinstance(cursor, str) or not (match := _SEEK.fullmatch(cursor)):
+        return _INVALID
+    if cursor != _seek_token(query.binding, match[2], match[1]):
+        return _INVALID
+    return bytes.fromhex(match[1]), query.limit + 1
 
 
 def _cursor_offset(query: _Query, cursor: object, size: int) -> int | Failure:
@@ -121,6 +162,8 @@ def _cursor_offset(query: _Query, cursor: object, size: int) -> int | Failure:
     """
     if cursor is None:
         return 0
+    if query.anchors is not None:
+        return _seek_offset(query, cursor)
     if not isinstance(cursor, str) or not (match := _TOKEN.fullmatch(cursor)):
         return _INVALID
     offset = int(match[1], 16)
@@ -129,6 +172,23 @@ def _cursor_offset(query: _Query, cursor: object, size: int) -> int | Failure:
     if not 0 < offset < size:
         return _INVALID
     return offset if cursor == query.token(offset) else _INVALID
+
+
+def _seek_offset(query: _Query, cursor: object) -> int | Failure:
+    """Verify the revision of an already selected keyset window.
+
+    Returns
+    -------
+    int | Failure
+        Zero within the window, or a stale or invalid continuation.
+    """
+    if not isinstance(cursor, str) or not (match := _SEEK.fullmatch(cursor)):
+        return _INVALID
+    if match[2] != query.source:
+        return _STALE
+    return (
+        0 if cursor == _seek_token(query.binding, query.source, match[1]) else _INVALID
+    )
 
 
 def _query(
@@ -150,7 +210,7 @@ def _query(
     controls = {"limit", "cursor", "json", "no_input"}
     filters = {k: v for k, v in values.items() if k not in controls}
     binding = _digest((command, page.key, filters, limit))
-    return _Query(_digest(page.revision), binding, limit, logs)
+    return _Query(_digest(page.revision), binding, limit, logs, page.anchors)
 
 
 def _cost(record: object, *, logs: bool) -> int:

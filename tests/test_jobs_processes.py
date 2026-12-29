@@ -27,6 +27,29 @@ _INVOCATION = "e" * 32
 _ACTIVE = Observation("loaded", "active", "success", _INVOCATION)
 
 
+_SECOND = "0123456789abcdef" * 2
+_COMPETING = Observation("loaded", "active", "success", _SECOND)
+
+
+def _contender(directory: Path, attempt: Attempt) -> None:
+    """Run the production entry with the manager claim supplied by this fixture."""
+    from khufu import worker as production
+
+    with ledger(directory) as store:
+        job = attempt.job
+        _wait(lambda: getattr(store.worker(job), "invocation", None))
+        assert claim(store, attempt, _SECOND, _COMPETING), "Claim refused"
+        args = ["worker", "run", str(directory), job.value.hex(), "1"]
+        with (
+            mock.patch.object(production, "enter", return_value=True),
+            mock.patch.object(production, "sys", argv=args),
+            mock.patch.object(production, "os", environ={"INVOCATION_ID": _SECOND}),
+        ):
+            status = production.main(timeout=0.1)
+        result = Stop("exit-code", str(status), "d" * 32)
+        assert finalize(store, attempt, _SECOND, result), "No contender receipt"
+
+
 def _worker(directory: Path, attempt: Attempt) -> None:
     """Hold the real mutation window until the observer releases the service."""
     with ledger(directory) as store:
@@ -82,11 +105,12 @@ def test_observers_end_independently(
         Accepted
             The manager identity that the worker must observe.
         """
-        assert not active, "Unexpected redispatch"
+        assert attempt not in active, "Unexpected redispatch"
+        service = _contender if active else _worker
         active[attempt] = pool.submit(
-            _worker, Path(os.environ["XDG_STATE_HOME"]) / "khufu", attempt
+            service, Path(os.environ["XDG_STATE_HOME"]) / "khufu", attempt
         )
-        return Accepted(_INVOCATION)
+        return Accepted(_SECOND if service is _contender else _INVOCATION)
 
     def inspect(attempt: Attempt) -> Observation:
         """Report collection only when the worker future has completed.
@@ -98,7 +122,7 @@ def test_observers_end_independently(
         """
         if active[attempt].done():
             return Observation("not-found", "inactive", "success", "")
-        return _ACTIVE
+        return _ACTIVE if attempt == next(iter(active)) else _COMPETING
 
     async def console(
         binary: str, *args: str, stdout: int, stderr: int
@@ -111,13 +135,22 @@ def test_observers_end_independently(
             The child process owned by this test.
         """
         assert binary.endswith("/khufu"), "Unexpected executable"
-        script = "from khufu.console import main; raise SystemExit(main())"
+        script = """
+from unittest.mock import patch
+from khufu.adapters.commands.supervision import UserServices
+from khufu.console import main
+from khufu.domain.supervision import Observation
+
+gone = Observation("not-found", "inactive", "success", "")
+with patch.object(UserServices, "inspect", return_value=gone):
+    raise SystemExit(main())
+"""
         return await launch(
             sys.executable, "-c", script, *args, stdout=stdout, stderr=stderr
         )
 
     with (
-        futures.ThreadPoolExecutor(max_workers=1) as pool,
+        futures.ThreadPoolExecutor(max_workers=2) as pool,
         mock.patch.object(
             witness.UserServices,
             "probe",
@@ -128,8 +161,8 @@ def test_observers_end_independently(
         mock.patch.object(asyncio, "create_subprocess_exec", side_effect=console),
     ):
         qualify_wheel()
-        (worker,) = active.values()
-        worker.result(timeout=2)
+        for service in active.values():
+            service.result(timeout=2)
     assert not any(qualification_root.iterdir()), "Private state survived success"
 
 

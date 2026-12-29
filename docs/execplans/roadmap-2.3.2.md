@@ -6,6 +6,20 @@ reservation controls, but the whole task remains incomplete. No authenticated
 live target, node runtime mapping, Pod image-ID check, durable cleanup
 recovery, asyncpg-backed Ghillie smoke, or live cluster teardown is qualified.
 
+This amendment addresses durable cleanup recovery after worker loss, including
+assessment `8175052728`. Reconcile the #77 integration receipt `958489e` and
+the exact candidate base before implementation; it is an evidence pointer, not
+an assumed parent. CodeGraph on the staged integration confirms that
+`Archive.reserve` creates a named file and retains only a process-local
+receipt. The integrated 2.2.4 worker claim and 2.2.5
+`application.job_controls.reconcile` already recheck the worker and history
+inside the writer transaction. Reuse that ownership boundary. Do not treat an
+observation callback as permission to delete files. The staged integration tree
+observed for this amendment is `d6cbfb7731159a03c4d16de1e1efcd072d666128` on
+worktree HEAD `8caeb0285169c016c865d6d6760a54ecb873e16d`. Parent review
+identifies `Archive.reserve` as in-memory only; durable intent and cleanup
+recovery remain unimplemented until the exact job-receipt fit is established.
+
 ## Conformance basis and dependency state
 
 Roadmap 2.3.2 depends on 2.3.1 and 2.1.3. The roadmap requires archive export,
@@ -80,20 +94,35 @@ the primary result.
 - Partial import, missing mapping, wrong platform, changed tag, and stale
   target never lead to a pull fallback or successful readiness.
 - Archive cleanup is scoped to the current job/attempt-owned private path,
-  expected file type, and ownership receipt. It is attempted in every terminal
+  expected file type, and durable ownership receipt. The cleanup intent is
+  committed before export. It is recovered after worker loss at reservation,
+  during or after export, and during cleanup. It is attempted in every terminal
   path, including cancellation, and covers partial or mutated files.
+- A stale cleanup finalizer cannot remove a replacement or a later file whose
+  inode number was reused. The operation must match the unique job/attempt
+  receipt, private parent identity, archive path, expected type, and recorded
+  creation identity; device/inode equality alone is insufficient. If identity
+  cannot be proved, retain and report the cleanup conflict without unlinking.
 - Required target verification from 2.1.3 precedes import, Pod mutation, and
   cleanup against the cluster.
 
 The abstract model is a source image identity, a set of target node/platform
 tuples, per-node import results, a Pod-to-config mapping, and an archive
-ownership record. The representation relation maps these to OCI manifest and
-config digests, node runtime inventory, Pod status, and a private archive
-record. Correctness follows by checking exact identities and requiring every
-node result to be successful before deployment. Partial results remain failure
-states. Property tests enumerate missing, mismatched and mixed-node results;
-real kind acceptance verifies runtime mappings. No formal solver is warranted
-for this finite transport/inventory boundary.
+ownership record with durable intent and outcome states. The cleanup state
+machine permits reservation before export, partial or complete archive
+creation, cleanup pending, and either cleanup complete or cleanup conflict.
+Recovery may repeat observation and cleanup, but may not repeat export or
+replace a terminal primary result. The representation relation maps the
+intent/outcome to existing durable job/step receipts, attempt-private path,
+private directory identity and filesystem creation identity. Correctness
+requires that only the matching attempt can resolve its intent, that absence
+after a matching intent is idempotent completion, and that mismatched or
+ambiguous filesystem identity cannot authorize unlink. The other image
+relations map to OCI manifest/config digests, node runtime inventory, and Pod
+status. Partial import remains failure. Property and process tests enumerate
+the cleanup transitions and identity mismatches; real kind acceptance verifies
+runtime mappings. No formal solver is warranted for this finite
+transport/inventory boundary.
 
 ## Acceptance criteria
 
@@ -120,6 +149,14 @@ for this finite transport/inventory boundary.
   without hiding the primary failure. A partial-write witness proves the
   ownership receipt authorizes cleanup of a partial or mutated regular file. If
   export never created a file, record absence without treating it as an error.
+- Worker-loss tests terminate the worker after durable reservation but before
+  export, during export after a partial file exists, after export before its
+  outcome receipt, and during cleanup after unlink but before completion is
+  recorded. A separately reopened ledger and supervised recovery must resolve
+  each intent idempotently; an absent file completes cleanup without error.
+  Replacement and inode-reuse controls must refuse deletion when the recorded
+  attempt/path or creation identity does not match, including when a stale
+  finalizer races a later attempt.
 - Concurrent exports use disjoint private paths and receipts. A matching tag
   with a different immutable image ID fails before import or Pod creation. A
   wrong target is rejected before archive export or any other effect.
@@ -142,20 +179,39 @@ claim successful real-kind evidence when the required host is unavailable.
 
 ## Milestones
 
-### M1. Reconcile image and target predecessor contracts
+### M1. Reconcile image, target, cleanup, and schema contracts
 
-Record exact 2.3.1 and 2.1.3 heads, bases, PRs, gates, and review state.
-Inspect actual 2.3.1 frozen image result and 2.1.3 authenticated target result
-through CodeGraph. Confirm image naming, tag and digest types, platform
-selection, node scheduling set, and target verification ports. Establish the
-runtime's authoritative mapping from OCI platform manifest/config to CRI
+Record exact 2.3.1 and 2.1.3 heads, bases, PRs, gates, and review state, and
+reconcile #77 integration receipt `958489e` against the actual candidate base.
+Inspect actual 2.3.1 frozen image result, 2.1.3 authenticated target result,
+Ledger receipt API, and archive reservation/recovery path through CodeGraph on
+the exact integrated candidate. Confirm image naming, tag and digest types,
+platform selection, node scheduling set, target verification ports, and the
+durable intent/outcome representation available for archive cleanup. Establish
+the runtime's authoritative mapping from OCI platform manifest/config to CRI
 imageID and Kubernetes Pod `imageID`. If the runtime cannot provide an
 unambiguous mapping, record the gap and stop live acceptance; do not weaken the
 success criterion.
 
+Check whether existing versioned job/step receipts can durably represent the
+archive cleanup intent, attempt-owned path, ownership identity, primary
+operation result, cleanup result, and recovery completion. Reuse those records
+if their fields and transaction boundaries meet the acceptance criteria. Add no
+archive-specific schema or persistence hierarchy when existing receipts are
+adequate. If a schema change is necessary, record the actual base commit and
+schema marker before designing it. Coordinate independently versioned #88 and
+PR #86 migrations. The first landing owns the next schema version and the other
+composes from the actual merged version. Do not impose a parent edge between
+those PRs. Under `BEGIN IMMEDIATE`, re-read the schema marker before applying a
+migration. A deterministic two-opener race must show one migration owns the
+version and the other observes that result rather than rerunning it.
+
 Acceptance: a mapping table records source image, archive, platform manifest,
 config ID, each node's runtime identity, and each scheduled Pod identity. Open
-predecessor requirements are explicit blockers for dependent live work.
+predecessor requirements are explicit blockers for dependent live work. A
+receipt-to-cleanup mapping identifies whether existing records suffice; if a
+migration is required, the exact base/version gate and concurrent opener test
+are part of the scope before implementation is approved.
 
 ### M2. Add red archive, import, and cleanup tests
 
@@ -181,16 +237,48 @@ use a pull fallback.
 Acceptance: all controlled import and identity tests pass; the Pod acceptance
 predicate compares platform config ID, runtime identity and Pod `imageID`.
 
-### M4. Prove independent cleanup paths
+### M4. Prove durable cleanup across worker loss
 
-Wire archive removal into success, exception, partial import, worker
-interruption, and cancellation paths. Record cleanup evidence separately.
-Verify the unique private path, expected file type, and ownership receipt
-before deletion. Do not require the file to retain its expected digest to
-authorize cleanup. Ensure each cleanup attempt has a finite bound.
+Use the existing private directory and open it without following links. Reserve
+an unnamed Linux `O_TMPFILE` with mode 0600. Set a fresh per-attempt creation
+marker in a user extended attribute. Before publication, commit the job and
+attempt, source identity, private parent identity, unique path, regular file
+identity and marker through the ledger. Only then link the pinned descriptor
+into the directory without replacing an existing entry. A disposable host probe
+verified linking via `/proc/self/fd` with a directory descriptor and retaining
+the attribute. Fail closed if unsupported. Exercise worker death immediately
+before committing the receipt and between commit and link. The unnamed file
+disappears on last close and no unowned name is published. After linking, prove
+that a partial export retains the marker. Refuse replacement, symlink and
+reused inode controls. Preserve the digest as completion evidence only.
 
-Acceptance: every path proves the owned archive absent or records a distinct
-cleanup failure while preserving the original failure.
+Resume through the existing supervised worker claim for the matching attempt.
+Recheck the pending receipt under the mutation lock and confirm the previous
+worker is gone before cleanup. Do not run a second scanner or export during
+recovery. If the worker was lost after reservation but before file creation,
+record absence and resolve the cleanup intent. If it was lost while or after
+export, verify the exact attempt-private receipt and filesystem identity,
+remove only that file, and record completion. If it was lost during unlink
+before recording the result, a later recovery observes absence and completes
+idempotently. Keep the archive path attempt-unique and never reuse it. A
+replacement, mismatched creation identity, or possible inode reuse fails
+closed: leave the file, record a distinct cleanup conflict, and do not let an
+old finalizer act on a newer attempt.
+
+Preserve the primary export/import/deployment outcome independently from
+cleanup outcome. A cleanup error cannot turn a primary failure into success or
+replace its diagnostic. Missing files complete cleanup successfully only after
+a matching durable intent proves which path was reserved. Every retry has a
+finite bound and returns to a durable pending state if it remains unresolved;
+arbitrary shell deletion and name-only cleanup are forbidden.
+
+Acceptance: process-level negative controls kill the worker at each listed
+boundary and a separately opened process recovers the intent. Every correctly
+owned archive is absent after recovery, every replacement/inode-reuse case is
+left untouched with a conflict receipt, and the primary result remains
+unchanged. Concurrent migration openers pass if the integrated receipt model
+requires a schema migration; otherwise the plan records why the existing schema
+is sufficient and no migration is introduced.
 
 ### M5. Qualify installed candidate on real rootless kind
 
@@ -414,6 +502,50 @@ local lookup, 300 for save and 120 for a single node load. Cleanup is one
 synchronous local attempt, with no retry loop or waiting on a subprocess. These
 bounds do not guarantee recovery from a stalled filesystem or worker death.
 Keep the durable cleanup obligation open.
+
+### Durable cleanup amendment
+
+Assessment `8175052728` leaves the cleanup obligation open across worker loss.
+`Archive.reserve` currently reserves only in memory. Persist the cleanup intent
+through the existing durable job/attempt receipt path before export; do not
+make the archive port an independent source of truth. The integrated PR #77
+receipt `958489e` and the actual staged integration tree
+`d6cbfb7731159a03c4d16de1e1efcd072d666128` are the comparison inputs. Recheck
+the exact base and current Ledger schema before deciding whether the existing
+receipts can represent the intent, path ownership, filesystem identity, primary
+outcome, cleanup outcome, and retry completion. Reuse them if they can.
+
+When a worker is lost after reservation but before export, recovery records
+that the attempt-owned path is absent and resolves cleanup without retrying
+export. When lost during export or after export before its outcome is durable,
+recovery inspects only the attempt-private path covered by the committed
+intent, rejects symlinks or unexpected file types, and removes only a matching
+file. After unlink but before completion is recorded, observing the matching
+path absent makes recovery idempotent. Persist the primary result separately
+from cleanup; cleanup failure or identity conflict must never replace a
+previous export/import/deployment diagnostic.
+
+Record an exact ownership check that includes the job/attempt receipt, unique
+private parent/path, expected type and recorded file-creation identity. Do not
+authorize deletion by device/inode pair alone: inode reuse is a negative case.
+Attempt paths are never reused. If replacement or inode reuse cannot be
+distinguished from the receipt, fail closed, leave the file, and retain a
+cleanup conflict for bounded supervised recovery or operator diagnosis. Tests
+must prove the refusal with a replacement file and a stale finalizer racing a
+later attempt. Preserve the existing cleanup behaviour for partial or mutated
+files when ownership still matches; archive digest is not cleanup authority.
+
+Schema coordination is conditional. If existing durable job/step records
+already carry all required intent and outcome information, introduce no archive
+cleanup migration. If they do not, start from the exact integration base and
+coordinate independently versioned PR #88 and PR #86 migrations. The migration
+that first lands on the actual current version owns the next schema version;
+the other composes from that resulting version. Do not impose PR parentage.
+Before DDL, acquire `BEGIN IMMEDIATE` and re-read the schema marker. A
+deterministic two-opener race must prove the second opener observes the first
+migration's version and does not apply its migration against a stale version.
+Record the exact base SHA, schema marker and migration signature in the
+completion evidence.
 
 The initial archive test failed collection. A later failed stream handoff
 exposed a leak after exclusive creation. Pinning the descriptor and registering
