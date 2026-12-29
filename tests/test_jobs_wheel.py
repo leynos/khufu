@@ -29,7 +29,7 @@ from khufu.cli.examples import JOB_ID
 from khufu.domain.jobs import State
 from khufu.domain.ledger import Digest, Environment, Idempotency, Job, Plan
 from khufu.domain.submission import Manager, Request
-from khufu.domain.supervision import Attempt, Verdict
+from khufu.domain.supervision import Attempt, Load, Verdict
 from tests.test_supervision_wheel import _wait
 
 
@@ -97,7 +97,7 @@ def _contend(store: WorkerStore, host: UserServices, request: Request) -> None:
     result = asyncio.run(_command(5, "jobs", "get", name, "--wait"))
     assert result["error"]["code"] == "JOB_BUSY", "Lock timeout misclassified"
     assert result["error"]["retryable"], "Conflict not retryable"
-    _wait(lambda: getattr(host.inspect(owner.attempt), "load", None) == "not-found")
+    _wait(lambda: getattr(host.inspect(owner.attempt), "load", None) is Load.ABSENT)
     print(name, "lock conflict", owner.invocation, "collected")
 
 
@@ -196,7 +196,7 @@ def witness(root: Path) -> None:
         reply = asyncio.run(_command(0, *query))
         assert reply["result"]["state"] == "succeeded", "Missing terminal state"
         assert reply["job_id"] == name, "Wrong job observed"
-        _wait(lambda: getattr(host.inspect(attempt), "load", None) == "not-found")
+        _wait(lambda: getattr(host.inspect(attempt), "load", None) is Load.ABSENT)
         print(name, "succeeded", "collected")
     _controls(name)
 

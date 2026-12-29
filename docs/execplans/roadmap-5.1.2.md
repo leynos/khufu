@@ -904,3 +904,33 @@ retention cases on the real user manager. The two observers exited 9 and 130
 while the same worker remained active. Both test services were collected and
 the temporary state removed. This run does not qualify manager absence. The
 task uses 699 net Python lines against `d90ec59`.
+
+### Integrate the supervised worker and image predecessor
+
+Merged predecessor `ae6c9108` (tree `3aefc48c`) into `54fdac5` for local
+verification. Kept the version 6 image receipts and the version 7 execution
+mode migration. Both supervision entry points now share the same receipt and
+observation method, including the private diagnostic sink. A rejected local
+launch retains its failure transition. A reserved start without an invocation
+stays pending on cancellation even after an absent unit observation. The
+managed mode guard precedes inspection, recovery, cancellation and retention
+decisions. A restored manager cannot claim foreground work.
+
+The integrated Python changes total 693 net lines against `ae6c9108`. Scoped
+Ruff and ty passed. Pylint caught excessive locals in a migration test. Using
+the service module for typed observations cleared that finding. Focused Pylint
+and DF12 checks passed. Running `.venv/bin/pytest -q --tb=short` over the
+changed tests and the job, supervision, worker, cancellation, submission and
+stale finalizer test families passed 338 tests and two snapshots. This source
+run leaves the full gates and installed qualification outstanding.
+
+### Next independent repair for review 8178003819
+
+A mount namespace can hide the canonical runtime directory while the host
+manager remains active. First demonstrate that a missing directory with no
+session variables currently admits exact replay. Then require corroboration of
+manager absence before treating this case as confirmed. Without independent
+evidence return unknown and verify no dispatch, inspection or ledger change.
+Retain the positive control for a confirmed absent session and the reachable
+manager control. Repeat the installed probe on a provisioned host with
+independent absence evidence. Keep foreground admission disabled throughout.

@@ -15,6 +15,8 @@ from khufu.domain.jobs import Result, State
 from khufu.domain.ledger import Job
 from khufu.domain.supervision import Attempt, Observation, Worker
 from tests.job_fixture import FIRST, JOB, enqueue_supervised, observed
+from tests.service_fixture import ABSENT_SERVICE as _ABSENT
+from tests.service_fixture import active_service
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
@@ -22,8 +24,7 @@ if typ.TYPE_CHECKING:
     from khufu.domain.jobs import Change
     from khufu.domain.ledger import Digest
 
-_ACTIVE = Observation("loaded", "active", "success", "c" * 32)
-_ABSENT = Observation("not-found", "inactive", "success", "")
+_ACTIVE = active_service("c" * 32)
 
 
 @pytest.fixture
@@ -46,13 +47,8 @@ def running(tmp_path: Path) -> Job:
         return job
 
 
-@pytest.mark.parametrize(
-    ("seen", "expected"),
-    [(_ABSENT, State.CANCELLED), (None, State.QUEUED), (_ACTIVE, State.QUEUED)],
-)
-def test_unconfirmed_start(
-    tmp_path: Path, seen: Observation | None, expected: State
-) -> None:
+@pytest.mark.parametrize("seen", [_ABSENT, None, _ACTIVE])
+def test_unconfirmed_start(tmp_path: Path, seen: Observation | None) -> None:
     """Inspect an unconfirmed start without signalling a merely similar unit."""
     stop = mock.Mock()
     inspect = mock.Mock(return_value=seen)
@@ -61,7 +57,9 @@ def test_unconfirmed_start(
         intent = Worker(Attempt(JOB))
         with store.transaction():
             store.save_worker(intent)
-        assert cancel(store, JOB, stop, inspect=inspect) is expected, "Wrong recovery"
+        result = cancel(store, JOB, stop, inspect=inspect)
+        assert result is State.QUEUED, "Premature recovery"
+        assert store.cancelling(JOB), "Cancellation not recorded"
         inspect.assert_called_once_with(intent.attempt)
         stop.assert_not_called()
         assert store.worker(JOB) == intent, "Invented a start or stop receipt"
@@ -90,7 +88,11 @@ def test_observed_resume(
         observer = mock.Mock(return_value=observed(result))
         for _ in range(2):
             assert (
-                resume(store, running, observers=Observers(lambda _: _ABSENT, observer))
+                resume(
+                    store,
+                    running,
+                    observers=Observers(lambda _: _ABSENT, observer),
+                )
                 is expected
             ), "Recovery not durable"
         observer.assert_called_once_with(FIRST)

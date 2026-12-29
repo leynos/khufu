@@ -12,6 +12,7 @@ import pytest
 from cmd_mox import CmdMox
 
 from khufu.adapters.commands import stop as adapter
+from khufu.adapters.commands.service_argv import unit_name
 from khufu.domain.ledger import Digest
 from khufu.domain.supervision import Attempt, Worker
 
@@ -48,7 +49,7 @@ def test_foreign_invocation(pid: str) -> None:
     args = (
         "--user",
         "show",
-        _OWNER.attempt.unit,
+        unit_name(_OWNER.attempt),
         "--property=LoadState,ActiveState,Result,InvocationID,MainPID",
     )
     output = (
