@@ -890,3 +890,8 @@ Merge #74 at `cdecc34` into `6e809e8`. The zero-context patch for `khufu` and
 the merge. Repeat the nine gates, including the two-process contention tests.
 Keep the task open while its predecessor awaits qualification. If integration
 fails, retain the previous published revision while repairing the candidate.
+
+The integration published as `325abd4` passed all nine local gates with 1,011
+tests and seven snapshots. Both hosted workflows and CodeScene passed. The
+installed result for the earlier wheel does not cover this merge. Repeat the
+installed submission suite and both consumer probes after #74 lands.
