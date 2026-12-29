@@ -794,3 +794,34 @@ Eight gates passed. The full suite passed 991 cases and failed the ledger order
 property. Its first run took 318.03 ms against the 200 ms deadline. Repeat that
 property separately and repeat the suite without relaxing deadlines. Keep the
 failed attempt in the record.
+
+### Snapshot and writer verification
+
+The following sequential commands each exited 0 on the candidate with index tree
+`b512348a702ff477783d0e16f5e4abfe9f0a02c9`. The test suite passed 992 cases
+and five snapshots with one worker.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+PYTEST_XDIST_WORKERS=1 make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+Formatting affected only documentation. The published tree was
+`08901dafb1f35da1c9011c666b8e9e4aa68f9d55` at
+`bd0f4bac2f5ec98c25e46db744af966a112d586f`. Both
+[CI](https://github.com/leynos/khufu/actions/runs/52576666137) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52576666077)
+passed on that commit. The audit excludes the unpublished project itself.
+Repeat qualification on the landed stack.
+
+An automation wake interrupted lint. Verification resumed at lint and repeated
+the first three commands to retain their exit statuses. The index tree remained
+unchanged. Both inline review findings were confirmed resolved on the
+implementation commit.
