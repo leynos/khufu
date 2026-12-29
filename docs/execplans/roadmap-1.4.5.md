@@ -984,3 +984,31 @@ above passed with 978 tests and seven snapshots. Hosted runs `52552281878` and
 `52552281672` passed. CodeScene found no issues. The four directory-specific
 controls cover the gap identified at review. Formal review and requalification
 on the landed stack remain open.
+
+### Integrate the request observer after #65 and #67
+
+Merge the qualified #67 candidate containing #65 at `cfc12d1` into `24c7131`.
+Reconcile the profile-specific observer call with the single validated request
+ID and the invocation-level reporter. Keep rendering free of observer effects.
+Allow up to 45 additional net Python lines for this caller adaptation. Keep the
+existing status, output and canary checks. Inject a known valid ID in both the
+corrupt inventory and failed mutation tests and require that exact fourth
+argument even when the observer raises. Reject malformed identities before
+invoking storage. Preserve the absence of private fault classifications in
+public errors.
+
+Run the following focused tests before repeating the installed probes and the
+nine gates above. In an isolated export, omit the fourth argument and then
+substitute a different valid identity. Require both controls to fail the new
+observer assertions. On failure preserve the original published branch and
+withhold the merge. Repeat qualification on the actual landed parent.
+
+```sh
+uv run --locked pytest -q tests/test_profiles*.py tests/test_protocol_identity.py
+```
+
+Use the shared four-argument callback type, helper and fault sites from the
+predecessor unchanged. Preserve the storage fault type guard. Count factory
+calls, exercise a raising observer in both cases and prove failed storage
+leaves the original bytes intact. Trap storage and observer calls when the ID
+is malformed.
