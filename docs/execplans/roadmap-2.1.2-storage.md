@@ -716,3 +716,41 @@ duplicate receipts, accepting Boolean status or committing inventory early each
 caused the corresponding test to fail. All 11 passed on restoration. Lease
 `coverage89.4KiTzO4a` holds the XML files and fault logs. Revert this test
 module and amendment together if the verification approach changes.
+
+### Storage qualification at 2da369d
+
+The full nine gates passed on tree `975f5db2`, including 2,470 tests and eleven
+snapshots. Vulture rejected the mock attribute assignment in the first version.
+The corrected test constructs the fault explicitly. All eleven new cases passed
+again under isolated imports from the installed wheel. Hosted action validation
+52497048501 and lint and test 52497048641 passed at
+`2da369d48a408b9aa2e776eee4377f22077b7156`, superseding the pending coverage
+result above. Assessment 8181989894 confirmed the three storage milestones on
+inspection. The guide now covers every supported earlier schema and the current
+migration diagnostic. Live ownership remains unproved.
+
+### Review amendment for the storage boundary
+
+Before declaring this increment ready, address the architecture findings
+against the unchanged package tree `9e0c70ce`. Keep schema v9 and preserve the
+transactional observations. Limit this amendment to 380 additional net Python
+lines and 60 guide lines. Gate each step with the existing nine gates.
+
+1. Return facts about competing jobs, readiness and inventory from the store.
+   Let the application refuse adoption and decide whether pruning would lose
+   evidence. Keep bounded projections and referential checks in the adapter.
+   Prove missing rows, aliases, orphan inventory and late competing work still
+   refuse inside the same transaction. Close cursors on every path.
+2. Keep canonical identity and fingerprint semantics in the domain. Decode
+   stored bytes and validate storage bounds and body digests in the adapter.
+   Expose typed values across the port. Repeat corruption and substitution
+   controls and verify an unchanged v9 database and installed wheel.
+3. Offer bounded failure classifications through the existing diagnostic
+   publication service after leaving locks and writers. Prove a throwing or
+   refusing sink cannot change the primary outcome or disclose canaries. Actual
+   worker composition remains part of the production dispatch work.
+
+Use the focused creation tests before and after each change. Remove the
+relevant guard in a disposable copy and require an assertion failure. Revert
+each increment independently on failure. No stored data conversion or change to
+the accepted identity contract is authorized here.

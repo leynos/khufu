@@ -897,14 +897,14 @@ inspect the service, it retains the job and reports retryable
 before retrying. Pruning keeps the submission key and shared content. It does
 not remove clusters.
 
-### Upgrade a version 4, 5 or 6 job ledger
+### Upgrade an earlier job ledger
 
-Job selection uses a read-only connection. A version 4, 5 or 6 ledger therefore
-returns `JOB_STORAGE` until a writer upgrades it. Finish active jobs with the
-earlier installation first. Preserve a consistent backup of the private state
-directory, including SQLite side files. Use the same user and `XDG_STATE_HOME`
-as the original installation. Run the following once with the Python
-interpreter from the new Khufu installation.
+A read-only job query requires schema version 9. With a version 1 through 8
+ledger it returns `JOB_STORAGE` until a writer performs the upgrade. Finish
+active jobs with the earlier installation first. Preserve a consistent backup
+of the private state directory, including SQLite side files. Use the same user
+and `XDG_STATE_HOME` as the original installation. Run the following once with
+the Python interpreter from the new Khufu installation.
 
 ```bash
 python -I - <<'PYTHON'
@@ -923,10 +923,12 @@ PYTHON
 khufu jobs list --json
 ```
 
-Opening the writer adds any missing version 5 controls, version 6 image
-receipts and version 7 execution modes in one transaction. A version 6 ledger
-only needs the new table. Existing jobs keep their identities and remain
-unclassified. Khufu cannot infer their ownership from old worker records.
+The writer checks the recorded schema and adds missing tables and indexes in
+one transaction. Existing jobs keep their identities. Jobs from before version
+7 remain unclassified. The upgrade preserves recorded execution modes from
+version 7 onwards and stored plans from version 8. Version 9 adds creation
+requests and readiness evidence. The upgrade cannot reconstruct this evidence
+for earlier jobs. Never infer ownership from a name or an old worker record.
 
 Reopening the writer does not repeat the migration. If the writer refuses the
 storage or schema, preserve the original files for diagnosis. Do not edit the
