@@ -22,7 +22,6 @@ from khufu.domain.images import (
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
-    import socket
     from pathlib import Path
 
 
@@ -115,10 +114,10 @@ class Frozen:
 
 @dc.dataclass(frozen=True, slots=True)
 class _Allocation:
-    """Bind the reservation allocator and its optional supervisor channel."""
+    """Bind the reservation allocator and its optional first-copy release."""
 
     allocate: cabc.Callable[[], uuid.UUID]
-    channel: socket.socket | None = None
+    release: cabc.Callable[[], None] | None = None
 
 
 def freeze(
@@ -171,7 +170,7 @@ def _freeze(
         image_snapshot.copy_entries(
             temporary,
             image_snapshot.entries(source, rules, required),
-            channel=reservation.channel,
+            release_after_first_copy=reservation.release,
         )
         digest = image_snapshot.digest(temporary, settings, staged=True)
         frozen = Frozen(
@@ -189,5 +188,5 @@ def _freeze(
         complete = True
         return frozen
     finally:
-        if not complete and reservation.channel is None:
+        if not complete and reservation.release is None:
             shutil.rmtree(owner)

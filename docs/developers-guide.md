@@ -1349,6 +1349,13 @@ workspace, reservation and pending directory before releasing the child. Allow
 ten seconds for the initial handshake and thirty seconds for the child to
 receive release and for each wait. No asynchronous job uses this path yet.
 
+Keep child ownership in `supervised_stage`. The `stage_peer` adapter checks
+peer credentials and implements the one-shot acknowledgement. The copier
+invokes its release callback only after the first regular file closes.
+`stage_handles` pins the three directories and verifies their lineage. Keep the
+launch identifiers and deadlines private to the supervisor. They grant no
+independent authority to remove files.
+
 If the acknowledged child dies before release, await `ticket.wait_for_stager()`
 inside the context. Only an observed exit by `SIGKILL` permits an explicit
 one-shot `ticket.discard_partial()`. This checks the process result, all three
@@ -1444,6 +1451,13 @@ validate inputs without reading host state. The adapter checks local rootless
 execution immediately before each command. A build returns a verified ID or
 raises `BuildFailedError` on definite process failure. Other exceptions leave
 the outcome unconfirmed. Keep deterministic controls at these boundaries.
+
+The build and image inspection each call `require_local()` immediately before
+running Podman. `sample_local_engine()` reads the current effective UID and
+whether a connection override is present. The immutable observation checks
+these values without retaining connection strings. Never cache a successful
+check or allow callers to substitute process identity. Tests can isolate the
+sampler without replacing the operating system module.
 
 ### Recovering image builds
 

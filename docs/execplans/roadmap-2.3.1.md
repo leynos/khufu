@@ -1864,3 +1864,36 @@ observer boundary. Its zero-call assertion caught exactly one invocation in the
 altered copy. The test therefore distinguishes an early refusal from an
 accidental downstream failure. Scoped Ruff, ty, Pylint, DF12, Nose and
 CodeScene checks passed. No runtime files changed.
+
+### EP-M1 supervised staging responsibilities and local observations
+
+On `06f40f4`, separate peer authentication and the release protocol in
+`stage_peer` from descriptor pinning and discard in `stage_handles`. Keep one
+process owner, fixed interpreter and private launch settings. The copier calls
+the release function once after closing the first regular file. Both the parent
+and the child use the same request bound.
+
+Keep the existing `require_local()` and `verify_identity(plan, iid)` calls.
+Sample UID and inherited connection overrides immediately before each process.
+Validate the observation separately. No caller may override the live guard.
+Receipt tests now use public transitions. Both absolute and relative escape
+controls require the exact link refusal and prove the recipe was read while the
+outside file was not.
+
+The following focused runs passed 246 ordinary cases and 14 instrumented cases
+respectively. SlipCover reported one assertion rewrite warning.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_frozen_images.py tests/test_image*.py \
+    tests/test_stage_recovery.py tests/test_import_boundaries.py --tb=short
+uv run --locked --offline --with slipcover==1.1.0 python -m slipcover --branch --xml \
+    --out "$d/stage77-06f4.xml" -m pytest -q -n 1 tests/test_stage_recovery.py tests/test_image_local.py --tb=short
+```
+
+Here `d` is the lease root. Removing the inspection guard in an isolated
+checkout initially reached a mismatched test callable. After tightening that
+control, both override cases failed specifically on the second process call.
+The original passed all four local-engine tests again. On tree
+`db92c4e170762c2e61409ca855cd3635e5ada160`, scoped Ruff, ty, Pylint, DF12 lint
+and CodeScene passed. This increment adds 189 net Python lines and 14 guide
+lines. Repeat full gates and installed qualification separately.
