@@ -778,12 +778,13 @@ the machine result channel.
 
 The installed `khufu` script calls `khufu.console.main`. The console routes
 `agent-context` and `skill-path` through the shared command descriptors and
-machine protocol. `agent-context` returns a bounded index by default: schema
-versions, command names, effect classes, available profiles, and validated
-public application and profile IDs. The inventory projection accepts only those
-public IDs; it does not expose private checkout paths or credential values. The
-index is paged by cursor. `--command`, `--application`, and `--detail` expand
-individual contracts, using the same response bounds and continuation rules.
+machine protocol. By default, `agent-context` returns a bounded, cursor-paged
+index of schema versions, command names, effect classes, application IDs and
+profile IDs. Callers must validate the public IDs before passing them to
+`agent_context()`. The projection trusts the supplied inventory and does not
+screen IDs for private checkout paths or credential values. `--application`
+filters the application ID list. Use `--command` or `--detail` to expand
+command contracts within the same response bounds and continuation rules.
 
 Command metadata declares capabilities and potential effects. It is descriptive
 input for a caller; it does not authorize an operation or prove that a command
