@@ -26,7 +26,7 @@ if typ.TYPE_CHECKING:
 
     from khufu.cli.profiles import Explanation
     from khufu.cli.registry import Request
-    from khufu.ports.supervision import ControlStore
+    from khufu.ports.supervision import ControlStore, RetentionStore
     from khufu.schemas.bounds import Page
 
 
@@ -85,7 +85,7 @@ def _retention_refusal(name: str, inspection: lifecycle.Inspection) -> Failure:
     )
 
 
-def _prune(directory: Path, store: ControlStore, job: Job) -> Success | Failure:
+def _prune(directory: Path, store: RetentionStore, job: Job) -> Success | Failure:
     """Apply the explicit single-job retention rule.
 
     Returns

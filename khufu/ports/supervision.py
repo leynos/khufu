@@ -106,6 +106,10 @@ class ControlStore(WorkerStore, JobIndex, typ.Protocol):
         """Remove eligible detail while retaining replay identities."""
         ...
 
+
+class CreationReader(typ.Protocol):
+    """Expose typed creation evidence without granting mutation authority."""
+
     def creation_request(
         self, job: ledger.Job
     ) -> tuple[environment.Creation, ledger.Digest]:
@@ -123,7 +127,11 @@ class ControlStore(WorkerStore, JobIndex, typ.Protocol):
         ...
 
 
-class CreationStore(ControlStore, typ.Protocol):
+class RetentionStore(ControlStore, CreationReader, typ.Protocol):
+    """Check all independent creation witnesses before pruning job history."""
+
+
+class CreationStore(RetentionStore, typ.Protocol):
     """Retain the public request and guard a single creation effect."""
 
     def save_creation(

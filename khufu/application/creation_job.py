@@ -142,6 +142,16 @@ def reconstruct(store: supervision.CreationStore, owner: Worker) -> Work:
     -------
     Work
         For example, execute rechecks this value inside the intent writer.
+
+    Raises (from require_claim, registered and the ledger transaction)
+    -----------------------------------------------------------------
+    TransitionError
+        For a stale, unverified or stopped worker, cancellation, pruning or a
+        missing or non-running job.
+    LedgerReferenceError
+        For absent or inconsistent creation inputs, control, mode or mapping.
+    LedgerError
+        If the ledger cannot provide a writer snapshot or readable history.
     """
     with store.transaction():
         job = job_controls.require_claim(store, owner)

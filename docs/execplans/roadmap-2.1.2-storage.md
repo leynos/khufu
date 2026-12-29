@@ -48,7 +48,7 @@ alone provides no authority to claim a resource.
 - [x] EP-M1. Prove exact additive migration and bounded representation.
 - [x] EP-M2. Prove atomic admission and reconstruction by claimed job.
 - [x] EP-M3. Prove atomic completion with controlled evidence and crash tests.
-- [x] EP-M3. Qualify the installed candidate and complete the full gates.
+  Qualify the installed candidate and complete the full gates.
 
 ## Surprises & discoveries
 
@@ -906,3 +906,53 @@ new schema, command, application policy or dependency is authorized.
 The preceding final tree was `75cda0de82b9cad8db23b9d18097244ee103eae1`. The
 corresponding local gate logs use the pattern
 `/tmp/<gate>-khufu-roadmap-2.1.2-storage-staged-76ea13de.out`.
+
+### Creation sequence evidence on 29 December 2026
+
+At `184f099` all 279 creation cases passed. The new state machine generates
+histories for two environments and two caller keys. Its independent model
+tracks admission, cancellation, intent, success, stop and retention. It checks
+attempt identity, unresolved work, event counts, inventory and exact replay. A
+forced sequence exercises stale completion, a second key, a successful read
+before and after pruning, and cancellation of an open intent. Both reads
+preserve the complete logical snapshot.
+
+The first run failed on the preview context reused across environments. Bind
+each controlled client to its own context. Share the temporary ledger lifetime
+with the job state machine, keeping both transition models separate. Nose
+exposed the duplicated fixture. CodeScene flagged nested invariant checks, so
+the model now verifies each job individually.
+
+Keep creation observations off `ControlStore`. Pruning uses `RetentionStore` to
+combine worker control with the three `CreationReader` queries. It must recheck
+retained links under the same writer before discarding detail. Both
+reconstruction and readiness retrieval describe their propagated failures. Keep
+the phase tracker private to `CreationWorker` because its scope must surround
+the lock and both transactions. The worker knows when the operation has
+committed or unwound. The existing publication service owns serialization and
+handler failures. Moving publication inside a phase could hold a writer or lock
+across an external callback.
+
+The seeded creation command above passed 281 tests. The model uses 30 examples
+with a 16-step bound and seed 890213. Both state machine modules also passed
+all four tests without a fixed seed. In separate disposable mutations, removing
+the initial pending check let the observer run without intent. Removing the
+retention guard concealed missing creation records. Both controls failed for
+those reasons. Restoring the code passed all 12 sequence and scope cases.
+
+Repeat the step 2 build and installation, then run in the copied test tree.
+
+```sh
+"$r/env/bin/python" -I -m pytest --import-mode=importlib -q tests/test_creation*.py tests/test_bootstrap.py \
+  tests/test_identity_codec.py tests/test_plan_digest.py tests/test_job_state_machine_hypothesis.py \
+  --hypothesis-seed=890213 --tb=line
+```
+
+All 386 installed cases passed, including digest checks. All 119 installed
+package files matched the wheel and tree
+`c34b68561d73f2519bdceac98ec782506e4a3c3f`. The wheel SHA-256 was
+`9373fed74b5730706c8e94f36d1af9c1f92c1c96dfe4ee032b37b4868d18ecea`. The lease
+`coverage89.4KiTzO4a` holds the `seq-build` receipt and sequence logs. Focused
+Ruff, ty, Pylint, DF12 lint, Nose, CodeScene and Skylos passed. The amendment
+uses 293 net Python lines and seven guide additions. The combined diff contains
+33 non-plan files. The full gate run remains pending.

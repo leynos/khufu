@@ -977,6 +977,12 @@ request and identity lengths before projection. Its
 canonical encoding of `environment.candidate`. The latter reconstructs the
 pinned topology from a typed name without asserting that the host is ready.
 
+Use `ControlStore` for ordinary worker control. Only the creation reader
+capability exposes typed creation records. `RetentionStore` combines these
+capabilities so pruning can check creation evidence before discarding detail
+under the same writer. `CreationStore` adds creation writes and rival queries.
+Do not infer that a job is safe to prune merely because its request is gone.
+
 Use `CreationFacts` only within the writer that will act on the evidence. The
 projection reports readiness and inventory for the environment separately from
 readiness, request and original creation scope for the job. The creation
@@ -1026,7 +1032,7 @@ the original anchor and supply a trusted inspection source. Production wiring
 and live-host proof remain outstanding. Never call this path after recording an
 ambiguous command reply.
 
-Use `readiness.read` with the control store for internal inspection. This
+Use `readiness.read` with the retention store for internal inspection. This
 operation takes a short writer reservation to check all links in one snapshot
 without changing the ledger. It neither claims a worker nor authenticates a
 live target. Before pruning it requires matching history, events and evidence.
