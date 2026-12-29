@@ -753,3 +753,38 @@ the private sink directly and reading each stream once keeps the module at 400
 lines with all assertions intact. The 57 channel tests and scoped Pylint, Ruff
 and ty passed. This leaves 1,290 net code and fixture lines against `a94d5fa`.
 Repeat the full gates.
+
+#### Restore the invocation boundary after review 8191974015
+
+The nine local gates passed on tree `b575aeb784877b24cb69beae3edcff5bad9528d1`
+with 760 tests and five snapshots.
+[CI](https://github.com/leynos/khufu/actions/runs/52561076946) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52561076998)
+passed on `faf82ee83201eee1131019bf818ecb18423c9519` against `a94d5fa`. These
+results cover the integrated candidate before the following repair.
+
+The merge had moved private observation back into the renderer. The new
+regression caught one call to `_observe` during direct overflow rendering.
+Restore the renderer from `516a057`. It returns the final exit, message and
+code. Only `_response` selects which failures to observe, retaining the
+validated identifier through parsing, execution, page selection and encoding.
+
+Comparison with `516a057` found the no-call controls, wire length, final LF,
+conflict classification, cursor and installed probe checks intact. Reporting
+every render in an isolated export failed the final page and both oversized
+conflict cases. Removing the observer ID failed all three internal overflow and
+continuation cases. Calling the observer helper inside the renderer failed the
+new regression even with the public result unchanged.
+
+The focused suite above passed 233 tests and four snapshots. Scoped Ruff, ty,
+Pylint, DF12, duplication and CodeScene passed. From the index export of tree
+`9041742ffef02fabb4c9ed4fe5f4631cf3cc3658` with package tree
+`112036e366d44af3043ee84ff0e4171e83c0ad12`, the installed wheel had SHA-256
+`5720d0d9466ad03ac8e2ecafe53caee5350fa131648a95ccfd9cbab20bf3d5c5`. The
+developer guide probe on CPython 3.14.7 verified both smoke bindings, paging,
+wire boundaries, invalid input and generated help. The three mixed-case help
+checks above also passed. No consumer workload ran.
+
+The repair leaves 1,297 net code and fixture lines against `a94d5fa`. Repeat
+local and hosted gates on the repaired candidate. Once #64 lands, verify the
+actual base and head, recount scope and repeat qualification before landing.

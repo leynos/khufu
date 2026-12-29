@@ -153,3 +153,16 @@ def test_indivisible_continuation() -> None:
     items, cursor, _ = _read_logs(Page([line], "rev"))
     assert items == [line], "Terminal line rejected"
     assert cursor is None, "Trailing cursor"
+
+
+def test_renderer_only_classifies_overflow() -> None:
+    """The renderer reports its final classification without observing a fault."""
+    identity = protocol._Identity("doctor", _FIRST)
+    outcome = Success({"items": ["x" * 65536]})
+    with mock.patch.object(protocol, "_observe") as observe:
+        rendered = protocol._render(identity, outcome, machine=True)
+    observe.assert_not_called()
+    status, message, code = rendered
+    assert status == 70, "Wrong overflow status"
+    assert code == "RESPONSE_TOO_LARGE", "Lost the final classification"
+    assert json.loads(message)["error"]["code"] == code, "Wrong public error"
