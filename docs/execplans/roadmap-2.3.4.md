@@ -536,3 +536,33 @@ write after dispatch in an isolated copy let a lost response reach dispatch
 again. The unconfirmed creation test failed as expected. CodeScene checked nine
 eligible files against `2b1594d` with no findings. The startup module scored
 10.00. The live prerequisites above remain open.
+
+### Recover after deletion when the reply is lost
+
+Review 8175645090 identified a gap on `db68e7f`. After a successful deletion
+but before the journal update, recovery could wait forever for an object that
+had already gone. The regression removed the exact object, interrupted the
+callback, reopened the journal and supplied authenticated absence. It failed
+with the receipt still pending before the repair.
+
+Only a fresh authenticated lookup of this fixture's exact object key may return
+`ConfirmedAbsent(scope, kind)`. The observer must verify the cluster, namespace
+UID and extraction scope first. An unavailable observation returns `None`. A
+mismatched scope, wrong kind, replacement UID or unavailable lookup cannot
+discharge the receipt. An intent without an acknowledged creation UID still
+requires investigation. Confirmed absence for a known receipt commits the
+existing removal flag without invoking deletion again. A further reopen with no
+evidence confirms the update survived. No journal migration is needed.
+
+On tree `b0d3b6831beb09f625640ab44df1334f124aa747` the 19 startup tests passed.
+Repeating the focused command from the partial startup checkpoint with the same
+pinned source passed 47 checks. Ruff, ty, Pylint, DF12, Nose and the CodeScene
+delta passed. The missing creation UID control is included in the lost creation
+test.
+
+This is controlled recovery evidence. A live driver still needs authenticated
+target observations and UID-preconditioned removal, qualified chart and image
+deployment, the working migration chain on the selected source, writable-store
+and profile/template checks, secret canary scans and verified teardown. The
+original migration failure above remains distinct from the corrected candidate.
+No live cluster was contacted.

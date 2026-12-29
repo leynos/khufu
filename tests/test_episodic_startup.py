@@ -6,7 +6,7 @@ from unittest import mock
 
 import pytest
 
-from tests.episodic_startup import Claim, Scope, Startup
+from tests.episodic_startup import Claim, ConfirmedAbsent, Scope, Startup
 
 if typ.TYPE_CHECKING:
     from pathlib import Path
@@ -70,6 +70,10 @@ def test_unconfirmed_creation(tmp_path: Path) -> None:
     remove = mock.Mock(return_value=True)
     assert not retry.recover(_created, remove), "Uncertain creation forgotten"
     remove.assert_called_once_with(_created("Secret"))
+    absent = mock.Mock(return_value=ConfirmedAbsent(_SCOPE, "Service"))
+    assert not retry.recover(absent, remove), "Forgot uncertain creation"
+    absent.assert_not_called()
+    assert remove.call_count == 1, "Deleted unconfirmed creation"
 
 
 @pytest.mark.parametrize("field", ["cluster", "namespace_uid", "owner", "uid", "kind"])
@@ -126,4 +130,49 @@ def test_invalid_receipt(tmp_path: Path, uid: str) -> None:
         run.create("Secret", lambda: Claim(_SCOPE, "Secret", uid))
     remove = mock.Mock()
     assert not Startup(path, _SCOPE).recover(_created, remove), "Forgot failed creation"
+    remove.assert_not_called()
+
+
+def test_deletion_before_lost_reply(tmp_path: Path) -> None:
+    """Reconcile a committed deletion after a restart without replaying it."""
+    path = tmp_path / "receipt.db"
+    run = _first(path)
+    live = {"Secret": _created("Secret")}
+
+    def delete(claim: Claim) -> bool:
+        """Lose the response after the exact UID has been removed.
+
+        Raises
+        ------
+        InterruptedError
+            The journal never saw a success acknowledgement.
+        """
+        assert live.pop(claim.kind) == claim, "Wrong deletion"
+        raise InterruptedError
+
+    with pytest.raises(InterruptedError):
+        run.recover(live.get, delete)
+    assert not live, "Effect did not complete"
+    retry = mock.Mock()
+    assert not Startup(path, _SCOPE).recover(live.get, retry), (
+        "Treated unknown as absent"
+    )
+    seen = mock.Mock(return_value=ConfirmedAbsent(_SCOPE, "Secret"))
+    assert Startup(path, _SCOPE).recover(seen, retry), "Lost deletion"
+    seen.assert_called_once_with("Secret")
+    assert Startup(path, _SCOPE).recover(live.get, retry), "Lost durable removal"
+    retry.assert_not_called()
+
+
+@pytest.mark.parametrize("field", ["cluster", "namespace_uid", "owner", "kind"])
+def test_unrelated_absence(tmp_path: Path, field: str) -> None:
+    """A negative lookup in another scope cannot discharge this receipt."""
+    run = _first(tmp_path / "receipt.db")
+    absent = ConfirmedAbsent(_SCOPE, "Secret")
+    if field == "kind":
+        absent = dc.replace(absent, kind="Service")
+    else:
+        absent = dc.replace(absent, scope=dc.replace(_SCOPE, **{field: "other"}))
+    remove = mock.Mock()
+    assert not run.recover(lambda _: absent, remove), "Ignored query drift"
     remove.assert_not_called()

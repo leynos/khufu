@@ -37,6 +37,14 @@ class Claim:
     uid: str
 
 
+@dc.dataclass(frozen=True, slots=True)
+class ConfirmedAbsent:
+    """A fresh authenticated lookup found no object at this exact fixture key."""
+
+    scope: Scope
+    kind: str
+
+
 def _record_intent(db: sqlite3.Connection, kind: str) -> None:
     """Reserve the next kind before dispatch, for example Service after Secret.
 
@@ -151,10 +159,13 @@ class Startup:
 
     def recover(
         self,
-        observe: cabc.Callable[[str], Claim | None],
+        observe: cabc.Callable[[str], Claim | ConfirmedAbsent | None],
         remove: cabc.Callable[[Claim], bool],
     ) -> bool:
         """Recheck each object immediately before UID-preconditioned removal.
+
+        Return ConfirmedAbsent only after an authenticated lookup for the
+        exact fixture name in this scope. Return None for unavailable evidence.
 
         Returns
         -------
@@ -171,7 +182,11 @@ class Startup:
                 if not uid or kind not in _ORDER:
                     continue
                 claim = Claim(self.scope, kind, uid)
-                if observe(kind) == claim and remove(claim) is True:
+                observed = observe(kind)
+                absent = observed == ConfirmedAbsent(self.scope, kind)
+                if observed == claim:
+                    absent = remove(claim) is True
+                if absent:
                     db.execute("UPDATE resources SET removed=1 WHERE uid=?", (uid,))
             return (
                 db.execute("SELECT 1 FROM resources WHERE removed=0").fetchone() is None
