@@ -563,9 +563,9 @@ See `/tmp/r85-merge-<case>.out` for `red`, `green` (partial repair, failed),
 
 ### Integrating the revised application contracts and archive recovery
 
-Integrated PR #83 `8f93b3699801cde6662fb3cb6207ce4878292251` into
-`719430cf89229452e213f1a20f498467e5f2de52`. Kept the archive recovery guidance
-before the direct Helm section. The merged lock passed
+Staged PR #83 at `8f93b36` on top of `719430c`. The published merge `cfd31f3`
+joined `719430c` with `a32ea41`, which includes `8f93b36`. Kept the archive
+recovery guidance before the direct Helm section. The merged lock passed
 `uv lock --check --offline`. The first focused run passed 204 tests and failed
 ten during fixture construction. The parent now rejects upward traversal in a
 chart path and requires a complete ingress binding pair.
@@ -610,4 +610,20 @@ On staged tree `6eba25caf8a3047803e1d59026a29dcbc4a103be`, `make duplication`
 passed with Nose 0.20.0. The eight-module command above with
 `tests/test_archive_stream.py tests/test_image_archive.py` appended passed 299
 tests in 28.92 seconds. See `/tmp/r85-12b083f-dup.out` and
-`/tmp/r85-12b083f-focused.out`. Full gates and fresh hosted checks are due.
+`/tmp/r85-12b083f-focused.out`.
+
+All nine gates passed for the integration published as `35bd222`, including
+1932 tests and ten snapshots. The lease records the installed chart checks in
+`85-95779cfa-receipt.out`. Local logs under `/tmp` use the gate name and suffix
+`-khufu-roadmap-2.3.3-staged-95779cfa.out`. After correcting MD018, the four
+documentation gates passed with suffix
+`-khufu-roadmap-2.3.3-staged-0366124a.out`. Hosted
+[lint-test](https://github.com/leynos/khufu/actions/runs/52481841802) and
+[Act](https://github.com/leynos/khufu/actions/runs/52481841741) passed.
+
+The installed wheel had SHA-256
+`74a39007ffbd4b1449e39f27b0c2598303a88497bdbc3deaaf712beaf99c9a07`. Its package
+tree `3f28529` matches the published commit. Helm 4.1.1 rendered Episodic
+`93d0a3b` and Ghillie `fcd348b` with default and nondefault Secret names. Four
+ignored image tag and Secret overrides were refused. Image observations were
+controlled. Live deployment remains open.
