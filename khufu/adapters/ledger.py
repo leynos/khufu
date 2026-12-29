@@ -16,11 +16,16 @@ from khufu.adapters.ledger_reader import SQLiteReader
 from khufu.adapters.ledger_schema import (
     ARTEFACT_INDEX,
     CURRENT_VERSION,
+    HISTORY_VERSION,
     TABLES,
+    WORKER_EVENTS,
+    WORKER_VERSION,
+    WORKERS,
     bind_digest,
     verify,
 )
 from khufu.domain import ledger as model
+from khufu.domain.supervision import Attempt, Stop, Worker
 from khufu.ports.ledger import Ledger
 
 if typ.TYPE_CHECKING:
@@ -190,6 +195,65 @@ class _Store(SQLiteReader, Ledger):
             " ".join(("INSERT INTO", table.name, f"VALUES ({placeholders})")), values
         )
 
+    def worker(self, job: Digest) -> Worker | None:
+        """Read the newest attempt, for example store.worker(job).
+
+        Returns
+        -------
+        Worker | None
+            Typed status or no committed dispatch.
+        """
+        row = self._db.execute(
+            "SELECT attempt,invocation,denied,finalized,result,status,event "
+            "FROM workers "
+            "LEFT JOIN worker_events USING(job,attempt) "
+            "WHERE job=? ORDER BY attempt DESC LIMIT 1",
+            (bind_digest(job),),
+        ).fetchone()
+        if row is None:
+            return None
+        number, identity, denied, finalized, result, status, event = row
+        stop = Stop(result, status, event) if finalized else None
+        return Worker(Attempt(job, number), identity, stop, denied=bool(denied))
+
+    def save_worker(self, worker: Worker) -> None:
+        """Store only monotonic changes, for example store.save_worker(intent).
+
+        Raises
+        ------
+        LedgerError
+            For an absent writer lock or a conflicting update.
+        """
+        if not self._db.in_transaction:
+            message = "worker transaction required"
+            raise model.LedgerError(message)
+        stop = worker.stop
+        cursor = self._db.execute(
+            "INSERT INTO workers VALUES (?,?,?,?,?,?,?) "
+            "ON CONFLICT(job,attempt) DO UPDATE SET invocation=excluded.invocation,"
+            " denied=excluded.denied,finalized=excluded.finalized,"
+            " result=excluded.result,status=excluded.status "
+            "WHERE NOT denied AND NOT finalized AND "
+            "(invocation IS NULL OR invocation=excluded.invocation)",
+            (
+                bind_digest(worker.attempt.job),
+                worker.attempt.number,
+                worker.invocation,
+                worker.denied,
+                stop is not None,
+                stop.result if stop else None,
+                stop.status if stop else None,
+            ),
+        )
+        if cursor.rowcount != 1:
+            message = "conflicting worker record"
+            raise model.LedgerError(message)
+        if stop and stop.event:
+            self._db.execute(
+                "INSERT INTO worker_events VALUES (?,?,?)",
+                (bind_digest(worker.attempt.job), worker.attempt.number, stop.event),
+            )
+
 
 def _configure(db: sqlite3.Connection, store: _Store) -> None:
     """Verify policy and migrate supported ledgers atomically.
@@ -211,18 +275,27 @@ def _configure(db: sqlite3.Connection, store: _Store) -> None:
         _migrate(db, extension)
 
 
+def _create_base(db: sqlite3.Connection) -> None:
+    """Create the version 1 tables and evidence index under the migration lock."""
+    for table in TABLES.values():
+        db.execute(table.ddl())
+    db.execute(ARTEFACT_INDEX)
+
+
 def _migrate(db: sqlite3.Connection, extension: tuple[str, ...]) -> None:
     """Recheck version under the writer lock before additive migration."""
     current = verify(db, extension)
     if current == CURRENT_VERSION:
         return
     if not current:
-        for table in TABLES.values():
-            db.execute(table.ddl())
-        db.execute(ARTEFACT_INDEX)
-    for statement in extension:
-        db.execute(statement)
-    db.execute("PRAGMA user_version=2")
+        _create_base(db)
+    if current < HISTORY_VERSION:
+        for statement in extension:
+            db.execute(statement)
+    if current < WORKER_VERSION:
+        db.execute(WORKERS)
+    db.execute(WORKER_EVENTS)
+    db.execute(f"PRAGMA user_version={CURRENT_VERSION}")
 
 
 @contextlib.contextmanager

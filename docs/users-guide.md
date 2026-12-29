@@ -644,3 +644,14 @@ suite runs unchanged.
 Run `make clean` to remove local build and cache outputs, including `.venv`,
 `.uv-cache`, `.uv-tools`, Python cache directories, coverage outputs, and Rust
 `target` output when the Rust extension is enabled.
+
+### Detached worker guarantees
+
+Khufu's internal supervisor requires a reachable systemd user manager before it
+reserves a new job. A degraded manager can still run a service. Closing an
+observer does not cancel that service. Without lingering, the last logout can
+stop the user manager after its configured delay. A reboot stops the service. A
+missing unit alone cannot tell you whether the work finished.
+
+These guarantees describe the internal worker. This increment adds no public
+job command or application deployment operation.

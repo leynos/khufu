@@ -86,8 +86,40 @@ TABLES: dict[type[model.Record], _Table] = {
 }
 
 
-CURRENT_VERSION = 2
+CURRENT_VERSION = 4
 ARTEFACT_INDEX = "CREATE INDEX artefacts_by_event ON artefacts(event,digest)"
+HISTORY_VERSION = 2
+WORKERS = (
+    "CREATE TABLE workers (job BLOB NOT NULL REFERENCES jobs,"
+    " attempt INTEGER NOT NULL CHECK(attempt BETWEEN 1 AND 9999),"
+    " invocation TEXT UNIQUE CHECK(length(invocation)=32),"
+    " denied INTEGER NOT NULL CHECK(denied IN (0,1)),"
+    " finalized INTEGER NOT NULL CHECK(finalized IN (0,1)),"
+    " result TEXT CHECK(length(result)<=16), status TEXT CHECK(length(status)<=8),"
+    " CHECK(NOT denied OR invocation IS NULL),"
+    " CHECK(NOT finalized OR invocation IS NOT NULL),"
+    " PRIMARY KEY(job,attempt)) STRICT"
+)
+
+
+def _expected_schema(version: int, extension: tuple[str, ...]) -> set[str]:
+    """Collect declarations for one recorded version, including its indexes.
+
+    Returns
+    -------
+    set[str]
+        Exact schema statements, for example an empty set for version zero.
+    """
+    expected = set(map(_Table.ddl, TABLES.values())) if version else set()
+    if version:
+        expected.add(ARTEFACT_INDEX)
+    if version >= HISTORY_VERSION:
+        expected.update(extension)
+    if version >= WORKER_VERSION:
+        expected.add(WORKERS)
+    if version == CURRENT_VERSION:
+        expected.add(WORKER_EVENTS)
+    return expected
 
 
 def verify(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
@@ -127,12 +159,8 @@ def _verify_snapshot(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
         row[0]
         for row in db.execute("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL")
     }
-    expected = set(map(_Table.ddl, TABLES.values())) if version else set()
-    if version == CURRENT_VERSION:
-        expected.update(extension)
-    if version:
-        expected.add(ARTEFACT_INDEX)
-    if version not in {0, 1, 2} or actual != expected:
+    supported = {0, 1, HISTORY_VERSION, WORKER_VERSION, CURRENT_VERSION}
+    if version not in supported or actual != _expected_schema(version, extension):
         message = "unsupported ledger schema"
         raise model.LedgerError(message)
     return version
@@ -194,3 +222,11 @@ def decode_event(row: tuple[bytes, bytes, int]) -> model.Event:
     return model.Event(
         restore_digest(event), restore_digest(step), model.EventKind(kind)
     )
+
+
+WORKER_VERSION = 3
+WORKER_EVENTS = (
+    "CREATE TABLE worker_events (job BLOB NOT NULL,attempt INTEGER NOT NULL,"
+    "event TEXT NOT NULL CHECK(length(event)=32),PRIMARY KEY(job,attempt),"
+    "FOREIGN KEY(job,attempt) REFERENCES workers(job,attempt) ON DELETE CASCADE) STRICT"
+)

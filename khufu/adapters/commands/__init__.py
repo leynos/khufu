@@ -20,7 +20,17 @@ _PROJECT = cuprum.ProjectSettings(
     documentation_locations=(),
     noise_rules=(),
 )
-_CATALOGUE = cuprum.ProgramCatalogue(projects=(_PROJECT,))
+_SYSTEMCTL = cuprum.Program("systemctl")
+_RUN = cuprum.Program("systemd-run")
+_SUPERVISION = cuprum.ProjectSettings(
+    name="khufu-supervision",
+    programs=(_SYSTEMCTL, _RUN),
+    documentation_locations=(),
+    noise_rules=(),
+)
+_CATALOGUE = cuprum.ProgramCatalogue(projects=(_PROJECT, _SUPERVISION))
+_systemctl = cuprum.sh.make(_SYSTEMCTL, catalogue=_CATALOGUE)
+_systemd_run = cuprum.sh.make(_RUN, catalogue=_CATALOGUE)
 _podman = cuprum.sh.make(_PODMAN, catalogue=_CATALOGUE)
 _kind = cuprum.sh.make(_KIND, catalogue=_CATALOGUE)
 _kubectl = cuprum.sh.make(_KUBECTL, catalogue=_CATALOGUE)

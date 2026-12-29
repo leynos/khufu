@@ -10,7 +10,7 @@ import pytest
 from khufu.adapters import job_history, ledger_schema
 from khufu.adapters import ledger as adapter
 from khufu.adapters.ledger import ledger, read_ledger
-from khufu.adapters.ledger_schema import ARTEFACT_INDEX, TABLES
+from khufu.adapters.ledger_schema import ARTEFACT_INDEX, CURRENT_VERSION, TABLES
 from khufu.application.jobs import advance, recover
 from khufu.domain import ledger as m
 from khufu.domain.jobs import State, TransitionError
@@ -63,7 +63,9 @@ def test_v1_upgrade(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _unchanged_on_refusal(path, "unsupported ledger settings")
     with monkeypatch.context() as patch:
         patch.setattr(job_history, "INDEX", "invalid DDL")
-        require_refusal(path.parent, "^ledger migration v2 transaction failed$")
+        require_refusal(
+            path.parent, f"^ledger migration v{CURRENT_VERSION} transaction failed$"
+        )
     with contextlib.closing(sqlite3.connect(path)) as db:
         assert db.execute("pragma user_version").fetchone() == (1,), "Migration leaked"
         assert not db.execute(
@@ -137,7 +139,7 @@ def test_snapshot(tmp_path: Path, role: str) -> None:
         else:
             with ledger(tmp_path) as writer:
                 assert writer.steps(JOB) == (m.Step(STEP, JOB),), "Wrong writer view"
-    assert schedule == ["version", "declarations", "committed 2"], (
+    assert schedule == ["version", "declarations", f"committed {CURRENT_VERSION}"], (
         "Rival did not migrate"
     )
     with read_ledger(tmp_path) as reader:

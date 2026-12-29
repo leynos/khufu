@@ -102,7 +102,7 @@ def test_index_creation_rollback(
         patch.setattr(
             adapter, "ARTEFACT_INDEX", "CREATE INDEX invalid ON artefacts(absent)"
         )
-        require_refusal(tmp_path, reason=r"^ledger migration v2 transaction failed$")
+        require_refusal(tmp_path, r"^ledger migration v4 transaction failed$")
     with contextlib.closing(sqlite3.connect(tmp_path / "ledger.db")) as db:
         assert db.execute("PRAGMA user_version").fetchone() == (0,), (
             "Published incomplete schema"

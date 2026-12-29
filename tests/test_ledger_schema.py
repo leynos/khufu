@@ -11,6 +11,7 @@ import typing as typ
 import pytest
 
 from khufu.adapters.ledger import ledger
+from khufu.adapters.ledger_schema import CURRENT_VERSION
 from tests.ledger_refusal import require_refusal
 
 if typ.TYPE_CHECKING:
@@ -52,7 +53,7 @@ def test_schema(tmp_path: Path) -> None:
         ledger(tmp_path),
         contextlib.closing(sqlite3.connect(tmp_path / "ledger.db")) as db,
     ):
-        assert db.execute("pragma user_version").fetchone() == (2,), (
+        assert db.execute("pragma user_version").fetchone() == (CURRENT_VERSION,), (
             "Incorrect schema version"
         )
         assert db.execute("pragma journal_mode").fetchone() == ("wal",), "WAL disabled"
@@ -60,6 +61,20 @@ def test_schema(tmp_path: Path) -> None:
             db.execute("SELECT name,sql FROM sqlite_schema WHERE type='table'")
         )
         _check_history(db, tables.pop("job_history"))
+        assert tables.pop("worker_events").endswith(" STRICT"), "Wrong event schema"
+        assert tables.pop("workers").endswith(" STRICT"), "Worker type drift"
+        expected_workers = [
+            ("job", "BLOB", 1, None, 1, 0),
+            ("attempt", "INTEGER", 1, None, 2, 0),
+            ("invocation", "TEXT", 0, None, 0, 0),
+            ("denied", "INTEGER", 1, None, 0, 0),
+            ("finalized", "INTEGER", 1, None, 0, 0),
+            ("result", "TEXT", 0, None, 0, 0),
+            ("status", "TEXT", 0, None, 0, 0),
+        ]
+        assert [
+            row[1:] for row in db.execute("PRAGMA table_xinfo(workers)")
+        ] == expected_workers, "Worker declarations changed"
         assert tables.keys() == COLUMNS.keys(), "Table allowlist violated"
         for name, fields in COLUMNS.items():
             rows = db.execute("SELECT * FROM pragma_table_xinfo(?)", (name,))
@@ -158,7 +173,9 @@ def test_partial_migration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     statements = iter(["CREATE TABLE partial(x)", "invalid ddl"])
     with monkeypatch.context() as patch:
         patch.setattr(adapter._Table, "ddl", lambda _: next(statements))
-        require_refusal(tmp_path, "^ledger migration v2 transaction failed$")
+        require_refusal(
+            tmp_path, f"^ledger migration v{CURRENT_VERSION} transaction failed$"
+        )
     assert not list(statements), "Second schema statement never attempted"
     with (
         contextlib.closing(sqlite3.connect(path)) as restored,
@@ -244,7 +261,10 @@ def test_complete_record_mapping() -> None:
 
 @pytest.mark.parametrize(
     ("mode", "reason"),
-    [("DELETE", r"^ledger busy$"), ("WAL", r"^ledger migration v2 busy$")],
+    [
+        ("DELETE", r"^ledger busy$"),
+        ("WAL", rf"^ledger migration v{CURRENT_VERSION} busy$"),
+    ],
 )
 def test_busy_migration(tmp_path: Path, mode: str, reason: str) -> None:
     """Hold the writer reservation across another connection's migration."""

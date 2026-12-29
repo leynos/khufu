@@ -1372,3 +1372,24 @@ _Table 8: Principal risks._
 [^27]: Trevin Chow, "10 Principles for Agent-Native CLIs", 1 May 2026
     (user-supplied text). Tier 1 covers principles 1–5; tier 2 covers
     principles 6–10.
+
+### Supervision evidence after worker loss
+
+The launcher records the manager's start receipt before the worker can claim
+the attempt. The worker independently verifies its invocation against that
+receipt and a live property read. This separates service creation from the
+running transition, including when a foreign service occupies the unit name.
+
+A finalizer event is unique within its job, attempt and invocation. The ledger
+writes the event identity and bounded service outcome in the same transaction
+as any interruption transition. Confirmed loss of a running service also
+interrupts the job when the finalizer is missing. A successful service exit
+does not establish application success. The existing job state machine keeps
+unresolved effects available for reconciliation.
+
+An inspection belongs to the attempt record and job state observed before the
+manager call. Recheck both under the writer reservation before recording loss.
+A worker can claim a queued job without changing its invocation. Persist a
+definite start denial against the pending attempt before inspecting the
+manager. Only confirmed absence permits that queued job to pass through
+interruption and reconciliation to failure. A foreign unit is never adopted.

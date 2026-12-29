@@ -887,6 +887,175 @@ Report only the failure category. Keep paths, keys and record contents private.
 Use the task 1.3.3 logging adapter for supplementary diagnostics when
 available. The ledger remains the evidence for the reservation.
 
+### Supervising a committed job
+
+The internal `khufu.application.supervision.supervise` service calls
+`Supervisor.probe` before the existing submission boundary. A fresh receipt
+permits one start after the worker intent commits. A replay only inspects the
+deterministic unit. A crash before dispatch leaves an uncertain reservation.
+Never infer permission to launch from a missing service.
+
+Use `Worker.confirmed_loss` to distinguish evidence of loss from an uncertain
+service result. Keep manager calls outside writer transactions. Recheck the
+worker record and job state before applying an inspection. The existing denial
+flag survives a failed inspection, so replay can finish the failure path after
+confirming absence without starting another service.
+
+Version 3 adds the `workers` table to the existing ledger, preserving versions
+1 and 2 through additive migration. Back up the database before upgrading. Keep
+a compatible reader when rolling back. The `WorkerStore` port extends the
+ledger for this purpose. Its writer transaction binds one attempt to a verified
+invocation and records a single terminal event. Pending, partial, denied and
+complete service outcomes are distinct. A service outcome alone does not
+establish the application's result.
+
+Use the same private directory for `ledger(directory)` and
+`UserServices(directory)`. The adapter uses the installed interpreter and the
+local user bus. Use absolute paths containing only letters, digits, slashes,
+dots, underscores, plus signs and hyphens to avoid systemd expansion. The
+service name uses the full 64 hexadecimal digits of the job digest. The display
+prefix `job_` would exceed the accepted component limit.
+
+The worker confirms its own cgroup and compares systemd's invocation ID with
+the manager before recording the running transition. A waiting client can
+disconnect without sending the service a signal. Only the installed test
+fixture performs bounded local work here. The production entry refuses to
+report success until application operations are connected. Future operations
+must use this same claim and the existing step intent and outcome boundary.
+
+### Worker start receipts and finalizer replay
+
+The supervision adapter requires `systemd-run --json=short` to return the
+requested unit and a non-zero invocation ID. The worker may start before that
+receipt arrives. It waits up to 16 seconds and checks the recorded invocation
+against both its environment and the live manager before claiming the job. A
+missing receipt cannot be reconstructed from a unit name.
+
+Use `khufu.adapters.commands.service_argv.unit_name(attempt)` when constructing
+a manager command or checking the cgroup suffix. The name only locates a unit.
+The command adapter maps manager properties to `Load`, `Activity` and `Outcome`
+before classification. Controlled supervisors use the same bounded values.
+Unknown properties leave ownership uncertain. A local command construction
+error gives `Start.INVALID`. Only explicit manager refusal gives
+`Start.DENIED`. If construction fails before dispatch, a writer rechecks the
+unchanged intent and queued state, then records interruption, reconciliation
+and failure together. With confirmed absence the replay verdict is `STOPPED`.
+The failed job history is durable. The reason is diagnostic only. No denial,
+invocation or finalizer is invented. A transport failure leaves an uncertain
+intent. Neither case permits redispatch.
+
+Read the manager before opening the writer transaction. The claim then checks
+the stored attempt, invocation and queued state inside that transaction. A
+collected unit with a stop record still needs a valid stored invocation for
+completion. The adapter bounds finalizer fields before writing the existing
+string values. Unknown results and statuses cannot prove success.
+
+Schema version 4 adds `worker_events` alongside the version 3 service rows.
+Preserve the finalizer event ID when retrying the same write. An independently
+invoked finalizer generates a new ID and cannot replace a committed event.
+Existing version 3 stop records remain readable without invented event IDs.
+
+### Private supervision diagnostics
+
+Call `Supervision(sink).supervise` and `Supervision(sink).finalize` from
+`khufu.application.supervision`, or pass the same kind of caller-owned sink to
+`khufu.worker.main(sink=sink)`. The installed private
+`python -m khufu.worker run` and `python -m khufu.worker finalize` processes
+each open and close their own standard error handler. Ordinary module calls
+remain silent by default. Keep these private streams separate from machine
+responses. The application publishes through the existing serializer after
+releasing the ledger writer. A failed enqueue leaves the verdict, exit status
+and ledger unchanged. Inspect the ledger for the authoritative outcome.
+
+The fixed message `supervision` carries only `operation`, `state`, `reason` and
+`attempt`. The attempt number (1 to 9,999) relates observations within a known
+job. It cannot correlate unrelated jobs. Neither job nor invocation identity is
+emitted. The following codes describe observations, with no delivery or
+transition guarantee.
+
+- For `start`, `LOCAL_ARGUMENT` means invalid input and `ACCESS_DENIED` means
+  explicit denial. `NO_REPLY` covers timeout or unavailable transport.
+  `MANAGER_EXIT` covers other non-zero exits. `INVALID_RECEIPT` covers a bad
+  successful reply. These last three leave the launch uncertain.
+- For `worker`, `CGROUP_MISMATCH`, `INVALID_IDENTITY`, `RECEIPT_DEADLINE` and
+  `CLAIM_REFUSED` each mean refusal and exit 7. A successful claim alone also
+  exits 7 until application work is connected.
+- For `finalize`, `FINALIZER_STALE` means the attempt is missing or replaced,
+  `IDENTITY_MISMATCH` means a different or invalid invocation, and
+  `FINALIZER_REJECTED` means an invalid or conflicting event. All exit 7.
+  Accepted finalization and exact replay exit zero.
+- For `inspect`, `ORPHAN` means a unit without matching ownership. `UNKNOWN`
+  means insufficient evidence. `STALE_INSPECTION` returns the same unknown
+  verdict when a concurrent commit supersedes the read.
+
+A lingering warning from `doctor` is separate from user-manager availability.
+Use the combined installed witness to check both. It does not simulate logout.
+
+### Installed user-service witness
+
+`make test` exercises the process observer with a real child and a controlled
+manager boundary. Run `tests/test_supervision_wheel.py` separately to test an
+installed wheel against the real user manager. Require locked CPython 3.14, a
+reachable local systemd user manager, delegated memory and process controllers,
+and a private directory inside the current scratch lease. A missing
+prerequisite blocks this gate.
+
+Start from a fresh source copy. Reserve a new build directory for this run
+because `uv venv --clear` resets it. Replace the example scratch assignment
+with the private directory in your lease. Only the isolated verification
+environment receives the finite barrier module. The claim and finalizer run
+from the wheel.
+
+```sh
+set -eo pipefail
+b=build/supervision
+scratch="$(git rev-parse --git-common-dir).scratch/experiments/khufu-224-probes"
+uv build --wheel --out-dir "$b"
+uv venv --clear --python 3.14 "$b/.venv"
+UV_PROJECT_ENVIRONMENT="$b/.venv" uv sync --locked --no-dev --no-build --no-install-project
+uv pip install --no-deps --python "$b/.venv/bin/python" "$b"/*.whl
+sha256sum "$b"/*.whl
+cp tests/test_supervision_barrier.py "$b"/.venv/lib/python3.14/site-packages/
+"$b/.venv/bin/python" -I tests/test_supervision_wheel.py "$scratch"
+```
+
+Also run the following manual control against the same installation. It creates
+four short-lived user services without a finalizer, reads their private streams
+directly and checks collection. Only the matching receipt may record a running
+job. The missing receipt waits up to 16 seconds, within a 25-second unit
+lifetime and a 30-second client deadline.
+
+```sh
+"$b/.venv/bin/python" -I tests/test_worker_refusals.py "$scratch"
+```
+
+Record the wheel digest and the generated unit name. The observer reads the
+running job independently before termination. The fixture releases its worker
+even on a failed assertion. The barrier expires after 30 seconds. After
+collection a test timer starts a three-second replacement under the same name
+to challenge ownership. The witness waits up to ten seconds per observation and
+checks collection of both service and timer. It removes its private fixture
+directory. A separate service for attempt two runs the installed finalizer with
+a ten-second runtime limit. The witness checks exit 7, empty standard output,
+one bounded `FINALIZER_STALE` diagnostic and an unchanged worker. Check that
+service separately using its printed name. Do not stop a unit based on its name
+alone.
+
+Set `unit` to the recorded service name. Expect `LoadState=not-found` and
+`ActiveState=inactive` for both units after teardown. Count recent journal
+records without printing messages, paths or credentials.
+
+```sh
+systemctl --user show "$unit" --property=LoadState,ActiveState
+systemctl --user show "${unit%.service}.timer" --property=LoadState,ActiveState
+journalctl --user -u "$unit" --no-pager -n 10 -o json --output-fields=PRIORITY | wc -l
+```
+
+The earlier combined doctor and jobs candidate passed 83 focused cases and one
+snapshot. Its worker survived observer termination and was collected. It
+neither simulated logout nor changed lingering policy. Repeat these checks on
+the landed parents before claiming integration.
+
 ## Application diagnostics
 
 Construct `khufu.adapters.diagnostics.Diagnostics()` at the composition
