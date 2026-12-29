@@ -418,3 +418,75 @@ passed, including eight schema and three consumer contract checks. Four more
 installed CLI cases returned 0, 6, 7 and 9 with one JSON line each of at most
 365 bytes. The waiting process observed refusal. All private exports, tests,
 wheel directory and environment were removed.
+
+### Reproduce the integrated wheel selection
+
+The `0cf63cab` wheel used staged tree
+`9876fa74f40933c0112ce8461885948132f37fa7`. Comparing that tree with published
+commit `2157bbce8d8508d7e12ef54da77460409391412d` showed only this plan
+changed. The package tree was `2da909891e0a240eeb5449e0c21ba6be7fad83dc` and
+the schema tree was `8aff9e8cfc48d87ccad8c9ec91b0e3a906528868`.
+
+The private marathon lease retains `refusal90.f35tWGJQ/requal.izWh9YT2/RECEIPT`
+and the adjacent `source`, `main`, `extras` and `cli` logs, JUnit XML and sorted
+`.nodes` files. The 229 main cases and 11 extras matched all 240 source
+identifiers exactly. The SHA-256 of `source.nodes` was
+`b3747f48ab5637cffe8e40e579db60b963f2366b579274a4609516b7114eb96e`. The four
+additional subprocess cases are in `cli.nodes`. All four reports had zero
+skips, errors or failures. Each 240-case run passed two snapshots.
+
+The three cases in `test_submission_consumers.py` checked contract scopes,
+refusal channels and acknowledgement. The scope test used the following Khufu
+inputs at the published commit under `tests/fixtures/contracts/`.
+
+- [Episodic](../../tests/fixtures/contracts/episodic.toml)
+  had SHA-256
+  `e024a7ca58adfe550f9e34bdd368a2b8b23a7a0410151573fe88e64112ab70aa`.
+- [Ghillie](../../tests/fixtures/contracts/ghillie.toml)
+  had SHA-256
+  `957f560095fc4af35fe84e2537493576f77d147fc694b7872c2aca71d59fa08f`.
+
+These inputs produced four distinct job identities across environment and run
+creation. No consumer checkout was used. The earlier warm candidate revisions
+remain separate from this fixture evidence.
+
+From a clean index at `2157bbc`, use Bash with `lease` set to a fresh absolute
+directory and `receipt` set to the retained receipt directory. The private
+`verify.py` checks isolated import origin, installed bytes, wheel and installed
+record hashes, and matching package sources. The private CLI harness invokes
+the executable beside the interpreter. The following commands group the
+original arguments into arrays for reuse.
+
+```bash
+set -eo pipefail
+unset PYTHONPATH
+export UV_OFFLINE=1
+mkdir "$lease/candidate" "$lease/run"
+git checkout-index -a --prefix="$lease/candidate/"
+cp "$receipt/verify.py" "$lease/"
+cd "$lease/candidate"
+uv build --wheel --python 3.14 --out-dir "$lease/dist"
+UV_PROJECT_ENVIRONMENT="$lease/venv" uv sync --locked --no-install-project --python 3.14
+py="$lease/venv/bin/python"
+uv pip install --python "$py" --no-deps "$lease"/dist/*.whl
+sha256sum uv.lock "$lease"/dist/*.whl tests/fixtures/contracts/{episodic,ghillie}.toml
+cp -a tests "$lease/run/"
+cd "$lease/run"
+"$py" -I "$lease/verify.py"
+main=(
+  tests/test_target_refusal*.py tests/test_target_{worker,dispatch,verification}.py
+  tests/test_control_boundaries.py tests/test_jobs_commands.py
+  tests/test_job_{controls,recovery}.py tests/test_ledger_schema.py
+)
+extras=(
+  tests/test_agent_context.py::test_wire_schemas tests/test_protocol.py::test_schema_controls
+  tests/test_protocol.py::test_success_schema tests/test_submission_consumers.py
+)
+"$py" -m pytest -vv "${main[@]}" --tb=short --junitxml="$lease/main.xml"
+"$py" -m pytest -vv "${extras[@]}" --tb=short --junitxml="$lease/extras.xml"
+cp "$receipt/test_installed_cli.py" .
+"$py" -m pytest -vv -s test_installed_cli.py --tb=short --junitxml="$lease/cli.xml"
+cd "$lease/candidate"
+"$py" -c 'from pathlib import Path; import khufu; assert Path(khufu.__file__).is_relative_to(Path.cwd())'
+"$py" -m pytest -vv "${main[@]}" "${extras[@]}" --tb=short --junitxml="$lease/source.xml"
+```
