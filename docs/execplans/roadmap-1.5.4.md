@@ -5,8 +5,9 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current.
 
-Status: Review repair on the combined base. Restacking, integrated gates and
-review remain.
+Status: PR #79 head `f66980a48670fe47eaa8a18ef316a1dbf6f8710b` is open as a
+draft on `roadmap-1.5.4-base`. Hosted checks pass for this head. Restacking,
+integrated qualification, and review remain.
 
 Branch: `roadmap-1.5.4`
 
@@ -796,3 +797,61 @@ Dockerfile escape and restoration with the exact byte counts above. Logs use
 `/tmp/khufu-154-restack-<case>.out` for `focused`, `locate`, `listing` and
 `wheel`. The integrated candidate still needs full gates and hosted review.
 This local wheel remains unpublished.
+
+### Review reconciliation for assessment 8127877794
+
+CodeRabbit assessment `khufu-79-f66980a-m1` inspected head
+`f66980a48670fe47eaa8a18ef316a1dbf6f8710b` on base
+`98c75034a079c65c84220a5503ca98773ebf5806`. It found no additional correctness
+defect in the inspected EP-M2 paths. The combined candidate includes the
+recorded 1.5.1 and #69 revisions; the #69 head was an ancestor at inspection.
+The then-current #67 head `5ab3ce1` was not an ancestor, although that later
+commit changed the 1.4.4 ExecPlan rather than implementation code. Preserve the
+stack and restack onto the qualified predecessor before landing.
+
+The assessment confirmed that the workspace service checks the toolchain pin
+before checkout access and filters `app get` before opening a checkout. The
+console uses the shared dispatcher and projection. Public details and expanded
+context include declared container paths; summaries omit them. The installed
+test compares both fixture projections and checks response bounds, unrelated
+checkout access, escape refusal, and installed-file restoration. The previously
+recorded 812-test run is tied to source tree
+`42ffa47ac9c25cd59ff2a915073b0a71d4c3a761`; its installed wheel SHA-256 is
+`e9eed592580f7de140c2cf67a085d72134c21ca37fb9463c48a0ab922b64e8f2`. That local
+candidate passed the recorded pinned consumer and restoration controls. It
+remains unpublished and does not qualify a later restacked candidate.
+
+The exact nine-gate local run used source tree
+`723c1142221c418310c94ffb3af2d72806757dc6`. Its pytest gate command was
+
+```sh
+PYO3_USE_ABI3_FORWARD_COMPATIBILITY=1 python3 scripts/uv_gate.py run -- pytest -v -n 1
+```
+
+It passed 864 tests and ten snapshots in 73.75 seconds. The nine logs are
+`/tmp/<gate>-khufu-pr76-roadmap-1.5.4-723c1142.out` for `fmt`, `check-fmt`,
+`typecheck`, `lint`, `test`, `test-workflow-contracts`, `audit`,
+`markdownlint`, and `nixie`, all successful. The audit gate completed with the
+noted limitation that unpublished `khufu-cli` 0.1.0 is not available on PyPI.
+The diff from that source tree to the current PR head contains only formatted
+changes in `docs/developers-guide.md`, this ExecPlan, and
+`docs/users-guide.md`; there are no implementation-file changes in that
+interval. Still repeat integrated qualification after the final restack and
+record the installed wheel digest. The earlier 19 mutation controls cover the
+earlier source projection; they do not establish mutation coverage for every
+nested field in the installed wheel. Application launch and release publication
+are outside this evidence.
+
+The current live PR view, read on 2026-12-29, reports #79 open as a draft with
+base `roadmap-1.5.4-base`, head `f66980a48670fe47eaa8a18ef316a1dbf6f8710b`, and
+merge state CLEAN. Its current
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52154452035) and
+[CI](https://github.com/leynos/khufu/actions/runs/52154452026) checks both
+pass. The assessment noted that Developer Documentation had failed in warning
+mode, but supplied no details; its freshness is unknown. Refresh the pre-merge
+result and inspect the current warning before merge.
+
+Revision note: this addendum records the assessment, exact current PR head and
+checks, the 812-test installed qualification, and the exact-tree 864-test
+nine-gate run. Remaining work is final restack, integrated qualification,
+installed qualification, and refreshed review.
