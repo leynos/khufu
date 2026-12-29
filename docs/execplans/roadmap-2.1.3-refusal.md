@@ -154,3 +154,58 @@ Assessment 8181989894 confirmed the three storage milestones on inspection. The
 combined base `ee385b6` passed all nine gates with 2,590 tests and eleven
 snapshots. This removes the coverage blocker for the migration. Live ownership
 and acceptance of the full creation task remain open.
+
+### M1 storage and migration on 29 December 2026
+
+The first 13 storage tests failed on `8cfe02e` with no refusal API or table.
+The writer now uses schema v10 and inserts only for a matching live supervised
+attempt. Both connections verify the latest attempt, its independently stored
+invocation and an intact control row. Finalization preserves the receipt. The
+existing discard path removes it before deleting workers. The table itself
+identifies the single refusal category. Application policy and terminal state
+remain M2 and M3 responsibilities.
+
+The previous future-version control correctly failed once version 10 became
+valid. It now distinguishes version 11, mislabelled version 9, missing tables
+and altered invocation bounds. The migration suite covers versions 1 through
+9. Downgrading a disposable populated v10 fixture to v9 after the upgrade
+reproduced its original logical dump exactly. The operator guides carry forward
+the upgrade corrections from PR 89 at `f738cbc`.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_{ledger_schema,ledger_artefacts,job_migration,worker_supervision}.py \
+  tests/test_{foreground_migration,image_receipts,plan_storage,creation_storage,target_refusal_storage}.py \
+  tests/test_{target_worker,jobs_wheel,foreground_selection}.py --tb=short
+```
+
+All 164 focused cases passed. In separate disposable copies, removing the
+invocation equality or control lookup failed the corresponding corruption case.
+Replaying creation DDL on v9 failed the populated migration case. Each mutation
+failed one of 15 storage cases. The lease `graph.bCFyhCGP` retains the focused
+selection and mutation results. Scoped Ruff, ty, Pylint, DF12 lint and
+CodeScene delta passed. Full gates remain separate.
+
+### M2 supervised refusal on 29 December 2026
+
+The M1 gate rejected unused storage methods in Skylos. Gate M1 and M2 together
+so the supervised writer exercises both the insertion and its readback. This
+avoids a lint exception. The standalone guard and supervised dispatch share a
+check that distinguishes mismatches from returned failures. Under the lock,
+recheck the claim and control after blocking observations and before dispatch.
+On mismatch, reserve the writer again and recheck authority before recording
+the failed edge and receipt together. A failed readback aborts both writes.
+
+The initial focused run produced 18 failures and eight passes. The expanded
+selection passed 290 cases, including all 21 individual identity changes,
+control races, lost claims, pending effects, SQL aborts, replay and pruning.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_target*.py \
+  tests/test_{ledger_schema,ledger_artefacts,job_migration,worker_supervision,foreground_migration}.py \
+  tests/test_{image_receipts,plan_storage,creation_storage,jobs_wheel,foreground_selection,job_controls}.py --tb=short
+```
+
+In separate copies, omitting the open control check failed four of 50 cases,
+calling the command on mismatch failed 36 and dropping the receipt write failed
+23. Logs in the M1 lease are `m2authority`, `m2command`, `m2write` and
+`m2selection4`. Waiting and installed qualification remain M3 work.

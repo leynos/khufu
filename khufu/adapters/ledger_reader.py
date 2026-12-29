@@ -8,7 +8,7 @@ ordered transitions. This module cannot reserve or migrate the database.
 import sqlite3
 import typing as typ
 
-from khufu.adapters import job_history
+from khufu.adapters import job_history, target_records
 from khufu.adapters.image_records import ImageQueries
 from khufu.adapters.ledger_schema import (
     TABLES,
@@ -20,7 +20,7 @@ from khufu.domain import ledger as model
 from khufu.domain.plan_shape import canonical_plan
 from khufu.domain.plans import MAX_PLAN_BYTES
 from khufu.domain.submission import Mode
-from khufu.domain.supervision import valid_invocation
+from khufu.domain.supervision import Attempt, Stop, Worker, valid_invocation
 
 if typ.TYPE_CHECKING:
     from khufu.domain.jobs import Change
@@ -298,6 +298,51 @@ class SQLiteReader(ImageQueries):
         if not rows or rows[0][1:] != (1, "exit-code", "5"):
             return False
         return valid_invocation(rows[0][0] or "")
+
+    def worker(self, job: model.Digest) -> Worker | None:
+        """Read the newest attempt, for example store.worker(job).
+
+        Returns
+        -------
+        Worker | None
+            Typed status or no committed dispatch.
+        """
+        row = self._db.execute(
+            "SELECT attempt,invocation,denied,finalized,result,status,event "
+            "FROM workers "
+            "LEFT JOIN worker_events USING(job,attempt) "
+            "WHERE job=? ORDER BY attempt DESC LIMIT 1",
+            (bind_digest(job),),
+        ).fetchone()
+        if row is None:
+            return None
+        number, identity, denied, finalized, result, status, event = row
+        stop = Stop(result, status, event) if finalized else None
+        return Worker(Attempt(job, number), identity, stop, denied=bool(denied))
+
+    def target_refusal(self, job: Digest) -> Attempt | None:
+        """Read a target refusal, for example store.target_refusal(job).
+
+        Returns
+        -------
+        Attempt | None
+            The verified attempt or no retained receipt.
+        """
+        return target_records.read(self._db, job)
+
+    def has_open_control(self, job: model.Job) -> bool:
+        """Check control presence, for example store.has_open_control(job).
+
+        Returns
+        -------
+        bool
+            Whether this job has an empty, environment-bound control slot.
+        """
+        rows = self._query(
+            "SELECT 1 FROM controls WHERE job=? AND environment=? AND pruned IS NULL",
+            (bind_digest(job.job), bind_digest(job.environment)),
+        )
+        return bool(rows)
 
     def control(self, job: Digest) -> str | None:
         """Read a durable request, for example store.control(job).

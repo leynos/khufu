@@ -9,10 +9,12 @@ import dataclasses as dc
 import typing as typ
 from pathlib import PurePosixPath
 
-from khufu.application.job_controls import mutation, verified_job
-from khufu.domain import bootstrap
-from khufu.domain.jobs import TransitionError
-from khufu.domain.ledger import Digest
+from khufu.application import lifecycle
+from khufu.application.job_controls import mutation, require_claim
+from khufu.application.jobs import record_change, recover
+from khufu.domain import bootstrap, ledger
+from khufu.domain.jobs import State, TransitionError
+from khufu.domain.submission import Mode
 from khufu.schemas.envelope import Exit, Failure
 
 if typ.TYPE_CHECKING:
@@ -85,15 +87,47 @@ def guard(
         A redacted refusal, an existing failure, or None after two matches.
     """
     try:
-        for _ in range(2):
-            current = observe()
-            if isinstance(current, Failure):
-                return current
-            if current is None or not _matches(recorded, current):
-                return _REFUSED
-            bootstrap.recheck(recorded.identity, current.node)
+        return _inspect(recorded, observe)
     except bootstrap.TargetMismatchError:
         return _REFUSED
+
+
+def _require_environment(recorded: Recorded, expected: ledger.Digest) -> None:
+    """Compare the requested environment to the claimed job.
+
+    Raises
+    ------
+    TargetMismatchError
+        If this claim cannot authorize a first observation.
+    """
+    name = recorded.identity.request.environment_id
+    if ledger.Digest.of(name.encode("ascii")) != expected:
+        raise bootstrap.TargetMismatchError
+
+
+def _inspect(
+    recorded: Recorded,
+    observe: cabc.Callable[[], Live | Failure | None],
+) -> Failure | None:
+    """Distinguish a local rejection from a forwarded observer failure.
+
+    Returns
+    -------
+    Failure | None
+        The observer failure or two successful matches.
+
+    Raises
+    ------
+    TargetMismatchError
+        If either sample is missing or disagrees with the recorded identity.
+    """
+    for _ in range(2):
+        current = observe()
+        if isinstance(current, Failure):
+            return current
+        if current is None or not _matches(recorded, current):
+            raise bootstrap.TargetMismatchError
+        bootstrap.recheck(recorded.identity, current.node)
     return None
 
 
@@ -144,26 +178,62 @@ class TargetWorker:
             The target refusal, observer failure or single command result.
         """
         with mutation(store, self.locks, self.owner, timeout=self.timeout) as job:
-            name = recorded.identity.request.environment_id
-            if Digest.of(name.encode("ascii")) != job.environment:
-                return _REFUSED
+            with store.transaction():
+                self._require_current(store, job)
 
             def sample() -> Live | Failure | None:
-                """Recheck the claim after each independently blocking read.
+                """Recheck the claim before trusting a blocking read.
 
                 Returns
                 -------
                 Live | Failure | None
-                    The original evidence when the worker still owns the job.
-
-                Raises
-                ------
-                TransitionError
-                    When the claim changes or cancellation intervenes.
+                    A fresh observation or a forwarded observer failure.
                 """
                 current = observe()
-                if verified_job(store, self.owner) != job:
-                    raise TransitionError
+                with store.transaction():
+                    self._require_current(store, job)
                 return current
 
-            return dispatch(recorded, sample, command)
+            try:
+                _require_environment(recorded, job.environment)
+                failure = _inspect(recorded, sample)
+            except bootstrap.TargetMismatchError:
+                self._record_refusal(store, job)
+                return _REFUSED
+            if failure is not None:
+                return failure
+            with store.transaction():
+                self._require_current(store, job)
+            return command(recorded)
+
+    def _require_current(self, store: ControlStore, job: ledger.Job) -> None:
+        """Check authority inside the caller's reserved writer transaction.
+
+        Raises
+        ------
+        TransitionError
+            For stale ownership, missing controls or pending work.
+        """
+        if require_claim(store, self.owner) != job:
+            raise TransitionError
+        if store.execution_mode(job.job) is not Mode.SUPERVISED:
+            raise TransitionError
+        if not store.has_open_control(job) or lifecycle.unresolved(
+            recover(store, job.job)
+        ):
+            raise TransitionError
+
+    def _record_refusal(self, store: ControlStore, job: ledger.Job) -> None:
+        """Recheck even when an observer raised before returning its sample.
+
+        Raises
+        ------
+        TransitionError
+            If the written receipt fails its independent readback.
+        """
+        with store.transaction():
+            self._require_current(store, job)
+            record_change(store, job.job, recover(store, job.job), State.FAILED)
+            store.save_target_refusal(self.owner)
+            if store.target_refusal(job.job) != self.owner.attempt:
+                raise TransitionError

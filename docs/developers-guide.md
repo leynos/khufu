@@ -943,26 +943,42 @@ At the composition boundary, call
 `khufu.adapters.ledger.read_ledger(directory)` for observers. It supplies
 `LedgerReader` queries over a SQLite `mode=ro` connection, rejects missing
 storage and never runs a migration. Both access modes enable and verify foreign
-keys on every connection. A reader requires the complete version 9 schema,
+keys on every connection. A reader requires the complete version 10 schema,
 including the job history and control indexes. Use the
-[writer upgrade procedure](users-guide.md#upgrade-a-version-4-job-ledger)
-before observing jobs from an earlier ledger. A reader refuses an initialized
-database using a rollback journal. SQLite may initialize auxiliary WAL and
-shared-memory files on a cold open. Never use immutable mode here because
-concurrent writers can publish new frames. Reads leave the database and
-existing WAL contents unchanged. The internal `ledger_reader.SQLiteReader`
-shares typed queries between both access modes. Use the context managers for
-connection setup and schema verification.
+[writer upgrade procedure](users-guide.md#upgrade-an-earlier-job-ledger) before
+observing jobs from an earlier ledger. A reader refuses an initialized database
+using a rollback journal. SQLite may initialize auxiliary WAL and shared-memory
+files on a cold open. Never use immutable mode here because concurrent writers
+can publish new frames. Reads leave the database and existing WAL contents
+unchanged. The internal `ledger_reader.SQLiteReader` shares typed queries
+between both access modes. Use the context managers for connection setup and
+schema verification.
 
 For writes, open `khufu.adapters.ledger.ledger(directory)` as a context
 manager. It supplies both capabilities through `Ledger`. Pass only
 `LedgerWriter` to `append(store, *records)` for a parent-first batch. Busy
 writers report `ledger busy`, including contention while switching to WAL. A
-busy migration transaction reports `ledger migration v9 busy`. A failed schema
-statement reports `ledger migration v9 transaction failed`. Setup and query
+busy migration transaction reports `ledger migration v10 busy`. A failed schema
+statement reports `ledger migration v10 transaction failed`. Setup and query
 errors expose no SQL, paths, record contents or credentials. Only adapter
 operations translate SQLite failures. A caller exception inside a transaction
 rolls back its writes and propagates unchanged.
+
+### Supervised target refusal storage
+
+Schema version 10 adds the strict `target_refusals` table. Its only meaning is
+a target policy refusal before dispatch. The primary key permits one receipt
+per job. A composite foreign key identifies the worker attempt and a separate
+invocation value must agree with the worker. No free text, command arguments or
+target data belong here.
+
+Call `save_target_refusal(owner)` only inside a reserved writer transaction.
+The application owns the decision and the failed transition. The adapter checks
+the current supervised attempt and its control slot. A stopped worker cannot
+insert a receipt. A later stop preserves an existing one. `target_refusal(job)`
+returns the verified attempt or `None` if no receipt exists. Inconsistent
+retained evidence raises a ledger error. Authorized pruning removes the receipt
+before the worker.
 
 ### Creation requests and readiness
 
@@ -1120,7 +1136,7 @@ reviewed = resolve(reader, job.plan)
 
 Refuse missing or mismatched objects. Resolving a record does not authorize
 cluster mutation. If schema creation fails with
-`ledger migration v8 transaction failed`, preserve the database and sidecars.
+`ledger migration v10 transaction failed`, preserve the database and sidecars.
 The diagnostic identifies the failed migration without exposing row contents.
 
 Both `Digest(identity)` and `Digest.of(identity)` hash their inputs, including
@@ -1906,22 +1922,27 @@ second claim of initial absence.
 For controlled worker checks, use
 `TargetWorker(owner, locks, timeout).dispatch(store, recorded, observe, command)`
 as the sole owner of the mutation window. The worker uses
-`khufu.application.job_controls.mutation` and reuses `verified_job` after each
-observation. A missing claim, a changed invocation or pending cancellation
-raises `TransitionError`. A busy environment raises `LockBusyError`. Keep the
-same ledger directory for the worker and its lock adapter.
+`khufu.application.job_controls.mutation` and rechecks the claim after each
+observation and before dispatch. Missing claims, changed workers, unresolved
+effects, missing controls and pending cancellations raise `TransitionError`. A
+busy environment raises `LockBusyError`. Keep the same ledger directory for the
+worker and its lock adapter.
+
+Only the supervised entry records a target mismatch. It checks authority again,
+appends the failed transition, writes the receipt and verifies the retained
+attempt inside one transaction. Any failure rolls both writes back. A failure
+returned by the observer or command remains unclassified even when its exit
+code matches the refusal. The standalone guard has no ledger effects.
 
 The controlled fixture hashes the ASCII creation name with `Digest.of` and
 checks it against the submitted job's environment. This only tests agreement.
 An authenticated creation receipt must establish provenance before live use. Do
 not nest this entry point inside `khufu.worker.main`, which already owns the
-lock. Keep production dispatch disabled until a qualified observer and a
-durable pre-dispatch refusal record are available.
+lock. Keep production dispatch disabled until a qualified observer is available.
 
 A missing observation or mismatch returns a policy refusal. A classified host
 failure retains its category. Only two matching observations let the caller
 continue. Keep the same backend, client selectors and lock until the single
 effect completes. Do not retain or reuse the result. The lock only coordinates
 cooperating workers. The check cannot exclude external replacement after
-dispatch. Actual mutation dispatch, durable refusal recording and host
-qualification remain outstanding.
+dispatch. Live mutation dispatch and host qualification remain outstanding.
