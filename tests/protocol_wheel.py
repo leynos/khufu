@@ -61,33 +61,13 @@ async def _child(*argv: str) -> tuple[int, str, str]:
     tuple[int, str, str]
         Exit status and both captured streams.
     """
-    return await run_child(__file__, "--child", *argv)
-
-
-async def run_child(*argv: str) -> tuple[int, str, str]:
-    """Run an isolated interpreter on real pipes, for example run_child("-V").
-
-    Returns
-    -------
-    tuple[int, str, str]
-        Exit status, standard output and diagnostics for a fixed test vector.
-    """
-    child = await asyncio.create_subprocess_exec(
-        sys.executable,
-        "-I",
-        *argv,
-        stdin=asyncio.subprocess.DEVNULL,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
+    # Isolated Python omits the script directory. Expose only test helpers.
+    sys.path.insert(0, str(Path(__file__).parent))
     try:
-        async with asyncio.timeout(10):
-            out, err = await child.communicate()
+        from protocol_child import run_child
     finally:
-        if child.returncode is None:
-            child.kill()
-            await child.wait()
-    return await child.wait(), out.decode(), err.decode()
+        sys.path.pop(0)
+    return await run_child(__file__, "--child", *argv)
 
 
 def _input_error(status: int, out: str, err: str) -> bool:

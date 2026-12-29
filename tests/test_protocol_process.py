@@ -2,11 +2,13 @@
 
 import asyncio
 import json
+import signal
 from pathlib import Path
+from unittest import mock
 
 import pytest
 
-from tests.protocol_wheel import run_child
+from tests.protocol_child import run_child
 
 _SOURCE = """
 import sys
@@ -64,3 +66,28 @@ def test_help_pipes() -> None:
     text = json.loads(out)["result"]["help"]
     assert "--suite" in text, "Missing option"
     assert "smoke" in text, "Missing generated options"
+
+
+def test_timeout_reaps_child() -> None:
+    """A real sleeping interpreter is killed and reaped before timeout escapes."""
+    process = asyncio.subprocess.Process
+    kill = process.kill
+    children: list[asyncio.subprocess.Process] = []
+
+    def observe(child: asyncio.subprocess.Process) -> None:
+        """Retain the real child across the kill request."""
+        children.append(child)
+        kill(child)
+
+    async def verify() -> None:
+        """Check status before the event loop performs its own cleanup."""
+        loop = asyncio.get_running_loop()
+        started = loop.time()
+        with pytest.raises(TimeoutError):
+            await run_child("-c", "import time; time.sleep(20)", seconds=0.1)
+        assert loop.time() - started < 5, "Short deadline ignored"
+        (child,) = children
+        assert child.returncode == -signal.SIGKILL, "Timed-out process was not reaped"
+
+    with mock.patch.object(process, "kill", observe):
+        asyncio.run(verify())

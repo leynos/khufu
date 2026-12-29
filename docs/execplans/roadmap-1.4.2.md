@@ -577,3 +577,26 @@ The separate isolated probe on tree `9e9430fd` passed both consumer bindings,
 invalid input and help with closed stdin. The wheel SHA-256 was
 `e48f7a8d4ae97485f5a8470a536c80e0aa4eb2c6edc2c1e14f0f18b51bf36c91`. All nine
 gates passed with 576 tests before integrating parent `17599a7`.
+
+### Coverage and timeout control on 29 December 2026
+
+Hosted run 52497854233 on `d67b20e` passed the tests and measured 96.94%
+coverage against a 96.99% floor. The approved repair allows 65 additional test
+lines and 25 plan lines. Importing the manual wheel probe from the collected
+test also instrumented its unused installation checks. Separate the
+standard-library runner into `tests/protocol_child.py`. The installed probe
+retains its origin check and imports the helper from its own directory.
+
+In a private checkout with SlipCover 1.1.0, run the focused check as follows.
+
+```sh
+python -m slipcover --branch --xml --out ../final.xml -m pytest -q -n 1 tests/test_protocol_process.py
+```
+
+The previous wheel module measured 36.47% line coverage. All five cases now
+pass. The runner and collected test module each measured 100% line and branch
+coverage with one pytest import rewrite warning. The new case checks that a
+sleeping child is reaped on a short deadline. Omitting the wait after kill left
+the status unset and failed the assertion before event loop shutdown. The
+isolated wheel above passed both bindings, input and help again. This focused
+measurement leaves the hosted project coverage decision open.
