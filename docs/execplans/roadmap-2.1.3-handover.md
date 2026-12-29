@@ -1,0 +1,281 @@
+# 2.1.3. Test the creation-to-target handover
+
+Status: APPROVED FOR EXECUTION. This increment adds a test-only integration
+witness for the handover between a verified creation and the target worker. It
+does not wire production dispatch or establish live-cluster acceptance.
+
+Branch: `roadmap-2.1.3-handover`
+
+Roadmap item: `2.1.3`, milestone M3 handover follow-up.
+
+## Purpose and observable outcome
+
+Exercise two distinct jobs against the same SQLite ledger. The first job
+creates a test-owned environment through the existing creation worker and
+records its readiness. The second job consumes that readiness through the
+target worker. A successful handover reaches the controlled dispatch port once
+and preserves both jobs' identities and history. Fault cases prove their
+specific durable refusal or exception contract before any dispatch.
+
+The first job ID is retained explicitly. Reopen its readiness through
+`readiness.verified(...)` in a short transaction. Add a newer unrelated row to
+prove that neither a latest-row query nor the target job ID selects the
+creation result. Supply the private path separately. In the path mismatch case
+change only the observed path. Preserve the recorded provenance and identity.
+This is a test-only bridge. The worker's existing identity checks remain
+authoritative.
+
+## Context and orientation
+
+The governing plan is `docs/execplans/roadmap-2.1.3.md`, particularly its
+M1–M5, acceptance criteria, installed-artefact boundary, and explicit M3
+requirement for two marker observations before a mutation. The architecture
+review for this handover calls for two distinct jobs sharing one SQLite ledger,
+a reopened creation result obtained through readiness verification, a
+separately supplied private path, and controlled `TargetWorker` dispatch.
+
+The 2.1.3 M3 live acceptance remains distinct. This plan covers deterministic
+application and storage integration plus an installed-copy focused test run. It
+does not claim real-cluster acceptance, consumer deployment, publication, or
+production mutation.
+
+## Conformance basis
+
+- `docs/terms-of-reference.md` and `docs/context.md` define Khufu's shared
+  execution engine, durable intent and outcome records, and consumer boundary.
+- `docs/khufu-design.md` §§5, 6, 8.3, 10, 11, and 12 define identity,
+  transactional persistence, locking, target verification, and recovery.
+- Accepted ADRs 0001–0004 remain fixed. In particular, the substrate and
+  supervised worker design do not change.
+- Parent `51d5886` contains PR #90's pure comparison and refusal work. Reconcile
+  this plan against the exact parent before implementation.
+- The parent M3 contract requires missing or stale identity to refuse before a
+  mutating child, with two independently sampled marker UIDs. The handover
+  tests must preserve that requirement.
+
+## Invariants and proof obligations
+
+1. Creation and target execution are distinct jobs, with distinct job IDs and
+   histories in the same ledger.
+2. Reopening creation readiness uses the public readiness verification path
+   and a short read transaction. No open transaction spans target observation
+   or dispatch.
+3. The target's private path is an explicit test input. It cannot be inferred
+   from a matching name or whichever row is newest.
+4. A foreign environment, changed observed path, or marker mismatch returns
+   exit 6, records a FAILED result and an exact attempt refusal, and invokes no
+   mutation port.
+5. Broken inventory raises `LedgerReferenceError` before dispatch. Cancellation
+   during observation raises `TransitionError` and does not record an identity
+   refusal. Neither case invokes the mutation port.
+6. After preparing each fault, snapshot the explicitly identified creation
+   job and its inventory. Reopen the ledger after the case and compare both
+   records with that post-injection baseline. A mismatch case may add its
+   expected FAILED result and exact refusal for the target attempt. No case may
+   alter creation readiness or inventory. Cleanup acts only on test-owned
+   records.
+7. A successful path invokes the controlled dispatch port exactly once, only
+   after both marker samples agree with the recorded identity.
+
+The semantic argument is that readiness verification binds the reopened
+creation record to its durable identity, while target verification binds the
+current observations to that same identity immediately before dispatch. The
+SQLite transaction is used only to read and verify durable state. The external
+observation and controlled dispatch occur outside that read transaction. A name
+match or “latest” selection cannot establish either relation.
+
+## Scope and non-goals
+
+In scope are test fixtures and up to three test files covering the two-job
+handover, durable state, controlled observations, and failure cases. Add no
+production orchestration path, command, port, dependency, schema, cluster
+provider, or application-specific behaviour. Do not claim real-kind, live
+consumer, registry, consumer adoption, or production dispatch acceptance.
+
+## Tolerances
+
+Comparison base is `51d5886`. Exclude ExecPlan files from all line and file
+counts. Count Python production and tests as code, configuration separately,
+and prose documentation separately. Limits are net lines, additions minus
+deletions. No configuration change is allowed. No non-ExecPlan documentation
+change is planned.
+
+- Code: at most 300 net Python lines, across no more than three test files.
+- Configuration: zero lines.
+- Documentation: zero lines outside this ExecPlan.
+
+Use `git diff --numstat 51d5886...HEAD -- khufu tests` for code accounting. Use
+`git diff --numstat 51d5886...HEAD --` on configuration and documentation paths
+to verify their zero budgets. Exclude this plan from counts. Stop and record a
+decision if a limit or architecture boundary would be exceeded.
+
+## Risks and recovery
+
+- A test fixture may accidentally use a latest-row query or target ID. Retain
+  the first job ID explicitly and add a newer unrelated row.
+- Changing both path and provenance can misclassify the refusal. In the path
+  case vary only the observed path, while retaining the recorded provenance.
+- Mocking above the actual mutation port may make the assertion vacuous. Assert
+  the exact port call count and inspect durable records through a reopened
+  reader.
+- Cancellation may race with observation. Use a deterministic controlled
+  observer barrier, cancel at that barrier, then assert no dispatch and a
+  retained cancellation control.
+- A test that passes without reaching its substantive assertions is not
+  evidence. Add explicit reached-state assertions and red controls for the
+  important refusal and identity checks.
+
+If a test fails, preserve its isolated ledger and sanitized event summary long
+only for diagnosis. Do not retain credentials or unbounded logs. Restore the
+fixture and retry against a fresh private SQLite path. Never remove state not
+owned by this test.
+
+## Milestones
+
+### M1. Add a red two-job handover witness
+
+Create the first job, retain its exact job ID, close the ledger, and reopen
+readiness with `readiness.verified(...)` in a short transaction. Insert a newer
+unrelated row and prove selection still names the retained creation job, never
+the target job or newest row. Submit a second target job with its separately
+supplied private path. Add a red control for bypassed readiness. Implement only
+test fixtures and controlled ports. The happy path must prove two distinct jobs
+share the ledger and the mutation port is called exactly once.
+
+### M2. Add refusal and cancellation controls
+
+Cover at minimum:
+
+- a foreign environment, with the expected exit 6, FAILED target result, and
+  exact attempt refusal;
+- a changed observed private path with recorded provenance held constant,
+  with the same exit-6 refusal contract;
+- a marker mismatch between independent samples, with the same refusal
+  contract;
+- broken inventory, which must raise `LedgerReferenceError` before dispatch;
+- cancellation while the controlled observer is paused, which must retain
+  `TransitionError` and must not be rewritten as an identity refusal.
+
+After preparing each fault, snapshot the creation job and inventory. After the
+case, reopen the ledger and compare both with that post-injection baseline.
+Also assert the exact target-attempt outcome required above and zero
+mutation-port calls. A matching control reaches one call. Demonstrate that
+removing the second-sample guard and accepting the foreign binding each makes
+its corresponding test fail.
+
+### M3. Verify and record the boundary
+
+Run focused tests in the source checkout and again from an isolated installed
+copy. Then run format, type, lint, and the repository's full local gates.
+Review the final diff against the size limits. Record exact commands and exits,
+negative-control results, base and candidate tree IDs, and any host-only or
+consumer boundary that remains untested. Keep roadmap M3's live acceptance
+unchecked.
+
+## Exact validation commands
+
+Run from the candidate worktree with CPython 3.14 and the repository's locked
+environment. Use private temporary directories on local disk, not a shared
+ledger path. Replace `tests/test_target_handover.py` with the exact selected
+module path if implementation reuses an existing file, and record that path.
+
+```sh
+uv run --locked pytest -q tests/test_target_handover.py --tb=short
+uv run --locked pytest -q tests/test_target_handover.py tests/test_target_verification*.py tests/test_creation*.py --tb=short
+```
+
+Qualify an installed wheel using a fresh environment and a copied test tree.
+The copy must not contain the source `khufu/` package. The isolated import
+check must print a module path inside the venv's site-packages before pytest
+runs.
+
+```sh
+r=$(mktemp -d "$lease/handover.XXXXXXXX")
+git checkout-index -a --prefix="$r/src/"
+venv="$r/env"
+cd "$r/src"
+uv build --wheel --out-dir "$r/dist"
+UV_PROJECT_ENVIRONMENT="$venv" uv sync --locked --no-install-project --python 3.14
+uv pip install --python "$venv/bin/python" --no-deps "$r"/dist/*.whl
+sha256sum "$r"/dist/*.whl
+mv tests "$r/tests"
+cd "$r"
+"$venv/bin/python" -I - <<'PYTHON'
+import khufu, pathlib, sys
+origin = pathlib.Path(khufu.__file__).resolve()
+print(sys.executable, origin)
+assert origin.is_relative_to(sys.prefix) and "site-packages" in origin.parts
+PYTHON
+"$venv/bin/python" -I -m pytest --import-mode=importlib -q tests/test_target_handover.py --tb=short
+```
+
+Set `lease` to the active scratch directory before running this block. Record
+the exact wheel digest, interpreter path, import origin, and focused test
+result. The copied focused suite must exercise the installed package, not
+import from the checkout. Remove only the three temporary paths created by this
+invocation after recording their non-secret evidence.
+
+Then run all repository gates sequentially from the candidate worktree. Capture
+each gate's exit status and output separately. A required gate that cannot run
+is blocked, never skipped as a pass.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+## Acceptance criteria
+
+- Two distinct job IDs are created and reopened from the same SQLite ledger.
+- Creation is reopened via readiness verification in a short transaction.
+- The target worker receives the explicit private path and verifies both
+  independent marker samples.
+- Matching identity reaches the controlled mutation port exactly once.
+- Foreign environment, changed observed path, and marker mismatch return exit 6,
+  persist FAILED plus an exact attempt refusal, and call no mutation port.
+- Broken inventory raises `LedgerReferenceError` and cancellation raises
+  `TransitionError` and retains its control, both before dispatch.
+- Each injected case reopens the ledger and compares the creation job and
+  inventory against the snapshot taken after fault setup, before dispatch.
+- At least the second-sample bypass and foreign-environment controls fail in
+  isolated negative controls.
+- The code budget and three-file ceiling are respected.
+- The installed-copy import resolves inside the fresh venv and the focused
+  installed test suite passes.
+- All named local gates pass. Evidence remains explicitly test-only.
+
+## Progress and decision log
+
+- (2026-12-29) Drafted and approved for execution as a test-only M3 handover
+  follow-up.
+- No implementation or gate evidence is claimed yet.
+
+## Outcomes and retrospective
+
+Pending implementation.
+
+## Verification plan
+
+The proof obligation is the conjunction of durable identity agreement and two
+current marker observations before the effect. Tests will observe the public
+readiness verifier, the explicit private-path input, exact mutation-port call
+counts, and reopened ledger state. Negative controls will remove the second
+sample check and substitute a foreign environment. No formal proof is proposed
+because the obligation is an integration of existing Python contracts and
+SQLite transactions, not a new unbounded algorithm.
+
+## Revision note
+
+Revised after architecture review. The handover now retains an explicit first
+job ID, injects a newer unrelated row, and tests path mismatch without changing
+provenance. Each case compares reopened creation and inventory state with its
+post-injection snapshot. Identity refusals, broken inventory, and cancellation
+retain distinct outcomes. Added an isolated installed-wheel focused test run.
+The three-file and 300-net-Python limits remain unchanged.
