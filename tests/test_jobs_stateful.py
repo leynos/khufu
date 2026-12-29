@@ -6,6 +6,7 @@ import tempfile
 from pathlib import Path
 from unittest import mock
 
+import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -201,13 +202,21 @@ def _mutate(path: Path, job: Job, state: State) -> set[str]:
     return {outcome}
 
 
-@settings(max_examples=4, deadline=None)
+_READS = ("get", "list", "preview")
+
+
+# Each pytest case exercises complete histories. Fixing the first read covers
+# every starting operation while leaving the other reads and state order free.
+@pytest.mark.parametrize("first", _READS)
+@settings(max_examples=2, deadline=None)
 @given(
     states=st.permutations(tuple(State)),
-    actions=st.permutations(("get", "list", "preview")),
+    order=st.permutations((0, 1)),
 )
-def test_generated_controls(states: list[State], actions: list[str]) -> None:
+def test_generated_controls(first: str, states: list[State], order: list[int]) -> None:
     """Require each generated history to reach every state and outcome category."""
+    remaining = [action for action in _READS if action != first]
+    actions = [first, *(remaining[index] for index in order)]
     absent = Observation("not-found", "inactive", "success", "")
     with (
         tempfile.TemporaryDirectory() as root,

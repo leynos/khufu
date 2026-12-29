@@ -670,3 +670,27 @@ require the future application operations. Cancellation cannot prove ownership
 of a legacy running job without a worker record. It records the request, leaves
 the state running and reports uncertainty. Predecessor integration, fresh gates
 and review remain open.
+
+## Hosted control history timeout
+
+Hosted run `52449213037` on `98d2119` interrupted the generated controls at the
+30-second pytest timeout. The four histories shared a single test budget. The
+resulting Hypothesis failure included the timeout during command execution.
+Preserve each history and the real CLI and ledger boundary. Partition the cases
+by the first read operation. Each of get, list and preview now starts a
+separate case with two generated histories. Both permutations of the remaining
+reads and every state order remain possible. This raises the total from four
+histories to six while retaining all nine states, the exact 19 outcomes and the
+original transition and snapshot checks in each history. Neither timeout nor
+Hypothesis deadline settings changed.
+
+```sh
+uv run --locked --with slipcover==1.1.0 python -m slipcover --branch --xml --out build/r82-history.xml \
+  -m pytest -n 2 -q tests/test_jobs_stateful.py --durations=3 --tb=short
+```
+
+All three cases passed locally in 47.02 seconds overall. The individual call
+times were 17.90, 17.81 and 16.43 seconds. SlipCover emitted one assertion
+rewriting warning. See `/tmp/r82-history.out`. Ruff and ty passed. CodeScene
+rated the test module 10.00. Full local gates and hosted verification remain
+pending.
