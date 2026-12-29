@@ -1139,3 +1139,26 @@ all nine gates with 1865 tests before this amendment.
 A positive lost-worker receipt still requires independent evidence for the
 exact invocation, a closed admission boundary and every possible descendant.
 Podman scratch containment remains a separate obligation.
+
+### M4 reader evidence
+
+Both surviving-reader controls failed before the repair. With the worker gone,
+the independent reader still read the original bytes. Removing the publishing
+frame check reproduced both false acknowledgements. With the guard, 102 focused
+cases passed. A restarted observer cannot synthesize the original publishing
+frame. It can replay a committed receipt but must leave an open intent
+unresolved.
+
+The load cancellation control separately failed when the local descriptor
+closed without evidence that the external reader exited. Mark the handoff
+pending until the command returns. Clear it on pre-launch selector refusal.
+Keep it pending on cancellation or uncertain failure. The first version also
+retained invalid pre-launch targets. The two command cases caught this and
+passed after the correction. The four focused modules passed 54 cases.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_{image_archive,archive_recovery,archive_holders,archive_stream}.py
+```
+
+The lease holds the red and green logs under `desc83`. This is a conservative
+refusal. It does not supply independent proof of drain after restart.

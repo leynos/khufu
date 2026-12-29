@@ -133,8 +133,7 @@ def _restart(directory: Path, nonce: str, boundary: str) -> None:
 
 def _crash(directory: Path, archive: Archive, boundary: str) -> None:
     """Require the child to reach the intended boundary."""
-    # A fresh exec avoids the frozen runpy import in multiprocessing.spawn
-    # inside SlipCover's instrumented pytest worker.
+    # A fresh exec avoids the frozen runpy import under SlipCover.
     child = capture(
         sys.executable,
         "-m",
@@ -151,21 +150,21 @@ def _crash(directory: Path, archive: Archive, boundary: str) -> None:
     "boundary", ["reserve", "opened", "write", "export", "complete"]
 )
 def test_worker_death(tmp_path: Path, prepared: Archive, boundary: str) -> None:
-    """Repeated recovery closes only committed intent after verified loss."""
+    """Repeated recovery cannot infer closure from worker loss."""
     directory = tmp_path / "db"
     path = prepared.frozen.archive
     _crash(directory, prepared, boundary)
     assert not path.exists(), "Unexpected publication state"
-    expected = boundary != "reserve"
+    lost = LostWorker(_worker(directory), _GONE)
     for _ in range(2):
         with ledger(directory) as store:
-            status = recover_cleanup(
-                store, LostWorker(_worker(directory), _GONE), graph.STEP, prepared
-            )
-            assert status is expected, "Wrong cleanup status"
+            status = recover_cleanup(store, lost, graph.STEP, prepared)
+            assert not status, "False acknowledgement"
             history = recover(store, graph.JOB)
             assert len(history.attempts) == 1 + (boundary != "reserve"), "Replay"
-            assert history.attempts[-1].outcome, "Missing outcome"
+            assert bool(history.attempts[-1].outcome) == (boundary == "reserve"), (
+                "Outcome"
+            )
             assert not path.exists(), "Leaked archive"
             if boundary == "export":
                 data, _ = image_tar(prepared.build.name)
@@ -216,7 +215,7 @@ def test_interrupted(tmp_path: Path, prepared: Archive, *, resume_first: bool) -
             state = resume(store, job, observers=_GONE)
             assert state is jobs.State.RECONCILING, "Lost cleanup opportunity"
         lost = LostWorker(_worker(directory), _GONE)
-        assert recover_cleanup(store, lost, graph.STEP, prepared), "Retained archive"
+        assert not recover_cleanup(store, lost, graph.STEP, prepared), "False close"
         assert recover(store, graph.JOB).state is jobs.State.RECONCILING, "Replay"
         assert not prepared.frozen.archive.exists(), "Leaked partial export"
 
@@ -237,7 +236,7 @@ def test_primary_failure(tmp_path: Path, prepared: Archive) -> None:
         assert store.artefacts(event.event), "Missing independent conflict receipt"
         lost = LostWorker(_worker(directory), _GONE)
         prepared.frozen.archive.unlink()
-        assert recover_cleanup(store, lost, graph.STEP, prepared), "Failed retry"
+        assert not recover_cleanup(store, lost, graph.STEP, prepared), "False retry"
 
 
 def test_stale_worker(tmp_path: Path, prepared: Archive) -> None:
@@ -276,6 +275,9 @@ def test_worker_return(tmp_path: Path, prepared: Archive) -> None:
         history = recover(store, graph.JOB)
         assert len(history.attempts) == 2, "Unexpected dispatch"
         cleanup = history.attempts[-1]
+        lost = LostWorker(_worker(directory), _GONE)
+        assert recover_cleanup(store, lost, graph.STEP, prepared), "Lost replay"
+        assert recover(store, graph.JOB) == history, "Replay changed history"
         assert cleanup.outcome is not None, "Missing cleanup"
         assert cleanup.outcome.result is jobs.Result.SUCCESS, "Failed cleanup"
         data, _ = image_tar(prepared.build.name)

@@ -241,7 +241,8 @@ def test_cancel(archive: Archive, phase: str) -> None:
 
     with mock.patch.object(cuprum.SafeCmd, "run", command):
         asyncio.run(cancel())
-    assert archive.cleanup is Cleanup.ABSENT, "Unconfirmed cleanup"
+    expected = Cleanup.RETAINED if phase == "load" else Cleanup.ABSENT
+    assert archive.cleanup is expected, "Unconfirmed cleanup"
     assert not path.exists(), "Cancellation leak"
 
 

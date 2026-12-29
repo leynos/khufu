@@ -57,6 +57,7 @@ class Archive:
     build: ImageReceipt
     cleanup: Cleanup = dc.field(init=False, default=Cleanup.PENDING)
     owner: Ownership | None = dc.field(init=False, default=None)
+    _load_pending: bool = dc.field(init=False, default=False, repr=False)
     _export: Export | None = dc.field(init=False, default=None, repr=False)
     _pending: tuple[Journal, jobs.Intent] | None = dc.field(
         init=False, default=None, repr=False
@@ -91,9 +92,11 @@ class Archive:
                 yield
         finally:
             if intent is not None:
-                self._pending = None
-                if self.cleanup is not Cleanup.PENDING:
-                    self.resolve(journal, invocation, intent)
+                try:
+                    if self.cleanup is not Cleanup.PENDING:
+                        self.resolve(journal, invocation, intent)
+                finally:
+                    self._pending = None
 
     def resolve(self, journal: Journal, invocation: str, intent: jobs.Intent) -> bool:
         """Confirm descriptor release without replacing a primary failure.
@@ -103,11 +106,18 @@ class Archive:
         bool
             False for example on a replaced archive.
         """
-        if self._stream is not None:
+        if self._stream is not None or self._load_pending:
             return False
         self.cleanup = Cleanup.RETAINED
         try:
-            self._confirm_closed(invocation, intent)
+            self._check_scope(invocation, intent)
+            # Only the publishing frame observes the original descriptor close.
+            # A matching directory after restart says nothing about readers.
+            if self._pending is None:
+                return False
+            publisher, reservation = self._pending
+            if publisher is not journal or reservation != intent:
+                return False
             journal.complete(intent)
             self.cleanup = Cleanup.ABSENT
         except OSError, ImageMismatchError:
@@ -117,8 +127,8 @@ class Archive:
             return False
         return self.cleanup is Cleanup.ABSENT
 
-    def _confirm_closed(self, invocation: str, intent: jobs.Intent) -> None:
-        """Verify anonymous scope and absence after closure or supervised loss.
+    def _check_scope(self, invocation: str, intent: jobs.Intent) -> None:
+        """Check the reservation and detect conflicting entries without mutation.
 
         Raises
         ------
@@ -277,6 +287,8 @@ class Archive:
     def _closed(self) -> None:
         """Confirm release only after close, even during cancellation."""
         self.cleanup = Cleanup.RETAINED
+        if self._load_pending:
+            return
         with contextlib.suppress(OSError, ImageMismatchError):
             path = self._validated_path()
             with archive_file.directory(path) as root:
@@ -306,6 +318,28 @@ class Archive:
             journal.evidence(intent, digest)
         return self._export
 
+    def _reader_path(self, export: Export, node: Node) -> Path:
+        """Bind the reader to a verified export before handoff.
+
+        Returns
+        -------
+        Path
+            For example, the open descriptor path for the requested node.
+
+        Raises
+        ------
+        ImageMismatchError
+            An unresolved reader, foreign export or changed bytes block use.
+        """
+        if self._load_pending:
+            msg = "Unresolved archive reader"
+            raise ImageMismatchError(msg)
+        if export != self._export or node.platform != self.build.platform:
+            msg = "Mismatched import"
+            raise ImageMismatchError(msg)
+        export.check_archive(oci_archive.measure(self._owned()))
+        return self._descriptor_path()
+
     async def load(self, export: Export, cluster: str, node: Node) -> bool:
         """Check the exact bytes before each independently guarded import.
 
@@ -319,12 +353,16 @@ class Archive:
         ImageMismatchError
             The archive belongs to another attempt or platform.
         """
-        if export != self._export or node.platform != self.build.platform:
-            msg = "Mismatched import"
-            raise ImageMismatchError(msg)
-        export.check_archive(oci_archive.measure(self._owned()))
-        path = self._descriptor_path()
-        loaded = await image_transfer.load(self.frozen.plan, path, cluster, node)
+        path = self._reader_path(export, node)
+        # Cancellation cannot establish that the external reader has exited.
+        self._load_pending = True
+        try:
+            loaded = await image_transfer.load(self.frozen.plan, path, cluster, node)
+        except ImageMismatchError:
+            # The command adapter rejects invalid selectors before launch.
+            self._load_pending = False
+            raise
+        self._load_pending = False
         if self._descriptor_path() != path:
             msg = "Descriptor changed during load"
             raise ImageMismatchError(msg)
