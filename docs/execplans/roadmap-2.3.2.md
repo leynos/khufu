@@ -1559,3 +1559,32 @@ The focused archive selection above passed all 108 cases on staged tree
 
 The nine local gates passed on `a661f877`, including 1,952 tests and ten
 snapshots with one worker. Formatting changed only this plan.
+
+### Review amendment for writer lifetime
+
+Review 8187315560 exposed an independent lifetime gap at `d20c23d`. The
+original stream may close while a detached export still holds a duplicate
+descriptor. A permanent export claim prevents overlap but cannot prove the
+writer has finished.
+
+Track the active writer separately from the one-shot claim. Apply one release
+condition at both reservation exit and journal settlement. Require confirmed
+original and duplicate closure, no active transfer and no unresolved reader.
+Give the duplicate exactly one owner even if the Python wrapper fails to
+initialize. Preserve the primary exception. Never retry a failed close by
+number or infer release from a wrapper flag after an error. A later exit cannot
+recreate publisher authority.
+
+Use the real duplicate with a paused command and exit the scope before
+releasing it. Require no completion calls, reopen the ledger and check the
+unresolved intent. Exercise cancellation, construction failure, failure before
+and after descriptor close, and simultaneous primary and cleanup failures.
+Include normal closure and independent evidence failure. First prove false
+acknowledgement on the parent. Run the focused transfer and archive cases and
+all nine gates. If ownership cannot be proved, retain the reservation for
+explicit reconciliation. Do not retry the transfer.
+
+Allow up to 1,180 net Python lines for this lifetime repair and its failure
+controls. Recheck the file limit and keep binary sink behaviour unchanged. This
+allowance supersedes 900. External reader containment and automatic
+reconstruction after worker loss remain open.
