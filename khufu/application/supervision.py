@@ -126,6 +126,8 @@ class Supervision:
             return receipt, _observed(self.sink, Attempt(job), Verdict.UNKNOWN)
         current = store.worker(job)
         attempt = current.attempt if current else Attempt(job)
+        if not receipt.created and store.local_refusal(attempt) is not None:
+            report(self.sink, attempt, Reason.LOCAL_ARGUMENT)
         verdict = _inspect(store, host, attempt, current)
         return receipt, _observed(self.sink, attempt, verdict)
 
@@ -315,8 +317,9 @@ def _reject_local(store: WorkerStore, intent: Worker) -> None:
     """Fail only an untouched reservation when no manager call was possible."""
     job = intent.attempt.job
     with store.transaction():
-        if store.worker(job) == intent:
-            fail_start(store, intent, recover(store, job))
+        run = recover(store, job)
+        if run.state is State.QUEUED and store.reserve_local_refusal(intent.attempt):
+            fail_start(store, intent, run)
 
 
 def _reconcile(

@@ -3,14 +3,10 @@
 import sqlite3
 import typing as typ
 
-from khufu.adapters import job_history, job_snapshot, target_records
+from khufu.adapters import job_history, job_snapshot, local_starts, target_records
+from khufu.adapters import ledger_schema as schema
 from khufu.adapters.image_records import ImageQueries
-from khufu.adapters.ledger_schema import (
-    TABLES,
-    bind_digest,
-    decode_event,
-    restore_digest,
-)
+from khufu.adapters.ledger_schema import bind_digest, restore_digest
 from khufu.domain import ledger as model
 from khufu.domain.plan_shape import canonical_plan
 from khufu.domain.plans import MAX_PLAN_BYTES
@@ -93,7 +89,7 @@ class SQLiteReader(ImageQueries):
 
         Invalid references or unavailable storage propagate LedgerError.
         """
-        table = TABLES[kind]
+        table = schema.TABLES[kind]
         clause = " AND ".join(f"{col}=?" for col in table.key.split(","))
         rows = self._query(
             " ".join(("SELECT * FROM", table.name, "WHERE", clause)),
@@ -103,7 +99,7 @@ class SQLiteReader(ImageQueries):
             return None
         (row,) = rows
         if kind is model.Event:
-            return typ.cast("T", decode_event(row[1:]))
+            return typ.cast("T", schema.decode_event(row[1:]))
         return kind(*(restore_digest(part) for part in row))
 
     def _references[T: (model.Plan, model.Inventory, model.Step, model.Artefact)](
@@ -116,17 +112,10 @@ class SQLiteReader(ImageQueries):
         tuple[T, ...]
             Records matching the parent in stable child order.
         """
-        table = TABLES[kind]
+        table = schema.TABLES[kind]
         child, owner = table.columns.split(",")
-        sql = " ".join((
-            "SELECT",
-            child,
-            "FROM",
-            table.name,
-            "WHERE",
-            owner,
-            "=? ORDER BY 1",
-        ))
+        parts = ("SELECT", child, "FROM", table.name, "WHERE", owner, "=? ORDER BY 1")
+        sql = " ".join(parts)
         rows = self._query(sql, (bind_digest(parent),))
         return tuple(kind(restore_digest(row[0]), parent) for row in rows)
 
@@ -189,7 +178,7 @@ class SQLiteReader(ImageQueries):
             "JOIN steps USING(step) WHERE job=? ORDER BY sequence",
             (bind_digest(job),),
         )
-        return tuple(decode_event(row) for row in rows)
+        return tuple(schema.decode_event(row) for row in rows)
 
     def observation(self) -> contextlib.AbstractContextManager[None]:
         """Pin a single poll with reader.observation().
@@ -326,6 +315,16 @@ class SQLiteReader(ImageQueries):
         number, identity, denied, finalized, result, status, event = row
         stop = Stop(result, status, event) if finalized else None
         return Worker(Attempt(job, number), identity, stop, denied=bool(denied))
+
+    def local_refusal(self, attempt: Attempt) -> typ.Literal["LOCAL_ARGUMENT"] | None:
+        """Read the verified local reason for this attempt.
+
+        Returns
+        -------
+        Literal["LOCAL_ARGUMENT"] | None
+            The closed reason or no retained refusal.
+        """
+        return local_starts.read(self._db, attempt)
 
     def target_refusal(self, job: Digest) -> Attempt | None:
         """Read a target refusal, for example store.target_refusal(job).

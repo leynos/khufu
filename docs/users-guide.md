@@ -916,7 +916,7 @@ not remove clusters.
 
 ### Upgrade an earlier job ledger
 
-A read-only job query requires schema version 10. With a version 1 through 9
+A read-only job query requires schema version 11. With a version 1 through 10
 ledger it returns `JOB_STORAGE` until a writer performs the upgrade. Finish
 active jobs with the earlier installation first. Preserve a consistent backup
 of the private state directory, including SQLite side files. Use the same user
@@ -948,7 +948,11 @@ requests and readiness evidence. The upgrade cannot reconstruct this evidence
 for earlier jobs. Never infer ownership from a name or an old worker record.
 
 Version 10 preserves those records and adds storage for supervised target
-refusals. Upgrading does not classify past failures.
+refusals. Version 11 records local argument refusals before a worker can start.
+Repeating the same submission keeps its original job. Waiting still reports
+`JOB_FAILED` with exit 7. A pending cancellation can win before the refusal
+commits. Keep that reservation for recovery. Upgrading does not classify past
+failures.
 
 Reopening the writer does not repeat the migration. If the writer refuses the
 storage or schema, preserve the original files for diagnosis. Do not edit the

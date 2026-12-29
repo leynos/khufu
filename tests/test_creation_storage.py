@@ -140,7 +140,7 @@ def test_v8_upgrade(tmp_path: Path) -> None:
             assert reader.execution_mode(identity) is Mode.SUPERVISED, "Lost mode"
             assert reader.plan_body(plan) == body.encoding, "Changed application plan"
     with closing(sqlite3.connect(tmp_path / "ledger.db")) as db:
-        assert db.execute("PRAGMA user_version").fetchone() == (10,), "Wrong version"
+        assert db.execute("PRAGMA user_version").fetchone() == (11,), "Wrong version"
         assert not db.execute("SELECT * FROM creation_requests").fetchall(), "Backfill"
 
 

@@ -943,7 +943,7 @@ At the composition boundary, call
 `khufu.adapters.ledger.read_ledger(directory)` for observers. It supplies
 `LedgerReader` queries over a SQLite `mode=ro` connection, rejects missing
 storage and never runs a migration. Both access modes enable and verify foreign
-keys on every connection. A reader requires the complete version 10 schema,
+keys on every connection. A reader requires the complete version 11 schema,
 including the job history and control indexes. Use the
 [writer upgrade procedure](users-guide.md#upgrade-an-earlier-job-ledger) before
 observing jobs from an earlier ledger. A reader refuses an initialized database
@@ -958,11 +958,29 @@ For writes, open `khufu.adapters.ledger.ledger(directory)` as a context
 manager. It supplies both capabilities through `Ledger`. Pass only
 `LedgerWriter` to `append(store, *records)` for a parent-first batch. Busy
 writers report `ledger busy`, including contention while switching to WAL. A
-busy migration transaction reports `ledger migration v10 busy`. A failed schema
-statement reports `ledger migration v10 transaction failed`. Setup and query
+busy migration transaction reports `ledger migration v11 busy`. A failed schema
+statement reports `ledger migration v11 transaction failed`. Setup and query
 errors expose no SQL, paths, record contents or credentials. Only adapter
 operations translate SQLite failures. A caller exception inside a transaction
 rolls back its writes and propagates unchanged.
+
+### Refused local starts
+
+Schema version 11 adds the strict `local_refusals` table. Its closed reason
+`LOCAL_ARGUMENT` records a definite local validation failure before a manager
+request. The application rechecks queued state while holding the ledger writer.
+Only the supervised start service should call `reserve_local_refusal(attempt)`.
+In the same transaction, it must append the interrupted, reconciling and failed
+transitions on successful reservation. Losing the reservation leaves history
+untouched.
+
+The adapter checks the latest worker key, empty invocation and stop fields,
+absence of denial and the open control for this job and environment. Both
+connections share `local_refusal(attempt)` to read the exact receipt and verify
+the terminal sequence in one snapshot. A missing receipt leaves the cause
+unknown. A stored refusal prevents replacement or direct discard. Preserve the
+worker reservation even when inspection finds no unit. Use the separate target
+evidence below only for already authenticated workers.
 
 ### Supervised target refusal storage
 
@@ -1137,7 +1155,7 @@ reviewed = resolve(reader, job.plan)
 
 Refuse missing or mismatched objects. Resolving a record does not authorize
 cluster mutation. If schema creation fails with
-`ledger migration v10 transaction failed`, preserve the database and sidecars.
+`ledger migration v11 transaction failed`, preserve the database and sidecars.
 The diagnostic identifies the failed migration without exposing row contents.
 
 Both `Digest(identity)` and `Digest.of(identity)` hash their inputs, including

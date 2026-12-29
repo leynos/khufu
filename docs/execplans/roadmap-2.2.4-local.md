@@ -5,7 +5,9 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current.
 
-Status: APPROVED (implementation is authorized by the whole-roadmap assignment)
+Status: IN PROGRESS. The focused storage and replay checks passed. All nine
+gates and installed command qualification passed. Instrumented reopening passed
+after repair.
 
 Branch: `roadmap-2.2.4-local`
 
@@ -241,9 +243,9 @@ rerun from a fresh private state directory.
 
 - [x] Reconcile the v9, v10 and supervision branches and review the local-only
   failure cause.
-- [ ] Add and verify the atomic schema and worker-port record.
-- [ ] Connect local refusal and prove replay and race behaviour.
-- [ ] Qualify the installed command and v10 migration.
+- [x] Add and verify the atomic schema and worker-port record.
+- [x] Connect local refusal and prove replay and race behaviour.
+- [x] Qualify the installed command and v10 migration.
 
 ## Surprises & discoveries
 
@@ -295,3 +297,111 @@ The final joined tree `df65881a35d40dc4d891577447c4fdff0b31fc86` passed all
 nine gates with 2,760 tests and eleven snapshots. The v10 observer test uses
 typed observations. The installed v4 to v5 witness established that failures
 use standard error. The v11 check retains that distinction.
+
+## M1 and M2 focused evidence
+
+On `69ab649` both initial cases failed. The independent connection lacked
+`local_refusal`, and the first cancellation still allowed all three failure
+transitions. The combined code and test tree
+`e3164fec8762f8690f3295226abec3b981ce226a` passed 287 tests with the following
+command, including the independent spawned interpreter, fault injection after
+each insert and populated v10 migration rollback.
+
+```sh
+uv run --locked pytest -q tests/test_local_start_storage.py tests/test_ledger_schema.py \
+  tests/test_worker_supervision.py tests/test_supervision*.py tests/test_target_refusal*.py \
+  tests/test_creation_storage.py tests/test_foreground_migration.py tests/test_image_receipts.py \
+  tests/test_plan_storage.py --tb=short
+```
+
+The two access modes share one eligibility query. The application checks queued
+history inside the same writer. Readback checks the last three transitions and
+the exact worker and control in one snapshot. The receipt binds a job and its
+attempt before any invocation exists. A retained reservation prevents an
+attempted direct discard before any control update.
+
+In separate copies of that tree, weakening only the mode, pending cancellation,
+pruning, environment, invocation, denial, finalized flag, result, status or
+latest-attempt predicate failed one eligibility case each. Relaxing the attempt
+comparison to mere presence failed two cases. Removing the queued check failed
+the interrupted reservation case. Omitting only the receipt insert failed the
+child assertion `Lost local reason`. The unmodified cases passed. Logs and
+mutation commands are under the leased `start.SopkVnYY` directory in `red`,
+`final`, `mutate.py` and `mutants2`.
+
+M1 and M2 use 414 net Python lines, 22 net guide lines and 17 non-plan files.
+The v10 reader against a v11 database and installed CLI remain explicit M3
+checks. The isolated fixture downgrades use disposable copies only.
+
+### Explicit refusal adapter bindings
+
+The first full lint stopped because Skylos could not trace the read and write
+methods inherited through two mixins. The reader and writer now implement those
+methods directly and delegate to the same module-level SQL operations. No
+exception was added to the lint policy. Tree
+`8f060f9587d254b70a39803f90f770440d5281c6` passed the same 287 focused cases,
+Skylos, scoped Ruff, ty and a three-file Nose check. The revised increment uses
+409 net Python lines. Repeat the installed checks on these bindings.
+
+### M3 installed and supervised evidence
+
+The first full lint rejected an unused mock assignment in
+`tests/test_local_start_storage.py`. Configuring the mock directly cleared
+Vulture. The duplication gate then identified overlapping store protocols.
+Extracting the narrow `LocalRefusals` protocol fixed the family without a
+suppression. The resulting tree uses 414 net Python lines and 17 non-plan
+files. All nine repository gates passed with 2,791 tests and eleven snapshots.
+Logs are under `/tmp/<gate>-khufu-2.2.4-local-d598333c.out`.
+
+Tree `d598333c2aa961beb073e04a10e1574c063f4373` contains package tree
+`d6668e0b6e029ee6a98b76320c548fecd75f533c`. On CPython 3.14.7, the installed
+wheel SHA-256
+`7a806c2b2a0710a778b2a60bd8fd456109e7c82aa6c2d80fc72a5bb577d65f86` matched 127
+package files. The v10 predecessor wheel from `260a4f7` had SHA-256
+`bea0ae047df64bb831cbed5c4b74192ce5ef252aad6e42f0acc32b6943b7d3ef` and matched
+126 files.
+
+The independent reader recovered `LOCAL_ARGUMENT` for the literal-space
+refusal. The legacy cause remained unknown. Submission and replay dispatched
+nothing. Plain get exited 0 with failed state. Waiting exited 7 with one
+256-byte `JOB_FAILED` envelope on standard error. The v10 reader refused v11
+with exit 6. Database and write-ahead log hashes remained unchanged. SQLite's
+transient shared-memory file changed.
+
+The initial supervision probe timed out because the test-only barrier module
+was absent. Repeating with that module alongside the installed package passed.
+Four workers exited 7. Only the matching invocation claimed the job. The others
+returned cgroup mismatch, claim refusal and receipt deadline. Invocation
+`feaecc6ff1d7448a9083286f2923d9fa` remained active after observer exit -15.
+Finalizer event `496d5b5d2c4540a5a026df21adcab1b4` recorded success and status
+zero. A stale finalizer exited 7. All six service names and their timers were
+absent and inactive after collection. Both environments, source archives and
+private state were removed.
+
+### Instrumented reopening
+
+The first isolated SlipCover 1.1.0 run passed 2,790 cases and failed
+`test_reopen` when the spawn context imported `runpy`. The report counted
+27,489 of 28,344 lines. Neither the failed run nor its coverage qualifies.
+Preserve the independent process, exercise the readback assertions directly,
+and repeat the full gates and isolated measurement without exclusions.
+
+### Instrumented verification after the reader repair
+
+Launch the independent reader with the candidate interpreter and invoke the
+readback checks in the parent as well. This avoids the failing spawn import
+while preserving the process boundary. The 32 focused cases passed normally and
+under instrumentation. Tree `3e6a94458a10f99d627008f76f739f5d1547b8ab` retains
+package tree `d6668e0b6e029ee6a98b76320c548fecd75f533c`. It uses 497 of 500 net
+Python lines. All nine gates passed, including 2,794 tests and eleven
+snapshots. Logs use `/tmp/<gate>-khufu-2.2.4-local-3e6a9445.out`.
+
+The first full instrumented run after this repair missed one worker loss
+boundary and timed out in another test. Its coverage does not count. In the
+fresh isolated environment, with private temporary and Hypothesis directories,
+the 16 worker loss cases passed. The full command above then passed 2,794 tests
+and eleven snapshots with one warning. SlipCover counted 27,570 of 28,405 lines
+(97.06%) and 3,137 of 3,424 branches (91.62%). Neither timeouts nor coverage
+exclusions changed. The recheck logs are
+`/tmp/slipcover-focused-khufu-2.2.4-local-3e6a9445.out` and
+`/tmp/slipcover-full-rerun-khufu-2.2.4-local-3e6a9445.out`.

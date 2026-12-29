@@ -52,7 +52,7 @@ def test_mode_upgrade(tmp_path: Path, staged: frozen.Frozen, version: int) -> No
     require_refusal(root, "unsupported ledger settings", read_only=True)
     fault = "MODES" if version == ledger_schema.WORKER_VERSION else "PLAN_BODIES"
     with mock.patch.object(ledger_schema, fault, "invalid DDL"):
-        require_refusal(root, "^ledger migration v10 transaction failed$")
+        require_refusal(root, "^ledger migration v11 transaction failed$")
     assert snapshot(root) == before, "Failed upgrade leaked changes"
     with ledger(root) as recovered:
         assert recovered.worker(graph.JOB) == OWNER, "Worker lost"

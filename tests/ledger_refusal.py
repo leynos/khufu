@@ -34,7 +34,7 @@ def remove_mode_extensions(
     db: sqlite3.Connection, *, keep_modes: bool = False, keep_plans: bool = False
 ) -> None:
     """Remove schema layers in child-first order from a disposable fixture."""
-    statements = "DROP TABLE target_refusals;"
+    statements = "DROP TABLE local_refusals; DROP TABLE target_refusals;"
     statements += "DROP TABLE readiness; DROP TABLE creation_requests;"
     if not keep_plans:
         statements += "DROP TABLE plan_bodies;"
