@@ -928,3 +928,27 @@ the installed package `dd061bd637656e4b59efb20b90001496ef3a3bd6` from the
 integrated witness. The package is unchanged. Scoped Ruff, ty, Pylint, DF12,
 Nose and CodeScene checks passed. No coverage exclusions were added. Full
 integrated coverage remains subject to the hosted run.
+
+### Coverage follow-up on the integrated image build base
+
+Run `52466338316` on `7d547e69` passed 1,659 tests but measured 96.92% against
+a 96.99% floor. Integrating `roadmap-2.3.1` at `d90ec597` brought in the
+generated recovery cases, history checks and Buildah ignore correction.
+
+Keep all five abrupt worker exits. Exercise the same worker in process to
+verify normal return, the intent-bound digest and exception unwinding at each
+boundary. Check direct recovery before ordinary resume, unsafe directory
+permissions, missing ownership and replacement immediately after removal.
+Repeated recovery must preserve the replacement and record one conflict.
+
+```sh
+uv run --locked --with slipcover==1.1.0 python -m slipcover --branch --xml \
+  --out build/arch-final.xml -m pytest -q -n 1 tests/test_archive_recovery.py \
+  tests/test_job_recovery.py tests/test_image_archive.py tests/test_image_receipts.py --tb=short
+```
+
+The focused run passed 99 tests, up from 89, with the same assertion rewrite
+warning. Across `archive_file.py`, `image_archive.py`, `archive_cleanup.py` and
+`test_archive_recovery.py`, missed lines fell from 66 of 523 to 26 of 601. This
+measurement omits unrelated modules. The full coverage gate remains pending.
+The recovery test file occupies 375 of 400 lines.

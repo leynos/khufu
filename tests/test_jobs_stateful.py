@@ -3,6 +3,7 @@
 import dataclasses as dc
 import os
 import tempfile
+from itertools import permutations
 from pathlib import Path
 from unittest import mock
 
@@ -103,7 +104,9 @@ def _outcome(code: int, *args: str) -> str:
     return response["result"]["state"]
 
 
-def _read_only(path: Path, job: Job, state: State, actions: list[str]) -> set[str]:
+def _read_only(
+    path: Path, job: Job, state: State, actions: tuple[str, ...]
+) -> set[str]:
     """Exercise observation, preview and refused writes against a snapshot.
 
     Returns
@@ -202,21 +205,19 @@ def _mutate(path: Path, job: Job, state: State) -> set[str]:
     return {outcome}
 
 
-_READS = ("get", "list", "preview")
+_READ_ORDERS = tuple(enumerate(permutations(("get", "list", "preview"))))
 
 
-# Each pytest case exercises complete histories. Fixing the first read covers
-# every starting operation while leaving the other reads and state order free.
-@pytest.mark.parametrize("first", _READS)
-@settings(max_examples=2, deadline=None)
-@given(
-    states=st.permutations(tuple(State)),
-    order=st.permutations((0, 1)),
-)
-def test_generated_controls(first: str, states: list[State], order: list[int]) -> None:
+# Every read permutation gets a full history within its own pytest timeout.
+# Rotate even the simplest generated permutation to vary the starting state.
+@pytest.mark.parametrize(("offset", "actions"), _READ_ORDERS)
+@settings(max_examples=1, deadline=None)
+@given(states=st.permutations(tuple(State)))
+def test_generated_controls(
+    offset: int, actions: tuple[str, ...], states: list[State]
+) -> None:
     """Require each generated history to reach every state and outcome category."""
-    remaining = [action for action in _READS if action != first]
-    actions = [first, *(remaining[index] for index in order)]
+    states = states[offset:] + states[:offset]
     absent = Observation("not-found", "inactive", "success", "")
     with (
         tempfile.TemporaryDirectory() as root,

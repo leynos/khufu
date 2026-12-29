@@ -174,7 +174,11 @@ def test_missing_identity_after_success(tmp_path: Path, stage: Frozen) -> None:
         ), "Invented a definite outcome"
 
 
-@pytest.mark.parametrize("rule", ["foo+", "(foo)", "foo|bar", "foo{2}", "a**b"])
+@pytest.mark.parametrize(
+    "rule",
+    ["foo+", "(foo)", "foo|bar", "foo{2}", "a**b"]
+    + [f"foo{sep}bar\n" for sep in "\r\v\f\x1c\x1d\x1e\x85\u2028\u2029"],
+)
 def test_unsupported_matcher(tmp_path: Path, context: Path, rule: str) -> None:
     """Refuse rules that Buildah and Python may interpret differently."""
     (context / ".containerignore").write_text(rule, encoding="utf-8")
@@ -279,3 +283,13 @@ def test_concurrent_recovery(tmp_path: Path, stage: Frozen) -> None:
         receipt = original(*key)
         assert receipt, "Missing receipt"
         assert receipt.phase is Phase.FAILED, "Lost rival outcome"
+
+
+def test_crlf_rules(tmp_path: Path, context: Path) -> None:
+    """Recognize LF and CRLF delimiters even in the same ignore file."""
+    (context / ".containerignore").write_bytes(b"foo\r\nbar\n")
+    for name in ("foo", "bar", "keep"):
+        (context / name).touch()
+    copied = freeze(context, tmp_path, _SETTINGS).stage
+    probes = {"foo", "bar", "keep"}.intersection(p.name for p in copied.iterdir())
+    assert probes == {"keep"}, "Line endings changed the selected inputs"
