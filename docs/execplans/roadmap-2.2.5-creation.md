@@ -1,7 +1,7 @@
 # 2.2.5. Keep interrupted creation pending without readiness
 
-Status: Implemented and locally qualified. Hosted verification, formal review
-and post-landing qualification remain open.
+Status: Hosted checks passed on `c3c8f77`. The review amendment passed local
+and installed checks. Renew hosted and formal review and qualify after landing.
 
 ## Purpose / big picture
 
@@ -194,3 +194,42 @@ same wheel and lock digests again. All 292 installed cases passed with two
 snapshots and zero JUnit skips, errors or failures. The third export and its
 probe environment were removed. Hosted checks and review are tracked on the
 branch pull request.
+
+### Review amendment for generated creation recovery
+
+On `c3c8f77`, [CI](https://github.com/leynos/khufu/actions/runs/52529270324) and
+[Act](https://github.com/leynos/khufu/actions/runs/52529270502) passed.
+Assessment 8186996452 correctly identified missing generated coverage. Extend
+the existing creation machine with matching success and failure observations
+after an open intent is interrupted. Generate orderings around the stop and
+resume, force each result deterministically and compare retained history with
+the model through a separate reader. Reject every callback, outcome and
+readiness write. Disable the guard in a disposable export to prove both
+generated and forced paths detect it. Repeat qualification on the new head.
+
+The original generator can now resume any interrupted creation. A second
+generator forces recovery in its initial sequence, varying the environment,
+key, cancellation and observation before subsequent arbitrary operations. The
+deterministic path forces each result, then prunes, replays and resumes again.
+The invariant reconstructs the exact declaration from the model, compares all
+five committed changes through a separate read-only connection and checks both
+event count and readiness absence.
+
+The first command below passed 36 tests. In a disposable export of the same
+sources, remove the `requires_readiness` branch in `_observations` and run the
+second command with the candidate interpreter from the export root. Confirm
+that Khufu imports from that export. This mutation exited 1 with all three
+selected tests reporting one forbidden callback each. Hypothesis minimized the
+failure to a success observation for slot zero without cancellation. Both
+deterministic result cases also failed at the callback assertion.
+
+```sh
+f=tests/test_creation_sequences.py
+uv run --locked pytest -q -n 1 "$f" tests/test_creation_reconciliation.py tests/test_creation_readiness.py --tb=short
+python -m pytest -q "$f" -k 'InterruptedMachine or required_paths' --tb=short
+```
+
+The amended state machine at `0a8ff3a6` passed all nine gates with 2,500 tests
+and eleven snapshots. The isolated wheel and lock digests remained unchanged.
+All 294 installed cases and two snapshots passed without skips, failures or
+errors. The isolated export and probe were removed.
