@@ -1130,13 +1130,13 @@ Existing version 3 stop records remain readable without invented event IDs.
 
 Call `Supervision(sink).supervise` and `Supervision(sink).finalize` from
 `khufu.application.supervision`, or pass the same kind of caller-owned sink to
-`khufu.worker.main(sink=sink)`. Only the installed
-`python -m khufu.worker finalize` process opens and closes its own private
-standard error handler. The run process, ordinary module functions and machine
-output stay silent by default. The application publishes through the existing
-serializer after releasing the ledger writer. A failed enqueue leaves the
-verdict, exit status and ledger unchanged. Inspect the ledger for the
-authoritative outcome.
+`khufu.worker.main(sink=sink)`. The installed private
+`python -m khufu.worker run` and `python -m khufu.worker finalize` processes
+each open and close their own standard error handler. Ordinary module calls
+remain silent by default. Keep these private streams separate from machine
+responses. The application publishes through the existing serializer after
+releasing the ledger writer. A failed enqueue leaves the verdict, exit status
+and ledger unchanged. Inspect the ledger for the authoritative outcome.
 
 The fixed message `supervision` carries only `operation`, `state`, `reason` and
 `attempt`. The attempt number (1 to 9,999) relates observations within a known
@@ -1188,6 +1188,16 @@ uv pip install --no-deps --python "$b/.venv/bin/python" "$b"/*.whl
 sha256sum "$b"/*.whl
 cp tests/test_supervision_barrier.py "$b"/.venv/lib/python3.14/site-packages/
 "$b/.venv/bin/python" -I tests/test_supervision_wheel.py "$scratch"
+```
+
+Also run the following manual control against the same installation. It creates
+four short-lived user services without a finalizer, reads their private streams
+directly and checks collection. Only the matching receipt may record a running
+job. The missing receipt waits up to 16 seconds, within a 25-second unit
+lifetime and a 30-second client deadline.
+
+```sh
+"$b/.venv/bin/python" -I tests/test_worker_refusals.py "$scratch"
 ```
 
 Record the wheel digest and the generated unit name. The observer reads the

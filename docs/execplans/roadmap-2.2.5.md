@@ -884,3 +884,19 @@ passed 84 tests, and scoped Ruff formatting, lint and ty checks passed.
 ```sh
 .venv/bin/python -m pytest -q tests/test_{supervision_replay,job_controls,job_recovery,worker_supervision,jobs_stateful}.py
 ```
+
+### Worker integration on 29 December 2026
+
+The prior candidate `2c287af` passed 1596 tests. Before integrating `4184eb4`
+we installed each revision separately under CPython 3.14.7. All 48 worker and
+69 recovery package files matched their respective revisions. The worker wheel
+had SHA-256 `25ecdd8bfe33b35d43981f906b9d36b7fe05370741efa01dbc96fa4601b6c427`.
+The recovery wheel had SHA-256
+`3121b1acf578fad43e7742a7f5b634595ba5b5f5b71ce0dd4560c60f113ba84c`.
+
+The read-only observer refused schema v4 with exit 6 before writer migration.
+After migration to v5, get returned the same failed job with exit 0. Waiting
+returned one non-retryable `JOB_FAILED` response of 256 bytes with exit 7.
+Neither observation dispatched work. The probe removed its private state. These
+results cover the two input wheels. The integrated worker now opens its
+diagnostic sink for both run and finalize. Live continuation remains open.

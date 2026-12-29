@@ -196,14 +196,14 @@ def main(*, timeout: float = 5.0, sink: DiagnosticSink | None = None) -> int:
 
 
 def _process_exit() -> int:
-    """Own a private diagnostic stream only at the installed finalizer edge.
+    """Own a private diagnostic stream at the installed process edge.
 
     Returns
     -------
     int
         The worker status, independent of diagnostic acceptance or delivery.
     """
-    if sys.argv[1:2] != ["finalize"]:
+    if not sys.argv[1:] or sys.argv[1] not in {"run", "finalize"}:
         return main()
     with contextlib.closing(Diagnostics()) as sink:
         return main(sink=sink)
