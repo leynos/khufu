@@ -24,16 +24,26 @@ _PROJECT = cuprum.ProjectSettings(
 _SYSTEMCTL = cuprum.Program("systemctl")
 _LOGINCTL = cuprum.Program("loginctl")
 _BUSCTL = cuprum.Program("busctl")
+_RUN = cuprum.Program("systemd-run")
 _SESSION = cuprum.ProjectSettings(
     name="khufu-session",
     programs=(_SYSTEMCTL, _LOGINCTL, _BUSCTL),
     documentation_locations=(),
     noise_rules=(),
 )
+_SUPERVISION = cuprum.ProjectSettings(
+    name="khufu-supervision",
+    programs=(_SYSTEMCTL, _RUN),
+    documentation_locations=(),
+    noise_rules=(),
+)
 _CATALOGUE = cuprum.ProgramCatalogue(projects=(_PROJECT, _SESSION))
-_systemctl = cuprum.sh.make(_SYSTEMCTL, catalogue=_CATALOGUE)
+_MANAGER = cuprum.ProgramCatalogue(projects=(_SUPERVISION,))
+_session_systemctl = cuprum.sh.make(_SYSTEMCTL, catalogue=_CATALOGUE)
+_systemctl = cuprum.sh.make(_SYSTEMCTL, catalogue=_MANAGER)
 _loginctl = cuprum.sh.make(_LOGINCTL, catalogue=_CATALOGUE)
 _busctl = cuprum.sh.make(_BUSCTL, catalogue=_CATALOGUE)
+_systemd_run = cuprum.sh.make(_RUN, catalogue=_MANAGER)
 _podman = cuprum.sh.make(_PODMAN, catalogue=_CATALOGUE)
 _kind = cuprum.sh.make(_KIND, catalogue=_CATALOGUE)
 _kubectl = cuprum.sh.make(_KUBECTL, catalogue=_CATALOGUE)
@@ -230,7 +240,7 @@ def probes(uid: int) -> tuple[cuprum.SafeCmd, ...]:
         kind_version(),
         _kubectl("version", "--client"),
         _helm("version", "--short"),
-        _systemctl("--user", "show", "--property=SystemState"),
+        _session_systemctl("--user", "show", "--property=SystemState"),
         _loginctl("show-user", str(uid), "-p", "Linger"),
         _busctl(
             "--system",

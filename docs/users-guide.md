@@ -149,8 +149,8 @@ services, environment bindings, and checks. It cannot select a cluster engine,
 pin an operator version, or supply platform manifests; the schema rejects every
 field listed as consumer-forbidden in the design (§4.2).
 
-The following illustrative Corbusier contract shows the proposed schema version
-1 and is reproduced from the design (§6.2):
+The following illustrative Corbusier contract shows the implemented schema
+version 1 and is reproduced from the design (§6.2):
 
 ```toml
 schema_version = 1
@@ -188,6 +188,30 @@ codec = "postgresql-uri"
 source = "cache.application-uri"
 codec = "redis-uri"
 ```
+
+The installed Python package can inspect a checkout before the discovery
+commands are available. For example, run this from a repository containing the
+contract and the referenced files.
+
+```python
+from pathlib import Path
+
+from khufu.adapters.contract import Checkout
+from khufu.application.contract import discover
+
+contract = discover(Checkout(Path.cwd()))
+print(contract.application)
+```
+
+With the Corbusier example, this prints `corbusier`. Invalid contracts raise
+`ContractError` from `khufu.schemas.contract_fields`. Its `failure.field`
+contains a JSON Pointer such as `/chart/values/0` for the first overlay. For a
+fixed forbidden field, `failure.field` identifies that field, for example
+`/services/postgres/operator`. For other unknown keys, `failure.field`
+identifies the containing table. The empty pointer identifies the document root.
+`failure.allowed` contains only the valid alternatives. See the
+[version 1 decoding rules](khufu-design.md#version-1-decoding-rules) for
+optional check IDs, health endpoints, storage and ingress fields.
 
 A `postgres` declaration always uses the bundled CloudNativePG implementation,
 and a `cache` declaration always uses the bundled Hyperspike Valkey
@@ -227,6 +251,15 @@ When values conflict, precedence from highest to lowest is: explicit flags,
 `KHUFU_*` environment variables, the selected profile, the workspace, the
 application contract, and packaged defaults. The platform lock is a hard
 compatibility constraint, not a layer in that order.
+
+### First use of host profiles
+
+No import or conversion is needed. Leave existing automation unchanged to keep
+using explicit flags and environment variables. To adopt a profile, create it
+once and check the winning sources with `profile get --json`. Clients reading
+`agent-context` should follow each `next_cursor` until null to discover all
+profile names. The storage and exit rules below apply to the first use as well
+as later changes.
 
 ### Saving and inspecting host settings
 
@@ -271,11 +304,14 @@ until it is null. Restart from the first page if the profile inventory changes.
 
 Khufu uses `$XDG_CONFIG_HOME/khufu/profiles.json` or
 `$HOME/.config/khufu/profiles.json` when the configured root is absent or
-relative. Keep the Khufu directory private (0700) and its file private (0600).
-The complete file may contain at most 256 KiB. Invalid input exits with 2, a
-missing name with 4, a conflict with 5 and unsafe storage with 6. After exit
-10, inspect the named profile or list before retrying. Replacement succeeded
-but its durability is uncertain.
+relative. If `HOME` is unset, the installed command tries the current account's
+home directory. A relative `HOME` or an unresolvable home without an absolute
+XDG root makes profile and inventory requests fail with exit 6. Khufu never
+uses the working directory as a fallback. Keep the Khufu directory private
+(0700) and its file private (0600). The complete file may contain at most 256
+KiB. Invalid input exits with 2, a missing name with 4, a conflict with 5 and
+unsafe storage with 6. After exit 10, inspect the named profile or list before
+retrying. Replacement succeeded but its durability is uncertain.
 
 Updating or deleting a missing name leaves storage unchanged, even before the
 first profile exists. If the inventory cannot be read safely, `agent-context`
@@ -393,8 +429,8 @@ illustrative.
   "command": "run.create",
   "request_id": "req_671d",
   "status": "succeeded",
-  "job_id": "job_93bd",
-  "environment_id": "env_5c9a",
+  "job_id": "job_93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd93bd",
+  "environment_id": "env_5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a5c9a",
   "result": {
     "plan_id": "plan_7e4c",
     "report_id": "report_93bd",
@@ -455,7 +491,10 @@ changes under an unchanged revision. If an individual record cannot fit,
 retains its shell category and drops excessive detail. A producer that attempts
 to return an unusable cursor fails with `CONTINUATION_UNAVAILABLE` (exit 70).
 Both exit 70 codes also reach the private diagnostic observer when configured.
-No partial JSON is written.
+For profile storage the optional observer distinguishes `PROFILE_UNSAFE`,
+`PROFILE_IO` and `PROFILE_UNCERTAIN`. It receives a fixed code, command and
+stage only. Khufu creates no diagnostic file for these events. No partial JSON
+is written.
 
 ## Durable jobs
 
@@ -756,6 +795,17 @@ Run `make clean` to remove local build and cache outputs, including `.venv`,
 `.uv-cache`, `.uv-tools`, Python cache directories, coverage outputs, and Rust
 `target` output when the Rust extension is enabled.
 
+### Detached worker guarantees
+
+Khufu's internal supervisor requires a reachable systemd user manager before it
+reserves a new job. A degraded manager can still run a service. Closing an
+observer does not cancel that service. Without lingering, the last logout can
+stop the user manager after its configured delay. A reboot stops the service. A
+missing unit alone cannot tell you whether the work finished.
+
+These guarantees describe the internal worker. This increment adds no public
+job command or application deployment operation.
+
 ## Inspecting workflow instructions
 
 The candidate wheel includes a workflow skill. Its examples bind
@@ -792,3 +842,79 @@ metadata includes a shared `response_schema` for the success and error
 envelopes. Its result object leaves operation-specific data open. Effects
 describe what a command can do, including file delivery and cancellation of
 owned Jobs. Availability still depends on the installed handlers.
+
+### Observe and control a local job
+
+Use `khufu jobs list --json` to find complete job identifiers. The default page
+has up to 20 entries, with a maximum `--limit` of 200. To select one
+environment, pass `--environment` with the full `env_` identifier and all 64
+lowercase hexadecimal digits. Pass `next_cursor` back as `--cursor` with the
+same limit and filter. If jobs were added or pruned, restart the listing. A job
+identifier is `job_` followed by all 64 hexadecimal digits from the receipt.
+Prefixes cannot select a job.
+
+With `JOB` set to the identifier, inspect the current state or wait for a
+terminal outcome.
+
+```bash
+khufu jobs get "$JOB" --json
+khufu jobs get "$JOB" --wait --wait-timeout 60s --json
+```
+
+A plain read succeeds even for a failed job. A waiter returns 7 for a failed or
+cancelled job, 9 for a job deadline, and 10 for interrupted or indeterminate
+work. A worker lock expiry returns retryable conflict 5 (`JOB_BUSY`). The
+retryable error `WAIT_TIMEOUT` distinguishes observer expiry (also 9) from the
+terminal `JOB_TIMED_OUT` error. Ctrl+C ends the observer with exit 130. Neither
+observer expiry nor Ctrl+C cancels the worker. Use positive whole durations with
+`ms`, `s`, `m` or `h`. Supplying `--wait-timeout` implies waiting.
+
+Use `khufu jobs cancel "$JOB"` to request cancellation. An unconfirmed stop
+returns 10. Inspect the job again before deciding whether to retry.
+`khufu jobs resume "$JOB" --dry-run` shows the recovery lock budget and its
+source. An explicit `--timeout` overrides the resolved profile deadline. Lock
+contention returns retryable conflict 5. Resume checks the saved job and plan
+and enters reconciliation only after the previous worker stops or its loss is
+confirmed. A definite failure can settle as `failed`. Missing evidence or an
+unavailable continuation leaves the result `indeterminate`. No unresolved
+application operation is replayed automatically.
+
+Use `khufu jobs prune --job "$JOB"` to remove one completed job's local detail.
+Omitting the selection or selecting active or uncertain work returns a policy
+refusal. A foreign service returns `JOB_ORPHAN` and exit 6. If Khufu cannot
+inspect the service, it retains the job and reports retryable
+`JOB_INSPECTION_UNAVAILABLE` with exit 10. Restore access to the user manager
+before retrying. Pruning keeps the submission key and shared content. It does
+not remove clusters.
+
+### Upgrade a version 4 job ledger
+
+Job selection uses a read-only connection. An existing version 4 ledger
+therefore returns `JOB_STORAGE` until a writer upgrades it. Finish any active
+jobs with the earlier installation first. Preserve a consistent backup of the
+private state directory, including SQLite side files. Use the same user and
+`XDG_STATE_HOME` as the original installation. Run the following once with the
+Python interpreter from the new Khufu installation.
+
+```bash
+python -I - <<'PYTHON'
+import os
+from pathlib import Path
+
+from khufu.adapters.ledger import ledger
+from khufu.application.ledger import ledger_directory
+
+directory = ledger_directory(os.environ, Path.home())
+if not (directory / "ledger.db").is_file():
+    raise SystemExit("Existing job ledger not found")
+with ledger(directory):
+    pass
+PYTHON
+khufu jobs list --json
+```
+
+Opening the writer installs the version 5 indexes and control rows in one
+transaction. A second open does not repeat the upgrade. If the writer refuses
+the storage or schema, preserve the original files for diagnosis. Do not edit
+the schema version manually or point an older client at the upgraded ledger.
+For rollback, restore the complete backup with all writers stopped.

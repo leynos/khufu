@@ -1055,3 +1055,9 @@ now yields from inside that context. A lazy iterator type alias keeps
 pytest-bdd annotation inspection independent of typing-only imports. The
 installed scenario passed again, as did Ruff, ty and both Pylint 4.0.9 passes,
 including the pinned DF12 plug-in.
+
+The nine local gates passed for `1e600de` with 936 tests and eight snapshots.
+Hosted Act validation 52457918858 and lint and test run 52457918895 passed.
+Assessment 8175765742 verified the package tree against the installed witness.
+Dedicated-host process and filesystem observations are still required for
+EP-M3. No host configuration was changed.

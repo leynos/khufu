@@ -5,6 +5,7 @@ registered cursor option can publish a non-final page. Reuse the same envelope
 and sizing rules for summaries, lists and logs.
 """
 
+import dataclasses as dc
 import typing as typ
 
 from khufu.schemas.bounds import Page, select_page
@@ -37,3 +38,20 @@ def resolve_response(
         "CONTINUATION_UNAVAILABLE",
         "This command cannot resume the selected collection.",
     )
+
+
+class NamePage(Page):
+    """Render a terminal listing only after the shared selector bounds it."""
+
+    def result(self, items: list[object], cursor: str | None) -> Success:
+        """Show the selected names and any continuation.
+
+        Returns
+        -------
+        Success
+            The standard machine page with its public terminal summary.
+        """
+        lines = [str(name) for name in items] or [self.metadata.summary]
+        if cursor:
+            lines.append(f"--cursor {cursor}")
+        return dc.replace(super().result(items, cursor), summary="\n".join(lines))

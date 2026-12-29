@@ -1,7 +1,12 @@
 # Create one authenticated rootless kind environment (2.1.2)
 
 Status — Approved for implementation after architecture and consumer review.
-The positive host qualification remains open.
+The positive host qualification remains open. The latest whole-plan review is
+`khufu-80-79054c6-whole`: it found the command still unavailable, and durable
+creation, authenticated identity acquisition, and installed host qualification
+remain incomplete. The assessment records nine gates, and the lead has
+independently checked 1,104 local tests on #80 head `79054c6`. These results
+predate EP-M2a and are not its acceptance evidence.
 
 ## Purpose / big picture
 
@@ -49,6 +54,14 @@ observed heads identify work to inspect, without certifying readiness.
 - 2.2.5 `dc9bd2d` supplies locks and independent waiting. Verify its
   publication and interfaces before relying on them.
 
+PR #82 at `ed3f6fa8456c6fdef9db8b54ed4bb72d59786be5` includes the temporary
+join commit `880e05048c3521c9b9737154d2e6eb3cfe5365f3`. PR #78's doctor head is
+`4286a13b9acdb7c495858455cfa678e136055e1d`; PR #80's creation-task head is
+`79054c62f8b9aefb4fe772a9bb5304948c729007`. The published `roadmap-2.1.2-base`
+integration commit `e0aee15` joins #78 and #82. Recheck the exact join tree,
+bases, and gates before implementation. This worktree still points at #80;
+record the full staged-join SHA when it becomes available.
+
 Do EP-M1 independently. Run the delegation comparison as soon as the installed
 creation operation and a qualified host are available. A bounded host harness
 may launch the same operation inside a disposable user service before the full
@@ -60,6 +73,10 @@ commits as explicit predecessors and update the base and dependency evidence.
 If a necessary inventory field is missing, coordinate the smallest typed
 migration with the ledger owner. Never introduce a parallel store, inline
 executor, polling loop or temporary job success.
+
+The current CodeGraph results for `jobs.Intent` and `lifecycle.resume` resolve
+to an older scratch index. Treat their names as discovery hints only; verify
+the exact signatures and call paths on the joined candidate before M2a.
 
 ## Constraints
 
@@ -76,12 +93,19 @@ protect its credentials, authenticate its target and fail closed.
 
 ## Tolerances (exception triggers)
 
-Reassess and record the reason before exceeding 18 changed files besides this
-plan, 2,100 net Python and test lines or 200 guide and fixture lines. Keep each
-code file within 400 lines. Revisit scope for a new dependency, schema
-migration, new public contract or three unsuccessful attempts at one fault. The
-lead resolves implementation trade-offs under the mandate. Escalate changes to
-accepted policy or owner-controlled host settings to the owner.
+The original estimate was 18 changed files besides this plan, 2,100 net Python
+and test lines, and 200 guide and fixture lines. The latest measured #80
+candidate has 18 non-plan files and 2,004 net Python lines, leaving almost no
+room for durable job integration. Add an independently reviewable EP-M2a
+reservation of at most eight files, 900 net Python/test lines, and 100
+guide/fixture lines. The full remaining task ceiling is 26 files, 3,000 net
+Python/test lines, and 300 guide/fixture lines. Measure again against the exact
+PR #82/#78 join `e0aee15`; predecessor files and code are the new base and are
+not charged to 2.1.2. Keep each code file within 400 lines. Revisit scope for a
+new dependency, schema migration, new public contract or three unsuccessful
+attempts at one fault. The lead resolves implementation trade-offs under the
+mandate. Escalate changes to accepted policy or owner-controlled host settings
+to the owner.
 
 ## Risks
 
@@ -89,6 +113,10 @@ accepted policy or owner-controlled host settings to the owner.
   independent observations and a fresh private destination before success.
 - A lost worker can leave an unrecorded node. Persist intent first, preserve
   ambiguity and reconcile inventory before any retry or cleanup.
+- Adding durable job intent must not make a cluster name or label proof of
+  ownership. If the new cluster cannot be authenticated, fail closed and keep
+  the operation indeterminate. Map the typed identity record contract with #81
+  before proposing a migration; do not make #80 depend on completion of #81.
 - A delegated interactive baseline cannot establish service behaviour.
   Measure the actual worker. Keep unsupported-host results distinct.
 - Task 3.1.1 depends on 2.1.2. Requiring a released platform lock here would
@@ -135,6 +163,100 @@ kind create cluster --name "$cluster" --config - --wait 180s --image "$node" --k
 ```
 
 ### EP-M2 — Commit intent and authenticate the new environment
+
+#### EP-M2a — Bridge creation through durable job intent and observations
+
+This is the first independently reviewable part of EP-M2. Integrate the #82
+temporary join at `ed3f6fa` with #78 doctor head `4286a13` using the verified
+`roadmap-2.1.2-base` join `e0aee15`, after verifying its exact tree and both
+interfaces. The current #80 candidate is `79054c6`. Connect the internal
+creation path through the existing `jobs.Intent`, `Ledger.record`, submission
+service, and `lifecycle.resume` contracts. Do not add a parallel job or
+environment store, inline executor, or a new identity schema. Map the typed
+identity record contract with #81 before proposing any migration; do not make
+PR #80 depend on completion of #81.
+
+Reuse existing durable job/ledger fields when they can represent the intent and
+observations. If they cannot, record the missing field against the exact schema
+version and coordinate one smallest forward extension with the ledger owner.
+Keep typed environment identity fields out of that extension until the contract
+is mapped with #81. No extension may add a second persistence path.
+
+M2a is internal only. Keep the public dispatcher returning its existing
+unavailable response. At that boundary, assert zero queued jobs, zero systemd
+units and zero real kind invocations. Controlled internal service tests may
+exercise the existing jobs stack with a test-owned child and side-effect
+counter. Do not expose a public create request, create a real cluster, or
+report an environment as ready in M2a. The public dispatcher stays unavailable
+until authenticated M2b and safe cleanup are complete.
+
+Use the existing submit path to admit the internal job. After the worker claims
+it and transitions it from `QUEUED` to `RUNNING`, persist one creation intent
+before child dispatch and before any kind effect. Bind it to the caller's
+environment ID, frozen configuration and platform digest, operation, scoped
+idempotency identity, and job ID using the existing record shapes. Persist
+observations and command outcome through the existing Ledger API. The exit code
+from `kind create` alone is not a ready environment: no success result or
+reusable ownership claim is allowed until later work proves the new cluster's
+authenticated marker, endpoint, and backend identity. If those facts are
+missing or disagree, preserve an indeterminate/failed result under the
+established exit taxonomy and do not infer ownership by name or label.
+
+Use the existing submit and `lifecycle.resume` path after restart. Recovery
+must reconstruct by job ID, reconcile worker invocation and controlled
+side-effect observations, and preserve the original intent. A zero test counter
+is evidence for the test only. Use durable state to decide whether the same job
+can resume. Never infer absence from a missing reply. If the child was invoked
+or the effect boundary is uncertain, retain uncertainty and the original
+intent; do not replay the kind mutation or claim ownership. A repeated internal
+submit resolves to the same job. A different request cannot adopt the first
+operation's resource.
+
+Write failure-inducing cases for worker loss before job admission, after
+admission while still `QUEUED`, after claim but before intent commit, after
+intent commit but before child invocation, after the child has been invoked,
+and after it returns but before its outcome record commits. Reopen the Ledger
+from another process. Before admission, prove there is no job or unit. After
+admission, exercise `lifecycle.resume` against the original job. A unit may
+exist before claim. No kind effect may occur. After claim but before committed
+intent, a worker unit may exist but child invocation and kind-effect counters
+must remain zero. The controlled side-effect counter must be zero before child
+invocation and one after it. After invocation, the recovered process retains
+the unresolved outcome and does not invoke the child again. A lost result reply
+and repeated internal submit must return the original job/outcome identity.
+Verify that malformed, mismatched, or unauthenticated observations fail closed
+and do not create a typed environment identity.
+
+Acceptance: a real or controlled supervised worker creates one durable intent,
+records observations through `Ledger.record`, and preserves uncertainty on
+reopening from a separate process. Tests prove zero kind invocation before
+intent commit, no duplicate mutation after worker loss, no namesake ownership
+inference, and preservation of the first outcome. Keep this milestone inside
+the updated eight-file/900-line/100-guide-and-fixture allocation. It does not
+claim authenticated readiness or positive host qualification.
+
+The EP-M2a focused command uses the existing creation suites, with assertions
+added there rather than guessed new module paths:
+
+```sh
+uv run --locked pytest -q tests/test_environment_create.py tests/test_environment_create_bdd.py
+```
+
+Record the exact integrated tree, job/ledger contract symbols, base commit,
+focused output, and predecessor receipts before marking EP-M2a complete.
+
+EP-M2b may persist typed identity only after its contract has been mapped
+against the exact #81 interface and the migration base is verified. M2a can
+land independently because its durable intent and observations do not claim
+resource ownership or require #81 to complete.
+
+#### EP-M2b — Authenticate and persist the new environment
+
+Do not expose the public dispatcher until M2b has authenticated and atomically
+persisted the new environment identity and the safe cleanup path is complete.
+Map the exact typed identity contract with #81 before choosing any forward
+migration. #81 depends on this task, so use its current contract evidence
+without making #80 depend on completion of #81.
 
 Write failing scenarios in `tests/features/environment_create.feature` and
 `tests/test_environment_create_bdd.py`. For example, exercise these steps
@@ -330,6 +452,10 @@ success, delegation evidence, negative controls and all required gates.
 - [x] EP-M1 — Frozen inputs and typed commands. Original gates passed.
 - [ ] EP-M1 — Exercise the installed supervised worker with these inputs.
 - [x] EP-M2 — Admission and public bootstrap identity policies.
+- [ ] EP-M2a — Internal durable intent and observations through the existing
+  job stack; public dispatch remains unavailable.
+- [ ] EP-M2b — Authenticated identity persistence and safe cleanup before
+  enabling public dispatch.
 - [ ] EP-M2 — Durable authenticated creation.
 - [ ] EP-M3 — Installed host qualification and documentation.
 
@@ -696,3 +822,36 @@ The creation, bootstrap, doctor and doctor evidence suites passed 251 cases and
 one snapshot. Ruff, ty and pinned Nose 0.20.0 passed. The integrated delta has
 2,004 net Python lines and 18 non-plan files. The preceding live qualification
 limits still apply.
+
+### EP-M2a amendment, 29 December 2026
+
+The latest assessment is `khufu-80-79054c6-whole`. It records nine gates and
+1,104 local tests on #80 head `79054c6`; the lead independently checked the
+1,104-test result. These are prior-candidate receipts, not EP-M2a acceptance.
+The assessment still finds `environment create` unavailable and durable
+creation, authenticated identity acquisition, and installed host qualification
+unfinished. PR #78 head `4286a13` is the doctor predecessor; PR #82 head
+`ed3f6fa` includes temporary join `880e050`. The verified join is `e0aee15`;
+see the exact evidence below.
+
+M2a is an internal-only durable intent/observation milestone. The public
+dispatcher remains unavailable and must create zero jobs, zero systemd units,
+and zero real kind invocations. Controlled internal process tests distinguish
+the observed side-effect counter before and after the child starts, kill and
+restart workers before intent, after intent, after invocation, and before the
+outcome record, and prove no replay of a possibly completed kind mutation. The
+latest measured #80 delta is 18 non-plan files and 2,004 net Python lines; the
+M2a reservation raises the remaining ceiling to 26 files, 3,000 net Python/test
+lines, and 300 guide/fixture lines after the exact join. No typed identity
+migration is planned before mapping the contract with #81, and #81 completion
+is not a prerequisite for #80.
+
+The joined base `e0aee15c2144106dc85a246bc44ca319f358cb9b` has tree
+`fd4d70df7cddc60ae568cb33cc7e686b4b9b1f20`. Its nine gates passed with 1,643
+tests and eleven snapshots. The initial join `81fe2953` failed the duplication
+check. The repair separates optional environment matching from host file
+parsing. The integrated creation delta remains 18 non-plan files and 2,004 net
+Python lines. CodeGraph confirmed that submission reserves the job and that the
+supervisor claim moves it from queued to running before any creation intent.
+The controlled worker must not convert an unverified child result into a
+successful environment.

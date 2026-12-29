@@ -1,4 +1,8 @@
-"""Controlled failure at the profile publication boundary."""
+"""Controlled failure at the profile publication boundary.
+
+Simulate a directory sync failure after FileProfiles replaces a snapshot
+so tests can distinguish uncertain durability from a rejected edit.
+"""
 
 import os
 import typing as typ

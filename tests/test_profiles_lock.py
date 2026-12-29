@@ -1,4 +1,8 @@
-"""Observe contention on the host profile directory using real Linux locks."""
+"""Observe contention on the host profile directory using real Linux locks.
+
+Exercise FileProfiles under lock contention to verify that competing
+edits serialize through the same directory lock.
+"""
 
 import fcntl
 import os

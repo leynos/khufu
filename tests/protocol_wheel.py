@@ -142,6 +142,8 @@ def _fixture(name: str) -> Page | Success | Failure:
     Page | Success | Failure
         An ordered source, a boundary-sized success or a large conflict.
     """
+    if name == "jobs":
+        return Page(("job_" + "a" * 64, "job_" + "b" * 64), "jobs-1")
     if name == "apps":
         return Page(("episodic", "ghillie"), "apps-1")
     if name == "report":
@@ -207,24 +209,42 @@ async def _boundaries() -> bool:
     return True
 
 
+async def _app_help() -> bool:
+    """Verify installed help after an Episodic operand.
+
+    Returns
+    -------
+    bool
+        True only for clean output selecting app get.
+    """
+    status, out, diagnostic = await _child("app", "get", "episodic", "-h")
+    if any((status, diagnostic)):
+        return False
+    return json.loads(out)["result"]["commands"] == ["app get"]
+
+
 async def _pipes() -> bool:
     """Check that errors and generated help stay on separate channels.
 
     Returns
     -------
     bool
-        True only after both child processes meet their contracts.
+        True only after all child processes meet their contracts.
     """
     status, out, err = await _child("doctor", "--unknown=wheel-canary")
     if not _input_error(status, out, err):
         return False
-    status, out, diagnostic = await _child("plan", "create", "--help")
-    if (status, diagnostic) != (0, ""):
+    if not await _app_help():
         return False
-    if any(marker in err + out for marker in ("\\u001b", "\x1b")):
+    status, out, diagnostic = await _child(
+        "plan", "create", "--app", "ghillie", "--help"
+    )
+    if any((status, diagnostic)):
+        return False
+    if any(("\\u001b" in err + out, "\x1b" in err + out)):
         return False
     help_text = json.loads(out)["result"]["help"]
-    return "--suite" in help_text and "smoke" in help_text
+    return all(("--suite" in help_text, "smoke" in help_text))
 
 
 async def _paging() -> bool:
@@ -239,6 +259,12 @@ async def _paging() -> bool:
     report = ["report", "report", "get", "report_a"]
     return all((
         await _recover(apps, "items", ["episodic"], ["ghillie"]),
+        await _recover(
+            ["jobs", "jobs", "list", "--limit", "1"],
+            "items",
+            ["job_" + "a" * 64],
+            ["job_" + "b" * 64],
+        ),
         await _recover(report, "checks", list(range(20)), [20]),
         await _boundaries(),
     ))
@@ -270,18 +296,25 @@ def _check_skill(path: Path) -> bool:
     Returns
     -------
     bool
-        Whether both required smoke bindings survived packaging.
+        Whether the bytes and all four command bindings survived packaging.
     """
     if not path.resolve().is_relative_to(sys.prefix):
         return False
+    source = Path(__file__).resolve().parents[1] / "khufu/skills/SKILL.md"
+    if (raw := path.read_bytes()) != source.read_bytes():
+        return False
     app = build_app()
-    names = []
-    for line in path.read_text(encoding="utf-8").splitlines():
+    bindings = []
+    for line in raw.decode().splitlines():
         if line.startswith("khufu "):
             request = parse_request(app, shlex.split(line)[1:])
-            if request.values.get("suite") == "smoke":
-                names.append(request.values["app"])
-    return names == ["episodic", "ghillie"]
+            bindings.append((request.command.path, request.values))
+    return bindings == [
+        (("agent-context",), {"json": True}),
+        (("agent-context",), {"command": "plan create", "detail": True, "json": True}),
+        (("plan", "create"), {"app": "episodic", "suite": "smoke", "json": True}),
+        (("plan", "create"), {"app": "ghillie", "suite": "smoke", "json": True}),
+    ]
 
 
 async def _context() -> bool:
