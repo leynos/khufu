@@ -159,6 +159,11 @@ class Ledger(LedgerReader, LedgerWriter, typ.Protocol):
         -------
         tuple[Job, Plan] | None
             The existing submission and its plan, or no mapping.
+
+        Raises
+        ------
+        LedgerReferenceError
+            When a mapping cannot resolve its own job and frozen plan.
         """
         ...
 

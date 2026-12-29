@@ -345,7 +345,19 @@ checkpoint's version number is superseded.
 | `jobs get`    | Read-only history and independent wait              | Plain 0, missing 4, wait 5, 7, 9 or 10, SIGINT 130 | `jobs.get.result`    |
 | `jobs cancel` | Durable request, verified stop and loss observation | 0 or unconfirmed 10                                | `jobs.cancel.result` |
 | `jobs resume` | Lock, plan and scoped key, effect observations      | 0, conflict 5, failure on wait 7, unresolved 10    | `jobs.resume.result` |
-| `jobs prune`  | One explicit terminal job, retain orphan candidates | 0 or refusal 6                                     | `jobs.prune.result`  |
+| `jobs prune`  | One explicit terminal job, retain orphan candidates | 0, refusal 6 or inspection failure 10              | `jobs.prune.result`  |
+
+Assessment 8175435202 prompted the transition and ownership matrix below.
+Integration base `880e050` includes the supervision, profile, context and
+protocol predecessors at `4862e97`, `23e441f`, `f4478fe` and `c29894f`. These
+are reviewed branch inputs. Landed-parent qualification remains open.
+
+| Operation    | Allowed changes                                                                                                                                          | Owner and checks                                                                                                                    |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| List and get | None, including on wait timeout or observer interruption                                                                                                 | Task 2.2.1 owns ledger reads. Task 2.2.2 supplies the history projection.                                                           |
+| Cancel       | Queued or running to cancelled on verified stop with resolved effects, or interrupted with unresolved effects. A pending stop keeps the request durable. | Task 2.2.4 owns invocation and finalizer evidence. Task 2.2.5 rechecks the attempt and prior state.                                 |
+| Resume       | Interrupted to reconciling, then failed on definitive failure or indeterminate without sufficient evidence. A reconciling job can resume observation.    | Task 2.2.3 owns submission identity. Task 2.2.5 checks the frozen plan, recovery key and worker loss before recording observations. |
+| Prune        | No execution transition. Retain the identity and mark selected terminal detail pruned only after resolving effects and releasing the worker.             | Task 2.2.5 owns retention. An unsafe selector or retained worker refuses with 6. Failed inspection returns 10 without deletion.     |
 
 The registry and shared protocol still own parsing, paging, envelopes and
 stream selection. The control integration reuses the observation port from the

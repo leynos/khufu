@@ -1,4 +1,11 @@
-"""Storage boundary for the host profile collection."""
+"""Storage boundary for the host profile collection.
+
+ProfileStore gives the application detached reads and serialized edits.
+khufu.adapters.profiles.FileProfiles implements it with the document codec
+in khufu.adapters.profile_codec. UnsafeStorageError signals a privacy,
+integrity or size violation. IndeterminateWriteError means replacement
+succeeded but directory synchronization failed. Inspect before retrying.
+"""
 
 import collections.abc as cabc
 import typing as typ

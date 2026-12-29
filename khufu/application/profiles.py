@@ -1,4 +1,9 @@
-"""Apply profile policy inside a storage transaction."""
+"""Apply profile policy inside a storage transaction.
+
+Adapters supply the khufu.ports.profiles.ProfileStore used by Profiles.
+The service applies each edit and its policy checks inside one storage
+transaction so a concurrent writer cannot invalidate the decision.
+"""
 
 import dataclasses as dc
 import typing as typ

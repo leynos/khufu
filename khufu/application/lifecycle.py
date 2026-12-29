@@ -10,6 +10,7 @@ import typing as typ
 
 from khufu.application.job_controls import SYSTEM_CLOCK, Observers, reconcile
 from khufu.application.jobs import recover
+from khufu.domain.job_transitions import transition
 from khufu.domain.jobs import Phase, Run, State
 from khufu.domain.ledger import Digest, Idempotency, Job, Plan
 from khufu.domain.supervision import Attempt, Verdict, Worker
@@ -19,7 +20,7 @@ if typ.TYPE_CHECKING:
 
     from khufu.application.job_controls import Clock
     from khufu.domain.supervision import Observation
-    from khufu.ports.supervision import ControlStore
+    from khufu.ports.supervision import ControlStore, WorkerStore
 
 
 _TERMINAL = frozenset({State.SUCCEEDED, State.FAILED, State.CANCELLED, State.TIMED_OUT})
@@ -272,3 +273,18 @@ def _bind_resume(store: ControlStore, expected: Job, key: Digest) -> None:
     elif prior != desired:
         message = "conflicting resume key"
         raise ValueError(message)
+
+
+def interrupt(store: WorkerStore, current: Worker, run: Run) -> None:
+    """Preserve unresolved effects, for example interrupt(db, owner, run)."""
+    job = current.attempt.job
+    if current.denied and run.state is State.QUEUED:
+        for target in (State.INTERRUPTED, State.RECONCILING, State.FAILED):
+            run = transition(run, target)
+            store.record(job, target, None)
+        return
+    if run.state not in {State.QUEUED, State.RUNNING}:
+        return
+    requested = current.stop is not None and store.cancelling(job)
+    target = State.CANCELLED if requested and not unresolved(run) else State.INTERRUPTED
+    store.record(job, transition(run, target).state, None)

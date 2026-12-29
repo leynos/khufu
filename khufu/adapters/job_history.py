@@ -216,11 +216,12 @@ def history(db: sqlite3.Connection, job: Digest) -> tuple[j.Change, ...]:
     owner = bind_digest(job)
     rows = db.cursor()
     rows.row_factory = sqlite3.Row
+    # Reuse the job binding so legacy evidence is evaluated once per snapshot.
     rows.execute(
         "SELECT h.*, EXISTS (SELECT 1 FROM events e JOIN steps s USING(step) "
-        "LEFT JOIN job_history j USING(event) WHERE s.job=jobs.job AND "
+        "LEFT JOIN job_history j USING(event) WHERE s.job=?1 AND "
         "j.event IS NULL) AS legacy FROM jobs LEFT JOIN job_history h ON "
-        "h.job=jobs.job WHERE jobs.job=? AND NOT EXISTS (SELECT 1 FROM controls c "
+        "h.job=jobs.job WHERE jobs.job=?1 AND NOT EXISTS (SELECT 1 FROM controls c "
         "WHERE c.job=jobs.job AND c.pruned) ORDER BY h.sequence",
         (owner,),
     )

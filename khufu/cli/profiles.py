@@ -1,4 +1,10 @@
-"""Translate sparse request values and allowlisted host preferences."""
+"""Translate sparse request values and allowlisted host preferences.
+
+Translate a khufu.cli.registry.Request into a query or edit on
+khufu.application.profiles.Profiles. Return khufu.schemas.envelope values
+or a page to the shared response writer so storage stays independent of
+the command transport.
+"""
 
 import json
 import re
@@ -87,21 +93,46 @@ def handle(
     -------
     Success | Page
         Safe public data for the shared response writer.
-
-    Raises
-    ------
-    InvalidProfileError
-        An unexpected operation reached the handler.
     """
     operation = request.command.path[1]
-    if operation == "list":
+    if operation in {"list", "get"}:
+        return _query(request, profiles, env)
+    return _change(request, profiles)
+
+
+def _query(
+    request: Request, profiles: Profiles, env: cabc.Mapping[str, str]
+) -> Success | Page:
+    """Read an inventory or explain an effective selection.
+
+    Returns
+    -------
+    Success | Page
+        One explanation or a paged inventory of public names.
+    """
+    if request.command.path[1] == "list":
         names = profiles.names()
         return NamePage(
             names, json.dumps(names), metadata=Success({}, summary="No profiles.")
         )
-    if operation == "get":
-        result = effective(request, profiles, env)
-        return Success(dict(result), summary=json.dumps(result))
+    result = effective(request, profiles, env)
+    return Success(dict(result), summary=json.dumps(result))
+
+
+def _change(request: Request, profiles: Profiles) -> Success:
+    """Apply one explicit profile edit.
+
+    Returns
+    -------
+    Success
+        The affected public identifier.
+
+    Raises
+    ------
+    InvalidProfileError
+        The operation is outside the profile edit vocabulary.
+    """
+    operation = request.command.path[1]
     name = model.profile_name(request.values.get("identifier"))
     match operation:
         case "create":

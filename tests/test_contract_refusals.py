@@ -6,19 +6,24 @@ schema and report inaccessible inputs without exposing consumer paths.
 """
 
 import ast
+import dataclasses as dc
 import typing as typ
+from unittest import mock
 
 import pytest
 
 from khufu.adapters.contract import Checkout
 from khufu.application import contract as discovery
+from khufu.domain import contract as model
 from khufu.domain.contract import UnavailableInputError
+from khufu.ports.contract import ContractSource, SourceError
 from khufu.schemas.contract import ContractError, decode
 from tests import import_boundaries as rules
 from tests.test_application_contract import EXAMPLE
 from tests.test_import_boundaries import PACKAGE
 
 if typ.TYPE_CHECKING:
+    import collections.abc as cabc
     from pathlib import Path
 
 
@@ -114,4 +119,68 @@ def test_unavailable_overlay(tmp_path: Path) -> None:
     with pytest.raises(UnavailableInputError) as caught:
         discovery._discover(Checkout(tmp_path))
     assert caught.value.field == ("chart", "values", "0"), "Wrong input role"
+    assert not hasattr(caught.value, "failure"), "Premature wire translation"
+
+
+@pytest.mark.parametrize(
+    "construct",
+    [
+        lambda c: model.Postgres("db", "app", instances=True, storage="1Gi"),
+        lambda c: model.Postgres("db", "app", 0, "1Gi"),
+        lambda c: model.Postgres("db", "app", 1, "0Gi"),
+        lambda c: model.Postgres("db", "app", 1, "1GB"),
+        lambda c: model.Postgres("bad.db", "app", 1, "1Gi"),
+        lambda c: model.Postgres("db", "-app", 1, "1Gi"),
+        lambda c: model.Cache("http", "single-primary"),
+        lambda c: model.Cache("redis", "cluster"),
+        lambda c: model.Variable("DB", "postgres.application-uri", "redis-uri"),
+        lambda c: model.Variable("db", "cache.application-uri", "redis-uri"),
+        lambda c: model.Variable("DB", "unknown", "redis-uri"),
+        lambda c: model.Health("/live", "/x/%2e%2e"),
+        lambda c: model.Image("/absolute", "Dockerfile"),
+        lambda c: model.Image(".", "../outside"),
+        lambda c: model.Storage(("/data",), persistence_required=1),
+        lambda c: model.Storage(("relative",), persistence_required=False),
+        lambda c: model.Storage(("/data", "/data"), persistence_required=False),
+        lambda c: model.Checks((), (), ("shell command",)),
+        lambda c: dc.replace(c.chart, values=("../outside",)),
+        lambda c: dc.replace(c.chart, path="/outside"),
+        lambda c: dc.replace(c.chart.bindings, image_tag="invalid..tag"),
+        lambda c: dc.replace(c.chart.bindings, ingress_enabled="net.on"),
+        lambda c: dc.replace(c, application="A"),
+        lambda c: dc.replace(c, schema_version=True),
+        lambda c: dc.replace(c, postgres=None),
+        lambda c: dc.replace(c, environment=c.environment * 2),
+    ],
+)
+def test_direct_construction(
+    construct: cabc.Callable[[model.Contract], object],
+) -> None:
+    """Reject invalid replacements even when the caller bypasses TOML."""
+    valid = decode(EXAMPLE)
+    with pytest.raises(ValueError, match="Invalid application requirement"):
+        construct(valid)
+
+
+def test_path_roles() -> None:
+    """Distinguish mount targets from application inputs after construction."""
+    contract = decode(EXAMPLE)
+    typ.assert_type(contract.chart.path, model.CheckoutPath)
+    typ.assert_type(contract.image.context, model.CheckoutPath)
+    typ.assert_type(contract.chart.values[0], model.CheckoutPath)
+    mounts = model.Storage(("/data",), persistence_required=True)
+    typ.assert_type(mounts.writable_paths[0], model.ContainerPath)
+    assert mounts.writable_paths == ("/data",), "Changed mount spelling"
+    assert contract.chart.path == "charts/corbusier", "Changed input spelling"
+
+
+def test_unavailable_source() -> None:
+    """A refused read cannot reach reference checks or select a wire failure."""
+    source = mock.create_autospec(ContractSource, instance=True, spec_set=True)
+    source.read.configure_mock(side_effect=SourceError())
+    with pytest.raises(UnavailableInputError) as caught:
+        discovery._discover(source)
+    source.read.assert_called_once_with()
+    source.require.assert_not_called()
+    assert caught.value.field == (), "Wrong declaration location"
     assert not hasattr(caught.value, "failure"), "Premature wire translation"
