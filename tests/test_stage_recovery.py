@@ -130,13 +130,17 @@ def test_expired_ticket(source: Path) -> None:
 
     async def close() -> None:
         """Leave the workspace intact even after a confirmed child death."""
-        async with stage.supervise(source, source.parent, _SETTINGS) as ticket:
+        refused = mock.Mock(side_effect=OSError("closed sink"))
+        async with stage.supervise(
+            source, source.parent, _SETTINGS, on_refusal=refused
+        ) as ticket:
             os.kill(ticket.pid, signal.SIGKILL)
             assert await ticket.wait_for_stager() == -signal.SIGKILL, (
                 "Missing termination"
             )
         with pytest.raises(ValueError, match="unconfirmed"):
             ticket.discard_partial()
+        refused.assert_called_once_with()
         assert ticket.pending.is_dir(), "Automatic cleanup"
 
     asyncio.run(close())

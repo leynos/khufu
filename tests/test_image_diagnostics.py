@@ -215,3 +215,46 @@ def _no_public_output(capfd: pytest.CaptureFixture[str]) -> cabc.Iterator[None]:
     """
     yield
     assert capfd.readouterr() == ("", ""), "Private diagnostic escaped"
+
+
+@pytest.mark.parametrize("has_sink", [True, False])
+@pytest.mark.parametrize("missing", [True, False])
+def test_unreadable_identity(tmp_path: Path, *, has_sink: bool, missing: bool) -> None:
+    """Preserve file errors and never complete an unverifiable image intent."""
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "Dockerfile").write_bytes(b"FROM scratch")
+    stage = freeze(source, tmp_path, Inputs("linux/amd64", "Dockerfile"))
+    directory = tmp_path / "ledger"
+    sink = mock.Mock()
+    worker = ImageWorker(
+        OWNER, EnvironmentLocks(directory), 0, sink=sink if has_sink else None
+    )
+
+    def built(*, capture: bool) -> mock.Mock:
+        """Simulate success with an unreadable ID.
+
+        Returns
+        -------
+        mock.Mock
+            A successful process result.
+        """
+        assert not capture, "Inspection ran without a usable ID"
+        if not missing:
+            (stage.stage.parent / "iid").write_bytes(b"\xff")
+        return mock.Mock(exit_code=0, stderr="")
+
+    with (
+        ledger(directory) as store,
+        mock.patch.object(cuprum.SafeCmd, "run_sync", side_effect=built) as run,
+    ):
+        start_worker(store)
+        with pytest.raises(FileNotFoundError if missing else UnicodeDecodeError):
+            execute(store, worker, STEP, stage)
+        run.assert_called_once_with(capture=False)
+    sink.emit.assert_not_called()
+    with ledger(directory) as reader:
+        saved = reader.image_receipt(JOB, STEP, stage.plan.attempt)
+        assert saved is not None, "Missing receipt"
+        assert saved.phase is Phase.DISPATCHING, "Discarded uncertain ID"
+        assert recover(reader, JOB).attempts[-1].outcome is None, "Invented success"

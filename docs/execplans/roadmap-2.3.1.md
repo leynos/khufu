@@ -1927,3 +1927,69 @@ cumulative amendment uses 649 of 650 Python lines and 50 of 80 prose lines
 outside this plan. Keep existing file read and decode exceptions. The internal
 sink is optional. Public dispatch, full gates and renewed installed
 qualification remain separate.
+
+### EP-M1 child protocol and diagnostic coverage
+
+Architecture tree `203e7754` passed 1,766 local tests and diagnostics tree
+`f40bc71f` passed 1,777. Hosted run `52499678049` on `458d2f5` passed the tests
+but reported 96.98% coverage against a 96.99% floor. The approved repair allows
+175 additional test lines and 36 plan lines. It adds 173 net test lines without
+changing production code.
+
+Run the same selection before and after the repair with separate leased output
+paths in `out`.
+
+```sh
+uv run --locked --offline --with slipcover==1.1.0 python -m slipcover --branch --xml \
+    --out "$out" -m pytest -q -n 1 tests/test_frozen_images.py tests/test_image*.py \
+    tests/test_stage*.py tests/test_job_controls.py --tb=short
+```
+
+The selection grew from 193 to 203 passing tests with one SlipCover assertion
+rewrite warning each time. Comparing hit lines under `khufu/` gave 38 new hits
+and no losses. Of these, 29 came from importing and exercising the previously
+separate child, seven from the peer and two from the copier. The threaded child
+uses real Unix packet sockets and a substituted parent PID for the positive
+handshake. Existing supervised tests retain the real process boundary.
+Truncating the acknowledgement read to 32 bytes and the release read to one
+byte in an isolated export failed both oversized packet cases. The expired
+ticket still refuses removal when its callback throws. Absent and non-ASCII ID
+files keep their original exceptions and pending intent with or without a sink.
+Ruff, ty, Pylint, DF12, Vulture, Nose and staged CodeScene passed. Repeat full
+gates and hosted coverage separately.
+
+### Installed comparison at 458d2f5 on 29 December 2026
+
+The CPython 3.14.7 installation matched all 85 wheel members. The SHA-256 was
+`927d36e383032990d05fc9fbc3899b8ccf71f09f37de6d7df65ad9d5cd488bb9`. Repeat the
+preceding restricted warm procedure with the following revisions. The lease
+receipt is `wheel77-458d2f5e/qualification.txt`.
+
+- Episodic `341e56ad06451a4de0db609b59e72045fc82ee04` invalidated cached
+  inputs. Six layers hit the cache before uv needed downloads. The builder
+  exited 1. The ledger recorded failure without an image identity. Earlier
+  `93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c` still reproduced image
+  `5f07476edf87cc59d68c461389ff03194e3bbea0f09d1205e95dfa4312deef83`.
+- Ghillie `bbdfa6177783d620ec905c1f3171669bdb07c6a1` reproduced missing Git.
+  The repair `fcd348bb52c7dd934aeca7973ce43e4a443657ae` produced image
+  `581121f50197d30a46f41c81c08c8f81edafa8c260b9e292ea7b3c55e9660098`. It ran as
+  UID 1000 and returned HTTP 200. It still lacked asyncpg.
+
+The probe container, owned tags and private state were removed. All four base
+digests stayed unchanged. Cold compilation and report parity remain open.
+
+### Warm replay of the updated Episodic candidate
+
+The initial failure above isolated the missing cached layer. A disposable copy
+of a previous builder cache with the same source lock and uv 0.9.30 metadata
+enabled one offline prime. Only the pure Python Episodic package needed
+preparation. No native compiler ran. The installed Khufu replay used the
+unchanged recipe without those mounts. Both attempts yielded image ID
+`a833e2c01b2ef5cc040dcfa554162108fce6e874f1ef6308f4277c683599e174` and manifest
+SHA-256 `1c3fea89ae1677bd6d167d4a1d0aa85f8c2b590150dcea09754c18bcf24e6b09`. The
+ledger matched the installed replay. Both tags and stages, the ledger, cached
+copies and private installation were removed. Four base digests remained
+unchanged. The lease receipt is `ep-prime.PPbWWEl7/qualification.txt`.
+
+The test-only coverage correction passed all nine gates with 1,787 tests and
+ten snapshots. The package tree remains identical to `458d2f5`.
