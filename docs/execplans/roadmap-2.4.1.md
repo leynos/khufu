@@ -231,7 +231,7 @@ Python lines; stop if other categories or interfaces grow.
 - [x] (2026-12-27) Pure domain implementation and focused verification.
 - [x] EP-M1.1 corrective checks for shared Secret-name validation and
   generated semantic mutations (assessment `8175182135`).
-- [ ] Independent Ledger/SQLiteReader storage milestone: immutable redacted
+- [x] Independent Ledger/SQLiteReader storage milestone: immutable redacted
   plan bytes, schema-v8 migration and atomic retrieval.
 - [ ] Integrated installed-wheel `plan create` / `plan get` acceptance.
 - [ ] Documentation, roadmap and required gate completion.
@@ -1075,3 +1075,15 @@ and version 8 wheels. It retained job identity and supervised ownership and
 verified teardown. The version 8 wheel had SHA-256
 `cc32654157e2377aca6787cf3c150cb1cd7b5566e6a41736cd042e8871ecc403`. Repeat the
 integrated gates including the corrected observer fixture.
+
+### Storage qualification at `f817ef4`
+
+After the fixture correction all nine repository gates passed with 1,818 tests
+and ten snapshots. Both
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52475719346) and
+[CI](https://github.com/leynos/khufu/actions/runs/52475719764) passed. The
+installed handover used the earlier export `19b4865`. Its package tree
+`25ab4f2425ca3a1e2dfc54ae50ae78878b65065c` matches `f817ef4:khufu`. The probe
+verified 91 package members on CPython 3.14.7 and removed the private witness.
+This closes the storage milestone only. The command milestone still requires
+qualified 2.3.3 and 1.5.3 revisions and separate consumer evidence.
