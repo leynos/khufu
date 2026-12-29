@@ -971,3 +971,12 @@ status and property reads and no launch. The private state was removed.
 Fresh foreground work remains disabled. Repeat on a provisioned account with a
 genuinely inactive user service before qualifying absent-session replay. The
 managed control cannot discharge this acceptance condition.
+
+### Coverage integration on 29 December 2026
+
+At `974916f`, 1786 tests passed locally. Hosted run 52482430558 exercised the
+newer parent and failed four worker-loss cases before their assertions.
+SlipCover could not load resources in the multiprocessing bootstrap. Parent
+`2002737` reproduced the failure under SlipCover 1.1.0 and repaired the startup
+path. All four cases passed and the ownership mutation still failed. Integrate
+that repair here. It does not change foreground eligibility.
