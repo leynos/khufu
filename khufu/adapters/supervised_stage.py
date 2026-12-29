@@ -1,4 +1,8 @@
-"""One private workspace and one non-forking staging process per supervisor."""
+"""One private workspace and one non-forking staging process per supervisor.
+
+Coordinate the first copy with the child and retain its reservation across
+interruption. Only the owner can publish or discard a verified partial copy.
+"""
 
 import asyncio
 import contextlib

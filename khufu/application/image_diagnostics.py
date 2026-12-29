@@ -1,4 +1,9 @@
-"""Offer bounded image failure classifications outside ledger transactions."""
+"""Offer bounded image failure classifications outside ledger transactions.
+
+Map image operations to closed event fields for the private diagnostic sink.
+Keep client text and image identities out of reports so a failed observation
+cannot expose input data or replace a durable receipt.
+"""
 
 import enum
 import typing as typ
@@ -17,6 +22,7 @@ if typ.TYPE_CHECKING:
 class Reason(enum.Enum):
     """Fixed operation and phase pairs without any client-provided strings."""
 
+    LOCK_BUSY = enum.auto()
     PREFLIGHT_DRIFT = enum.auto()
     COMMAND_DRIFT = enum.auto()
     BUILD_EXIT = enum.auto()
@@ -27,6 +33,7 @@ class Reason(enum.Enum):
 
 
 _BOUNDARY = {
+    Reason.LOCK_BUSY: ("build", "locking"),
     Reason.PREFLIGHT_DRIFT: ("build", "preflight"),
     Reason.COMMAND_DRIFT: ("build", "dispatching"),
     Reason.BUILD_EXIT: ("build", "failed"),

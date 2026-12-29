@@ -2036,3 +2036,30 @@ lines and 345 guide lines. Stop and revise if the limits are exceeded.
    Run all nine gates in the order above. Repeat both hosted checks and
    CodeScene. Revert each increment separately on a regression and retain only
    bounded evidence. Do not mark the roadmap complete.
+
+### EP-M1 amendment results
+
+Tree `4b079b390570b3cb4f63639dea02e693f88aca0c` passed the explicit host
+command above with `-s --tb=short`. Installed wheel SHA-256
+`3771180205765fd052af0296085884f395f64fdc0bebf23e3c78e4765fc5a486` ran two
+supervised rootless builds. The inspected IDs were
+`bd425db4d6e882d3b2a24f8c572e4d93165702793a3a4aa739e9626e92a7a083` and
+`618e9a6f7d85f4753a4b14db32c56bdb7234d9149864c4a7bc79f795b3862017`. Both
+verified tags and private stages were removed. Replacing the wrong ID with the
+actual ID caused the missing refusal assertion to fail. The altered run also
+removed its verified tag. Root and remote guard inputs were simulated. The host
+workflow used no cluster.
+
+The focused image selection passed 173 cases. Removing the contention signal,
+injecting a committed write and starting a child on reopen each failed both
+targeted cases. The increment uses 342 host test lines, 68 contention and
+reopen lines and 49 module documentation lines. Keep fresh local engine checks
+inside the adapter and require the existing writer for reconciliation.
+
+Vulture rejected assignment to the mock side effect. Configuring the mock
+directly preserved both passing contention cases. The duplication gate then
+identified repeated witness setup. The repaired 353-line host test on tree
+`baa158a3` passed again with the same wheel and removed the verified tags for
+`2844996a9eac8b47657efb6aac670707036bb753c6b9d250d2b12c6ec9b13c97` and
+`07cf355a44b3379e1ce308cd73d466c729f862e7895711e869d4deb03bdbe009`. The
+same-wheel negative control again detected the missing refusal.

@@ -1,4 +1,9 @@
-"""Apply the shared durable step protocol to a single image build."""
+"""Apply the shared durable step protocol to a single image build.
+
+Coordinate exclusive worker access with the frozen build adapter. Record
+intent before the external effect and publish diagnostics only after the
+mutation scope unwinds, preserving uncertainty for later recovery.
+"""
 
 import dataclasses as dc
 import typing as typ
@@ -14,6 +19,7 @@ from khufu.domain.images import (
     PostBuildDriftError,
     StaleBuildError,
 )
+from khufu.ports.mutation_lock import LockBusyError
 
 if typ.TYPE_CHECKING:
     from khufu.domain.ledger import Digest
@@ -46,6 +52,8 @@ def execute(
 
     Raises
     ------
+    LockBusyError
+        Another worker holds the environment lock.
     StaleBuildError
         An input changed before or during dispatch.
     IdentityUnavailableError
@@ -56,6 +64,11 @@ def execute(
     try:
         with mutation(store, worker.locks, worker.owner, timeout=worker.timeout) as job:
             result = _dispatch(store, job.job, step, frozen)
+    except LockBusyError:
+        image_diagnostics.report(
+            worker.sink, image_diagnostics.Reason.LOCK_BUSY, worker.owner
+        )
+        raise
     except StaleBuildError as error:
         drift = (
             image_diagnostics.Reason.COMMAND_DRIFT

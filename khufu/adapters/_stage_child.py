@@ -1,4 +1,8 @@
-"""Private non-forking entry for exactly one supervised freeze."""
+"""Private non-forking entry for exactly one supervised freeze.
+
+The supervisor starts this module in a separate process. The child waits for
+the parent to pin the first copy before it can finish staging.
+"""
 
 import json
 import os

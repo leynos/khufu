@@ -1,4 +1,9 @@
-"""Canonical version-one build records and independent image identities."""
+"""Canonical version-one build records and independent image identities.
+
+Fingerprint the selected inputs and bind the planned arguments to an attempt.
+Keep the resulting image identity separate so a matching plan cannot stand in
+for evidence of a successful build.
+"""
 
 import dataclasses as dc
 import hashlib
