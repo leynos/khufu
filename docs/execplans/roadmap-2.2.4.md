@@ -955,3 +955,38 @@ The diagnostics prerequisite is PR 63 at `d58b9dd`. Integrate it through the
 shared comparison base before M6d. Keep the manager snapshot outside the ledger
 writer and recheck ownership within the transaction. Neither worker admission
 nor successful launch authorizes a cluster mutation.
+
+### M6b worker composition and observation controls
+
+On 29 December 2026 the integration tree `b75f7e2b` included the diagnostic
+prerequisite through `0153298`. The worker revision before this note is tree
+`79a52a95d8e0611a5c9e79e828af51c25f4773fb`. It adds 231 net Python lines.
+Together M6a and M6b use six non-plan files and 293 net Python lines against
+`f4ab3d2`, excluding the separately reviewed diagnostic prerequisite.
+
+The entry point retains the installed `enter()` API. It composes cgroup and
+event identity readers with the ledger and manager. The receipt wait uses a
+clock and sleep callback. A claim alone still exits 7. A successful finalizer
+exits zero, and only the same event and payload can replay. The controlled
+worker tests use virtual elapsed time and a fixed cgroup reader independent of
+constructor call order.
+
+The following focused run passed 91 cases. Ruff, ty, both pinned Pylint
+configurations and individual CodeScene checks passed for the three changed
+Python files. A separate `python -m khufu.worker run "$state" invalid 1`
+process returned 7 with both streams empty.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_worker_entry.py \
+  tests/test_supervision_processes.py tests/test_worker_supervision.py \
+  tests/test_systemd_commands.py tests/test_supervision_state_machine.py \
+  --tb=short
+```
+
+In an isolated checkout of that tree, moving the manager inspection inside
+`with store.transaction()` failed `test_claim_writer_boundary`. The independent
+zero-timeout connection could no longer acquire `BEGIN IMMEDIATE` during
+manager I/O. The restored worker matched the staged bytes. Another test checks
+that the real inspection adapter with a controlled command response,
+classification and recovery leave all three writer methods untouched. This is
+controlled evidence. The full gates and installed witness remain separate.

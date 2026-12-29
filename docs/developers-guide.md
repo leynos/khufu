@@ -905,3 +905,28 @@ Schema version 4 adds `worker_events` alongside the version 3 service rows.
 Preserve the finalizer event ID when retrying the same write. An independently
 invoked finalizer generates a new ID and cannot replace a committed event.
 Existing version 3 stop records remain readable without invented event IDs.
+
+## Application diagnostics
+
+Construct `khufu.adapters.diagnostics.Diagnostics()` at the composition
+boundary. The caller owns that instance and passes it through the
+`khufu.ports.diagnostics.DiagnosticSink` port. Call
+`khufu.application.publication.publish_diagnostic` with the original command
+outcome, a `khufu.application.diagnostics.Event` and the sink. Publication calls
+`khufu.application.diagnostics.serialize` before invoking the sink. Unpack the
+result as `outcome, accepted`. The first item preserves the original object.
+The second reports sink acceptance and is false for invalid events, rejected
+writes and ordinary diagnostic exceptions. Pass known credentials separately
+for removal from text and keys. The serializer removes sensitive subtrees, URLs
+and known literal, percent-encoded and base64 forms before dispatch. It ignores
+empty registrations, deduplicates spellings and masks longer spellings first to
+avoid leaving a visible suffix. Percent escape hex digits can use either case.
+Credential fields include access keys, private keys, passphrases and password
+hashes. Never include raw process output or unregistered secrets in free text.
+Unsupported values invalidate the observation.
+
+Serialize access and call `close()` in a finally block. The adapter flushes,
+detaches and closes its own stderr handler. A successful enqueue cannot prove
+delivery. Ordinary diagnostic exceptions cannot replace command outcomes.
+Interrupts still reach the caller. Keep the adapter disabled when stderr forms
+part of a machine contract.
