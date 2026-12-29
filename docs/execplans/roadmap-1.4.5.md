@@ -845,3 +845,32 @@ cases of `test_private_storage_diagnostics` passed again, including the
 operating system failure. They check the public code, exit, clean stdout,
 private classification and absence of the generated fault value on stderr.
 Installed private diagnostic delivery remains dependent on task 1.3.3.
+
+### Integrate the shared command registry at `90e6b98`
+
+Merge the current #67 head into `e394b4f`. Preserve the shared descriptor
+validation and help grammar alongside the existing profile argument pointer.
+Exercise the parser, profiles, installed console and context projections
+together. Recount against the integrated predecessor before the full gates.
+
+The staged comparison against `90e6b98` uses 1,062 production Python lines and
+1,430 test Python lines. The test count is unchanged from the previous parent.
+Reallocate 75 unused production lines to the existing test cases. The resulting
+total is 2,492 of 2,500 Python lines. Fixtures use 31 lines and the guides,
+design and roadmap use 156. The descriptor module has 400 lines.
+
+```sh
+uv run --locked pytest -q tests/test_profiles*.py tests/test_profile_properties.py \
+  tests/test_command_registry.py tests/test_registry_validation.py tests/test_agent_context.py \
+  tests/test_console_context.py tests/test_context_pages.py tests/test_installed_context.py \
+  tests/test_protocol_channels.py --tb=short
+export TMPDIR=$(mktemp -d /tmp/k70.XXXXXXXX)
+export HYPOTHESIS_STORAGE_DIRECTORY=$TMPDIR/hyp
+uv run --locked pytest -q tests/test_profile_properties.py --tb=short
+```
+
+The first command passed 366 cases including the installed probes. The profile
+history property exceeded its 200 ms deadline at 845.86 ms. All five property
+cases passed with private temporary storage and the original deadline. Scoped
+Ruff and ty checks passed. Use fresh private temporary storage during the
+sequential full gates.

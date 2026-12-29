@@ -1,8 +1,7 @@
 # 1.4.1. Generate Cyclopts registration from command descriptors
 
-Status: IMPLEMENTED. Local and hosted gates passed for the registry properties
-at 1803e94. The subsequent repeated-flag regression tests passed focused
-verification.
+Status: Local and hosted gates passed for the 75def28 increment. Formal review
+and integration after PR #60 lands remain open.
 
 ## Purpose
 
@@ -47,7 +46,7 @@ provider flag, compatibility alias or change to accepted decisions.
 ## Tolerances (exception triggers)
 
 Measure additions minus deletions by purpose with
-`git diff --cached --numstat 529931e` after staging all intended files. Exclude
+`git diff --cached --numstat d2ac7a2` after staging all intended files. Exclude
 ExecPlans. Allow 950 code lines including up to 310 for the vocabulary and
 command definitions, 220 for validation and Cyclopts integration, 320 for tests
 and 100 contingency. Allow 180 configuration lines for the development-only
@@ -360,3 +359,67 @@ A temporary in-memory parser replacement discarded tokens after the first
 complete plan request. All four new cases failed with the missing exception.
 The unmodified parser passed 64 focused tests and one snapshot using the
 command above. Record subsequent integrated results against their own head.
+
+## Integrated parser evidence
+
+At `ad787c39ebb2a7177c1e2e96fe0c36998b838d37`, all nine local gates exited 0.
+The suite passed 315 tests and one snapshot. The logs are
+`/tmp/*-khufu-pr60-14-1-parse-request2.out`. Hosted runs 52126652366 and
+52126652184 passed. The parser propagates Cyclopts errors. The docstring
+describes them in prose because Ruff rejects indirect exceptions in the Raises
+section. The remaining change only records this evidence. PR #60 must land
+before final integration verification and merge.
+
+### Integration with the lockfile correction
+
+The combination of `174ec35` and `d2ac7a2` passed all nine local gates,
+including 457 tests. The audit excluded the unpublished package.
+
+### Hosted verification at `9ffba48`
+
+The assessed head was `9ffba4872c81f6a962b3e1796c8e3b015415e2c8` against
+`d2ac7a214064dac583ff5890de0b99d4f6a4581c`. The local suite passed 457 tests.
+Hosted
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52143014598) and
+[CI](https://github.com/leynos/khufu/actions/runs/52143014585) passed on that
+head. PR #60 has since advanced. Require its merge first, then verify the
+landed base, integrated head, local gates, required hosted checks and formal
+review before merging this increment.
+
+### Requalification against the import boundary revision
+
+Head `75def282cca99d94736b165f40b31847f9e381f5` integrates parent
+`0675b299f879a721eaedbc3262102650b0702e4c`. Both guide sections survived
+conflict resolution. All nine local gates passed on tree
+`0b0c13b8bfc1c2e7836961dcc4d28a0096af3642`, including 524 tests, one snapshot
+and 145 boundary checks. Audit excluded the unpublished local package.
+[Hosted tests](https://github.com/leynos/khufu/actions/runs/52506002577) and
+[workflow validation](https://github.com/leynos/khufu/actions/runs/52506002823)
+passed. CodeScene found no issues against this parent. Approval 6543698583
+covered the earlier head `17599a7`. Repeat qualification and obtain current
+review after #60 lands.
+
+### Registry review amendment
+
+The lead accepts the architecture review of the remaining checks in
+8120951072. Preserve the existing token tuples and the single parameter
+vocabulary. Allow up to 140 further net Python lines and 50 design lines
+relative to `932477b`, confined to the five registry and test modules and
+design section 5.3. No new dependency or interface.
+
+- Publish a read-only view over a fresh vocabulary dictionary. Attempt to
+  replace an entry and prove the prior meaning remains unchanged.
+- Verify empty, equal and unequal lengths directly. Test both mismatch
+  directions before parser allocation. Remove the alignment guard and require a
+  focused case to fail before the registry reaches the parser.
+- Document classification of effects independently of submission, the module
+  responsibilities and tokenization failures during catalogue construction.
+  Keep validation next to the single catalogue. Run
+  `uv run --locked pytest -q tests/test_registry_validation.py tests/test_command_registry.py`
+  and all nine gates. If registration semantics change, revert this increment
+  and retain the failing example.
+
+The reviewed amendment used 58 net Python lines and 19 design lines. All 68
+focused tests and one snapshot passed. Replacing the immutable vocabulary with
+a mutable mapping, dropping length equality and bypassing preflight validation
+each failed the intended test in an isolated copy.

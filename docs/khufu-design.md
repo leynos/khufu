@@ -298,6 +298,25 @@ the generated surface. Khufu adapts Cyclopts parsing exceptions before Cyclopts
 prints its default presentation or exits, so malformed invocations honour the
 machine protocol (§10).
 
+A descriptor classifies the potential effect before any dry run or
+argument-specific policy applies. The four classes are read-only observation
+(`READ`), a local change (`LOCAL`), a cluster change (`CLUSTER`) and
+destructive action (`DESTRUCTIVE`). A classification does not authorize an
+operation. Application services enforce the policy for the selected arguments.
+
+Submission is a separate decision. For example, `jobs cancel` records a local
+cancellation request. The supervisor handles the resulting stop (§11.5).
+Resuming a job and changing an endpoint's lifecycle are supervised submissions.
+Pruning job history and deleting resources are destructive regardless of
+whether they require submission.
+
+The catalogue is independent of Cyclopts. Construction tokenizes paths and
+examples, rejecting malformed quoting before registration. Each descriptor uses
+the same read-only parameter vocabulary. Preflight checks the descriptors and
+checks for path collisions before creating any Cyclopts application. The
+generated parser then checks the published examples against independently
+declared bindings.
+
 **cuprum** is the sole external-command execution boundary.[^21] Khufu uses its
 approved-program catalogue, argument-vector builders, structured results,
 asynchronous runtime, and bounded concurrency. There is no public arbitrary
@@ -710,6 +729,12 @@ explicitly.[^27] JSON output alone does not satisfy them.
 
 _Table 3: Agent-native principles and Khufu contracts._
 
+For pageable results, the 65,536-byte wire ceiling is also the aggregate log
+byte budget. Measure the complete JSON document after UTF-8 encoding and JSON
+escaping, including metadata and the terminating LF. The same ceiling therefore
+applies to the full response and to a page of log records; these are not
+separate byte allowances.
+
 ### 10.2. Envelopes
 
 Every machine-mode success shares a stable outer shape. Values below are
@@ -759,6 +784,18 @@ Errors use the same versioned envelope:
 }
 ```
 
+A pageable success sets `truncated` when more records remain and supplies the
+continuation in `next_cursor`; a null cursor ends the sequence. A cursor binds
+the offset, source revision, canonical command, collection key, resource
+filters, and effective limit. Its versioned, fixed-width token includes a
+checksum that detects accidental changes but does not authorize access. The
+producer must authorize each read and change its revision whenever records,
+ordering, or metadata change. An invalid limit or cursor returns `INVALID_PAGE`
+(exit `2`); a changed source revision returns `STALE_PAGE` (exit `5`). An
+indivisible response that cannot fit returns `RESPONSE_TOO_LARGE` (exit `70`),
+and a producer that cannot provide the requested continuation returns
+`CONTINUATION_UNAVAILABLE` (exit `70`).
+
 ### 10.3. Exit codes
 
 | Code  | Meaning                                                     |
@@ -773,7 +810,7 @@ Errors use the same versioned envelope:
 | `8`   | Failed validation checks.                                   |
 | `9`   | Deadline or observer wait expiry.                           |
 | `10`  | Interrupted or indeterminate work.                          |
-| `70`  | Internal defect.                                            |
+| `70`  | Internal defect or bounded protocol failure.                |
 | `130` | Client interrupted by SIGINT; the durable worker continues. |
 
 _Table 4: Exit code taxonomy._
@@ -784,11 +821,13 @@ classification for shells.
 ### 10.4. Output channels
 
 In machine mode, successful stdout contains exactly one JSON document, and a
-failure emits one structured error document. Incidental stderr chatter is
-suppressed; diagnostics and progress remain available through job artefacts and
-bounded event queries. In human mode, stdout carries static summaries and
-stderr carries progress. The TUI owns its own terminal session and never shares
-the machine result channel.
+failure emits one structured error document. When a stream has a binary buffer,
+write UTF-8 followed by exactly one LF to that buffer, bypassing text encoding
+and newline translation. A text-only sink receives the same framed string.
+Incidental stderr chatter is suppressed; diagnostics and progress remain
+available through job artefacts and bounded event queries. In human mode,
+stdout carries static summaries and stderr carries progress. The TUI owns its
+own terminal session and never shares the machine result channel.
 
 ### 10.5. Agent context
 

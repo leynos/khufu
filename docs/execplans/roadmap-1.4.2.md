@@ -439,3 +439,182 @@ unset PYTHONPATH
 cd /
 timeout 15 "$out/.venv/bin/python" -I "$root/tests/protocol_wheel.py" </dev/null
 ```
+
+### Registry integration at d29b286
+
+PR #64 candidate `d29b286ab8bc8fd2f079c8e94c57e5715a608e86` integrated parent
+`9ffba4872c81f6a962b3e1796c8e3b015415e2c8`. The reported local gate sequence
+passed with 559 tests, workflow contracts, audit, Markdown and Mermaid checks.
+The audit excluded the unpublished local project. Hosted act-validation run
+52144098581 and lint-test run 52144098591 both passed.
+
+To resolve review 8126153188, repeat the isolated sequence above with a fresh
+`build/protocol-wheel-d29b286` output directory. The clean candidate produced
+`khufu_cli-0.1.0-py3-none-any.whl` with SHA-256
+`8c206de6abdcb04c08274d526308b5bf15d94be8b529184307b0b80fe1868aa1`. This
+independently rebuilt wheel matches the previous digest. The new CPython 3.14.7
+environment used the integrated lock. From outside the checkout, the isolated
+interpreter loaded the protocol from site-packages. The probe exited zero with
+closed stdin, verified both Episodic and Ghillie smoke parser bindings,
+rejected invalid input and verified generated help. These checks do not qualify
+live applications. The worktree remained clean until this evidence update.
+
+### Help after arguments on PR #64
+
+Review 5066767670 exposed a path lookup that included operands. At `88bcf41`
+the new controls produced five failures, including partial plan input in both
+output modes and duplicate help switches. Resolve the registered prefix first.
+For arguments preceding help, reuse the registry's generated Cyclopts leaf with
+required names cleared. Missing operation inputs are allowed, while a supplied
+flag still needs its value. Catching a missing argument alone could hide
+unknown flags and invalid choices. Only global controls can follow help. The
+original app still renders help and binds ordinary requests. After the
+delimiter, a help spelling remains a literal identifier.
+
+Raise the approved code and fixture allowance to 1610 lines to cover the
+generated partial binding, channel controls and installed probes. The measured
+delta against `9ffba48` is 1573 net lines. The focused protocol and registry
+suite passed 179 tests including four snapshots. Ruff, ty, Pylint, DF12 and
+duplication checks passed. See the integrated results below.
+
+The isolated sequence above on staged tree
+`b0260dc2f3f86e381cb7fdffb196d4740ad7c279` produced wheel SHA-256
+`8d4ebe52fb78a04a73a815c9c458675009a58d8cb88277df9c6f2d81574f92c7`. The probe
+exited zero and verified both consumer smoke bindings, rejection of invalid
+input, and help for `app get episodic -h` and
+`plan create --app ghillie --help` without dispatch. An additional isolated
+`app get episodic --help` check confirmed the identifier stayed out of usage
+and the operation received no calls. This evidence covers parser behaviour.
+
+### CodeScene repair on PR #64
+
+The comparison of `9ffba48` with `3cb656f` flagged complexity 12 for
+`_help_path` and 10 for `_pipes`. Separate control recognition and switch
+position validation from the existing registered-prefix lookup. Keep the
+delimiter, assigned controls, rejected suffixes and partial binding rules
+unchanged. Check Episodic help in its own child assertion and retain the
+Ghillie check and invalid-input stream assertions.
+
+The protocol and registry selection passed 179 tests and four snapshots. Ruff
+and ty passed. Repeat with the current staged candidate using the following
+commands. The staged comparison takes one base because the index provides the
+other endpoint.
+
+```sh
+uv run --locked pytest -q tests/test_protocol*.py tests/test_command_registry.py tests/test_registry_validation.py
+cs check khufu/cli/protocol.py tests/protocol_wheel.py
+cs delta --staged --error-on-warnings 9ffba48
+```
+
+Both files scored 10.00. The staged delta reported no new issues. The code and
+fixture delta is 1,609 net lines against `9ffba48`, within the existing
+1,610-line allowance. The isolated wheel sequence above on source tree
+`063b3e84d68d253a6b55eb881fe308df886e04cf` produced wheel SHA-256
+`e48f7a8d4ae97485f5a8470a536c80e0aa4eb2c6edc2c1e14f0f18b51bf36c91`. The
+closed-input probe exited zero outside the checkout for both consumer bindings,
+invalid input and generated help. See the integrated results below.
+
+### Integrated gate results on 27 December 2026
+
+PR #64 head `f4fe5fa0460a599618f0d446cf7076a70ce7b8e1` has tree
+`4b449f8726607a327dd73d0b66684e1645d7f7c8`. The local run began on
+`8501427d23e877efa2c3caebae3edb57db4fa9af`. Only paragraph wrapping in this
+plan changed between that tree and the commit. The logs are in
+`/tmp/<target>-khufu-roadmap-1.4.2-8501427.out`.
+
+All nine commands exited zero in sequence.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+make test PYTEST_XDIST_WORKERS=1
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+Pytest passed 572 tests in 33.57 seconds and four snapshots. The audit excluded
+the unpublished local package `khufu-cli` 0.1.0.
+
+[CI](https://github.com/leynos/khufu/actions/runs/52150169801) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52150169781)
+passed on merge `c9c845034f1b4a4c8bb46f8c8483d098b4291242` with 572 tests and
+84 workflow cases across the two runs. GitHub used base
+`17599a7d9d2860f1c892385efd755b874f132266`. The current base
+`9ffba4872c81f6a962b3e1796c8e3b015415e2c8` differs only in the 1.4.1 plan.
+Refresh the developer documentation and domain architecture warnings and verify
+the actual landing candidate after formal review.
+
+## Collected child-process checks on 29 December 2026
+
+The review of `91abde7` found a gap. The installed-wheel probe checked real
+pipes manually, but ordinary pytest did not run that probe. The approved
+amendment allows 75 net test lines and 30 plan lines. It also refreshes the
+developer guide's account of implemented and planned boundaries.
+
+Share the existing isolated Python runner, closed standard input, ten-second
+deadline and bounded test vectors between the wheel probe and the collected
+tests. The wheel probe retains its installation check. The new tests select the
+checkout explicitly and invoke the real protocol with the same test binding.
+They exercise generated help, rejected input and both consumer requests. They
+introduce no application entry point.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_protocol*.py --tb=short
+```
+
+All 119 cases and three snapshots passed, including four child-process cases.
+In a disposable copy, redirecting diagnostics to stdout failed only the
+invalid-input channel assertion. Returning an empty result from the binding
+failed both consumer assertions. Restoring the harness passed all four cases.
+Scoped Ruff and ty passed. The two test files use 75 net additional lines. The
+installed-wheel check remains separate from this source evidence.
+
+The separate isolated probe on tree `9e9430fd` passed both consumer bindings,
+invalid input and help with closed stdin. The wheel SHA-256 was
+`e48f7a8d4ae97485f5a8470a536c80e0aa4eb2c6edc2c1e14f0f18b51bf36c91`. All nine
+gates passed with 576 tests before integrating parent `17599a7`.
+
+### Coverage and timeout control on 29 December 2026
+
+Hosted run 52497854233 on `d67b20e` passed the tests and measured 96.94%
+coverage against a 96.99% floor. The approved repair allows 65 additional test
+lines and 25 plan lines. Importing the manual wheel probe from the collected
+test also instrumented its unused installation checks. Separate the
+standard-library runner into `tests/protocol_child.py`. The installed probe
+retains its origin check and imports the helper from its own directory.
+
+In a private checkout with SlipCover 1.1.0, run the focused check as follows.
+
+```sh
+python -m slipcover --branch --xml --out ../final.xml -m pytest -q -n 1 tests/test_protocol_process.py
+```
+
+The previous wheel module measured 36.47% line coverage. All five cases now
+pass. The runner and collected test module each measured 100% line and branch
+coverage with one pytest import rewrite warning. The new case checks that a
+sleeping child is reaped on a short deadline. Omitting the wait after kill left
+the status unset and failed the assertion before event loop shutdown. The
+isolated wheel above passed both bindings, input and help again. This focused
+measurement leaves the hosted project coverage decision open.
+
+### Integrated protocol qualification on 29 December 2026
+
+At `2bdb6bbc9a0d246c99e8bfbf2b9a3544a2766a84` on
+`17599a7d9d2860f1c892385efd755b874f132266`, all nine local gates passed with
+577 tests and four snapshots. Hosted runs 52499098953 and 52499098922 passed. A
+fresh CPython 3.14 installation following the developer guide reproduced wheel
+SHA-256 `e48f7a8d4ae97485f5a8470a536c80e0aa4eb2c6edc2c1e14f0f18b51bf36c91`. The
+isolated probe passed both consumer bindings, rejected invalid input and
+verified generated help with closed stdin.
+
+The operation callable belongs to the CLI adapter. It translates application
+outcomes into envelope records. Application services must not import it.
+Expected parse errors are classified in `_dispatch`. Unexpected ordinary errors
+from parser construction, operations and rendering need the same bounded
+internal response. The private observer receives the stage and canonical
+command only alongside the fixed code. It may fail independently. Never expose
+exception text or write an additional response.

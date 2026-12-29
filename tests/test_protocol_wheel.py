@@ -11,6 +11,7 @@ from unittest import mock
 import pytest
 
 from khufu.cli import protocol
+from tests import protocol_child
 from tests import protocol_wheel as probe
 
 
@@ -23,7 +24,7 @@ async def _run(*argv: str | Path, target: Path) -> str:
         Captured standard output, including the probe completion markers.
     """
     async with asyncio.timeout(20):
-        status, out, err = await probe.capture(
+        status, out, err = await protocol_child.capture(
             *argv, env=os.environ | {"UV_PROJECT_ENVIRONMENT": str(target)}
         )
     assert status == 0, f"{argv[1]} exited with {status}"

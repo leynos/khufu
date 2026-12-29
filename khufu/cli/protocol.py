@@ -29,6 +29,7 @@ from khufu.cli.registry import (
     argument_pointer,
     build_app,
     parse_request,
+    valid_help_arguments,
 )
 from khufu.schemas.bounds import TOO_LARGE, WIRE_LIMIT, Page, wire_size
 from khufu.schemas.envelope import Exit, Failure, Success, encode
@@ -124,8 +125,40 @@ def _switch(argv: tuple[str, ...], flag: str) -> bool | None:
         return None
 
 
+_HELP_CONTROLS = frozenset({"--json", "--no-input"})
+
+
+def _help_control(token: str) -> bool:
+    """Recognize global controls even in assigned form.
+
+    Returns
+    -------
+    bool
+        True for --json=false, for example.
+    """
+    return token.partition("=")[0] in _HELP_CONTROLS
+
+
+def _help_position(argv: tuple[str, ...]) -> int | None:
+    """Validate the help switch, global controls and suffix.
+
+    Returns
+    -------
+    int | None
+        For example, --help --json has position zero, while --help app fails.
+    """
+    if "--" in argv or argv.count("-h") + argv.count("--help") != 1:
+        return None
+    if any(_switch(argv, flag) is None for flag in _HELP_CONTROLS):
+        return None
+    position = argv.index("-h" if "-h" in argv else "--help")
+    if any(not _help_control(arg) for arg in argv[position + 1 :]):
+        return None
+    return position
+
+
 def _help_path(argv: tuple[str, ...]) -> tuple[str, ...] | None:
-    """Remove only validated global controls from a help request.
+    """Resolve the registered prefix and check supplied help arguments.
 
     Returns
     -------
@@ -133,14 +166,18 @@ def _help_path(argv: tuple[str, ...]) -> tuple[str, ...] | None:
         For example, doctor --help --json=true selects doctor. Invalid
         controls return None, distinct from an empty root command path.
     """
-    controls = {"--json", "--no-input"}
-    if any(_switch(argv, flag) is None for flag in controls):
+    position = _help_position(argv)
+    if position is None:
         return None
-    return tuple(
-        arg
-        for arg in argv
-        if arg not in {"-h", "--help"} and arg.partition("=")[0] not in controls
-    )
+    tokens = argv[:position]
+    for item in COMMANDS:
+        size = len(item.path)
+        if tokens[:size] == item.path:
+            arguments = tokens[size:]
+            if arguments and not valid_help_arguments(item, arguments):
+                return None
+            return item.path
+    return tuple(arg for arg in tokens if not _help_control(arg))
 
 
 def _help(app: cyclopts.App, argv: tuple[str, ...]) -> Success | Failure:

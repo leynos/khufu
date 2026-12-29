@@ -1,10 +1,10 @@
 # 1.4.4. Expose command metadata and the installed workflow skill
 
-Status: PR #67 head `502f750f1c26c1db5ef2f3422e460f42b2845038` is open on
-`roadmap-1.4.3`. The nine local gates passed on predecessor head `fe3212a`; the
-new documentation changes still need documentation gates. Hosted checks on the
-synthetic merge passed. PR #65 remains open; final integration and review
-remain.
+PR #67 remains open on `roadmap-1.4.3`. The implementation passed the nine
+local gates at `fe3212a`. The documentation revisions at `1dd49f6` and
+`3715843` passed formatting, format checking, Markdown lint and Nixie. Hosted
+runs 52453840065 and 52453840137 passed for the latter revision. Review and
+integration after PR #65 lands remain open.
 
 ## Purpose
 
@@ -49,10 +49,11 @@ can be empty. Never hard-code example applications as available.
 ## Tolerances
 
 Measure with `git diff --cached --numstat` against the integrated predecessor.
-Allow 465 implementation lines for descriptor facts, projection, resource
-lookup and dispatch, 915 lines for tests and snapshots, and 150 lines for skill
-and guides. Exclude this plan. Keep individual files under 400 lines. Reuse
-locked dependencies and existing CI. Reassess a breach, missing public dispatch
+The review of the discovery and observability boundaries below supersedes the
+original limits. Against `6ad1a2f`, allow 630 production lines and 1,120 test
+lines. The skill and guide allowance started at 150 lines and gained eight
+guide lines. Exclude this plan. Keep files under 400 lines. Reuse locked
+dependencies and existing CI. Reassess a breach, missing public dispatch
 interface or conflicting contract before proceeding. Record any revision here
 and obtain expert review for changed design assumptions.
 
@@ -911,11 +912,37 @@ exact gated commit `fe3212a` and tree
 `b32f6bf118a4e7a4c4f499bac7263363b202c991` from the ExecPlan-only follow-up
 `502f750`, whose complete tree is reported with prefix `54ebfb4`. The runtime,
 test, and package trees are unchanged between those commits; the complete trees
-differ. No ADR was changed. The new design edits still require
-documentation-gate verification.
+differ. No ADR was changed. The documentation gates recorded above cover those
+design changes.
 
-Revision note: this addendum records the latest Developer Documentation
-warning, the correction to exact-tree evidence, and the design changes made in
-response. The remaining work is documentation-gate validation, integrated
-qualification after #65 lands, and a refreshed review of the remaining
-pre-merge warnings.
+This revision reconciles the opening status and tolerances with the review
+record. The capability inventory describes command effects. Enforcement belongs
+to the executing services. Delivery to a private diagnostic handler still
+depends on the integration of task 1.3.3.
+
+### Integrate the shared process helper
+
+Integrate PR #65 at `516a057` into `f4478fe`. Retain both registry
+documentation changes. Reuse the predecessor's bounded process capture for both
+the isolated protocol child and the installed console. Exercise both paths with
+the installed and source tests before repeating the nine gates. Recount the
+unchanged tolerances against this parent.
+
+The merge retained both console and isolated script invocation through the
+shared capture helper. Against `516a057`, the net change comprises 497
+production Python lines, 1,003 test and fixture lines and 131 guide and skill
+lines. The 31 design and three roadmap lines are unchanged from `f4478fe`. The
+merged descriptor module has 399 lines.
+
+```sh
+uv run --locked pytest -q tests/test_{console_context,protocol_channels,installed_context,protocol_wheel}.py
+uv run --locked pytest -q tests/test_{command_registry,registry_validation}.py
+uv run --locked pytest -q tests/test_installed_context.py tests/test_protocol_wheel.py::test_installed_protocol
+```
+
+Running the first two selections together passed 219 cases. The installed
+context double lacked the module search path required for the helper import.
+The separate wheel probe exceeded its 20-second timeout. After supplying the
+interpreter path list to the double, both installed tests passed in 43.26
+seconds. The latter took 14.80 seconds with its original timeout. Scoped Ruff
+and ty checks passed. Repeat all nine gates on this integration.
