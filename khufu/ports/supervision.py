@@ -6,6 +6,7 @@ from khufu.ports.ledger import Ledger, LedgerReader
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
+    import contextlib
 
     from khufu.domain import bootstrap, environment, ledger, submission, supervision
 
@@ -56,6 +57,10 @@ class RefusalEvidence(typ.Protocol):
 
 class JobObserver(LedgerReader, RefusalEvidence, typ.Protocol):
     """Read an indexed window or verify a worker lock timeout."""
+
+    def observation(self) -> contextlib.AbstractContextManager[None]:
+        """Pin history and worker evidence for exactly one read-only poll."""
+        ...
 
     def job_page(
         self, after: bytes, environment: bytes | None, limit: int

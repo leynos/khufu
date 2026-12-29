@@ -7,10 +7,9 @@ after waiting, before handing control to the operation.
 
 import contextlib
 import dataclasses as dc
-import math
-import time
 import typing as typ
 
+from khufu.application.job_observation import SYSTEM_CLOCK, Clock, Reading, poll
 from khufu.application.jobs import record_change, recover
 from khufu.domain.job_transitions import transition
 from khufu.domain.jobs import (
@@ -36,17 +35,6 @@ if typ.TYPE_CHECKING:
     from khufu.ports.supervision import ControlStore
 
 
-@dc.dataclass(frozen=True, slots=True)
-class Clock:
-    """Supply one monotonic time base for waiting and sleeping."""
-
-    monotonic: cabc.Callable[[], float] = time.monotonic
-    sleep: cabc.Callable[[float], None] = time.sleep
-
-
-SYSTEM_CLOCK = Clock()
-
-
 def observe(
     store: LedgerReader,
     job: Digest,
@@ -62,37 +50,13 @@ def observe(
         Current state for plain reads, or a settled state on a timed wait.
         None indicates only expiration of the observer's deadline.
 
-    Raises
-    ------
+    Raises (from poll)
+    ------------------
     ValueError
         If the caller supplies an invalid observation period.
     """
-    if wait is None:
-        return recover(store, job).state
-    if not math.isfinite(wait) or wait < 0:
-        message = "invalid observer timeout"
-        raise ValueError(message)
-    return _wait(store, job, clock.monotonic() + wait, clock)
-
-
-def _wait(
-    store: LedgerReader, job: Digest, deadline: float, clock: Clock
-) -> State | None:
-    """Poll a valid monotonic deadline without taking a writer reservation.
-
-    Returns
-    -------
-    State | None
-        The first settled state or None when the observer expires.
-    """
-    while True:
-        state = recover(store, job).state
-        if state not in {State.QUEUED, State.RUNNING, State.RECONCILING}:
-            return state
-        remaining = deadline - clock.monotonic()
-        if remaining <= 0:
-            return None
-        clock.sleep(min(remaining, 0.1))
+    current = poll(lambda: Reading(recover(store, job).state), wait, clock)
+    return current.state if current else None
 
 
 def _running_job(store: ControlStore, identity: Digest) -> Job:

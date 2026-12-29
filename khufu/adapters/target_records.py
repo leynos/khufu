@@ -17,13 +17,15 @@ _READ = (
     "SELECT r.attempt, w.invocation FROM target_refusals r LEFT JOIN workers w "
     "ON r.job=w.job AND r.attempt=w.attempt AND r.invocation=w.invocation "
     "AND NOT w.denied AND w.attempt=(SELECT max(attempt) FROM workers WHERE job=r.job) "
-    "AND EXISTS(SELECT 1 FROM controls WHERE job=r.job AND pruned IS NULL) "
+    "AND EXISTS(SELECT 1 FROM controls c JOIN jobs j USING(job,environment) "
+    "WHERE c.job=r.job AND c.pruned IS NULL) "
     "AND EXISTS(SELECT 1 FROM execution_modes WHERE job=r.job AND mode=?) "
     "WHERE r.job=?"
 )
 _WRITE = (
     "INSERT INTO target_refusals SELECT w.job,w.attempt,w.invocation FROM workers w "
-    "JOIN controls c ON c.job=w.job JOIN execution_modes e ON e.job=w.job "
+    "JOIN controls c ON c.job=w.job JOIN jobs j ON j.job=c.job "
+    "AND j.environment=c.environment JOIN execution_modes e ON e.job=w.job "
     "WHERE w.job=? AND c.pruned IS NULL AND e.mode=? AND NOT w.denied "
     "AND w.attempt=(SELECT max(attempt) FROM workers WHERE job=w.job) "
     "AND w.attempt=? AND w.invocation=? AND NOT w.finalized"

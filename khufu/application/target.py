@@ -189,10 +189,11 @@ class TargetWorker:
                 Live | Failure | None
                     A fresh observation or a forwarded observer failure.
                 """
-                current = observe()
-                with store.transaction():
-                    self._require_current(store, job)
-                return current
+                try:
+                    return observe()
+                finally:
+                    with store.transaction():
+                        self._require_current(store, job)
 
             try:
                 _require_environment(recorded, job.environment)

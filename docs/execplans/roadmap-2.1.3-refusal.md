@@ -209,3 +209,65 @@ In separate copies, omitting the open control check failed four of 50 cases,
 calling the command on mismatch failed 36 and dropping the receipt write failed
 23. Logs in the M1 lease are `m2authority`, `m2command`, `m2write` and
 `m2selection4`. Waiting and installed qualification remain M3 work.
+
+### M3 observation and installed evidence on 29 December 2026
+
+Five of the first seven bounded tests failed on `c543a47`. Ordinary failure hid
+the refusal, including across concurrent pruning. Inconsistent evidence was
+accepted or timed out. Use one read snapshot per poll, including the
+classification, then release it before the observer sleeps. Keep the existing
+state-only observer on the same polling loop. Reject a receipt for a failure
+entered from reconciliation.
+
+Review comment 8182963358 identified two further gaps. Ten tests reproduced
+stale ownership after an observer raised `OSError` and two reproduced an
+unrelated environment in a control row. Recheck the claim in `finally` and join
+the control to the job by both identity and environment for inserts and reads.
+A still-authorized observer propagates its original exception.
+
+The private lease `graph.bCFyhCGP/m3/qualified` records source and installed
+node IDs, hashes, member comparisons and subprocess results. The staged tree
+before documentation was `5e54aa897b5ffe4ce639669496e8891ff0742367` with
+package tree `bc7ba33bf1b02e4cb8d630640580159f683fa183`. SHA-256 digests were
+`3435f772c181293a096bb1f2917a6434fb748c1aa8c240adb1e5ea4bb236adbd` for
+`khufu_cli-0.1.0-py3-none-any.whl` and
+`4e4b4b35d93df7a258d2f3bf944a99801583e5185d4bb58a31bb062e32b09e1c` for
+`uv.lock`. With a fresh absolute lease path, reproduce the copied selection
+from a staged candidate as follows.
+
+```sh
+mkdir -p "$lease/candidate" "$lease/run"
+git checkout-index -a --prefix="$lease/candidate/"
+cd "$lease/candidate"
+uv build --wheel --python 3.14 --out-dir "$lease/dist"
+UV_PROJECT_ENVIRONMENT="$lease/venv" uv sync --locked --no-install-project --python 3.14
+uv pip install --python "$lease/venv/bin/python" --no-deps "$lease"/dist/*.whl
+cp -a tests "$lease/run/"
+cd "$lease/run"
+"$lease/venv/bin/python" -m pytest -vv tests/test_target_refusal*.py tests/test_target_{worker,dispatch}.py \
+  tests/test_jobs_commands.py tests/test_job_{controls,recovery}.py tests/test_ledger_schema.py --tb=short
+"$lease/venv/bin/python" -m pytest -vv tests/test_agent_context.py::test_wire_schemas \
+  tests/test_protocol.py::test_schema_controls tests/test_protocol.py::test_success_schema --tb=short
+```
+
+All 192 cases passed at source and from the installed package on CPython
+3.14.7. Eight additional installed schema checks passed. The public schema tree
+remained `8aff9e8cfc48d87ccad8c9ec91b0e3a906528868`. Isolated import resolved
+under the fresh environment. All 129 wheel payload files matched the installed
+bytes and hashes, excluding the regenerated record index itself. Four
+additional private checks invoked the installed executable. Plain reads,
+recorded refusals, ordinary failures and observer expiry returned 0, 6, 7 and 9
+respectively. A process already waiting at commit saw the refusal. Every
+response occupied one channel and a single line of at most 365 bytes without
+terminal decoration. No invocation canary appeared.
+
+Removing snapshot protection failed the pruning test with exit 7. Dropping
+refusal projection failed three tests. Omitting the prior running state check
+misclassified the reconciliation control. Scoped lint and CodeScene checks
+passed. Full gates remain separate.
+
+The warm candidate references are Episodic
+`341e56ad06451a4de0db609b59e72045fc82ee04` and Ghillie
+`fcd348bb52c7dd934aeca7973ce43e4a443657ae`. These controlled ledger checks did
+not run either application or qualify a live cluster, platform lock,
+publication or adoption. Keep the parent roadmap task open.

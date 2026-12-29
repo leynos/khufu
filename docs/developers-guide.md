@@ -974,7 +974,8 @@ target data belong here.
 
 Call `save_target_refusal(owner)` only inside a reserved writer transaction.
 The application owns the decision and the failed transition. The adapter checks
-the current supervised attempt and its control slot. A stopped worker cannot
+the current supervised attempt and its control slot against the environment
+recorded on the job, both on insert and on lookup. A stopped worker cannot
 insert a receipt. A later stop preserves an existing one. `target_refusal(job)`
 returns the verified attempt or `None` if no receipt exists. Inconsistent
 retained evidence raises a ledger error. Authorized pruning removes the receipt
@@ -1548,10 +1549,19 @@ free during the wait. Leave lock files in place so that all contenders open the
 same inode. A process exit releases the kernel lock when the last descriptor
 closes.
 
-Observers use `observe` with a separate ledger connection. An expired wait
-returns `None` and leaves the worker untouched. For listing, pass the last
-digest from the previous page as `after` to `job_ids`. Each page holds at most
-100 job identities.
+Use `application.job_observation.observe` on a separate reader for classified
+outcomes. Each call to `JobObserver.observation()` pins one SQLite snapshot
+while replaying history and checking the refusal and lock evidence. Release it
+before sleeping. Otherwise a blocked waiter could miss a later commit, or
+pruning could separate a terminal edge from its reason. A retained refusal
+requires a running to failed transition. Reject contradictory evidence even
+when the caller requests only the public state.
+
+State-only application callers can keep using
+`application.job_controls.observe`. Both paths share one polling loop and the
+same transition relation. An expired wait returns `None` and leaves the worker
+untouched. For listing, pass the last digest from the previous page as `after`
+to `job_ids`. Each page holds at most 100 job identities.
 
 Use the same `application.job_controls.Clock` for observer polling and
 finalizer waits. Inject a monotonic counter and sleeper together in tests. The
