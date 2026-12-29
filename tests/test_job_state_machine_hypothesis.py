@@ -51,15 +51,31 @@ _REQUIRED = {
 }
 
 
-class JobMachine(RuleBasedStateMachine):
+class LedgerMachine(RuleBasedStateMachine):
+    """Provide one private SQLite ledger for each generated history."""
+
+    def __init__(self) -> None:
+        """Reserve a separate root for optional deterministic prefixes."""
+        super().__init__()
+        self.resources = contextlib.ExitStack()
+        self.root = Path(self.resources.enter_context(tempfile.TemporaryDirectory()))
+        self.directory = self.root / "random"
+        self.store = self.resources.enter_context(ledger(self.directory))
+
+    def teardown(self) -> None:
+        """Close the ledger before removing the example directory."""
+        try:
+            self.resources.close()
+        finally:
+            super().teardown()
+
+
+class JobMachine(LedgerMachine):
     """Check legal and rejected histories using the actual transaction port."""
 
     def __init__(self) -> None:
         """Open an independent private ledger for each generated example."""
         super().__init__()
-        self.resources = contextlib.ExitStack()
-        self.root = Path(self.resources.enter_context(tempfile.TemporaryDirectory()))
-        self.store = self.resources.enter_context(ledger(self.root / "random"))
         self.expected = j.Run()
         self.accepted: list[j.Change] = []
 
@@ -172,11 +188,6 @@ class JobMachine(RuleBasedStateMachine):
             if isinstance(x, j.Intent | j.Observation)
         ]
         assert [(e.step, e.kind) for e in events] == expected, "Effect evidence lost"
-
-    def teardown(self) -> None:
-        """Release only this example's database and directory."""
-        self.resources.close()
-        super().teardown()
 
 
 def test_machine() -> None:

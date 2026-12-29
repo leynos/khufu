@@ -384,3 +384,37 @@ grouped below correspond in order to the listed checks and cases.
   in `test_stopped_owner`. All five lost `LedgerReferenceError`. S18 permitted
   insertion outside a transaction in `test_record`, losing the required
   `LedgerError`.
+
+### Integrate the revised creation ledger
+
+Merge `00b28e1` into `51d5886`. The updated base includes #89 at `00e41f0`.
+Retain the schema 10 diagnostic, reader range and refusal table alongside the
+version 9 upgrade notes. The zero-context patch ID for `khufu` and `tests`
+remains `d065694589e096cd228b7d75de8018fe6aa382af`. Repeat the nine gates on
+this combination. Earlier installed receipts apply to their respective wheels.
+Keep the v11 local refusal increment separate.
+
+The merged tree `885929e3` passed 2708 tests and 11 snapshots. Lint failed on a
+similar block of typing imports in `job_controls.py` and `job_console.py`. The
+console now names the repeated settings callback type once in its typing block.
+Its three consumers share the private alias. This changes no command or runtime
+dependency. The earlier patch ID applies only before this adjustment.
+
+Running `.tools/nose/nose query --root khufu all` found one family before the
+repair and none afterwards. Scoped Ruff, ty, Pylint and DF12 checks passed. The
+following focused selection passed all 65 cases. Repeat the full gates against
+the repaired tree.
+
+```sh
+uv run --locked pytest -q tests/test_jobs_commands.py tests/test_job_controls.py tests/test_job_recovery.py --tb=short
+```
+
+All nine gates passed on `9876fa74` with 2,708 tests and eleven snapshots. The
+CPython 3.14.7 installed wheel SHA-256 was
+`0cf63cab0e654296e3358fec5a3c49a6e72d58f3b3f26cda38a8a333dbbf1a9e`. The lock
+digest was `4e4b4b35d93df7a258d2f3bf944a99801583e5185d4bb58a31bb062e32b09e1c`.
+All 129 installed files matched. The same 240 source and installed cases
+passed, including eight schema and three consumer contract checks. Four more
+installed CLI cases returned 0, 6, 7 and 9 with one JSON line each of at most
+365 bytes. The waiting process observed refusal. All private exports, tests,
+wheel directory and environment were removed.

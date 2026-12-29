@@ -26,8 +26,10 @@ if typ.TYPE_CHECKING:
 
     from khufu.cli.profiles import Explanation
     from khufu.cli.registry import Request
-    from khufu.ports.supervision import ControlStore
+    from khufu.ports.supervision import ControlStore, RetentionStore
     from khufu.schemas.bounds import Page
+
+    type _Settings = cabc.Callable[[], Explanation]
 
 
 def _cancel(directory: Path, store: ControlStore, job: Job) -> Success | Failure:
@@ -85,7 +87,7 @@ def _retention_refusal(name: str, inspection: lifecycle.Inspection) -> Failure:
     )
 
 
-def _prune(directory: Path, store: ControlStore, job: Job) -> Success | Failure:
+def _prune(directory: Path, store: RetentionStore, job: Job) -> Success | Failure:
     """Apply the explicit single-job retention rule.
 
     Returns
@@ -177,9 +179,7 @@ def _resume_response(
         return jobs.get(reader, job, request)
 
 
-def _execute(
-    request: Request, settings: cabc.Callable[[], Explanation]
-) -> Success | Failure | Page:
+def _execute(request: Request, settings: _Settings) -> Success | Failure | Page:
     """Bind the selected identity to storage before control operations.
 
     Returns
@@ -230,7 +230,7 @@ def _control(
     directory: Path,
     request: Request,
     job: Job,
-    settings: cabc.Callable[[], Explanation],
+    settings: _Settings,
 ) -> Success | Failure:
     """Bind the matching control to the selected job.
 
@@ -254,9 +254,7 @@ def _control(
         return _prune(directory, store, job)
 
 
-def handle(
-    request: Request, settings: cabc.Callable[[], Explanation]
-) -> Success | Failure | Page:
+def handle(request: Request, settings: _Settings) -> Success | Failure | Page:
     """Run a registered job operation with classified storage diagnostics.
 
     Returns
