@@ -984,3 +984,10 @@ uv run --locked pytest -s -q tests/test_installed_context.py \
 
 The net Python change against `5187598` is 398 production and 954 test lines.
 Repeat all nine gates before committing this merge.
+
+At `d3c0f6d` over `5187598`, the integrated candidate passed `make fmt`,
+`make check-fmt`, `make typecheck`, `make lint`, `make test` (1,135 passed),
+`make test-workflow-contracts`, `make audit`, `make markdownlint` and
+`make nixie`. Both hosted workflows and CodeScene passed. The two installed
+fixture checks qualify context resolution only. Repeat the pinned-consumer
+checks and recount the allowance on the landed predecessors.
