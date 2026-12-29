@@ -991,3 +991,32 @@ At `d3c0f6d` over `5187598`, the integrated candidate passed `make fmt`,
 `make nixie`. Both hosted workflows and CodeScene passed. The two installed
 fixture checks qualify context resolution only. Repeat the pinned-consumer
 checks and recount the allowance on the landed predecessors.
+
+### Review amendment for the discovery boundary
+
+At `2bc7825` the console still locates the workspace and invokes the selection
+adapter itself. An unconfigured dispatcher can also silently produce an empty
+application inventory. The planning and architecture reviews agree that
+application queries should receive explicit dependencies.
+
+Use the existing application workspace module to coordinate source lookup and
+selection. Bind the real path, environment and distribution lookup at the
+composition root. Keep public response classification and projection in CLI
+discovery. Do not import adapters or CLI types into the application layer.
+Require explicit dependencies for discovery or return a bounded unconfigured
+failure. A configured locator finding no workspace still gives the documented
+empty inventory. Preserve the context index without a workspace and require
+verified discovery for a configured workspace.
+
+First demonstrate the unconfigured fallback. Replace module patches with
+injected collaborators. Assert call order and failure behaviour, including pin
+refusal before checkout, unavailable inputs and redacted errors. Retain
+installed protocol, read-only and sibling-isolation checks. Repeat the focused
+discovery commands above, all nine gates and installed checks. Restore the
+previous composition if the public contract changes. The internal dependency
+correction must preserve the single execution engine.
+
+The earlier comparison left 36 test lines and eight guide lines. Allow up to
+1,120 net test lines, 180 guide lines and 24 non-plan files for explicit
+configuration and call-order tests. Retain the 500 production-line limit.
+Recount against `5187598` and repeat after landing.
