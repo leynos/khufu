@@ -1612,3 +1612,22 @@ shared-root stages remain unrecoverable after supervisor loss.
 The lead revises the guide ceiling to 190 lines for these operating limits.
 Keep the existing Python ceiling. If the controls require additional room,
 reassess their scope before expanding it.
+
+### EP-M1 supervised loss evidence
+
+The lead approved 145 additional Python lines, raising the ceiling to 3,071 for
+the four process controls and teardown. The initial 114-line draft still needed
+separate barrier handling and explicit pipe and process closure. The final test
+uses 143 lines, bringing growth against `2c287af` to 3,069. The developer guide
+records the caller procedure. No runtime API changed.
+
+The focused command above passed 104 tests. Each process reached its copy
+barrier, reported its PID and refused live cleanup before the controlled
+termination. Recovery checked the signal and staged bytes. Only the unfinished
+case permitted removal. A same-user replacement, a substituted link and a
+published directory each prevented removal. A neighbouring reservation kept its
+inode and passed verification. In an isolated checkout removing the root
+identity comparison caused the replacement test to fail because recovery
+accepted the decoy. Scoped Ruff, ty, Pylint and CodeScene checks passed. The
+prior installed evidence covers the unchanged package. Repeat the nine standard
+gates for the amended candidate.
