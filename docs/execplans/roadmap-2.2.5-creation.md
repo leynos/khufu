@@ -1,7 +1,8 @@
 # 2.2.5. Keep interrupted creation pending without readiness
 
-Status: The observability amendment passed local, installed and hosted checks at
-`237e9cb`. Formal review and qualification after landing remain open.
+Status: The guide and ordinary observation controls passed all nine local gates
+at `4e2d08f` with 2,503 tests and 11 snapshots. Both hosted checks passed.
+Formal review and qualification after landing remain open.
 
 ## Purpose / big picture
 
@@ -308,3 +309,9 @@ passed all six cases. In a private export, forcing the readiness hold for every
 deployment failed exactly the three deployment cases, including the success
 case at the unexpected diagnostic assertion. The three migration controls still
 passed.
+
+At `4e2d08f6b65cff532cb37e11e9836e91416f94f9` against `00e41f0`, hosted run
+`52544745056` passed lint and tests. Run `52544745151` passed workflow
+validation. The installed witness remains the earlier package described above.
+The review warning about missing user documentation referred to `237e9cb`.
+Commit `91e616c` added the interrupted creation guidance.
