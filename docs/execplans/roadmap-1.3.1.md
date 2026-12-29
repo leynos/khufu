@@ -338,11 +338,11 @@ substitution is released when the probe exits.
 
 ### Revised EP-M3 tolerance and verification
 
-I reassessed the earlier 250-line limit retrospectively under the delegated
-planning authority. The new ceiling is 319 net executable lines against
-`bf4d5c3`, excluding the separately landed baseline in PR #72. The two test
-files account for 143 and 145 lines and the workflow for 31. The extra space
-keeps the malformed digest property, missing wheels diagnostic and scoped
+The planning review reassessed the earlier 250-line limit retrospectively under
+the delegated planning authority. The new ceiling is 319 net executable lines
+against `bf4d5c3`, excluding the separately landed baseline in PR #72. The two
+test files account for 143 and 145 lines and the workflow for 31. The extra
+space keeps the malformed digest property, missing wheels diagnostic and scoped
 substitutions independently testable. The guide adds 38 lines and configuration
 shrinks by 62 net lines. All other limits stand.
 
