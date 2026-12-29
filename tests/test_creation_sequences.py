@@ -8,6 +8,7 @@ import pytest
 from hypothesis import settings, stateful
 from hypothesis import strategies as st
 
+from khufu.adapters.ledger import read_ledger
 from khufu.adapters.mutation_lock import EnvironmentLocks
 from khufu.application import creation_job as creation
 from khufu.application import jobs as history
@@ -33,6 +34,27 @@ class _Case:
     ready: bool = False
     stopped: bool = False
     pruned: bool = False
+    resumed: bool = False
+
+    @property
+    def intent(self) -> jobs.Intent:
+        """Model the reserved declaration without reading it from the store.
+
+        Returns
+        -------
+        jobs.Intent
+            The immutable step and attempt for this job and caller key.
+        """
+        step = m.Digest.of(b"environment.create" + self.job.job.value)
+        return jobs.Intent(
+            step,
+            m.Digest.of(step.value + self.work.key.value),
+            jobs.Effect.DEPLOY,
+            self.job.plan,
+            m.Digest.of(b"environment.create.kind.exit.v1"),
+            jobs.Retry.NEVER,
+            jobs.Recovery.NO_REPLAY,
+        )
 
     @property
     def sample(self) -> bootstrap.Observation:
@@ -58,6 +80,9 @@ class _Case:
             Whether this worker can still request an effect.
         """
         return not (self.cancelled or self.ready or self.stopped)
+
+
+_RESULTS = (jobs.Result.SUCCESS, jobs.Result.FAILURE)
 
 
 class CreationMachine(LedgerMachine):
@@ -172,6 +197,24 @@ class CreationMachine(LedgerMachine):
         assert result is not case.pruned, "Wrong stop receipt"
         case.stopped = True
 
+    @stateful.rule(slot=admissions, result=st.sampled_from(_RESULTS))
+    def resume(self, slot: int, result: jobs.Result) -> None:
+        """Reject matching evidence for interrupted creation, including retries."""
+        case = self.cases[slot]
+        if not (case.started and case.stopped and not case.ready):
+            return
+        intent = case.intent
+        change = jobs.Observation(
+            intent.step, intent.attempt, result, m.Digest.of(b"generic")
+        )
+        observe = mock.Mock(return_value=change)
+        state = lifecycle.resume(
+            self.store, case.job, observers=lifecycle.Observers(observe=observe)
+        )
+        observe.assert_not_called()
+        assert state is jobs.State.INDETERMINATE, "Generic settlement"
+        case.resumed = True
+
     @stateful.rule(slot=admissions)
     def prune(self, slot: int) -> None:
         """Retain interrupted intents even after a confirmed service stop."""
@@ -196,9 +239,9 @@ class CreationMachine(LedgerMachine):
             run = history.recover(self.store, job)
             assert len(run.attempts) == int(case.started), "Attempt count"
             if case.started:
-                step = m.Digest.of(b"environment.create" + job.value)
-                attempt = m.Digest.of(step.value + case.work.key.value)
-                assert run.attempts[0].intent.attempt == attempt, "Foreign intent"
+                assert run.attempts[0].intent == case.intent, "Foreign intent"
+            if case.resumed:
+                self._verify_resume(case)
             assert (run.state is jobs.State.SUCCEEDED) == case.ready, "Success"
             assert len(self.store.events(job)) == case.started + case.ready, "Events"
             assert lifecycle.unresolved(run) == (case.started and not case.ready), (
@@ -219,20 +262,68 @@ class CreationMachine(LedgerMachine):
         resource = m.Inventory(m.Digest.of(identity_codec.encode(expected)), env)
         assert self.store.owned(m.Inventory, env) == (resource,), "Lost inventory"
 
+    def _verify_resume(self, case: _Case) -> None:
+        """Verify exact committed history after any further operations."""
+        expected = (
+            jobs.State.RUNNING,
+            case.intent,
+            jobs.State.INTERRUPTED,
+            jobs.State.RECONCILING,
+            jobs.State.INDETERMINATE,
+        )
+        with read_ledger(self.directory) as reader:
+            assert reader.history(case.job.job) == expected, "Fabricated history"
+            assert len(reader.events(case.job.job)) == 1, "Extra outcome"
+        with self.store.transaction():
+            assert not self.store.creation_facts(case.job).has_readiness, (
+                "False readiness"
+            )
 
-def test_sequences() -> None:
+
+class _InterruptedMachine(CreationMachine):
+    """Include a real interrupted attempt in every generated recovery history."""
+
+    @stateful.initialize(
+        target=CreationMachine.admissions,
+        slot=st.integers(0, 3),
+        result=st.sampled_from(_RESULTS),
+        cancel_first=st.booleans(),
+    )
+    def interrupt(self, slot: int, result: jobs.Result, *, cancel_first: bool) -> int:
+        """Generate a recovery prefix before the remaining arbitrary operations.
+
+        Returns
+        -------
+        int
+            An interrupted slot available for replay, pruning or further resumes.
+        """
+        self.admit(slot)
+        self.begin(slot)
+        if cancel_first:
+            self.cancel(slot)
+        self.finalize(slot)
+        self.resume(slot, result)
+        assert self.cases[slot].resumed, "Missed interrupted intent"
+        return slot
+
+
+@pytest.mark.parametrize("machine", [CreationMachine, _InterruptedMachine])
+def test_sequences(machine: type[CreationMachine]) -> None:
     """Vary admission, replay, cancellation, completion and retention ordering."""
     stateful.run_state_machine_as_test(
-        CreationMachine,
+        machine,
         settings=settings(max_examples=30, stateful_step_count=16, deadline=None),
     )
 
 
-def test_required_paths() -> None:
+@pytest.mark.parametrize("result", _RESULTS)
+def test_required_paths(result: jobs.Result) -> None:
     """Force success, pruning and an unresolved competitor without random chance."""
     machine = CreationMachine()
     try:
-        first, rival, other = (machine.admit(i) for i in range(3))
+        first, rival, other = range(3)
+        for slot in (first, rival, other):
+            machine.admit(slot)
         machine.complete(first, stale=False)
         machine.begin(first)
         machine.begin(rival)
@@ -247,7 +338,12 @@ def test_required_paths() -> None:
         machine.cancel(other)
         machine.complete(other, stale=False)
         machine.finalize(other)
+        machine.resume(other, result)
+        assert machine.cases[other].resumed, "Missed recovery"
+        machine.verify()
         machine.prune(other)
+        machine.replay(other)
+        machine.resume(other, result)
         machine.verify()
     finally:
         machine.teardown()

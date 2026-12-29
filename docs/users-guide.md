@@ -900,6 +900,14 @@ confirmed. A definite failure can settle as `failed`. Missing evidence or an
 unavailable continuation leaves the result `indeterminate`. No unresolved
 application operation is replayed automatically.
 
+After interruption, `jobs resume` reconciles the original `environment create`
+attempt. Without verified readiness the job becomes `indeterminate`. A waiter
+returns 10. A plain `jobs get` succeeds and reports the state. A generic
+observation of success or failure cannot settle creation, even when the step
+and attempt match. Inspect the job with `khufu jobs get "$JOB" --json` and
+review the original attempt in the ledger. Do not retry creation automatically
+or assume that a similarly named cluster belongs to this job.
+
 For a legacy job without a recorded execution mode, cancellation and resume
 leave the job unchanged. A missing service cannot prove that the original
 worker stopped. Even for a completed legacy job, pruning returns `JOB_RETAINED`
