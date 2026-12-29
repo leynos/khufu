@@ -879,3 +879,30 @@ installed environment.
 ```sh
 "$r/env/bin/python" -I -m pytest --import-mode=importlib -q tests/test_plan_digest.py --tb=line
 ```
+
+### Review amendment for creation sequences
+
+Review 8179672219 identified gaps beyond the generated key checks. The lead
+accepts one additional test module and up to 310 net Python lines and 30 guide
+lines relative to `4e0edc1`. Limit the combined diff to 34 non-plan files. No
+new schema, command, application policy or dependency is authorized.
+
+- Model two environments and keys independently of the writer. Compare the
+  real SQLite ledger with the model across admission, replay, intent,
+  cancellation, completion, finalization and pruning. Preserve one attempt,
+  require success before readiness and verify retained identity and inventory
+  after pruning. Force a completed and pruned path and an unresolved path.
+- Narrow the creation reader capability used for retention. Keep the existing
+  readiness check mandatory in the prune transaction. Explain why diagnostic
+  publication surrounds the mutation scope. Document propagated storage,
+  reference and transition failures without broadening the exception contract.
+- Run 30 examples of 16 steps. Repeat with
+  `uv run --locked pytest -q tests/test_creation*.py --hypothesis-seed=890213`.
+  Remove the pending recheck and prune guard separately in private copies.
+  Require each to fail at its specific assertion. Repeat all nine gates and the
+  installed selection including digest cases. Revert the amendment as a unit if
+  it changes storage semantics.
+
+The preceding final tree was `75cda0de82b9cad8db23b9d18097244ee103eae1`. The
+corresponding local gate logs use the pattern
+`/tmp/<gate>-khufu-roadmap-2.1.2-storage-staged-76ea13de.out`.
