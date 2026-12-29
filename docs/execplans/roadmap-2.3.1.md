@@ -7,7 +7,9 @@ current.
 
 Status: IN PROGRESS. The installed supervised adapter reproduced the warm
 Episodic build, the pristine Ghillie failure and the repaired Ghillie build.
-All nine gates passed with 1,795 tests and ten snapshots. At `4214313`,
+All nine gates passed on `afc24f5` with 1,916 tests and ten snapshots. Both
+hosted workflows passed. The earlier 1,795-test runs qualified the previous
+recovery base. At `4214313`,
 [hosted lint and tests](https://github.com/leynos/khufu/actions/runs/52516621570)
 and
 [workflow validation](https://github.com/leynos/khufu/actions/runs/52516621544)
@@ -2123,3 +2125,18 @@ repeated all nine gates in order on tree
 passed 1,795 cases and ten snapshots with one worker in 193.69 seconds. The
 clean logs use `/tmp/<gate>-khufu-roadmap-2.3.1-903f7053-clean.out`. Both
 hosted checks linked above passed on `4214313`. Recheck after #82 lands.
+
+### Revision on 29 December 2026
+
+- [x] Integrate the recovery base from #82 at `d5b04eb` and preserve both
+  command builders. Type checking caught a stale capture import in the
+  installed build witness. Switch it to `tests.protocol_child.capture`.
+- [x] Run all nine gates on tree `86249e74aee653fd582b3bc8051ebcaa4e73eee2`,
+  published as `afc24f5`. All exited zero, with 1,916 tests and ten snapshots.
+  [Hosted lint and tests](https://github.com/leynos/khufu/actions/runs/52537720591)
+  and
+  [workflow validation](https://github.com/leynos/khufu/actions/runs/52537720578)
+  passed. The change adds 4,888 net Python lines against the new base.
+- [ ] Repeat consumer qualification after the predecessor lands and obtain
+  managed admission for cold builds. Earlier warm receipts retain their
+  original candidate identities. Keep 2.3.1 open.

@@ -1343,6 +1343,15 @@ part of a machine contract.
 
 ## Freezing image inputs
 
+Use `khufu.ports.images.FrozenBuild` for one frozen build. Its `plan` exposes
+the immutable declaration. Call `verify()` before entering the effect boundary.
+The `build()` method checks the inputs again, submits one local build and
+returns the verified image ID. A `BuildFailedError` means the process returned
+a definite non-zero exit. Other exceptions leave the outcome unconfirmed.
+Preserve the pending attempt for reconciliation in that case.
+`khufu.adapters.image_records` stores the receipts behind
+`khufu.ports.ledger.ImageLedger`.
+
 For a private, bounded context use the internal
 `khufu.adapters.supervised_stage.supervise` adapter when the caller must
 observe staging loss. The interpreter must have Khufu installed. For example,
