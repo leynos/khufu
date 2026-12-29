@@ -1,4 +1,9 @@
-"""Exercise the design's command inventory independently of registration."""
+"""Exercise the design's command inventory independently of registration.
+
+Compare khufu.cli.descriptors with independent effect and submission
+expectations. Exercise the generated khufu.cli.registry parser against
+published examples and malformed input without dispatching operations.
+"""
 
 import dataclasses as dc
 import typing as typ

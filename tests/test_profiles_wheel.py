@@ -1,4 +1,8 @@
-"""Install a locked wheel and exercise persistent profiles outside the checkout."""
+"""Install a locked wheel and exercise persistent profiles outside the checkout.
+
+Run profile commands from an isolated wheel installation to catch
+packaging omissions and verify the installed console contract.
+"""
 
 import asyncio
 import json

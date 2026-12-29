@@ -1061,3 +1061,19 @@ Hosted Act validation 52457918858 and lint and test run 52457918895 passed.
 Assessment 8175765742 verified the package tree against the installed witness.
 Dedicated-host process and filesystem observations are still required for
 EP-M3. No host configuration was changed.
+
+## Integrate the context and profile console changes
+
+Merged `ac1f8f1` into `4286a13` for verification. Doctor now receives the same
+explicit environment as profile and context dispatch. Retain the parent’s
+read-only inspection and missing-skill checks. Use `jobs list` to exercise the
+unavailable operation because doctor now has a handler.
+
+The focused command above initially passed 261 tests and failed three. Both
+CmdMox refusal cases needed the explicit dispatch environment and the wheel
+scenario needed the extracted `protocol_child.capture` helper. After adapting
+these callers, 264 tests and one snapshot passed, including the installed cold
+and remote checks. Ruff lint, format checks and ty passed on the four affected
+modules. The delta against `ac1f8f1` uses 2,890 net code and fixture lines
+across 27 non-plan files. Renew the full gates and host evidence before
+claiming qualification of this integration.

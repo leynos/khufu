@@ -17,6 +17,7 @@ import pytest
 from pytest_bdd import given, scenario, then, when
 
 from khufu.cli import protocol
+from tests import protocol_child
 from tests import protocol_wheel as probe
 
 if typ.TYPE_CHECKING:
@@ -33,7 +34,7 @@ async def _run(*argv: str | Path, target: Path) -> str:
         Captured standard output, including the probe completion markers.
     """
     async with asyncio.timeout(20):
-        status, out, err = await probe.capture(
+        status, out, err = await protocol_child.capture(
             *argv, env=os.environ | {"UV_PROJECT_ENVIRONMENT": str(target)}
         )
     assert status == 0, f"{argv[1]} exited with {status}"
@@ -104,7 +105,7 @@ def inspect_cold(installed: Path, tmp_path: Path) -> list[tuple[int, str, str]]:
     env = {"HOME": str(home), "PATH": str(tmp_path)}
     argv = (installed / ".venv/bin/khufu", "doctor", "--json")
     return [
-        asyncio.run(probe.capture(*argv, env=env | extra))
+        asyncio.run(protocol_child.capture(*argv, env=env | extra))
         for extra in ({}, {"CONTAINER_HOST": "ssh://private-canary"})
     ]
 

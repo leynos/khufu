@@ -1,4 +1,11 @@
-"""Typed expectations for published command examples."""
+"""Typed expectations for published command examples.
+
+The example helper tokenizes an argument string and stores its independent
+expected bindings in an Example. The khufu.cli.descriptors catalogue uses
+aligned to check pair counts before registration. The generated registry
+uses matches to compare parsed values and types with those bindings.
+SMOKE_PLANS supplies the two consumer examples for plan creation.
+"""
 
 import dataclasses as dc
 import shlex
@@ -21,6 +28,11 @@ def example(arguments: str, **values: str | int | bool) -> Example:
     -------
     Example
         Immutable argument and binding records.
+
+    Raises (from shlex.split)
+    ------
+    ValueError
+        Quotation or escaping is incomplete in the catalogue text.
     """
     return Example(tuple(shlex.split(arguments)), tuple(values.items()))
 
@@ -47,3 +59,19 @@ def aligned(argv: tuple[tuple[str, ...], ...], bindings: tuple[Bindings, ...]) -
         True for one or more matching pairs.
     """
     return bool(argv) and len(argv) == len(bindings)
+
+
+SMOKE_PLANS = (
+    example(
+        "--app ghillie --suite smoke --json",
+        app="ghillie",
+        suite="smoke",
+        json=True,
+    ),
+    example(
+        "--app episodic --suite smoke --json",
+        app="episodic",
+        suite="smoke",
+        json=True,
+    ),
+)

@@ -1,8 +1,11 @@
 """Generate a Cyclopts parser without invoking application operations.
 
-Build leaf signatures from descriptors.COMMANDS so help and argument
-binding share one inventory. The CLI protocol consumes the resulting
-Request and owns output routing and shell status.
+The build_app factory calls validate from khufu.cli.descriptors on COMMANDS
+or a supplied tuple of Command descriptors before allocating a Cyclopts app.
+Each Parameter contributes one binding. The parse_request adapter returns a
+Request. The matches helper in khufu.cli.examples checks parsed values against
+the independent expectations in the catalogue.
+The CLI protocol owns output routing and shell status.
 """
 
 import dataclasses as dc
@@ -92,6 +95,25 @@ def _leaf(item: Command) -> cabc.Callable[..., Request]:
 
     construct.__dict__["__signature__"] = signature
     return construct
+
+
+def valid_help_arguments(item: Command, arguments: tuple[str, ...]) -> bool:
+    """Check supplied tokens without requiring every operation input.
+
+    Returns
+    -------
+    bool
+        For plan create, --app ghillie suffices but a bare --app does not.
+    """
+    # Preserve the generated converters and choices even for partial examples.
+    leaf = _leaf(dc.replace(item, required=frozenset()))
+    parser = cyclopts.App(help_flags=(), version_flags=())
+    parser.default(leaf)
+    try:
+        parser.parse_args(arguments, print_error=False, exit_on_error=False)
+    except cyclopts.CycloptsError:
+        return False
+    return True
 
 
 def _preflight(items: tuple[Command, ...]) -> None:
