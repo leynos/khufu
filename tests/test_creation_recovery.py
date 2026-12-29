@@ -158,10 +158,21 @@ def _worker(path: Path, boundary: str) -> None:
         "nonzero",
     ],
 )
-def test_worker_loss(tmp_path: Path, boundary: str) -> None:
-    """A missing response never authorizes another child or a ready cluster."""
-    status = asyncio.run(_launch(tmp_path, boundary))
-    assert status == _LOST, "Did not reach loss boundary"
+@pytest.mark.parametrize("termination", ["process", "exception"])
+def test_worker_loss(tmp_path: Path, boundary: str, termination: str) -> None:
+    """Explicit transaction rollback and abrupt process loss must agree."""
+    if termination == "process":
+        status = asyncio.run(_launch(tmp_path, boundary))
+        assert status == _LOST, "Did not reach loss boundary"
+    else:
+        interruption = InterruptedError("controlled worker interruption")
+        with (
+            mock.patch(f"{__name__}._lose", side_effect=interruption) as interrupt,
+            pytest.raises(InterruptedError) as caught,
+        ):
+            _worker(tmp_path, boundary)
+        assert caught.value is interruption, "Unrelated interruption"
+        interrupt.assert_called_once()
     request = creation.request(_request(), _KEY)
     manager = Manager(request.plan.environment, 1000)
     with ledger(tmp_path) as store:
@@ -269,6 +280,38 @@ def test_worker_guard(tmp_path: Path, fault: str) -> None:
         else:
             child.assert_not_awaited()
             assert not run.attempts, "Reserved foreign work"
+
+
+def test_cancel_after_dispatch(tmp_path: Path) -> None:
+    """An independently committed cancellation invalidates even a zero reply."""
+    with ledger(tmp_path) as store:
+        owner = _claim(store, "running")
+        work = creation.Work(_request(), _KEY, owner)
+        job = owner.attempt.job
+
+        async def cancel(*_args: object) -> int:
+            """Cancel the active worker after observing the committed intent.
+
+            Returns
+            -------
+            int
+                A zero status that must not be recorded as confirmation.
+            """
+            with ledger(tmp_path) as observer, observer.transaction():
+                (pending,) = recover(observer, job).attempts
+                assert pending.outcome is None, "Premature reply"
+                await asyncio.to_thread(_effect, tmp_path)
+                observer.request_cancel(job)
+            return 0
+
+        with pytest.raises(jobs.TransitionError):
+            asyncio.run(
+                creation.execute(store, EnvironmentLocks(tmp_path), work, cancel)
+            )
+        (attempt,) = recover(store, job).attempts
+        assert attempt.outcome is None, "Recorded a cancelled reply"
+        assert store.cancelling(job), "Lost independent cancellation"
+        assert (tmp_path / "counter").read_bytes() == b"x", "Missed effect"
 
 
 if __name__ == "__main__":

@@ -1018,3 +1018,46 @@ state to downgrade.
 ```sh
 .venv/bin/python -m pytest -q tests/test_identity_codec.py tests/test_bootstrap.py
 ```
+
+### EP-M2b1 implementation evidence
+
+The initial focused run failed during collection because the codec was absent.
+On `1c8acf2`, the new `khufu.domain.identity_codec` explicitly lists the public
+fields. A bounded structural check ignores quoted configuration and limits
+containers before JSON parsing. Comparing the complete re-encoding checks the
+derived fingerprint, mandatory version and canonical bytes together. The
+focused command above passed 94 cases including the stable wire digest,
+generated valid identities, malformed scalars and rejected text canaries.
+
+CodeGraph confirmed that the joined candidate contains `confirm_agreement` but
+lacks the downstream `recheck` function. The checked-in differential test
+therefore compares independent valid replacements through the bootstrap
+contract. A separate isolated copy of the staged source replaced only
+`khufu/domain/bootstrap.py` with its exact PR 81 version from
+`be4f5590d94deab3c399f24ed3650a7b8e485b18`. Seven additional parameter cases
+called `recheck` on the decoded original, requiring acceptance of the original
+observation and refusal of each changed observation. All 101 cases passed.
+Individually omitting container ID, marker CA or marker UID from the encoder in
+that copy failed all 14 differential cases per mutation. The overlay checks
+compatibility only. It establishes no authenticated origin or runtime adoption.
+
+### EP-M2a worker coverage follow-up
+
+Hosted coverage of 96.89% missed the 96.99% threshold. Keep the eight real
+worker losses and add an independent exception path at the same boundaries to
+compare explicit rollback with abrupt termination. A cancellation committed
+through another ledger connection after the effect must invalidate even a zero
+reply while retaining the original intent. The lead authorized this separate
+test increment alongside the codec. The codec and its tests use two files and
+425 lines. Worker tests add 43 net lines. The cumulative delta against
+`e0aee15` is 22 non-plan files and 2,877 net Python lines, within the original
+total ceiling.
+
+The following focused check passed 116 cases with one coverage module rewrite
+warning. Overall coverage awaits the full suite.
+
+```sh
+uv run --locked --with slipcover==1.1.0 python -m slipcover --branch --xml \
+  --out build/check80b.xml -m pytest -n 1 tests/test_creation_recovery.py \
+  tests/test_identity_codec.py tests/test_bootstrap.py --tb=short -q
+```
