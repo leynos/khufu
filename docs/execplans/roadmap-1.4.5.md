@@ -905,3 +905,22 @@ The repaired test at `1275e7a` passed all nine gates with 970 tests, both
 hosted workflows and CodeScene. The earlier focused run covered 58 profile
 cases. The missing open flag was detected only by the revised control. Repeat
 qualification after the open predecessors land.
+
+### Review 5082517535. Durable first publication
+
+At `ab5317d`, a snapshot can outlive the only reference to its containing
+directory. Before the snapshot is published, sync the pinned parents of the
+configuration path and private directory on initialization. A retry or a
+competing initializer can see a directory before the creator has synced its
+parent. Cover existing entries too, without adding any effect to reads. Keep
+the lock, replacement, final directory sync and no-follow checks intact.
+
+Allow 2,690 net Python lines against `90e6b98` for the traversal and failure
+tests. Retain the other limits. Run
+`uv run --locked pytest -q tests/test_profile_durability.py` before and after.
+Use real nested paths and record descriptor identities. Fail individual parent
+syncs, require no success or published snapshot, retry on the existing path and
+prove persistence by reopening. Remove parent sync in an export to prove the
+controls fail. Exercise reads and replacement independently. Repeat the nine
+gates above and hosted checks. On failure retain existing data, report storage
+failure and withhold the repair. No power-loss simulation is claimed.
