@@ -74,7 +74,7 @@ Its outcome seeds the platform lock and the golden-path assertions, so later
 extraction can be judged by parity rather than memory. See khufu-design.md §3,
 §7.1, and §16.
 
-- [ ] 1.2.1. Capture Episodic's working local validation path as a baseline
+- [x] 1.2.1. Capture Episodic's working local validation path as a baseline
   record under `tests/fixtures/baseline/episodic/`.
   - Requires 1.1.2.
   - Record host prerequisites, tool, image, and chart versions, the kind
@@ -85,6 +85,10 @@ extraction can be judged by parity rather than memory. See khufu-design.md §3,
   - Success: the record lists every command and version needed to reproduce
     the demonstrated run, and each divergence from the inspected source is
     annotated.
+  - Live replay is manual. The
+    [run record](../tests/fixtures/baseline/episodic/preview.toml)
+    identifies the owned, deleted cluster `khufu-dasc6r6c`. Ordinary tests
+    verify that record without provisioning a cluster.
 - [ ] 1.2.2. Capture Corbusier's operator-hosting model as a baseline record
   under `tests/fixtures/baseline/corbusier/`.
   - Requires 1.1.2.
@@ -199,7 +203,7 @@ This step answers whether application contracts can express each consumer's
 needs while rejecting infrastructure selection. Its outcome is the schema set
 that discovery and planning consume. See khufu-design.md §6 and §13.1.
 
-- [x] 1.5.1. Implement the `.khufu.toml` application contract schema and
+- [ ] 1.5.1. Implement the `.khufu.toml` application contract schema and
   read-only discovery.
   - Requires 1.4.2.
   - Reject unknown fields and versions with JSON Pointer locations and the
@@ -282,7 +286,7 @@ This step answers whether submission, supervision, and reconciliation are safe
 enough to own multi-minute cluster work. Its outcome lets every later mutation
 run as a job. See khufu-design.md §11.
 
-- [x] 2.2.1. Implement the SQLite ledger under `$XDG_STATE_HOME/khufu`.
+- [ ] 2.2.1. Implement the SQLite ledger under `$XDG_STATE_HOME/khufu`.
   - Requires 1.5.1.
   - Use transactions, foreign keys, and WAL; store environments, plans, jobs,
     steps, inventories, idempotency keys, events, and artefact references.
