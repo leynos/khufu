@@ -11,6 +11,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from khufu.adapters.image_declaration import argument_digest, local_tag
 from khufu.domain import image_identity as im
 from khufu.domain.image_export import Export, Manifest, select_platform_manifest
 from khufu.domain.image_nodes import Inventory, Node
@@ -22,7 +23,10 @@ _PLATFORM = "linux/amd64"
 _CONFIG = "sha256:" + "a" * 64
 _MANIFEST = "sha256:" + "b" * 64
 _OTHER = "sha256:" + "c" * 64
-_PLAN = ImagePlan("1" * 64, "2" * 32, Inputs(_PLATFORM, "Dockerfile"))
+_INPUTS = Inputs(_PLATFORM, "Dockerfile")
+_PLAN = ImagePlan(
+    "1" * 64, "2" * 32, _INPUTS, local_tag("2" * 32), argument_digest(_INPUTS)
+)
 _BUILD = dc.replace(
     ImageReceipt.reserve(_PLAN), phase=Phase.SUCCEEDED, identity=_CONFIG
 )

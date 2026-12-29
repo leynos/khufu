@@ -102,17 +102,8 @@ class ImagePlan:
     fingerprint: str
     nonce: str
     parameters: Inputs
-
-    @property
-    def name(self) -> str:
-        """Generate a qualified local image name.
-
-        Returns
-        -------
-        str
-            A unique local registry tag.
-        """
-        return f"localhost/khufu/build:{self.nonce}"
+    name: str
+    argument_digest: Digest
 
     @property
     def attempt(self) -> Digest:

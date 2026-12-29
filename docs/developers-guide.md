@@ -1021,9 +1021,13 @@ exception names it as a literal parent. For example, after `cache/`,
 `!cache/keep.txt` and `!./cache/keep.txt` restore the file and its parent.
 Normalize dot segments before deciding to descend. The pattern `!**/keep.txt`
 alone does not reopen `cache/`. Backslash escapes and parent traversal are
-unsupported. Nested ignore files are ordinary inputs. Explicitly exclude `.git`
-and nested caches when appropriate. Keep the recipe and effective rules in the
-permitted set. The stage must reproduce both.
+unsupported. Reject bracket classes starting with `!` or `^` because Buildah
+and Python disagree on class negation. Nested ignore files are ordinary inputs.
+Explicitly exclude `.git` and nested caches when appropriate. Always stage the
+recipe, effective ignore file and their ancestors, even beneath excluded paths.
+Keep the rules unchanged for the builder to apply to `COPY` and `ADD`. Finish
+writing the private copy before hashing it. Verify the source against that
+fingerprint before handing the reservation to the worker.
 
 Use `khufu.application.images.ImageWorker(owner, locks, timeout)` to bind the
 claimed worker, the ledger directory's `EnvironmentLocks` and the lock wait in
@@ -1051,8 +1055,12 @@ Reuse `khufu.adapters.image_ignore` for rule selection and
 `khufu.adapters.image_snapshot` for source and stage traversal.
 `khufu.adapters.frozen` owns the private reservation. The Podman catalogue in
 `khufu.adapters.commands.images` compares the ID file with a separate lookup.
-Only the runtime adapter allocates random reservation IDs. Keep deterministic
-test controls at the command boundary.
+The runtime adapter allocates random reservation IDs. Tests can pass an
+`allocate` callable returning a UUID to reproduce collisions. Command builders
+validate inputs without reading host state. The adapter checks local rootless
+execution immediately before each command. A build returns a verified ID or
+raises `BuildFailedError` on definite process failure. Other exceptions leave
+the outcome unconfirmed. Keep deterministic controls at these boundaries.
 
 ### Recovering image builds
 
@@ -1063,10 +1071,18 @@ methods on the existing transactional ledger. Use it with the step writer so
 the history and receipt change together. Pruning a completed, finalized job
 removes its receipts with its steps and preserves the retention marker. A
 missing receipt for an older job cannot rule out a previous build. Read
-`store.image_receipt(job, step, attempt)` to check the tag, nonce, fingerprint,
-recipe, platform, argument digest and outcome. Keep the public `Inputs` in the
-reviewed build plan. Use `receipt.matches_arguments(inputs)` to compare the
-complete sorted argument pairs on reopening. Compare the platform, recipe and
+`reader.image_receipt(job, step, attempt)` inside `read_ledger(directory)` to
+check the tag, nonce, fingerprint, recipe, platform, argument digest and
+outcome without writer access. A SQLite savepoint keeps the declaration and
+history on one snapshot. The next independent query sees subsequent commits.
+The same query inside a transaction preserves its caller's snapshot.
+
+Keep the public `Inputs` in the reviewed build plan. Compare
+`receipt.arguments` with `argument_digest(inputs)` from
+`khufu.adapters.image_declaration`. This adapter owns the sorted argument
+encoding and local tag format. The domain owns the allowed transitions through
+`ImageReceipt.advance` and `follows`. The writer checks the persisted
+predecessor inside the transaction. Compare the platform, recipe and
 fingerprint separately. The ledger cannot reconstruct argument values. Match
 the private reservation by nonce and fingerprint. The writer commits `reserved`
 with intent and records `dispatching` before the command. That phase cannot
@@ -1139,6 +1155,13 @@ archive paths. The index need not provide platform metadata. Whole-archive
 hashes apply to that export only. Independent exports of the same image can
 have different tar bytes.
 
+Before import, compare every manifest layer with the corresponding ordered
+`rootfs.diff_ids` entry in the verified config. Require the same number of
+entries. The digest of a plain tar blob is its DiffID. For gzip, stream the
+decompressed bytes through SHA-256. Reject unknown encodings and malformed
+streams. Rewriting the manifest to match a substituted blob cannot change the
+filesystem declared by the built config.
+
 `archive.load(export, cluster, node)` measures the file again before targeting
 one named node through kind with the Podman provider. A true result means only
 that kind exited successfully. Require the independent inventory and Pod checks
@@ -1178,10 +1201,24 @@ passes each values filename as a single CSV field because Helm splits
 `--values` even within one argument. An owner-only temporary document contains
 the projected overrides and is removed when the command scope exits.
 
-The 30-second `helm template --dry-run=client` probe returns only the digest of
-non-empty manifest text. It cannot verify a target, authorize a mutation, or
-prove readiness. Keep child output private. Acquire the actual worker lock and
-repeat authenticated observations before any future install or upgrade.
+Supply an independent `Projection` for the expected runtime variable. Its key
+identifies a required direct Secret field. A missing key selects one unprefixed
+whole-Secret import with no explicit variable shadow. Use `DATABASE_URL` and
+`database-url` for the direct Episodic preview, and `GHILLIE_DATABASE_URL` with
+no key for the Ghillie preview. Whole-Secret projection cannot attest to the
+contents of the Secret.
+
+The 30-second `helm template --dry-run=client` probe returns only a digest. The
+manifest adapter uses the locked PyYAML 6.0.3 safe loader at runtime. Before
+construction it rejects aliases, explicit tags, duplicate mapping keys, nesting
+above 64 levels, over 50,000 parser events and renders above 2 MiB. These
+limits apply after capturing Helm output. This extraction requires a single
+application Deployment with one container, the imported image name, `Never`
+pull policy and the exact projection.
+
+A successful preview cannot verify a target, authorize a mutation, or prove
+readiness. Keep child output private. Acquire the actual worker lock and repeat
+authenticated observations before any future install or upgrade.
 
 ## Removing the Episodic extraction fixture in 3.3.2
 

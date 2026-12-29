@@ -499,3 +499,25 @@ expected text. The separate `9692aaa32c73a0974ddef17e5ec81743c1496816`
 candidate cast the field to text and reached `20261123_000019` twice. This does
 not satisfy the original-chain requirement. The live authenticated driver, real
 operation and teardown remain open. No cluster was contacted.
+
+### Refresh against PR #85 at `2b1594d`
+
+Tree `1337883` passed 1,401 tests and eight snapshots before this merge
+(`/tmp/test-khufu-roadmap-2.3.4-staged-1337883.out`). Integrating
+`2b1594d034bce2dada9bca3ef6852a518f906207` into `e8df8cc3` retained the
+semantic chart preview and the partial startup recovery instructions. The
+resulting tree before this evidence update was
+`0962db79d601257b3feee4ec9bcc0d8146a1fd81`.
+
+Repeat the preceding focused command with `tests/test_helm_deployment.py`
+appended. All 70 checks passed against a fresh Git archive of Episodic
+`93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c` (`/tmp/j87-source2b-final.log`). The
+offline wheel had SHA-256
+`5aaace1fc96210f2b5e1d3d78203ecef122325bf365d8e0800b88e8b6bba8874`. Installed
+into an empty target, its registry parsed the Episodic smoke plan and rejected
+`--postgres-fixture`. The wheel excluded the private helpers and fixture entry
+points.
+
+PR #85 acceptance, a working migration chain on the selected consumer, live
+authenticated startup, the application operation and verified teardown remain
+outstanding. The fixture stays private until removal after CNPG parity.

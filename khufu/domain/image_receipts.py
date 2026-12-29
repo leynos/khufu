@@ -2,7 +2,6 @@
 
 import dataclasses as dc
 import enum
-import json
 import re
 
 from khufu.domain import jobs
@@ -52,18 +51,8 @@ class ImageReceipt:
             plan.name,
             inputs.platform,
             inputs.recipe,
-            _argument_digest(inputs),
+            plan.argument_digest,
         )
-
-    def matches_arguments(self, inputs: Inputs) -> bool:
-        """Compare a reviewed public argument set without storing the values.
-
-        Returns
-        -------
-        bool
-            True if the names and values match, regardless of declaration order.
-        """
-        return self.arguments == _argument_digest(inputs)
 
     def __post_init__(self) -> None:
         """Reject invalid declarations and inconsistent terminal results.
@@ -73,14 +62,12 @@ class ImageReceipt:
         LedgerError
             For an invalid reservation or ambiguous identity.
         """
-        plan = ImagePlan(
-            self.fingerprint, self.nonce, Inputs(self.platform, self.recipe)
-        )
-        object.__setattr__(self, "attempt", plan.attempt)
+        Inputs(self.platform, self.recipe)
+        object.__setattr__(self, "attempt", Digest.of(self.name.encode()))
         valid = (
             re.fullmatch(r"[a-f0-9]{64}", self.fingerprint),
             re.fullmatch(r"[a-f0-9]{32}", self.nonce),
-            self.name == plan.name,
+            bool(self.name),
             isinstance(self.phase, Phase),
             isinstance(self.arguments, Digest),
             self._valid_exit_code(),
@@ -117,6 +104,42 @@ class ImageReceipt:
             return bool(re.fullmatch(r"sha256:[a-f0-9]{64}", self.identity or ""))
         return self.identity is None
 
+    def advance(
+        self, phase: Phase, *, identity: str | None = None, exit_code: int | None = None
+    ) -> ImageReceipt:
+        """Advance a declaration, for example receipt.advance(Phase.DISPATCHING).
+
+        Returns
+        -------
+        ImageReceipt
+            The next state with the immutable plan fields preserved.
+
+        Raises
+        ------
+        LedgerError
+            For an invalid transition or inconsistent evidence.
+        """
+        updated = dc.replace(self, phase=phase, identity=identity, exit_code=exit_code)
+        if not updated.follows(self):
+            message = "illegal image transition"
+            raise LedgerError(message)
+        return updated
+
+    def follows(self, prior: ImageReceipt | None) -> bool:
+        """Check the persisted declaration and its allowed phase transition.
+
+        Returns
+        -------
+        bool
+            True only for dispatch after reservation or a result after dispatch.
+        """
+        if self.phase is Phase.RESERVED:
+            return False
+        expected = (
+            Phase.RESERVED if self.phase is Phase.DISPATCHING else Phase.DISPATCHING
+        )
+        return prior == dc.replace(self, phase=expected, identity=None, exit_code=None)
+
     def intent(self, step: Digest) -> jobs.Intent:
         """Bind the plan to its declared step, for example receipt.intent(step).
 
@@ -148,15 +171,3 @@ class ImageReceipt:
         result = jobs.Result.SUCCESS if self.identity else jobs.Result.FAILURE
         evidence = Digest.of((self.identity or "failed").encode())
         return jobs.Observation(step, self.attempt, result, evidence)
-
-
-def _argument_digest(inputs: Inputs) -> Digest:
-    """Bind the public build options to their canonical representation.
-
-    Returns
-    -------
-    Digest
-        Hash of sorted pairs, for example an empty list for no arguments.
-    """
-    options = json.dumps(sorted(inputs.arguments), separators=(",", ":"))
-    return Digest.of(options.encode())

@@ -148,7 +148,10 @@ scope.
       retention, and requalify the wheel against Ghillie `fcd348b`.
 - [x] Record all nine gate results and separate coverage on `da0e6687`.
 - [x] Reconcile the schema verifier on `1722f32` and add failure controls.
-- [ ] Repeat full gates, project coverage and hosted review on this merge.
+- [x] Repeat full gates, project coverage and hosted review on `46b9e81`.
+- [x] Repair the receipt and builder findings in assessment 8127784989.
+- [x] Repeat installed consumer and builder evidence after these repairs.
+- [ ] Repeat full gates, coverage and hosted review on the repaired tree.
 
 ## Surprises & discoveries
 
@@ -1111,3 +1114,99 @@ these results under `localhost/khufu/build:`.
 
 Verified removal of the container and absence of all three tags. These checks
 establish neither cold build reproducibility nor application parity.
+
+### Assessment 8127784989 and the pre-merge checks
+
+Head `46b9e81d077f087caf311815fa101361b8286e8a` has the exact tree
+`da56d8c0656373bebd6b9c2145e3e5f4b38ed220`. All nine local gates passed with
+1,259 tests and eight snapshots. The separate SlipCover run passed the same
+suite and covered 13,532 of 13,933 project lines.
+[CI](https://github.com/leynos/khufu/actions/runs/52154044185) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52154044117)
+succeeded. Those results precede this repair. The lead approved 2,720 net
+Python lines for the additional controls. The comparison with `1722f32` uses
+2,676.
+
+The new post-command control changes only the source and simulates exit zero.
+Removing the second verification from a private checkout made the test fail
+with a missing `StaleBuildError`. The unmodified guard rejected the result
+before identity inspection. The stage change times stayed identical.
+
+The build port now returns a verified ID. Only `BuildFailedError` indicates a
+definite failure. Invalid responses keep the dispatch unconfirmed. The adapter
+checks the local environment and effective UID before running either command.
+The builders operate on explicit inputs. Allocation accepts an injectable UUID
+source. Reusing an allocated nonce cannot overwrite the first stage. Copying
+finishes before fingerprinting.
+
+The image declaration adapter owns the qualified tag and canonical argument
+encoding. It retains version 6 bytes. Replace the earlier `matches_arguments`
+call with `receipt.arguments == argument_digest(inputs)`. The domain owns phase
+transitions. The writer compares the prior declaration in the same transaction
+as the matching event. The read-only ledger exposes the same receipt query
+without write access or migration. A competing writer committed a failure after
+the observer fetched the dispatch row. Before the savepoint, verification
+incorrectly rejected the newer history. Now the first read returns the dispatch
+and the second returns failure and exit 125.
+
+Use the typed step events and receipt for operational diagnosis. Never log raw
+options or process output. The private logging adapter from PR 63 is absent
+from this base. No logging facade, metrics backend or tracing dependency was
+introduced. Private runtime diagnostics remain an integration dependency. The
+witness invokes the worker service directly. Public run coordination and
+archive import remain downstream.
+
+### Installed probes after the receipt and staging repairs
+
+The preceding offline wheel commands produced SHA-256
+`fde9d0f015db5f5e6fbe61117f6b61a290f3dff732067a92b6e974d8c39757a6` from package
+tree `d911d80bb357127413f0c1ccf9cdd09ca9f28e19`. All 72 package files matched
+on CPython 3.14.7. The source lock, four local base digests, consumer revisions
+and fingerprints matched the preceding probes. The isolated version 5 upgrade
+retained the worker, cancellation and step with no invented receipt or foreign
+key failure.
+
+The first Episodic probe used the retired argument comparison API. It failed
+after the build. Verified the ID against its private file, removed that tag and
+stage and repeated the three probes with the corrected comparison and
+`read_ledger`. Each probe checked a changed argument set as a negative control.
+The following tags use the prefix `localhost/khufu/build:`.
+
+- Episodic `ba455a468053442d81090bb68e71d191` reproduced image
+  `sha256:5f07476edf87cc59d68c461389ff03194e3bbea0f09d1205e95dfa4312deef83` and
+  manifest
+  `sha256:da05fb7c6ffc5bb89c903b3a5ba81a8c935b0d11cdc2a71d101f8c227a3fea37`.
+- Pristine Ghillie `b3dbb6983e604b9da7e9591ae2f3c006` returned Podman exit
+  1 and harness exit 7 without an image ID.
+- Ghillie `fcd348b` tag `2328ebe23e7249819f69ceba6d22171b` built warm as
+  `sha256:b96e720bb8642b489fbaf3798a4c0413a9ddfb45fd925ef057085daec8446357`
+  with manifest
+  `sha256:87e3c9c6a64c8c022c5b698801b53aae6ff3dbe236f3329ffbb6969792d393ad`.
+  The isolated health probe returned HTTP 200 as UID 1000. The runtime retained
+  the native module without compiler tools. The missing `asyncpg` driver still
+  prevents claiming database parity.
+
+Verified removal of the container, owned tags and stages. No cold build,
+cluster import, release or application parity is claimed.
+
+For the builder comparison, use a scratch recipe containing `FROM scratch` and
+`COPY . /`. Create empty files `src/!x`, `src/apple` and `src/banana`. Exclude
+`Dockerfile` and `.containerignore` in the latter file. Append `src/[!a]*`. Run
+the following with fresh names and a private directory.
+
+```sh
+podman --remote=false build --pull=never --network=none --no-cache --layers=false \
+    -f "$context/Dockerfile" --iidfile "$d/iid" -t "$tag" "$context"
+cid=$(podman --remote=false create --network=none --pull=never "$tag" /unused)
+podman --remote=false export "$cid" | tar -tf - | grep -E 'src/|Dockerfile|containerignore'
+```
+
+Podman 5.8.2 with Buildah 1.43.1 copied only `src/banana` under `src/`. The
+installed wheel refused the ambiguous class. Replacing the final pattern with
+`src/apple` produced identical direct and staged listings containing `src/!x`
+and `src/banana`. Neither control file was copied into either image. Removed
+each created container and checked the ID against its private file before
+removing each owned tag without pruning. Removed the fixture.
+
+The focused suite passed 243 tests. Ruff, ty, Pylint, DF12, Nose and the
+CodeScene delta passed. Full gates and hosted acceptance remain pending.
