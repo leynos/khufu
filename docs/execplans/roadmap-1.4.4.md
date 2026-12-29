@@ -1,10 +1,10 @@
 # 1.4.4. Expose command metadata and the installed workflow skill
 
-Status: PR #67 head `fe3212a8ad983fe705a30fd0c7796dd34e392054` is open as a
-draft on `roadmap-1.4.3`. Its current required hosted checks pass on a
-synthetic merge, not on the standalone head. All nine local gates also passed
-on the exact current source tree. PR #65 remains open; final integration and
-review remain.
+Status: PR #67 head `502f750f1c26c1db5ef2f3422e460f42b2845038` is open on
+`roadmap-1.4.3`. The nine local gates passed on predecessor head `fe3212a`; the
+new documentation changes still need documentation gates. Hosted checks on the
+synthetic merge passed. PR #65 remains open; final integration and review
+remain.
 
 ## Purpose
 
@@ -854,9 +854,13 @@ both views. Hostile selector combinations are covered in console tests. The
 installed executable probe checks an unknown selector; the malformed-option
 probe is a protocol fixture, not an installed executable test.
 
-The nine local gates passed against the current candidate tree
-`b32f6bf118a4e7a4c4f499bac7263363b202c991`, which exactly matches `HEAD^{tree}`
-in this worktree. The pytest gate command was
+The nine local gates passed against commit
+`fe3212a8ad983fe705a30fd0c7796dd34e392054`, whose complete tree is
+`b32f6bf118a4e7a4c4f499bac7263363b202c991`. PR head
+`502f750f1c26c1db5ef2f3422e460f42b2845038` is a later documentation-only commit
+that changes this ExecPlan; the review reports a distinct complete tree with
+prefix `54ebfb4`. Its runtime, tests, and package trees match `fe3212a`, but
+the complete trees do not. The pytest gate command was
 
 ```sh
 PYO3_USE_ABI3_FORWARD_COMPATIBILITY=1 python3 scripts/uv_gate.py run -- pytest -v -n 1
@@ -866,14 +870,14 @@ It passed 634 tests and six snapshots in 63.93 seconds. The nine logs are
 `/tmp/<gate>-khufu-pr76-roadmap-1.4.4-b32f6bf.out` for `fmt`, `check-fmt`,
 `typecheck`, `lint`, `test`, `test-workflow-contracts`, `audit`,
 `markdownlint`, and `nixie`. All nine completed successfully; the audit found
-no known vulnerabilities. The latest hosted PR checks, read on 2026-12-29, are
-[CI](https://github.com/leynos/khufu/actions/runs/52155978523) and
-[Act Validation](https://github.com/leynos/khufu/actions/runs/52155978535),
-both successful. Their jobs tested synthetic merge `6166ab1` of the assessed
-head into `c29894f`, not the standalone candidate against its requested base.
-CI reported 789 tests, six snapshots, and 97.73% coverage. This hosted result
-is not a substitute for the local full-gate run or final integrated
-qualification.
+no known vulnerabilities. Hosted checks on the later PR head
+`502f750f1c26c1db5ef2f3422e460f42b2845038` were also successful:
+[CI](https://github.com/leynos/khufu/actions/runs/52449624280) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52449624199).
+Both tested synthetic merge `a49e0ea` of that head into `c29894f`; CI reported
+789 tests, six snapshots, and 97.73% coverage. The checks do not qualify the
+standalone head against the requested base, and the previous local Markdown
+checks do not cover the new design-document edits in this revision.
 
 The assessment did not run repository code, rebuild a wheel, reproduce local
 gates, or verify its digest. The installed exact-byte probe used the installed
@@ -894,3 +898,24 @@ Revision note: this addendum records assessment `khufu-67-fe3212a-m1`,
 exact-tree local gates, hosted synthetic-merge checks, and assessment limits.
 The remaining work is integrated qualification after #65 lands and a refreshed
 review of the outstanding warnings.
+
+### Developer-documentation warning on PR head 502f750
+
+The Developer Documentation pre-merge warning on head
+`502f750f1c26c1db5ef2f3422e460f42b2845038` identified missing module roles in
+§5.2, missing public-ID and cursor contracts in §10.5, the skill filesystem
+error distinction, and the private diagnostic observer deferral. It also
+reported that the record had incorrectly equated the prior gated tree with the
+complete PR head. This update adds those design details and distinguishes the
+exact gated commit `fe3212a` and tree
+`b32f6bf118a4e7a4c4f499bac7263363b202c991` from the ExecPlan-only follow-up
+`502f750`, whose complete tree is reported with prefix `54ebfb4`. The runtime,
+test, and package trees are unchanged between those commits; the complete trees
+differ. No ADR was changed. The new design edits still require
+documentation-gate verification.
+
+Revision note: this addendum records the latest Developer Documentation
+warning, the correction to exact-tree evidence, and the design changes made in
+response. The remaining work is documentation-gate validation, integrated
+qualification after #65 lands, and a refreshed review of the remaining
+pre-merge warnings.
