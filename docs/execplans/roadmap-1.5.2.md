@@ -688,3 +688,20 @@ All nine gates passed, including 899 tests. The published tree is
 [CI](https://github.com/leynos/khufu/actions/runs/52520518174) and
 [Act Validation](https://github.com/leynos/khufu/actions/runs/52520518220)
 passed at `e7873fa`. Earlier installed evidence remains scoped to its wheel.
+
+### Repeat installed discovery on the integrated branch
+
+At `3db4dd980748aa85f6565433e804e45721eceb99`, repeat the isolated procedure
+above with CPython 3.14.7. The SHA-256 digests were:
+
+- Wheel `89394eb053090a90d7ef4a523db4a6a18ca82b51f59edf039225b4718dc64fc1`.
+- Requirements
+  `1fd79c6d002f1d4f66b9c9661b9d5732b30c4369f75ebf8212d018c852df9a4a`.
+- Unchanged source lock
+  `114d7710bec977a60dd1a437c1274d160e7e9858c437bf3f607a7bec45d7113e`.
+
+Episodic `93d0a3b` and Ghillie `bbdfa61` passed ordered discovery. Mutating
+each digest independently raised `TOOLCHAIN_PIN_MISMATCH` at the matching
+`/toolchain/wheel_sha256` or `/toolchain/release_lock_sha256` pointer.
+Restoring the selection recovered both contracts. The private exports and
+installations were removed. Repeat this check after #66 lands.
