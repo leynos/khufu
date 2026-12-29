@@ -768,3 +768,25 @@ and both snapshots. Ruff formatting, Ruff checks, ty and
 `cs delta --staged --error-on-warnings` passed. Direct `cs review` scored both
 ledger modules 10.0 without findings. The earlier full gates and combined wheel
 predate this refactor.
+
+### Repeat after the ledger refactor
+
+Revision `4862e97` passed the nine local gates with 1,003 tests and hosted runs
+52453919109 and 52453919097. The temporary creation base combined doctor
+`4286a13` with job controls `ed3f6fa`, which includes this refactor. The
+installed probe used tree `2556782d01dc5800b79b493653066d4a5603dbc5`. Tree
+`81fe2953` changed only a console test afterwards. Build from the staged files
+with `uv lock --check` and `uv build --wheel`. The wheel SHA-256 was
+`b63ee6709ed28073e96e7d74235cd34e3f526847056d245811b029f5b4d95711`. All 78
+installed modules matched. A separate locked environment passed 83 focused
+cases and one snapshot using that wheel outside the checkout.
+
+The test service remained active after its observer received SIGTERM. Stopping
+the service returned zero. The service and timer were collected. Missing or
+foreign receipts and conflicting manager identities were refused. Lingering
+remained enabled. The missing and inaccessible marker controls used isolated
+paths. Doctor returned exit 3 with 43 findings and empty stdout. The initial
+storage and Podman version failures cleared on retry. IPv4 forwarding and four
+unloaded modules still prevented host qualification. No logout or host
+configuration change occurred. Repeat the test against the landed parents
+before treating this as final integrated evidence.
