@@ -1,6 +1,6 @@
 # 1.3.3. Redact diagnostic events before handler dispatch
 
-Status: Local and hosted gates passed for the f5581cb increment. Formal review
+Status: Local and hosted gates passed for the 8d60882 increment. Formal review
 and integration after PR #60 lands remain open.
 
 ## Purpose and conformance basis
@@ -405,3 +405,16 @@ Hosted
 head. PR #60 has since advanced. Require its merge first, then verify the
 landed base, integrated head, local gates, required hosted checks and formal
 review before merging this increment.
+
+### Requalification against the revised package boundary
+
+On parent `0675b299f879a721eaedbc3262102650b0702e4c`, head
+`8d60882357ac71e34344a9b40c1dfe5f4a4aedc4` preserved both the domain import
+restrictions and the complete diagnostic publication guide. All nine gates
+passed on tree `0cdd56eb8f2a9c220351fb496afd11861c5bef92`, including 527 tests
+and 145 boundary checks. The audit excluded the unpublished local package. Both
+[hosted tests](https://github.com/leynos/khufu/actions/runs/52508572070)
+and
+[workflow validation](https://github.com/leynos/khufu/actions/runs/52508571978)
+passed. CodeScene found no issues against this parent. Requalify after #60
+lands and obtain current formal review.
