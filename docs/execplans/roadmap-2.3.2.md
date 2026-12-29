@@ -977,3 +977,62 @@ The earlier installed wheel for `a32ea41` had SHA-256
 package files matched the checkout and installation. Both restricted warm
 exports and reopened cleanup checks passed on that wheel. The repair changes
 the package and requires fresh installed evidence.
+
+### M4 amendment for descriptor-owned export
+
+PR 83 review 8177937055 identified a check-to-unlink race. A lock cannot
+exclude an uncooperative process under the same UID. Preserve the replacement
+invariant. Remove the named output entry from new exports so that closing the
+owned descriptor cannot remove a replacement. Keep pending historical named
+reservations conservative. Report a conflict without deleting an existing
+entry. Do not silently convert a legacy reservation into a successful import.
+
+The installed wheel for tree `cd477be1` had SHA-256
+`3dc1c0e9a693245c6f544ce9929f3bb87f7d4922f8bf9439ba42180b7cb90d09`. All 84
+package files matched and 100 installed cases passed. Both warm exports
+(Episodic `93d0a3b`, Ghillie `fcd348b`) reopened with cleanup evidence and
+unchanged base images. Repeat after changing the adapter.
+
+On 29 December 2026 rootless Podman 5.8.2 refused a procfs output path with
+status 125. Streaming stdout to an anonymous private file instead produced a
+verified 2,362,368-byte OCI archive. Cancellation closed the output but left
+Podman's internal scratch files in a dedicated temporary directory. The lease
+holds the probe under `anon83`. This is a separate cleanup obligation. Never
+scan or delete guessed entries in a shared temporary directory.
+
+1. Reproduce the replacement at the final unlink boundary in a private fixture.
+   Assert that the foreign bytes and inode survive. Include the same control
+   for recovery. Keep intent, outcome and conflict semantics for historical
+   records. An interrupted dispatch remains unknown after descriptor loss.
+2. Keep the existing private directory, lock and Cuprum boundary. Use an
+   unlinked read-write temporary inode. Stream binary stdout to it without
+   storing output in memory or passing it through textual observers. Refuse
+   observation hooks. Discard stderr privately. Latch short writes and errors,
+   drain to completion under the deadline and refuse partial output. Verify the
+   archive and rewind before use. Validate unsupported filesystems, full disks,
+   cancellation, worker death, competing names and closure on every exit.
+3. For the controlled import, hold the descriptor through the child's lifetime
+   and verify its process-specific procfs path against the open file before and
+   after dispatch. Never resolve to a filename or retry by pathname. Block live
+   qualification on actual kind, private Podman scratch containment and proof
+   of child lifetime across worker loss. No public API or schema change.
+
+Run the four focused suites before and after the amendment, then the nine
+standard gates and the installed witnesses above.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_archive_recovery.py tests/test_image_archive.py \
+  tests/test_image_receipts.py tests/test_job_recovery.py
+```
+
+If streaming cannot preserve bounded private output, stop before import and
+retain the unresolved intent. Roll back the adapter and its tests together with
+dispatch disabled. Do not re-enable deletion of uncertain entries.
+
+Review requires `O_TMPFILE | O_EXCL | O_RDWR` and zero links on both reserve
+and export. Disallow publication via procfs and named fallbacks. Distinguish
+anonymous inputs from legacy `archive-v1` in the intent digest while retaining
+the step and idempotency key. Close all writer duplicates and the original
+before completing cleanup. Test death before and after close. Neither a missing
+pathname nor a dead worker proves descendant exit. Record containment of Podman
+scratch separately on each installed run, including cancellations.
