@@ -119,22 +119,6 @@ class CancellationOptions(typ.TypedDict, total=False):
     clock: Clock
 
 
-def _cancel_safe(owner: svc.Worker, state: State, options: CancellationOptions) -> bool:
-    """Separate an unclaimed launch from the loss of an authenticated worker.
-
-    Returns
-    -------
-    bool
-        A queued, unclaimed intent can be cancelled on confirmed absence.
-        A running job needs evidence bound to its invocation.
-    """
-    inspect = options.get("inspect")
-    if state is State.QUEUED and owner == svc.Worker(owner.attempt):
-        seen = inspect(owner.attempt) if inspect else None
-        return seen is not None and seen.load is svc.Load.ABSENT
-    return Observers(inspect).gone(owner)
-
-
 def cancel(
     store: ControlStore,
     job: Digest,
@@ -159,9 +143,9 @@ def cancel(
     can_stop = svc.valid_invocation(owner.invocation) and _retained(owner)
     if can_stop and stop(owner):
         _await_finalizer(store, owner, options.get("clock", SYSTEM_CLOCK))
-    return _settle(
-        store, owner, run.state, gone=_cancel_safe(owner, run.state, options)
-    )
+    # A reserved start may still create its unit after an absent observation.
+    gone = Observers(options.get("inspect")).gone(owner)
+    return _settle(store, owner, run.state, gone=gone)
 
 
 def _verify_resume(store: ControlStore, expected: Job) -> None:
@@ -300,13 +284,20 @@ def _bind_resume(store: ControlStore, expected: Job, key: Digest) -> None:
         raise ValueError(message)
 
 
+def fail_start(store: WorkerStore, current: svc.Worker, run: Run) -> None:
+    """Commit a definite start failure through the legal queued transitions."""
+    if run.state is not State.QUEUED:
+        return
+    for target in (State.INTERRUPTED, State.RECONCILING, State.FAILED):
+        run = transition(run, target)
+        store.record(current.attempt.job, target, None)
+
+
 def interrupt(store: WorkerStore, current: svc.Worker, run: Run) -> None:
     """Preserve unresolved effects, for example interrupt(db, owner, run)."""
     job = current.attempt.job
     if current.denied and run.state is State.QUEUED:
-        for target in (State.INTERRUPTED, State.RECONCILING, State.FAILED):
-            run = transition(run, target)
-            store.record(job, target, None)
+        fail_start(store, current, run)
         return
     if run.state not in {State.QUEUED, State.RUNNING}:
         return

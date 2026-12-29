@@ -1108,8 +1108,12 @@ The command adapter maps manager properties to `Load`, `Activity` and `Outcome`
 before classification. Controlled supervisors use the same bounded values.
 Unknown properties leave ownership uncertain. A local command construction
 error gives `Start.INVALID`. Only explicit manager refusal gives
-`Start.DENIED`. An invalid or uncertain start leaves the intent in place
-without redispatch.
+`Start.DENIED`. If construction fails before dispatch, a writer rechecks the
+unchanged intent and queued state, then records interruption, reconciliation
+and failure together. With confirmed absence the replay verdict is `STOPPED`.
+The failed job history is durable. The reason is diagnostic only. No denial,
+invocation or finalizer is invented. A transport failure leaves an uncertain
+intent. Neither case permits redispatch.
 
 Read the manager before opening the writer transaction. The claim then checks
 the stored attempt, invocation and queued state inside that transaction. A
@@ -1121,6 +1125,97 @@ Schema version 4 adds `worker_events` alongside the version 3 service rows.
 Preserve the finalizer event ID when retrying the same write. An independently
 invoked finalizer generates a new ID and cannot replace a committed event.
 Existing version 3 stop records remain readable without invented event IDs.
+
+### Private supervision diagnostics
+
+Call `Supervision(sink).supervise` and `Supervision(sink).finalize` from
+`khufu.application.supervision`, or pass the same kind of caller-owned sink to
+`khufu.worker.main(sink=sink)`. Only the installed
+`python -m khufu.worker finalize` process opens and closes its own private
+standard error handler. The run process, ordinary module functions and machine
+output stay silent by default. The application publishes through the existing
+serializer after releasing the ledger writer. A failed enqueue leaves the
+verdict, exit status and ledger unchanged. Inspect the ledger for the
+authoritative outcome.
+
+The fixed message `supervision` carries only `operation`, `state`, `reason` and
+`attempt`. The attempt number (1 to 9,999) relates observations within a known
+job. It cannot correlate unrelated jobs. Neither job nor invocation identity is
+emitted. The following codes describe observations, with no delivery or
+transition guarantee.
+
+- For `start`, `LOCAL_ARGUMENT` means invalid input and `ACCESS_DENIED` means
+  explicit denial. `NO_REPLY` covers timeout or unavailable transport.
+  `MANAGER_EXIT` covers other non-zero exits. `INVALID_RECEIPT` covers a bad
+  successful reply. These last three leave the launch uncertain.
+- For `worker`, `CGROUP_MISMATCH`, `INVALID_IDENTITY`, `RECEIPT_DEADLINE` and
+  `CLAIM_REFUSED` each mean refusal and exit 7. A successful claim alone also
+  exits 7 until application work is connected.
+- For `finalize`, `FINALIZER_STALE` means the attempt is missing or replaced,
+  `IDENTITY_MISMATCH` means a different or invalid invocation, and
+  `FINALIZER_REJECTED` means an invalid or conflicting event. All exit 7.
+  Accepted finalization and exact replay exit zero.
+- For `inspect`, `ORPHAN` means a unit without matching ownership. `UNKNOWN`
+  means insufficient evidence. `STALE_INSPECTION` returns the same unknown
+  verdict when a concurrent commit supersedes the read.
+
+A lingering warning from `doctor` is separate from user-manager availability.
+Use the combined installed witness to check both. It does not simulate logout.
+
+### Installed user-service witness
+
+`make test` exercises the process observer with a real child and a controlled
+manager boundary. Run `tests/test_supervision_wheel.py` separately to test an
+installed wheel against the real user manager. Require locked CPython 3.14, a
+reachable local systemd user manager, delegated memory and process controllers,
+and a private directory inside the current scratch lease. A missing
+prerequisite blocks this gate.
+
+Start from a fresh source copy. Reserve a new build directory for this run
+because `uv venv --clear` resets it. Replace the example scratch assignment
+with the private directory in your lease. Only the isolated verification
+environment receives the finite barrier module. The claim and finalizer run
+from the wheel.
+
+```sh
+set -eo pipefail
+b=build/supervision
+scratch="$(git rev-parse --git-common-dir).scratch/experiments/khufu-224-probes"
+uv build --wheel --out-dir "$b"
+uv venv --clear --python 3.14 "$b/.venv"
+UV_PROJECT_ENVIRONMENT="$b/.venv" uv sync --locked --no-dev --no-build --no-install-project
+uv pip install --no-deps --python "$b/.venv/bin/python" "$b"/*.whl
+sha256sum "$b"/*.whl
+cp tests/test_supervision_barrier.py "$b"/.venv/lib/python3.14/site-packages/
+"$b/.venv/bin/python" -I tests/test_supervision_wheel.py "$scratch"
+```
+
+Record the wheel digest and the generated unit name. The observer reads the
+running job independently before termination. The fixture releases its worker
+even on a failed assertion. The barrier expires after 30 seconds. After
+collection a test timer starts a three-second replacement under the same name
+to challenge ownership. The witness waits up to ten seconds per observation and
+checks collection of both service and timer. It removes its private fixture
+directory. A separate service for attempt two runs the installed finalizer with
+a ten-second runtime limit. The witness checks exit 7, empty standard output,
+one bounded `FINALIZER_STALE` diagnostic and an unchanged worker. Check that
+service separately using its printed name. Do not stop a unit based on its name
+alone.
+
+Set `unit` to the recorded service name. Expect `LoadState=not-found` and
+`ActiveState=inactive` for both units after teardown. Count recent journal
+records without printing messages, paths or credentials.
+
+```sh
+systemctl --user show "$unit" --property=LoadState,ActiveState
+systemctl --user show "${unit%.service}.timer" --property=LoadState,ActiveState
+journalctl --user -u "$unit" --no-pager -n 10 -o json --output-fields=PRIORITY | wc -l
+```
+
+The earlier combined doctor and jobs candidate passed 83 focused cases and one
+snapshot. Its worker survived observer termination and was collected. It
+neither simulated logout nor changed lingering policy. Repeat these checks on
+the landed parents before claiming integration.
 
 ### Job control service boundaries
 
@@ -1152,11 +1247,22 @@ opens a separate reader for optional waiting. Use `lifecycle.inspect_ownership`
 for pruning. An unavailable inspection and an observed orphan both prevent
 deletion, with different retry advice.
 
+Use `application.lifecycle.fail_start` inside the writer transaction to record
+a definite failure after the attempt check. It shares the legal transition
+sequence for local command refusal and confirmed denial. An unverified intent
+still prevents pruning, even when the job has failed.
+
 Use `application.lifecycle` for explicit control requests. Cancellation records
-the request before calling the stop adapter. Resume checks the saved job and
-enters reconciliation only once the old worker is known to have stopped.
-Callers must still establish the outcome of uncertain effects. Prune accepts
-one terminal job at a time and preserves its submission key.
+the request before calling the stop adapter. A reserved worker can be waiting
+for a start reply even while the unit is absent. Use `Observers.gone` to
+evaluate loss outside the writer transaction. Recheck the attempt and state
+inside the transaction before settlement. An unconfirmed launch stays queued
+with cancellation recorded until the start resolves.
+
+Resume checks the saved job and enters reconciliation only once the old worker
+is known to have stopped. Callers must still establish the outcome of uncertain
+effects. Prune accepts one terminal job at a time and preserves its submission
+key.
 
 ### Job command integration
 

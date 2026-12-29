@@ -469,14 +469,17 @@ assuming an operation failed because a client lost its response. An operation
 that cannot be safely replayed may end `indeterminate`. The design (§11)
 defines the state machine.
 
-Cancellation is explicit and is not rollback. For a queued job whose worker has
-not started, `jobs cancel` moves it directly to `cancelled`; if the worker
-start is unconfirmed, recovery reconciles the recorded unit name first and
-stops any worker it finds. For a running job, Khufu records the request
-durably, stops supervised subprocess groups with a bounded grace period, and
-reconciles work Kubernetes has already accepted, stopping owned test Jobs where
-necessary. Whether the environment is retained or deleted afterwards follows
-the job's cleanup policy (§14), not the cancellation itself.
+Cancellation is explicit and does not roll back completed work. A queued job
+with no reserved worker moves directly to `cancelled`. If a start request is in
+flight, a missing unit can still appear later. Khufu keeps the job queued with
+cancellation recorded. A late worker cannot claim it. Khufu only requests a
+stop for a verified invocation.
+
+For a running job, Khufu records the request durably, stops supervised
+subprocess groups with a bounded grace period, and reconciles work Kubernetes
+has already accepted, stopping owned test Jobs where necessary. Whether the
+environment is retained or deleted afterwards follows the job's cleanup policy
+(§14), not the cancellation itself.
 
 Cancelling a job is distinct from an observer timeout. `--wait-timeout` and an
 expired deadline end only the local wait; the durable worker continues unless a

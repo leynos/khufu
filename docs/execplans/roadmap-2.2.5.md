@@ -826,3 +826,61 @@ recovery cases again. Focused Ruff, ty, Pylint, DF12 lint, Nose and CodeScene
 checks passed. Repeat full gates and installed qualification before crediting
 the new candidate. Application recovery still needs operation-specific
 evidence. Diagnostic publication remains independent of durable state.
+
+### Integrate durable local refusal and finalizer diagnostics
+
+On 29 December 2026 the merge of PR #76 at
+`fd90e8d8f1f8ed66b75e1a3ead00bfcb2f7dc554` into PR #82 at
+`3d67127402446cae9fe1cde3ec6ae874e9437976` used common base `4bc9fff`. Four
+overlapping files required resolution. Keep cancellation checks at reservation
+and claim. Pass the finalized worker to `lifecycle.interrupt` so verified stops
+can settle cancellation. Use `lifecycle.fail_start` in the writer for both
+definite local refusal and verified denial. Only the latter stores a denial.
+The worker keeps the bounded mutation lock and contention exit 5. The private
+finalizer owns its diagnostic stream independently.
+
+A local invalid command now leaves a failed job with the untouched intent. A
+lost reply or malformed receipt remains uncertain. In a separate two-process
+source probe against the real user manager, an unsupported directory with a
+space returned `STOPPED` on submission and replay of the same job. Both reads
+showed only interruption, reconciliation and failure. Cancellation left the
+terminal result unchanged without signalling a unit. Prune retained the
+unverified intent. A failed job alone cannot establish service ownership.
+
+Tree `413f79ae7dc971ddb3c100591654cbc76457671c` passed 383 cases using the
+preceding focused file list with
+`.venv/bin/python -m pytest -q --tb=short --maxfail=4`. Focused Ruff, ty, both
+pinned Pylint configurations, Nose and staged CodeScene checks passed. Repeat
+full gates and installed qualification for this integration. The standalone PR
+76 wheel does not cover the merged lock and cancellation paths.
+
+### Confirm cancellation across the start call
+
+Assessment 8178146383 exposed an interleaving reproduced on tree `0adbb317`.
+While the host was accepting a start, a second writer recorded cancellation and
+observed an absent unit. The ledger returned cancelled before the start receipt
+arrived. The isolated repair kept the job queued with cancellation requested,
+refused the late worker claim and recorded one terminal transition. The
+integration passed 1,588 tests before this repair.
+
+Use the existing owner-aware observation predicate in settlement. Require a
+persistent cancellation request, no premature stop or terminal transition and a
+refused late claim. Retain immediate cancellation without an owner. Replace the
+old premature-terminal expectation. Run the following tests and the nine
+standard gates. Revert the change as a unit if replay or ownership regresses.
+Keep this milestone open until installed and landed integration passes.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_supervision_replay.py tests/test_job_controls.py
+```
+
+At `a53f6c4`, `test_cancel_during_start` failed with premature cancellation.
+After sharing the owner-aware loss predicate the same test retained the queued
+state and pending request across the late receipt. The worker claim was refused
+and exactly one cancelled transition appeared. The three unconfirmed
+observations retained the request without sending a stop. The focused run
+passed 84 tests, and scoped Ruff formatting, lint and ty checks passed.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_{supervision_replay,job_controls,job_recovery,worker_supervision,jobs_stateful}.py
+```

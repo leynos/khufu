@@ -1,10 +1,9 @@
 # 2.2.4. Supervise durable workers with systemd user services
 
-Status: INTEGRATION PENDING. Review assessment `8176525130` identifies five
-open findings across testing, unit architecture, domain boundaries, developer
-documentation, and observability. The testing correction is in progress; none
-of the five findings is closed by the earlier gate or installed-witness
-receipts.
+Status: INTEGRATION PENDING. The five corrections for assessment `8176525130`
+are implemented. M6f addresses the two remaining findings on `e29949c`. Repeat
+all gates on the repaired head and qualify the combined doctor and supervision
+candidate after the parents land.
 
 This task lets a committed job continue when its invoking process exits.
 Success is observable when an isolated installed Khufu worker runs in a
@@ -1020,3 +1019,158 @@ supervisor observations with the domain enums.
   tests/test_systemd_commands.py tests/test_worker_{entry,supervision}.py \
   tests/test_import_boundaries.py tests/test_ledger_schema.py --tb=short --maxfail=4
 ```
+
+### M6d private supervision observations
+
+On 29 December 2026 PR #63 remained open at
+`d58b9ddaffe09e00b01e7ce117415a2bf8349c0b`, the exact second parent of
+`0153298`. Its serializer, publication service, sink port and adapter matched
+the integrated files. Python tree `7bca4cf612d16813c14e28da6ad44f310ac20804`
+adds 325 net lines against `4bc9fff`. Across M6a to M6d the correction uses 15
+non-plan files, 949 net Python lines and 48 guide lines against `f4ab3d2`,
+excluding the diagnostic prerequisite. This includes the final formatting of
+the M6c guide.
+
+The application owns the reason vocabulary. Two internal start classifications
+distinguish non-zero manager exit and invalid receipt from transport loss. All
+three remain uncertain. The adapter takes only a directory. Callers bind a
+private sink to the service or worker entry. With no sink the ordinary
+functions remain silent. The ordinal is bounded and scoped to one job. There
+are no metric labels or durable diagnostic receipts. See the developers' guide
+for reasons and exit mapping.
+
+The following run passed 305 tests. Ruff, ty, both pinned Pylint
+configurations, Nose and the staged CodeScene check passed. The cases exercise
+all 15 reasons, including stale inspection with and without a reserved worker.
+A raising sink preserved definite denial and uncertain starts on replay without
+redispatch. A rejecting sink received no generated path, stdout or stderr
+canary and left both process streams empty.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_supervision_{processes,replay,state_machine,wheel}.py \
+  tests/test_systemd_commands.py tests/test_worker_{entry,supervision}.py \
+  tests/test_import_boundaries.py tests/test_ledger_schema.py \
+  tests/test_diagnostics{,_bdd,_properties}.py --tb=short --maxfail=4
+```
+
+In five separate staged-tree copies of the reporter, substituting the generated
+`SERVICE_RESULT` canary for each of the four fields and then the message failed
+`test_private_worker_refusal` at its handler assertion. Restored reporter bytes
+matched the staged file. The previous combined 2.1.1 witness distinguished
+lingering warnings from manager availability. It simulated no logout. Repeat
+installed qualification after integration. These tests do not establish it.
+
+### M6e installed wheel on the supervision candidate
+
+On 29 December 2026 a private checkout of staged tree
+`23136b3576236cd2e08d90a518eccf5ec16cf7f4` used package tree
+`ba69af04ad58f6f0e8018d34a9d95eea5192c934` and lock SHA-256
+`8ba0c4abcdd325940dcbaf4c96265c10af4b1e45bf572407e38d342d4ee4954f`. The
+installed witness commands above used a new private scratch directory inside
+the lease. CPython 3.14.7 loaded wheel SHA-256
+`eba3451debad4e7affcaac2d431c97d15873bf75cbaadad162dcf92377d372f6`. All 48
+Python modules matched across the source, wheel and isolated install.
+
+Systemd 257 was reachable and degraded. The witness verified delegation,
+service type, cgroup and collection mode. Service
+`khufu-job-f7ec34f1e657a87a5c8dc6284eee5440816b7f86777554caa534e187b63e134e-a1.service`
+retained invocation `9eca41d6c61d45f1a973aff1969e33be` after observer exit
+`-15`. The reopened ledger showed success and exit zero for event
+`e5e2458d605747199f3dd1f03ce6d991`. Missing and foreign receipts, an empty
+manager identity and replacement invocation `6027146f3c07489cbcaf286ccf70b182`
+were rejected. The witness exited zero and removed the fixture. The guide's
+read-only commands confirmed both service and timer absent and inactive. The
+bounded journal query counted three records.
+
+Lingering was enabled before and after the test. This run did not exercise
+doctor, change policy, simulate logout or qualify landed parents. The separate
+combined doctor evidence above still requires repetition after integration.
+
+The subsequent Vulture repair on the replay tests changed no package,
+dependency or witness files. The throwing sink is configured at construction
+and the noisy launch checks that the command boundary was awaited once. All 12
+replay tests, pinned Vulture, both Pylint configurations, Ruff, ty, Nose and
+the staged CodeScene check passed. The complete M6 correction uses 15 non-plan
+files, 951 net Python lines and 99 guide lines, excluding the diagnostic
+prerequisite.
+
+### M6f definite local refusal and private finalizer diagnostics
+
+On 29 December 2026 the lead authorized up to 260 additional net Python lines
+and four additional non-plan files for the two findings on `e29949c`. These
+cover the transactional guard, process composition, restart and competing
+writer controls, and a real installed rejection test. The changed Python files
+add 214 net lines. Across M6 the 15 non-plan files and 1,165 net Python lines
+fit the revised ceilings of 26 and 1,260. The guide ceiling remains 220.
+
+The unsupported-path replay test initially reopened an empty history. A ledger
+directory may contain spaces even when systemd command construction rejects
+them. The diagnostic remains `LOCAL_ARGUMENT`. The writer records `INTERRUPTED`,
+`RECONCILING` and `FAILED` together only while the original intent and queued
+state still match. No earlier preflight would cover all command construction
+failures. No marker occupies a stop field that an older writer could replace. A
+concurrent receipt or interruption wins. Unavailable inspection stays uncertain
+and a foreign unit still cannot establish ownership. A crash before committing
+the rejection still leaves uncertain intent. Do not retry dispatch on that
+basis.
+
+The M6e wheel returned 7 without the required stale diagnostic. The new
+installed witness uses a separate, bounded second-attempt service to invoke the
+private finalizer. Only that process mode owns the existing diagnostics
+adapter. Machine streams remain separate. A throwing handler still closes and
+preserves exit 7. The witness captured empty standard output and one
+`FINALIZER_STALE` event without the generated environment value or private
+path. The original worker record survived unchanged.
+
+Python tree `2716e868d37fd249afaddd96f212619a45e262e5` supplied package
+`239f00f324c2d032f041ea5a392452b87498a801`. The M6e build and witness commands
+on CPython 3.14.7 yielded wheel SHA-256
+`0c166ffb8316d7fb38def7078f7a4f500535387770ffa30c04f4b1d1fbf83317`. All 48
+installed modules matched. Invocation `ea7508ad5a9e4062b973e75d1113dd94`
+survived observer exit `-15`. Finalizer event
+`c9132c8b2a204ba18273584852b126eb` recorded success and zero. Replacement
+`07e09d3573524d1387e7925da4d70f03` was rejected. Both services and the timer
+were absent and inactive afterwards. The fixture was removed. No logout or
+lingering policy change occurred.
+
+Against the real manager the installed wheel and a fresh process both returned
+`STOPPED` for the same unsupported-path job. Between those reads the M6e wheel
+observed `UNKNOWN` for the service and the same failed job history. All three
+retained the same intent without an invocation. The later test and guide
+changes preserve the package and installed witness. The M6d focused command
+passed 310 cases. Pinned Vulture, both Pylint configurations, Ruff, ty, Nose
+and staged CodeScene checks passed.
+
+### M6g deterministic coverage of the private witness
+
+Hosted coverage on `fd90e8d` failed at 96.81%. Local `build/check76.xml`
+reported 10,197 of 10,534 lines (96.80%). The separate installed check had
+exercised the stale finalizer. The ordinary suite had missed its call site and
+all executable lines from 207 through 255 of `test_supervision_wheel.py`. The
+lead authorized up to 100 more net Python lines above the M6f ceiling for a
+deterministic test. The additional test module uses 129 lines, bringing M6 to
+1,294 net Python lines in 16 non-plan files against ceilings of 1,360 lines and
+26 files. No exclusion or threshold changed.
+
+The controlled test uses a real private ledger and CmdMox to require both
+service inspections and the complete isolated finalizer command. It supplies
+the first worker and controls the installation and delegation prerequisites.
+The negative cases reject an occupied unit before launch, exit zero, machine
+output, a leaked environment canary, a missing diagnostic and an incorrect
+event. These tests run under `make test`. They cannot qualify a wheel or the
+user manager. Keep the M6f installed witness separate.
+
+```sh
+uv run --offline --no-sync --with slipcover==1.1.0 python -m slipcover \
+  --branch --xml --out build/check76-focused.xml -m pytest -q \
+  tests/test_stale_finalizer_witness.py tests/test_supervision_processes.py \
+  tests/test_supervision_wheel.py --tb=short
+```
+
+On tree `0c8e8c7a7ec3d8c662b32eae4c646478bde0425b` all 23 focused cases passed
+with one SlipCover assertion rewriting warning. The witness covered 254 of 256
+lines, up by 48. The new module covered 91 of 92 lines. Only the typing imports
+and the witness script entry remain uncovered in these two files. Ruff, ty,
+both pinned Pylint configurations, Vulture, Nose and staged CodeScene checks
+passed. Repeat full coverage and hosted checks on the final head before
+crediting the gate.
