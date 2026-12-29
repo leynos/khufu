@@ -114,8 +114,9 @@ def test_transport(
                 _CONTAINER, _CONFIG, _DIGEST, "linux/amd64", _PIN
             ), "Projected incorrect identity"
         else:
-            with pytest.raises(TargetMismatchError):
+            with pytest.raises(TargetMismatchError) as refusal:
                 _run()
+            _check_reason(fault, refusal.value)
     assert [tuple(call.args) for call in podman.invocations] == expected, (
         "Unexpected inspect sequence"
     )
@@ -371,3 +372,10 @@ def test_malformed_alias(name: str, *, first: bool) -> None:
     pins = [alias, _PIN] if first else [_PIN, alias]
     image = _SECOND + json.dumps(pins) + "\n"
     _reject_image(image)
+
+
+def _check_reason(fault: str, error: TargetMismatchError) -> None:
+    """Distinguish a wire mismatch from a typed command failure."""
+    reason = error.__cause__
+    expected = None if fault == "id" else fault
+    assert (str(reason) if reason else None) == expected, "Wrong refusal category"

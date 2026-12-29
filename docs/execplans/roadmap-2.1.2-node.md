@@ -281,7 +281,7 @@ failure. Correct the misleading 9,000 byte transport case and retain the exact
   registry, port and path components with Hypothesis. Independently check pin
   inclusion at varying positions, omission, duplicates and malformed
   neighbours. Prove a wrong derivation and a weakened comparison fail.
-- [ ] Commit that repair before the separate refactor. Separate bounded
+- [x] Commit that repair before the separate refactor. Separate bounded
   Podman transport, projection decoding and pure identity agreement. Share
   domain policy with bootstrap where the evidence is equivalent. Keep reported
   digest distinct from manifest provenance. Preserve exact worker revalidation
@@ -289,10 +289,11 @@ failure. Correct the misleading 9,000 byte transport case and retain the exact
   production adapter. Avoid a provider switch or public test hook. Replace
   empty failure sentinels with explicit refusal while retaining bounded
   diagnostics, cancellation and the public mismatch type.
-- [ ] Repeat focused and installed checks, stopped-container verification and
+- [x] Repeat focused and installed checks, stopped-container verification and
   all nine gates for each commit. Keep both consumer names and the original
   argv contract. Revert any increment that admits a stale observation or
-  weakens revalidation. Requalify the route and CA children against the new
+  weakens revalidation.
+- [ ] Requalify the route and CA children against the new
   boundary before requesting their reviews.
 
 ```sh
@@ -342,3 +343,44 @@ system manager invocation in the doctor test. Three consecutive isolated runs
 passed all three invocation cases. The full one-worker replay passed 2,788
 tests and 11 snapshots unchanged. The original cause remains unconfirmed.
 Repeat these checks after the separate inspection refactor.
+
+### Inspection policy refactor evidence
+
+The four independent domain cases initially failed on the missing projection
+type. The new `bootstrap.InspectedImage` and `require_image` separate observed
+digest agreement from later manifest checks. The command factory obtains a
+fresh worker on every invocation, including the second image read. The
+transport accepts the factory, deadline, limit and sink constructor. Its fixed
+refusal categories preserve the public target mismatch diagnostic.
+
+Python tree `f37d89327a08962fcbd178f44d2d4d35efea05a3` passed 178 cases with
+`.venv/bin/python -m pytest -q -k 'node or bootstrap or handover'`. Scoped
+Ruff, ty, Pylint, DF12 and the CodeScene delta passed. Separately removing
+config, digest, platform or pin agreement in disposable exports failed the
+corresponding domain test. Reporting stderr as a process status failed the
+transport test. Installed and operator evidence remain separate.
+
+### Shared capture correction
+
+The lint gate on `cfc8e24c` found duplicate execution setup in the journal and
+node readers. Extract `creation_window.run_bounded` for the shared Cuprum
+context and child execution. Keep caller-selected sinks, deadlines and distinct
+refusal handling. On `60ed5564083ca1171a1c2523cc7698cc29a4fac3`, Nose 0.20.0
+reported no duplicate family. Ruff, ty, Pylint, DF12 and the CodeScene delta
+passed. The following selection passed 152 cases.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_node*.py tests/test_bootstrap.py tests/test_creation_window.py
+```
+
+The installed wheel of `5af7397bb6218835038aba8fc5a393342a952410` had SHA-256
+`2b2002b3c0ebffad12a932f10a2a24e43438ac5d17bd1e93a9aa66e9a99eb9bf`. All 128
+members matched. CPython 3.14.7 passed 158 cases without skips, including four
+domain policy and 47 creation-window cases. Two independent inspections of the
+stopped container matched all five public fields. Removal and absence were
+verified. The removed ID failed before image inspection. Backend identity
+remained controlled. Receipt SHA-256
+`7bc1530d6a43c43572426b30969623d796ee4b09367d1dce147f6f23f9c0e1d8`.
+
+All nine gates passed on that tree. The one-worker suite passed 2,792 tests and
+11 snapshots. Repeat qualification after the parent lands.

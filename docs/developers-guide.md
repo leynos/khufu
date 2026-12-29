@@ -2010,3 +2010,24 @@ copy it to `bootstrap.Image.manifest`. Obtaining that platform manifest
 requires independent evidence. Repeat the reads for each observation and
 preserve the target recheck before dispatch. Neither partial observation alone
 establishes cluster identity.
+
+Keep future node reads on the same inspection boundary. The composition
+function in `node_inspection` supplies a command factory that obtains a fresh
+worker and checks its account, platform, environment and executable identities
+for every effect. Never cache the worker across reads. The internal
+`node_transport.read` accepts this factory, a sink factory, a deadline and a
+byte limit. It distinguishes worker disagreement, process status, stderr,
+overflow and timeout without including process output in the refusal.
+Cancellation propagates. No caller selects a provider or replaces the
+production command through the public API.
+
+`node_projection` owns the Podman wire format, including alias syntax and
+duplicate rejection. The pure `bootstrap.require_image` compares the observed
+config, reported digest, platform and required repository. It shares config and
+pin agreement with the later bootstrap check. Only the latter consumes a
+separately established manifest.
+
+Use `creation_window.run_bounded` for journal and node reads that require
+lossless Latin-1 capture and immediate cancellation. It drains both streams
+into the caller's bounded sinks under the supplied deadline. Each adapter
+retains its own exit status, overflow, stderr and timeout policy.
