@@ -74,7 +74,7 @@ Its outcome seeds the platform lock and the golden-path assertions, so later
 extraction can be judged by parity rather than memory. See khufu-design.md §3,
 §7.1, and §16.
 
-- [ ] 1.2.1. Capture Episodic's working local validation path as a baseline
+- [x] 1.2.1. Capture Episodic's working local validation path as a baseline
   record under `tests/fixtures/baseline/episodic/`.
   - Requires 1.1.2.
   - Record host prerequisites, tool, image, and chart versions, the kind
@@ -85,6 +85,10 @@ extraction can be judged by parity rather than memory. See khufu-design.md §3,
   - Success: the record lists every command and version needed to reproduce
     the demonstrated run, and each divergence from the inspected source is
     annotated.
+  - Live replay is manual. The
+    [run record](../tests/fixtures/baseline/episodic/preview.toml)
+    identifies the owned, deleted cluster `khufu-dasc6r6c`. Ordinary tests
+    verify that record without provisioning a cluster.
 - [ ] 1.2.2. Capture Corbusier's operator-hosting model as a baseline record
   under `tests/fixtures/baseline/corbusier/`.
   - Requires 1.1.2.

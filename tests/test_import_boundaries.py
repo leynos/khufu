@@ -55,6 +55,7 @@ def test_production_dependencies() -> None:
         ("from femtologging import Logger", "femtologging"),
         ("import cuprum", "cuprum"),
         ("import curses", "curses"),
+        ("import pty as terminal", "pty"),
         ("import rich.console", "rich.console"),
         ("from cyclopts import App", "cyclopts"),
     ],
@@ -67,7 +68,20 @@ def test_domain_dependencies(source: str, expected: str) -> None:
 
 
 @pytest.mark.parametrize("layer", [layer for layer in LAYERS if layer != "tui"])
-@pytest.mark.parametrize("source", ["import espresso", "from khufu import tui"])
+@pytest.mark.parametrize(
+    "source",
+    [
+        "import espresso",
+        "from khufu import tui",
+        "import textual",
+        "from rich.console import Console",
+        "import curses",
+        "import termios",
+        "import prompt_toolkit",
+        "import tty",
+        "import pty",
+    ],
+)
 def test_terminal_isolation(layer: str, source: str) -> None:
     """A machine client must not import the terminal implementation indirectly."""
     assert rules.violations(Path(layer, "client.py"), source), "Terminal leak"
@@ -86,6 +100,9 @@ def test_terminal_isolation(layer: str, source: str) -> None:
         ("application/run.py", "from .. import ports"),
         ("cli/main.py", "from khufu.application import submit"),
         ("tui/app.py", "import espresso, khufu.tui.views"),
+        ("tui/view.py", "import curses, textual, rich.console, termios, tty, pty"),
+        ("cli/options.py", "import cyclopts"),
+        ("adapters/runner.py", "import cuprum"),
     ],
 )
 def test_allowed_edges(path: str, source: str) -> None:
@@ -265,3 +282,12 @@ def test_generated_package_trees(routes: dict[str, str]) -> None:
         result = rules.scan(root)
         assert result == tuple(sorted(expected)), "Unexpected package diagnostics"
         assert rules.scan(root) == result, "Repeated scan changed ordering"
+
+
+def test_nested_dependency_order() -> None:
+    """A later top-level import must not precede an earlier nested import."""
+    source = "def run():\n    import logging\nimport subprocess\n"
+    assert rules.violations(Path("domain/job.py"), source) == (
+        "khufu/domain/job.py:2: domain imports logging",
+        "khufu/domain/job.py:3: domain imports subprocess",
+    ), "Diagnostics must follow source order across scopes"
