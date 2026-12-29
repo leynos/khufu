@@ -920,3 +920,27 @@ job, worker and history. Get succeeded and waiting returned terminal
 terminal `JOB_CANCELLED` with exit 7. Both terminal errors were non-retryable.
 No worker was dispatched. The probe removed the private state and installation.
 This leaves live effect recovery and predecessor integration open.
+
+### Refresh supervision and profile prerequisites
+
+Merge `85a1c72` into `105b004`. The two common ancestors are `2152b8e` and
+`4184eb4`. A comparison with only the former incorrectly counts the worker
+diagnostics as a recovery change. Run
+`git merge-tree --write-tree 2152b8e 4184eb4` to obtain the clean comparison
+tree `5623a3d6`. The zero-context patch for `khufu` and `tests` against that
+tree and the integrated patch against `85a1c72` share stable ID
+`08a6ff8dbd939c4f0a70cd3a7a2691fad55016a4`. Repeat all nine gates. The
+creation-specific readiness guard requires the later storage layer and is
+tracked separately in #93.
+
+All nine gates passed on `9081bbae`, including 1,717 tests and ten snapshots.
+The CPython 3.14.7 cross-wheel procedure above matched 49 files for #76 at
+`515ec07` and 71 for this integration. The respective wheel digests were
+`176f6d26b223a509b16f2f3574e5f087aaca0de2052040a38999a98ec0892826` and
+`cf95aa264a0724a82e0a2652b54e3762cc13b2f722483ca27be3482eb05cc108`.
+
+Both observer queries refused version 4 with exit 6. The version 5 writer
+preserved the job, worker and history. Get returned 0 and wait returned 7 with
+`JOB_FAILED`. Timeout returned 9 without changing the queued job. Cancellation
+succeeded and wait returned 7 with `JOB_CANCELLED`. No dispatch occurred. Both
+installations, exports and private state were removed.
