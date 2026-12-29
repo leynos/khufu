@@ -903,3 +903,29 @@ generated histories and the first-open correction in #71. Check both the busy
 diagnostic and the subsequent scoped submission. The initial merge tree is
 `3c40f563`. Keep the prior published branch intact on any failure and repeat
 installed qualification after landing.
+
+### Integrated candidate verification
+
+The following sequential commands each exited 0 on the candidate with index tree
+`1ae7e6f9323e1235904299683596cf58cb0dfd8e`. The test suite passed 1,021 cases
+and seven snapshots with one worker.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+PYTEST_XDIST_WORKERS=1 make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+Formatting affected only documentation. The published tree was
+`aa509aaadd53d77a4a9cedc58a26756931952816` at
+`71b4a3ae5e65d9d624095ef1409d986bf01437c5`. Both
+[CI](https://github.com/leynos/khufu/actions/runs/52565751357) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52565751484)
+passed on that commit. The audit excludes the unpublished project itself.
+Repeat qualification on the landed stack.
