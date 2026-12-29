@@ -188,7 +188,7 @@ def _deny(
     child = mock.AsyncMock(return_value=0)
     locks = EnvironmentLocks(path)
     with pytest.raises(failure):
-        asyncio.run(creation.execute(store, locks, work, child))
+        asyncio.run(creation.CreationWorker(store, locks).execute(work, child))
     child.assert_not_called()
 
 

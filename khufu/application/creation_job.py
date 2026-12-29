@@ -10,6 +10,8 @@ import typing as typ
 
 from khufu.application import job_controls, lifecycle, readiness, submission
 from khufu.application import jobs as job_history
+from khufu.application.diagnostics import Event
+from khufu.application.publication import publish_diagnostic
 from khufu.application.readiness import request as request
 from khufu.domain import bootstrap, environment, identity_codec, jobs
 from khufu.domain import ledger as m
@@ -20,7 +22,11 @@ if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
     from khufu.domain.supervision import Worker
-    from khufu.ports import mutation_lock, supervision
+    from khufu.ports import diagnostics, mutation_lock, supervision
+
+    type _Stage = typ.Literal[
+        "claim", "intent", "child", "reply", "pending", "observe", "readiness"
+    ]
 
 
 @dc.dataclass(frozen=True, slots=True)
@@ -223,43 +229,111 @@ def _finish(
             run = job_history.record_change(store, job.job, run, change)
 
 
-async def execute(
-    store: supervision.CreationStore,
-    locks: mutation_lock.MutationLocks,
-    work: Work,
-    child: cabc.Callable[[Creation], cabc.Awaitable[int]],
-) -> None:
-    """Record intent, invoke a bound command once and preserve uncertainty.
+@dc.dataclass(slots=True)
+class _Phase:
+    """Track only a closed stage name while the worker holds its resources."""
 
-    For example, a zero child exit still requires authenticated reconciliation.
-    Exceptions leave the intent for the supervised finalizer and resume path.
-    """
-    with job_controls.mutation(store, locks, work.owner, timeout=0) as job:
-        _begin(store, work, job)
-        status = await child(work.creation)
-        _finish(store, work, job, status)
+    name: _Stage = "claim"
 
 
-async def complete(
-    store: supervision.CreationStore,
-    locks: mutation_lock.MutationLocks,
-    work: Work,
-    source: supervision.CreationEvidence,
-) -> bootstrap.Identity:
-    """Commit a still-open intent after observing its target under lock.
+def _reason(error: Exception) -> str:
+    """Classify without inspecting arguments or serializing the exception.
 
     Returns
     -------
-    bootstrap.Identity
-        For example, a confirmed creation can now be read by job ID.
+    str
+        For example, an unrecognized child error becomes failure.
     """
-    with job_controls.mutation(store, locks, work.owner, timeout=0) as job:
-        with store.transaction():
-            _pending(store, job, work)
-        observations = await source.observe(work.owner)
-        identity = bootstrap.confirm_agreement(work.creation, *observations)
-        with store.transaction():
-            return _record(store, job, work, identity)
+    match error:
+        case jobs.TransitionError():
+            return "transition"
+        case bootstrap.TargetMismatchError():
+            return "target"
+        case m.LedgerError():
+            return "ledger"
+        case _:
+            return "failure"
+
+
+@contextlib.contextmanager
+def _report(
+    sink: diagnostics.DiagnosticSink | None, settled: str
+) -> cabc.Generator[_Phase]:
+    """Offer one event after the mutation lock and transaction have unwound.
+
+    Yields
+    ------
+    _Phase
+        The current stage, for example the observation before readiness.
+    """
+    phase = _Phase()
+    outcome = "interrupted"
+    try:
+        yield phase
+        outcome = settled
+    except Exception as error:
+        outcome = _reason(error)
+        raise
+    finally:
+        if sink is not None:
+            event = Event("creation", {"phase": phase.name, "outcome": outcome})
+            publish_diagnostic(None, event, sink)
+
+
+@dc.dataclass(frozen=True, slots=True)
+class CreationWorker:
+    """Share mutation services for one worker without persisting its sink."""
+
+    store: supervision.CreationStore
+    locks: mutation_lock.MutationLocks
+    sink: diagnostics.DiagnosticSink | None = None
+
+    async def execute(
+        self,
+        work: Work,
+        child: cabc.Callable[[Creation], cabc.Awaitable[int]],
+    ) -> None:
+        """Record intent, invoke a bound command once and preserve uncertainty.
+
+        For example, a zero child exit still requires authenticated reconciliation.
+        Exceptions leave the intent for the supervised finalizer and resume path.
+        """
+        with (
+            _report(self.sink, "indeterminate") as phase,
+            job_controls.mutation(self.store, self.locks, work.owner, timeout=0) as job,
+        ):
+            phase.name = "intent"
+            _begin(self.store, work, job)
+            phase.name = "child"
+            status = await child(work.creation)
+            phase.name = "reply"
+            _finish(self.store, work, job, status)
+
+    async def complete(
+        self,
+        work: Work,
+        source: supervision.CreationEvidence,
+    ) -> bootstrap.Identity:
+        """Commit a still-open intent after observing its target under lock.
+
+        Returns
+        -------
+        bootstrap.Identity
+            For example, a confirmed creation can now be read by job ID.
+        """
+        with (
+            _report(self.sink, "succeeded") as phase,
+            job_controls.mutation(self.store, self.locks, work.owner, timeout=0) as job,
+        ):
+            phase.name = "pending"
+            with self.store.transaction():
+                _pending(self.store, job, work)
+            phase.name = "observe"
+            observations = await source.observe(work.owner)
+            identity = bootstrap.confirm_agreement(work.creation, *observations)
+            phase.name = "readiness"
+            with self.store.transaction():
+                return _record(self.store, job, work, identity)
 
 
 def _pending(

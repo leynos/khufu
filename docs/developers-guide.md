@@ -521,7 +521,7 @@ sharing the numeric core cannot satisfy a pin.
 
 The internal `khufu.application.creation_job.request` binds the environment
 digest, frozen configuration and platform to the existing submission scope. Use
-`creation_job.execute` only after a supervised worker wins the claim. Under the
+`CreationWorker.execute` after a supervised worker wins the claim. Under the
 environment lock it checks the worker and submission, commits a single
 deployment intent, and awaits the bound command. The ledger records a digest of
 the exit status as an ambiguous observation. A missing reply leaves the
@@ -1003,13 +1003,27 @@ readiness or another unresolved creation before any effect. An orphaned
 inventory is a reason to stop, never permission to recreate the target.
 Production dispatch remains disabled.
 
-Use `creation_job.complete` only for an open intent. Its evidence port requires
-a verified prior origin and two authenticated inspections. The journal adapter
-checks the complete anchored window against the supervised unit, invocation,
-rootless user, executable and full container ID before returning the
-observations. The caller must independently verify prior absence, retain the
-original anchor and supply a trusted inspection source. Production wiring and
-live-host proof remain outstanding. Never call this path after recording an
+Construct `creation_job.CreationWorker(store, locks, sink)` once for the
+controlled execution or observation. The optional diagnostic sink receives one
+serialized `creation` event after the writer and environment lock have unwound.
+Its only fields are the phase and outcome. No request values, observations,
+identifiers or exception text enter the handler. A failed handler or a full
+queue cannot change the application result.
+
+The `claim`, `intent`, `child` and `reply` phases identify progress towards a
+command reply. Even a zero exit leaves an `indeterminate` outcome. The
+`pending`, `observe` and `readiness` phases cover completion of an existing
+intent. Only the committed readiness path reports `succeeded`. Other outcomes
+classify transition, target, ledger, unexpected or interrupted failures. A
+process crash can prevent delivery. Recover from the ledger.
+
+Use `CreationWorker.complete` only for an open intent. Its evidence port
+requires a verified prior origin and two authenticated inspections. The journal
+adapter checks the complete anchored window against the supervised unit,
+invocation, rootless user, executable and full container ID before returning
+the observations. The caller must independently verify prior absence, retain
+the original anchor and supply a trusted inspection source. Production wiring
+and live-host proof remain outstanding. Never call this path after recording an
 ambiguous command reply.
 
 Use `readiness.read` with the control store for internal inspection. This

@@ -142,10 +142,9 @@ def test_late_control_loss(tmp_path: Path) -> None:
             return views._ORIGIN, views._SAMPLE, views._SAMPLE
 
         evidence = mock.Mock(observe=mock.AsyncMock(side_effect=remove_control))
+        service = creation.CreationWorker(store, EnvironmentLocks(tmp_path))
         with pytest.raises(m.LedgerReferenceError, match="invalid creation reference"):
-            asyncio.run(
-                creation.complete(store, EnvironmentLocks(tmp_path), work, evidence)
-            )
+            asyncio.run(service.complete(work, evidence))
         evidence.observe.assert_awaited_once_with(work.owner)
         assert snapshots == [snapshot(tmp_path)], "Recorded unauthorized completion"
 
@@ -156,10 +155,9 @@ def test_boolean_reply(tmp_path: Path) -> None:
         owner = _claim(store, "running")
         work = creation.reconstruct(store, owner)
         child = mock.AsyncMock(return_value=False)
+        service = creation.CreationWorker(store, EnvironmentLocks(tmp_path))
         with pytest.raises(jobs.TransitionError):
-            asyncio.run(
-                creation.execute(store, EnvironmentLocks(tmp_path), work, child)
-            )
+            asyncio.run(service.execute(work, child))
         child.assert_awaited_once_with(work.creation)
         run = recover(store, owner.attempt.job)
         assert run.state is jobs.State.RUNNING, "Settled an invalid reply"

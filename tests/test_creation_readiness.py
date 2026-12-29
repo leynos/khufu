@@ -78,9 +78,8 @@ def _complete(
         reads = mock.AsyncMock(side_effect=[_SAMPLE, final])
         evidence = window.Evidence(anchor, "/usr/bin/podman", before, reads)
         with ledger(root) as store:
-            result = asyncio.run(
-                creation.complete(store, EnvironmentLocks(root), work, evidence)
-            )
+            service = creation.CreationWorker(store, EnvironmentLocks(root))
+            result = asyncio.run(service.complete(work, evidence))
         assert reads.await_count == 2, "Incomplete observations"
         return result
 

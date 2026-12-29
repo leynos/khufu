@@ -172,10 +172,9 @@ def test_before_observation(tmp_path: Path, fault: str) -> None:
 
         source = mock.Mock(observe=mock.AsyncMock(side_effect=late))
         before = snapshot(tmp_path)
+        service = creation.CreationWorker(store, EnvironmentLocks(tmp_path))
         with pytest.raises(jobs.TransitionError):
-            asyncio.run(
-                creation.complete(store, EnvironmentLocks(tmp_path), work, source)
-            )
+            asyncio.run(service.complete(work, source))
         source.observe.assert_not_called()
         assert snapshot(tmp_path) == before, "Retrospective completion"
 

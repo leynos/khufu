@@ -818,3 +818,36 @@ in `coverage89.4KiTzO4a/arch2` and the adjacent `arch2-mut2.log`.
 Step 2 adds 90 net Python lines and 14 net guide lines. The two steps use 151
 of 380 net Python lines. Focused Ruff, ty, Pylint, DF12 lint, Nose and
 CodeScene passed. The full gates remain separate.
+
+### Review step 3 on 29 December 2026
+
+At `8e25b7e` all 268 creation tests passed. The first nine diagnostic cases
+failed because no sink was available. Adding a fifth service parameter exceeded
+the four-parameter limit. Group the store, environment locks and optional sink
+in `CreationWorker`. Migrate all callers to its two methods without a second
+execution path. Preserve the existing durable work value.
+
+Publish a single event through `publish_diagnostic` after the writer and
+mutation lock unwind. Keep phase names closed. Classify exceptions without
+reading their arguments. A zero command exit remains indeterminate. Only
+committed readiness reports success. Interruptions retain their original
+exception. No production worker composition or live dispatch is included.
+
+Run `.venv/bin/python -m pytest -q tests/test_creation*.py --tb=line`. All 279
+cases passed. The diagnostic sink reacquired both resources before collecting
+the event and either refused delivery or raised an exception. A disposable copy
+exposed an exception canary, bypassed safe publication, reversed the lock and
+report boundaries or misclassified cancellation. Each mutation failed the
+corresponding assertion. All eleven cases passed on restoration. Keep only the
+classification of the induced leak in the log.
+
+Repeat the installed commands from step 2. All 373 cases passed. All 119
+installed package files matched the wheel and package tree
+`f83a696a5055b36e72412c6525c287ed106e734e`. The wheel SHA-256 was
+`a8d57f50baf350b7205f747be073ec351e67e2e1e7aef5721b4dbaa80e40abe4`. See
+`coverage89.4KiTzO4a/arch3`, `arch3-mut.log` and `arch3-restored.log`.
+
+The first lint passes identified duplicate import blocks and missing slots.
+After consolidating imports and declaring the stage vocabulary, focused Ruff,
+ty, Pylint, DF12 lint, Nose, CodeScene and Skylos passed. The three steps use
+379 net Python lines and 34 guide additions. Full gates remain separate.
