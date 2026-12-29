@@ -2052,3 +2052,21 @@ raises `TargetMismatchError`.
 Agreement says nothing about validity dates, signatures, key possession or the
 server behind the route. Authenticate the namespace independently and recheck
 identity before dispatch. Never persist certificate bytes as evidence.
+
+### Observe the node-admin namespace marker
+
+For both consumers, `node_inspection.inspect_admin` repeats private selection,
+node, image, route and CA checks before asking the attributed node's kubectl
+for the UID of `kube-system`. Only a creation request selects the admin query.
+The worker uses the full container ID and the node-local kubeadm configuration
+with context `kubernetes-admin@<environment_id>`. The three-second request
+deadline fits within the existing five-second command deadline. A failed
+selection starts no command. Failed node observations raise
+`TargetMismatchError`. Cancellation propagates.
+
+The shared domain check `bootstrap.require_marker_uid` rejects any deviation
+from the lowercase UID shape, including whitespace. The returned administrator
+observation pairs this UID with the separately read public CA. This assumes a
+trusted newly provisioned node. It cannot prove which CA the admin file used.
+The independent private-client observation, agreement, repeated verification
+and readiness transaction are still required before use.

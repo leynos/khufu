@@ -63,16 +63,16 @@ dispatch or mark 2.1.2 or 2.1.3 complete.
 ## Milestones and acceptance
 
 - [x] Review the command boundary, node provenance and UID contract.
-- [ ] Establish failing tests. Exercise real private file checks, exact
+- [x] Establish failing tests. Exercise real private file checks, exact
   ordered commands for both consumer names, wrong selection, CA mismatch,
   changed node, valid UID, empty, duplicate, malformed and oversized results,
   cancellation, timeout, nonzero exit and stderr. Prove a failed prerequisite
   prevents the admin call. Change the second observation to prove freshness.
-- [ ] Implement and document the shared adapter. In isolated exports bypass
+- [x] Implement and document the shared adapter. In isolated exports bypass
   the CA comparison, change the target ID or context, and accept a malformed
   UID separately. Require each control to fail and restore the passing suite.
-  Test a built wheel outside the checkout and record exact identities.
-- [ ] Run these commands sequentially and record all results before review.
+- [x] Test a built wheel outside the checkout and record exact identities.
+- [x] Run these commands sequentially and record all results before review.
 
 ```sh
 uv run --locked pytest -q tests/test_node_admin.py tests/test_node_ca.py
@@ -99,3 +99,34 @@ version requirements. Change only the UID on the second call and require that
 new value. The admin observation pairs a node-file CA with the UID reported by
 the trusted kubeadm client. It cannot independently establish which CA the
 admin file actually used.
+
+## Implementation evidence
+
+The initial 13 admin cases failed on `f280ca3` because the query was absent.
+Python tree `7b042c5fa37f7f6721439c7beaf6cea979b7f4d6` passes the focused
+checks. Scoped Ruff, ty, Pylint, DF12 Python Lints and Nose checks passed.
+
+In an isolated export, bypassing CA agreement, truncating the container ID,
+substituting an incorrect context and skipping the UID check each caused its
+focused test to exit 1. After restoring the source, the following command
+passed 114 cases. Both consumer names use controlled commands and inert private
+files. This is not a live authenticated query.
+
+```sh
+python -m pytest -q tests/test_node_admin.py tests/test_node_ca.py tests/test_node_route.py tests/test_bootstrap.py
+```
+
+### Installed comparison
+
+Tree `7b042c5fa37f7f6721439c7beaf6cea979b7f4d6` produced wheel SHA-256
+`7b0e2d1adfc0b82e347c71d35f2a1ba40f84441e06ec3d5d38d823abfc46d200`. All 127
+package files matched. Three public certificate fixtures matched the archive
+and remained outside the wheel. Isolated CPython 3.14.7 passed 178 tests
+without skips, including 13 admin cases. Receipt SHA-256
+`1bd116f694c365cf27120f1220adbb0a7d09383e527c77eee457af5c9a1c37f5`. No live
+node was contacted and all temporary resources were removed.
+
+All nine gates listed above exited 0 on index tree
+`aa5d85e2d1d12cc47d4e0a63884e42632711c77b`. The suite passed 2,845 cases and 11
+snapshots with one worker. The audit excludes the unpublished package. Repeat
+qualification after integrating the parent inspection refactor.
