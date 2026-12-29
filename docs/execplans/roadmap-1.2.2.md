@@ -1,8 +1,8 @@
 # 1.2.2. Capture Corbusier operator hosting
 
-Status: IMPLEMENTED. All nine local gates and both hosted workflows passed for
-the render controls at `27e12cf` with 306 tests. PR #59 still awaits formal
-review.
+Status: IMPLEMENTED. Review 6541746704 produced five threads. All five are
+resolved on `074e7a0`. The updated candidate still requires formal review and
+merge checks.
 
 ## Purpose and conformance basis
 
@@ -380,4 +380,22 @@ reference. All 29 focused cases passed with the following command.
 Applying both docstring requests caused the pinned Ruff 0.17.8 check to report
 five missing return sections, one for each helper. Retain the five sections and
 the existing lint policy. Focused Ruff, ty and Pylint passed after restoring
-them. Repeat the real pinned chart render and standard gates before publication.
+them.
+
+### Reassessment after formal review
+
+The lead revises the test and Make allowance from 510 to 515 net lines against
+`bf4d5c3`. The five-line excess preserves the explicit fallback and exercises
+missing Secret references separately from missing variables. No additional
+product behaviour or dependency is authorized. The four Python files contribute
+53, 123, 121 and 199 lines and the Makefile contributes 19. The separate
+fixture has 103 lines. The guide uses 52 of 65 lines.
+
+All nine gates passed on the repair, including 309 ordinary tests. The pinned
+Corbusier render passed separately against chart tree
+`7694372837d2513dce395113ba8314e2239450ab`. Hosted
+[CI](https://github.com/leynos/khufu/actions/runs/52476982208) and
+[Act](https://github.com/leynos/khufu/actions/runs/52476982254) passed on
+`074e7a0`. The reviewer confirmed the three repairs and withdrew both docstring
+requests. Assessment 8178801270 requested this accounting and status update.
+Refresh the assessment and formal review on the new head.
