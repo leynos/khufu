@@ -1,4 +1,8 @@
-"""Execute ledger process witnesses in a fresh Python interpreter."""
+"""Run independent ledger writers in fresh Python interpreters.
+
+Recovery and transaction tests use Cuprum to distinguish committed graphs
+from interrupted writes, including when pytest instruments the parent.
+"""
 
 import asyncio
 import os

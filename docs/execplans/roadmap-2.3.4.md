@@ -449,3 +449,14 @@ The integrated wheel supersedes the earlier packaging receipt. Its SHA-256 is
 isolated installed registry accepted the smoke plan and refused the fixture
 selector again. The test tree and fixture modules were absent. This integration
 does not qualify the live deployment path.
+
+### Refresh against PR #85 at `c4c69d8`
+
+Merged `c4c69d85ce8f8484175fcfac9788e44889bf0b8e` into `06761fc` locally. Kept
+the predecessor guide and appended the fixture removal checklist. Before this
+evidence update, tree `36e10e4cf999e09f3aaf4aa9fc89578a362c621a` passed the
+same 52 focused tests, including the pinned source witness and wheel boundary.
+See `/tmp/234-c4c69d8-focused.out`. The new wheel SHA-256 is
+`64dff1d0810afc64219762644fa686e718eacc1ed26d06eb9d6d2947d977ac62`. The
+isolated installed registry accepted the smoke plan and refused the fixture
+selector. Live migration and consumer qualification remain pending.

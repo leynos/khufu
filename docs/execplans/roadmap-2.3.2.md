@@ -399,3 +399,119 @@ It verified the association and rejected a missing node. No platform lock, live
 archive, cluster, Pod or registry was involved. There is no live cleanup or
 teardown receipt. Requalify the raw runtime representation, including any
 scheme or index indirection, before claiming real acceptance.
+
+### Independent archive and command checkpoint
+
+- [x] Add the private archive lifetime, real Podman export, verified OCI
+  descriptor chain and one controlled node command on `6ae3cf1`.
+- [x] Exercise local cleanup after success, failure and cancellation.
+- [ ] Integrate durable recovery, authenticated dispatch and actual node and
+  Pod observations once the prerequisites are available.
+
+See
+[archive handling](../developers-guide.md#export-a-worker-owned-image-archive)
+for the ownership and reuse contract. Cuprum deadlines are 30 seconds for the
+local lookup, 300 for save and 120 for a single node load. Cleanup is one
+synchronous local attempt, with no retry loop or waiting on a subprocess. These
+bounds do not guarantee recovery from a stalled filesystem or worker death.
+Keep the durable cleanup obligation open.
+
+The initial archive test failed collection. A later failed stream handoff
+exposed a leak after exclusive creation. Pinning the descriptor and registering
+cleanup before the handoff closed the descriptor and removed the file. The
+first ownership mutation survived because the replacement's permissions also
+differed. Giving the replacement the same private mode isolated the inode
+check. Removing receipt equality then failed the replacement test, omitting
+remeasurement failed both command tests and accepting every load failed the
+exit 125 control. CmdMox checked exact arguments, empty stdin, Podman provider
+and no fallback. Cancellation tests interrupted inspection, save, load and the
+interval after load. The decoder also rejects altered layer and config bytes.
+
+For the installed replay, rebuild as above into `$s/export-wheel`, then run the
+following in leased scratch with the same copied ledger. Temporarily tag the
+retained Episodic image only after confirming the old attempt name absent and
+the retained tag's config ID identical. On exit verify that ID again, remove
+only the added tag and confirm the retained reference is unchanged.
+
+```sh
+uv pip install --offline --reinstall --no-deps --python "$s/.venv/bin/python" "$s"/export-wheel/*.whl
+cd "$s"
+"$s/.venv/bin/python" -I export.py "$pre/episodic-93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c"
+```
+
+Package tree `3d2022c009e165af0b88b98cf5bdb06195cc7838` produced wheel SHA-256
+`57ed31bc9caf4b1af6f249ae656292f55448b610cfe6eaeb7472dad715545490`. The lock
+digest is unchanged from the identity checkpoint. Re-freezing the retained
+Episodic source in a private replay directory reproduced the fingerprint above.
+Restore its recorded nonce only in that copy. The retained local reference was
+`localhost/episodic:khufu-bb12e9bc-93d0a3b`. Both installed saves used the
+original qualified name, preserved the recorded config and verified platform
+`linux/amd64`. The 116,431,360-byte first export had SHA-256
+`109f18188202a2340f99954fea75a14b826e8144c2ff14db3209d81ce7b1a949`. Its
+manifest was
+`sha256:df019ff5bbde1896d7ab5df0cb10e89bf34cc6a7377251c83f8d5a8319c04fa8`,
+different from the historical loaded manifest. A second export produced
+`b6df66e16c6d7befc4c8076358d74514419e70bcbb848a41d7d1837e8713d45f`. The worker
+observed cancellation immediately after that save. Both receipts reported
+absence and independent path checks confirmed removal. The filesystem reused
+device 2306 and inode 12230488 between closed lifetimes. Never reuse such
+metadata alone as permission to delete a later file. The temporary stage and
+replay tag were removed and the retained image was unchanged.
+
+The corrected Ghillie config was unavailable in the local image store.
+Controlled kind dispatch, real local export and historical observations do not
+establish a live mapping. No cluster, Pod or registry was touched. No published
+release, platform lock, consumer adoption or real import is claimed.
+
+The earlier focused command plus `tests/test_image_archive.py` and
+`tests/test_oci_archive.py` passed 154 cases. Running just those two files
+under SlipCover 1.1.0 passed 28 cases with one pytest rewrite warning. Scoped
+Ruff, ty, Pylint, DF12, CodeScene and duplication checks passed. Repeat the
+full gates and measure aggregate coverage after predecessor integration.
+
+### Requalification on the version 6 ledger
+
+Before merging `46b9e81d077f087caf311815fa101361b8286e8a` into `6ae3cf1`,
+verified that applying the saved patch in an isolated index reproduced tree
+`29ee4c2000ebfd17601a2fe9c88c955d68f8c649`. The patch and backup archive remain
+in leased `verify232.lXrZZEqy/merge-46b9e81`. The clean replay produced tree
+`60512f3faa76b214e82d47a4a9fcc1dc8617cdc8`. Only the shared guide differed
+among the twelve task paths at that point.
+
+Four focused tests and an installed export failed because the predecessor
+removed `Digest._restore`. The failed export still removed the archive and
+temporary tag. The adapter now passes the trusted SHA-256 measurement through
+the shared width-checked `restore_digest` conversion to avoid hashing twice.
+The same focused command passed 158 cases, and scoped Ruff and ty passed.
+Repeat the full gates on the merged candidate.
+
+Package tree `a8bdd85e54a5f4967243ff5c8fbd8d79f8b24f6c` produced wheel SHA-256
+`21dbdb7bc4047e56ff76fdb8ee3492604118bcc85de49b6a0db12e0aac862e18`. All 78
+package files matched the isolated installation and checkout. With the same
+dependency lock, rerun the previous commands using the copied version 6 ledgers
+from the 2.3.1 package tree `7c15dfb`. All three passed integrity and foreign
+key checks. The host retained the set-group-ID bit with `chmod 700`. The ledger
+refused mode 2700. Explicit `chmod 00700` cleared that bit on the private
+copies. No source ledger was modified.
+
+- The same Episodic revision and fingerprint with nonce
+  `109da94173114b018689fd15c28e0abd` reproduced the previous verified config
+  and OCI manifest. The normal export measured
+  `1e1897ed16657af58ffb14f83406ffc57a7e6872e88b658802adf2f16d3b494a` and the
+  export cancelled after save measured
+  `1135afbf7363de70c6e96079af6cecf29e0d78a3e82c9eb7aa917893d5ed937b`. Both
+  receipts recorded device 2306 and inode 12893387 in separate lifetimes. Both
+  reported absence and passed independent path checks. The stage and temporary
+  tag were removed and the retained image was unchanged.
+- Pristine Ghillie at the previous revision with nonce
+  `b6631b2073954ca1b154169d1d25d2db` still failed closed. Corrected Ghillie
+  `fcd348bb52c7dd934aeca7973ce43e4a443657ae` used nonce
+  `2189ad74319a46d595c599cc9f26312c`, fingerprint
+  `9be555176cf7f2fc62869c6389b3c4b2d98514d0074d7afdb8b0820f9c791750` and config
+  `sha256:3cb7ab8797809433f1925ba638d91639c19984152d5065e92b33ce1ddcdd77ee`.
+  The parent manifest `99bdafef` supplied controlled evidence only. No local
+  image remained for export.
+
+Both successful builds rendered the exact tag and `Never` in the consumer
+chart. Both passed the installed controlled node checks and refused missing
+inventory. The prior live acceptance limitations remain.

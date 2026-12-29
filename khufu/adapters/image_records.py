@@ -4,7 +4,7 @@ import dataclasses as dc
 import typing as typ
 
 from khufu.adapters import job_history
-from khufu.adapters.ledger_schema import bind_digest
+from khufu.adapters.ledger_schema import bind_digest, restore_digest
 from khufu.domain import jobs
 from khufu.domain.image_receipts import ImageReceipt, Phase
 from khufu.domain.ledger import Digest, LedgerError
@@ -66,7 +66,7 @@ class ImageRecords:
                 row[2],
                 row[3],
                 row[4],
-                Digest._restore(row[5]),
+                restore_digest(row[5]),
                 Phase(row[6]),
                 row[7],
                 row[8],

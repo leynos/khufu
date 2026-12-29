@@ -66,9 +66,11 @@ class Phase(enum.StrEnum):
 class TransitionError(ValueError):
     """Reject an illegal transition without including its inputs."""
 
+    reason = "illegal_transition"
+
     def __init__(self) -> None:
         """Expose a stable machine reason."""
-        super().__init__("illegal_transition")
+        super().__init__(self.reason)
 
 
 @dc.dataclass(frozen=True, slots=True)

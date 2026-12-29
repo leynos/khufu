@@ -27,9 +27,8 @@ def test_recovery(state: str, identity: str, sequence: list[Stop | None]) -> Non
     """Every identity and load class runs even under a minimal example budget."""
     load = "not-found" if state == "absent" else "loaded"
     seen = Observation(load, state, "success", identity)
-    assert seen.matches(_ID) == (load == "loaded" and identity == _ID), (
-        "Incorrect identity"
-    )
+    owned = load == "loaded" and identity == _ID
+    assert seen.matches(_ID) == owned, "Incorrect identity"
     outcomes: dict[Stop | None, Verdict] = {
         Stop("success", "0"): Verdict.COMPLETE,
         Stop("exit-code", "7"): Verdict.STOPPED,
@@ -53,6 +52,9 @@ def test_attempt_bounds(number: int) -> None:
         Attempt(_TASK.job, number)
 
 
+_RESULT_CLASSES = ("success", "exit-code", "signal", "timeout", "resources", "")
+
+
 class Lifecycle(RuleBasedStateMachine):
     """Observe successive starts, interruptions and stale observations."""
 
@@ -67,12 +69,12 @@ class Lifecycle(RuleBasedStateMachine):
         """Generate a fresh launch or explicit refusal."""
         self.worker = Worker(_TASK, None if denied else _ID, denied=denied)
 
-    @rule(state=st.sampled_from(_CASES))
-    def observe(self, state: tuple[str, str]) -> None:
+    @rule(state=st.sampled_from(_CASES), result=st.sampled_from(_RESULT_CLASSES))
+    def observe(self, state: tuple[str, str], result: str) -> None:
         """Lose the unit, see a foreign invocation or confirm the worker."""
         status, identity = state
         load = "not-found" if status == "absent" else "loaded"
-        self.seen = Observation(load, status, "success", identity)
+        self.seen = Observation(load, status, result, identity)
 
     @rule(stop=st.sampled_from(_STOPS))
     def interrupt(self, stop: Stop | None) -> None:
@@ -86,9 +88,8 @@ class Lifecycle(RuleBasedStateMachine):
         """Reject live claims from a missing manager or stale identity."""
         result = self.worker.classify(self.seen)
         if result is Verdict.LIVE:
-            assert self.seen == Observation("loaded", "active", "success", _ID), (
-                "Foreign service"
-            )
+            expected = Observation("loaded", "active", "success", _ID)
+            assert self.seen == expected, "Foreign service"
             assert self.worker.invocation == _ID, "Missing worker identity"
         if self.worker.denied and getattr(self.seen, "load", None) == "not-found":
             assert result is Verdict.DENIED, "Forgot start failure"
@@ -103,12 +104,40 @@ def test_disconnected_worker() -> None:
     """Exercise an interrupted service followed by a stale identity."""
     machine = Lifecycle()
     machine.start(denied=False)
-    machine.observe(("active", _ID))
+    machine.observe(("active", _ID), "success")
     machine.ownership()
     machine.interrupt(Stop("exit-code", "7"))
     machine.ownership()
-    machine.observe(("active", "f" * 32))
+    machine.observe(("active", "f" * 32), "success")
     machine.ownership()
-    assert machine.worker.classify(machine.seen) is Verdict.ORPHAN, (
-        "Reused a stale identity"
+    verdict = machine.worker.classify(machine.seen)
+    assert verdict is Verdict.ORPHAN, "Reused a stale identity"
+
+
+def test_required_classes() -> None:
+    """Reach every required class even when the generated budget is small."""
+    machine = Lifecycle()
+    reached = set()
+    cases = itertools.product(
+        (False, True),
+        _RESULT_CLASSES,
+        ("active", "inactive", "absent", "failed"),
+        (_ID, "f" * 32, ""),
     )
+    for denied, result, status, identity in cases:
+        machine.start(denied=denied)
+        machine.observe((status, identity), result)
+        machine.ownership()
+        assert machine.seen, "Manager observation skipped"
+        assert machine.seen.result == result, "Result ignored"
+        verdict = machine.worker.classify(machine.seen)
+        reached.add(verdict)
+        if status == "active" and result != "success":
+            assert verdict is not Verdict.LIVE, "Failed service adopted"
+        for event in _STOPS:
+            machine.interrupt(event)
+            machine.ownership()
+            reached.add(machine.worker.classify(machine.seen))
+            machine.observe(("absent", ""), result)
+            reached.add(machine.worker.classify(machine.seen))
+    assert reached == set(Verdict), "Recovery category never reached"
