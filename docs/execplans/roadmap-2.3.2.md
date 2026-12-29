@@ -1529,3 +1529,33 @@ Allow 900 net Python lines for the two controlled interleavings, persistence
 failure and cancellation. This supersedes 740 after the additional finding.
 Keep the single-use rule local to this private reservation. Multi-node runtime
 observation and independent closure evidence remain separate.
+
+### Concurrent writer evidence
+
+Run `uv run --locked pytest -q tests/test_archive_reexport.py --tb=short`. The
+original implementation failed five controls. Repeating the final tests against
+an isolated export of `cea7844` reproduced all five failures. The first
+inspection and first save each admitted a second writer. Pausing the second
+save before writing admitted the reader with the first export. A cancelled save
+ran again on retry. Failed journal evidence left a measured export usable for
+load.
+
+Claim the writer synchronously after the scope and reader checks. Preserve the
+claim through cancellation and failures. Only publish the measured export after
+the evidence call returns. The eight re-export cases now pass, including the
+earlier reader-first controls. The successful cases compare the original bytes
+and require a single digest receipt in the ledger. The two failure cases supply
+an independently reconstructed export, require zero reader calls and check no
+digest receipt exists.
+
+Scoped Ruff, ty and Python 3.14 Pylint passed. The staged CodeScene comparison
+against `f4525d8` exited zero and both changed modules scored 10. The repair
+uses 126 net Python lines for a cumulative 865 of 900. These are controlled
+interleavings within one reservation. They establish neither live reader
+containment nor multi-node acceptance.
+
+The focused archive selection above passed all 108 cases on staged tree
+`31770e2a9e12966f84ee93b8b7d75126a9aad1fa` before recording this receipt.
+
+The nine local gates passed on `a661f877`, including 1,952 tests and ten
+snapshots with one worker. Formatting changed only this plan.

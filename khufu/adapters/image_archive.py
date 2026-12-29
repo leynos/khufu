@@ -50,6 +50,7 @@ class Archive:
     _status: TransferStatus = dc.field(
         init=False, default_factory=TransferStatus, repr=False
     )
+    _export_claimed: bool = dc.field(init=False, default=False, repr=False)
     _load_pending: bool = dc.field(init=False, default=False, repr=False)
     _export: Export | None = dc.field(init=False, default=None, repr=False)
     _pending: tuple[Journal, jobs.Intent] | None = dc.field(
@@ -273,10 +274,20 @@ class Archive:
         -------
         Export
             A measured export suitable for subsequent inventory checks.
+
+        Raises
+        ------
+        ImageMismatchError
+            This reservation has already attempted an export.
         """
         with self._track(image_export.TransferFailure.EXPORT):
             self._require_idle_reader()
             self._owned()
+            if self._export_claimed:
+                msg = "Archive export already attempted"
+                raise ImageMismatchError(msg)
+            # Claim before yielding. A failed writer may have left partial bytes.
+            self._export_claimed = True
             plan = self.frozen.plan
             identity = self.build.identity or ""
             await image_transfer.inspect(plan, identity)
@@ -286,11 +297,12 @@ class Archive:
             stream = self._owned()
             digest = oci_archive.measure(stream)
             manifest = oci_archive.decode(stream, plan.name)
-            self._export = Export(self.build, plan.name, identity, digest, (manifest,))
+            result = Export(self.build, plan.name, identity, digest, (manifest,))
             if self._pending:
                 journal, intent = self._pending
                 journal.evidence(intent, digest)
-        return self._export
+            self._export = result
+        return result
 
     def _reader_path(self, export: Export, node: Node) -> Path:
         """Bind the reader to a verified export before handoff.
