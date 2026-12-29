@@ -5,7 +5,8 @@ This ExecPlan is a living document. Keep `Constraints`, `Tolerances`, `Risks`,
 `Outcomes & retrospective`, `Conformance basis`, and `Verification plan`
 current.
 
-Status: APPROVED (EP-M1 focused checks passed, integration pending).
+Status: APPROVED (EP-M1 passed; independent ledger storage milestone added;
+consumer integration pending).
 
 Branch: `roadmap-2.4.1`
 
@@ -133,8 +134,21 @@ At 2.3.1 worktree head `46b9e81d077f087caf311815fa101361b8286e8a`, package tree
   changes during resolution, refuse or restart the whole resolution before
   persistence; never combine fields read from different source states.
 - `--dry-run` causes no persistent plan write or external effect. Ordinary
-  `plan create` needs the missing plan persistence capability. `plan get`
-  returns the stored representation and never recomputes from changed source.
+  `plan create` persists through the existing Ledger writer. `plan get` uses
+  the existing read-only `SQLiteReader` and never recomputes from changed
+  source.
+- Extend existing Ledger and `SQLiteReader` records/queries only. Do not add a
+  `PlanStore` port, storage service, repository hierarchy, or parallel SQLite
+  layer. Store typed, redacted `FrozenPlan` bytes with the existing
+  `Plan(plan_digest, environment_digest)` identity in one transaction.
+- Start plan persistence from the actual schema-v6 ledger at #88 base
+  `67f01a9`. This isolated candidate adds schema v7 after v6. The unpublished
+  #86 v7-mode is incompatible and must be rejected before migration or any
+  WAL/database write. At integration, whichever migration lands first owns v7;
+  the other migration composes as the next version from the actual base.
+  Recheck the exact base and schema marker under the write lock before applying
+  any migration. This independent storage milestone has no dependency on
+  roadmap phase 5.
 - Do not add a dependency, public option, command alias, alternate provider,
   new source-freezing implementation or second response writer.
 - Do not change accepted ADRs or broaden 2.4.1 into run submission, worker
@@ -147,8 +161,18 @@ tree; ExecPlan files are excluded from all counts. Count net changed lines by
 purpose in the final PR. If a limit is exceeded, split the work or record the
 reason for independent review before continuing.
 
-- Files: stop above 14 non-ExecPlan files.
-- Code: stop above 600 net lines across source and tests.
+- Files: stop above 18 non-ExecPlan files for the full task. The storage
+  amendment may touch at most 10 additional files beyond the existing EP-M1
+  implementation; the pre-storage correction may touch three more.
+- Code: stop above 1,358 net lines across source and tests for the full task.
+  The storage amendment has an additive ceiling of 620 net Python/test lines
+  beyond EP-M1's recorded 598-line Python delta; the pre-storage correction has
+  an additional ceiling of 140 net Python/test lines.
+- Canonical body handling: within the storage ceiling, reserve at most 180
+  net Python/test lines and two files for immutable body encoding, bounded
+  round-trip retrieval and boundary tests. This is a line allocation, not a
+  byte limit. Derive and justify the full canonical-body byte bound from the
+  typed plan fields independently of the 64 KiB structural-summary cap.
 - Configuration: stop above 80 net lines.
 - Documentation: stop above 180 net lines excluding ExecPlans.
 - Interface: stop if new public behaviour exceeds `plan create`, `plan get`,
@@ -162,9 +186,16 @@ reason for independent review before continuing.
 - Ambiguity: stop if a required plan field or hash boundary is not derivable
   from the governing docs and actual consumer contract.
 
-No comparable implementation budget history has been established for this task.
-The plan is limited to one domain/application/CLI surface and consumer
-fixtures; a larger cross-repository change requires a separate plan.
+The EP-M1 baseline is five non-plan files and a 598-line Python delta. Its
+staged verification at `22d2507f` passed 1,418 tests and eight snapshots; log:
+`/tmp/test-khufu-roadmap-2.4.1-staged-22d2507f.out`. The added correction
+budget is bounded to three files and 140 net Python/test lines for shared
+Secret-name validation and generated semantic mutation tests. The storage
+budget is separately bounded to 10 files and 620 net Python/test lines for the
+existing Ledger/SQLiteReader, migration, atomicity tests, WAL canary tests,
+rollback controls and milestone validation. No new dependency or public command
+is included. Together these ceilings estimate 18 affected files and 1,358 net
+Python lines; stop if other categories or interfaces grow.
 
 ## Risks
 
@@ -185,6 +216,15 @@ fixtures; a larger cross-repository change requires a separate plan.
 - Risk: workspace/profile resolution differs between planning and execution.
   Severity: medium. Likelihood: medium. Mitigation: reuse the existing resolver
   and test from consumer roots outside the Khufu checkout.
+- Risk: a weak Secret-name validator admits an invalid name or a generated
+  semantic mutation suite fails to reach a plan field category. Severity: high.
+  Likelihood: medium. Mitigation: reuse the existing validator and add a direct
+  `bad..name` refusal plus generated field-class counters before storage
+  changes.
+- Risk: #86's unpublished schema-v7 mode collides with this plan's v6-to-v7
+  migration. Severity: high. Likelihood: high. Mitigation: reject the exact #86
+  mode before writes; use a migration integration-base/version gate and compose
+  the second migration from whichever schema version actually landed.
 
 ## Progress
 
@@ -194,6 +234,10 @@ fixtures; a larger cross-repository change requires a separate plan.
   consumer witness, digest and non-vacuity milestones.
 - [x] Independent design review and revision in `f369144`.
 - [x] (2026-12-27) Pure domain implementation and focused verification.
+- [ ] EP-M1.1 corrective checks for shared Secret-name validation and
+  generated semantic mutations (assessment `8175182135`).
+- [ ] Independent Ledger/SQLiteReader storage milestone: immutable redacted
+  plan bytes, schema-v7 migration and atomic retrieval.
 - [ ] Integrated installed-wheel `plan create` / `plan get` acceptance.
 - [ ] Documentation, roadmap and required gate completion.
 
@@ -223,6 +267,14 @@ fixtures; a larger cross-repository change requires a separate plan.
   already owns source freezing and image identity; the plan owns the
   higher-level validation input and effects. This preserves one implementation
   of each responsibility. Date/Author: 2026-12-27, planning agent.
+- D3. Decision: persist immutable `FrozenPlan` bytes by extending the existing
+  Ledger writer and `SQLiteReader`; migrate actual schema v6 to this branch's
+  v7 and reject the incompatible unpublished #86 v7-mode before writes.
+  Rationale: this reuses the established typed ledger and avoids a new
+  PlanStore port or storage hierarchy. At integration, whichever migration
+  lands first owns v7 and the other composes from the actual base as the next
+  version. This storage milestone does not depend on phase 5. Date/Author:
+  2026-12-29, planning agent.
 
 ## Outcomes & retrospective
 
@@ -266,6 +318,45 @@ Then mutate a tracked or untracked source at the barrier and assert both
 resolution stages were reached. A mixed-revision plan must not persist; the
 resolver must use one snapshot identity or return a stale-input error. This
 control detects a service that independently rereads a moving working tree.
+
+### Immutable ledger storage
+
+Extend the existing Ledger writer and `SQLiteReader`; do not introduce a new
+PlanStore port or storage hierarchy. Persist the existing immutable
+`FrozenPlan.encoding` bytes with `Plan(plan_digest, environment_digest)` in one
+transaction. The reader performs a bounded, read-only lookup by both digests,
+enforces a separately justified full-body byte bound, recomputes
+`Digest.of(encoding)`, and verifies both stored identities before returning the
+bytes. The 64 KiB structural-summary cap applies only to structural summaries;
+it does not define or prove the canonical body's bound. Never truncate
+canonical plan bytes and then claim their digest was verified.
+
+Test exact replay of the same identity and bytes as idempotent. Reject a
+duplicate identity paired with different bytes, malformed/corrupt encoding,
+digest mismatch, environment mismatch and unknown environment without changing
+any rows. Inject failure after identity insertion but before body insertion; a
+second connection must observe neither partial row. Inject failure during the
+v6-to-v7 migration and verify transaction rollback leaves a usable v6 ledger.
+Open the exact incompatible unpublished #86 schema-v7-mode fixture and prove it
+is rejected before migration, database writes or WAL changes. Use two
+deterministic openers with a test-owned barrier: both read v6, one acquires
+`BEGIN IMMEDIATE` and completes migration, then the second acquires the lock
+and re-reads the schema marker before deciding whether to migrate. The second
+opener must observe v7 and avoid rerunning the v6-to-v7 migration. At
+integration, record the exact base and schema version; whichever migration owns
+v7 first, compose the other as the next version from that actual base. Do not
+assume either PR is the mandatory parent of the other. The integration gate
+records the base commit, schema marker and migration signature. If the observed
+base is not the expected version, stop before writes and revise the migration
+step to target the actual next version.
+
+Keep a SQLite connection open in WAL mode while scanning generated canaries in
+the database, `-wal`, `-shm` and rollback-journal bytes. Include raw,
+URI-escaped and base64 forms. The canary must be present at the public input
+boundary, the persistence path must commit, and every file must be inspected; a
+deliberately leaky serialization/store control must fail. This evidence is
+bounded to exercised values and files, not a universal proof about unobserved
+channels.
 
 ### No-effect and stored-read behaviour
 
@@ -320,12 +411,88 @@ versioned; no new public field or dependency; all hash fields trace to design
 inputs. Recovery: revert only the pure domain increment if digest semantics
 conflict with an upstream decision; do not persist a competing format.
 
+### EP-M1.1. Close the shared validation and mutation-coverage findings
+
+Apply assessment `8175182135` before storage work. Reuse the repository's
+existing Secret-name validation and prove the malformed name `bad..name` is
+rejected at the plan boundary. Do not write a second validator. Expand the
+generated semantic-mutation suite so each plan field class is reached and
+reported, while equivalent map orderings and nonce-only differences retain the
+same digest.
+
+Acceptance evidence: the invalid-name negative control fails for the intended
+validation diagnostic; generated tests show non-zero accepted witnesses for
+every semantic field class and reject a seeded serializer mutation. This is a
+pure domain/test correction: no CLI, persistence, new port, or new dependency.
+Budget: at most three files and 140 net Python/test lines.
+
+Conformance check: the existing Secret validator remains the only validator;
+the plan digest projection and public schema are unchanged except for tests
+that reveal and correct existing omissions. Recovery: revert only these
+correction tests/refinements if they require a new validation abstraction or
+unapproved schema field.
+
+### EP-M1.5. Persist immutable plans in the existing ledger
+
+This is an independently deliverable storage milestone between the pure plan
+domain and EP-M2. It may proceed while roadmap 2.3.3 and 1.5.3 remain open,
+because it does not expose a CLI or resolve/execute consumer checks. It has no
+artificial dependency on roadmap phase 5. The base is #88 at
+`67f01a91d4b58d4a9dc57ceb03ec4f3151aae7dc`, whose actual ledger schema is v6.
+
+Use the existing typed `FrozenPlan.encoding` and `FrozenPlan.digest`, and the
+existing `Plan(plan_digest, environment_digest)` identity. Add a v6-to-v7
+schema migration and extend the current Ledger writer transaction plus
+`SQLiteReader` retrieval. A plan identity and its canonical redacted bytes
+commit atomically. Enforce body-size and exact-digest checks before returning
+any bytes. Preserve the existing application-owned transaction and error
+boundaries; add no PlanStore port, new repository/adapter layer, or standalone
+database. The canonical-body work is limited to 180 net Python/test lines and
+two files within the storage ceiling. Derive and justify its byte bound from
+the complete typed plan projection, independently of the 64 KiB structural-
+summary cap; never truncate valid canonical bytes to fit that summary cap.
+
+The unpublished #86 v7-mode is incompatible with this plan's schema v7. Use a
+test-owned fixture derived from its exact schema marker/signature and prove
+opening that database refuses it before migration or data/WAL mutation. The
+v6-to-this-v7 migration must be transactional. At integration, inspect the
+exact base and schema marker: whichever migration first lands on v6 owns v7;
+the other migration composes as v8 from that actual v7 base. Neither PR is a
+mandatory parent. This does not make phase 5 a prerequisite for #88's isolated
+v7 storage milestone.
+
+Acceptance evidence: identical plan identity and bytes replay successfully; the
+same identity with different bytes conflicts; malformed data, digest mismatch,
+wrong environment, unsupported schema and unknown environment are rejected with
+no partial changes. A fault between plan-reference and body inserts leaves
+neither row visible to a second connection. A fault during migration leaves a
+usable v6 database. Bounded retrieval returns immutable bytes only after digest
+and environment verification. Raw canaries do not appear in database, WAL, SHM,
+journal, or public output while the database is open.
+
+Milestone gates: run focused storage/schema tests, the existing Ledger tests,
+then the ordinary formatting, type, lint and test gates sequentially. Build and
+install an isolated wheel and exercise the Ledger writer/reader API from
+outside the checkout. Update `docs/developers-guide.md` with the reusable
+Ledger plan-record/retrieval contract and the supported schema migration
+boundary. Do not expose or invoke `plan create` or `plan get` until EP-M2
+prerequisites are qualified. Record rollback and reopened-reader evidence.
+Select exact focused test paths from the current Ledger test layout; do not
+create a second hierarchy of storage tests.
+
+Conformance check: no new database/port hierarchy; the isolated schema-v7
+candidate is based on actual v6; unsupported #86 v7-mode refuses before writes;
+the migration lock race rechecks the marker; canonical bytes are redacted and
+immutable; no CLI or cluster command executes. Recovery: interrupting the
+migration keeps v6; failed insert transactions leave no plan reference/body; a
+populated schema-v7 database is never downgraded by deleting its plan data.
+
 ### EP-M2. Resolve and persist consumer plans
 
-Prerequisites: exact qualified 2.3.3 and 1.5.3 heads and evidence, plus the
-integrated 2.3.1 source/image identity primitives. 2.3.4 is not an implicit
-prerequisite because its temporary raw PostgreSQL fixture is deliberately not a
-public contract capability.
+Prerequisites: EP-M1.1 and EP-M1.5, exact qualified 2.3.3 and 1.5.3 heads and
+evidence, plus the integrated 2.3.1 source/image identity primitives. 2.3.4 is
+not an implicit prerequisite because its temporary raw PostgreSQL fixture is
+deliberately not a public contract capability.
 
 Implement the application service for contract, workspace, profile, source,
 check/trust, artefact and compatibility resolution. Reuse the existing contract
@@ -437,14 +604,16 @@ credentials and unbounded logs out of the plan and evidence bundle.
 
 ## Interfaces and dependencies
 
-The pure domain owns the typed plan and canonical semantic digest. The
-application service resolves workspace/profile/contract/source/check/artefact
-inputs through existing ports. Storing and retrieving the canonical bytes
-requires additional ledger support. The CLI layer maps `plan create` and
-`plan get` through the shared descriptor registry and response writer. Adapters
-may perform read-only file, profile and ledger access as required by those
-services; they must not install infrastructure during planning. No new runtime
-or development dependencies are authorized.
+The pure domain owns the typed plan, immutable redacted `FrozenPlan.encoding`
+and canonical digest. The application service resolves
+workspace/profile/contract/source/check/artefact inputs through existing
+services and ports. Persistence extends the existing Ledger writer transaction
+and bounded read-only `SQLiteReader`; it adds no PlanStore port or storage
+hierarchy. The CLI layer maps `plan create` and `plan get` through the shared
+descriptor registry and response writer after EP-M2 prerequisites qualify.
+Adapters may perform read-only file, profile and ledger access as required by
+those services; they must not install infrastructure during planning. No new
+runtime or development dependencies are authorized.
 
 ## Revision note
 
@@ -454,6 +623,16 @@ or development dependencies are authorized.
   controls. Review clarified the direct Episodic Secret binding versus its
   separate ExternalSecret fixture, and added snapshot-consistency and raw
   SQLite/WAL canary evidence.
+- 2026-12-29: Added assessment `8175182135`'s pre-storage Secret-name and
+  generated-mutation corrections, then an independent Ledger/SQLiteReader
+  storage milestone. The additive budgets are 140 Python/test lines and three
+  files for correction, plus 620 lines and 10 files for storage. Storage uses
+  schema v7 after actual v6, rejects the incompatible #86 v7-mode, and tests a
+  lock-serialized two-opener migration race. At integration, whichever
+  migration lands first owns v7; the other composes from the actual base as the
+  next version. The canonical-body budget is separate from the 64 KiB
+  structural-summary cap and includes an independently justified byte bound. No
+  CLI is added before EP-M2 prerequisites qualify.
 
 ## EP-M1 evidence
 
