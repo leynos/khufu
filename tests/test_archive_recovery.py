@@ -25,11 +25,12 @@ from khufu.application.archive_cleanup import (
 from khufu.application.archive_cleanup import managed as supervised
 from khufu.application.images import ImageWorker
 from khufu.application.job_controls import Observers
-from khufu.application.jobs import recover
+from khufu.application.jobs import advance, recover
+from khufu.application.lifecycle import resume
 from khufu.domain import jobs
 from khufu.domain.image_receipts import ImageReceipt, Phase
 from khufu.domain.images import ImagePlan
-from khufu.domain.ledger import Digest
+from khufu.domain.ledger import Digest, Job
 
 if typ.TYPE_CHECKING:
     from khufu.ports.ledger import LedgerReader
@@ -43,8 +44,7 @@ from tests.service_fixture import ABSENT_SERVICE
 _GONE = Observers(inspect=lambda _: ABSENT_SERVICE)
 
 
-@pytest.fixture
-def prepared(tmp_path: Path) -> Archive:
+def prepare_archive(tmp_path: Path) -> Archive:
     """Build a real committed image receipt with a controlled Podman response.
 
     Returns
@@ -66,6 +66,9 @@ def prepared(tmp_path: Path) -> Archive:
         ImageReceipt.reserve(context.plan), phase=Phase.SUCCEEDED, identity=identity
     )
     return Archive(graph.JOB, context, build)
+
+
+prepared = pytest.fixture(prepare_archive, name="prepared")
 
 
 def _worker(directory: Path) -> ImageWorker:
@@ -201,10 +204,6 @@ def test_conflict(tmp_path: Path, prepared: Archive, replacement: str) -> None:
 @pytest.mark.parametrize("resume_first", [False, True])
 def test_interrupted(tmp_path: Path, prepared: Archive, *, resume_first: bool) -> None:
     """A pending archive must survive ordinary reconciliation for targeted cleanup."""
-    from khufu.application.jobs import advance
-    from khufu.application.lifecycle import resume
-    from khufu.domain.ledger import Job
-
     directory = tmp_path / "db"
     _crash(directory, prepared, "write")
     with ledger(directory) as store:

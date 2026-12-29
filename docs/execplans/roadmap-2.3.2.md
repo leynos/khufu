@@ -1238,3 +1238,25 @@ classification failed both signal cases. Giving worker failure priority over
 unresolved effects failed both pending timeout cases. Scoped Ruff, ty, Pylint,
 DF12, Nose and CodeScene checks passed. This uses 53 net Python lines, bringing
 the running total to 149 of 550. Full gates remain due.
+
+### M4 recovery sequence amendment
+
+On `1851f1b`, reuse the committed build fixture through a factory so each
+Hypothesis example gets a fresh ledger. Exercise normal publication and a
+publisher dying while an independent reader holds its anonymous descriptor.
+Wait for the reader to prove the bytes remain accessible and then exit before
+recording interruption. Permute a read, ordinary resume and two targeted
+recovery calls. Reopen after every action and compare durable attempts. Require
+the original successful outcome and exactly one bound evidence digest on the
+committed path. On publisher loss require the pending cleanup intent with no
+outcome throughout.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_archive_{recovery,settlement,holders}.py --tb=short
+```
+
+All 40 cases passed. In a disposable copy, acknowledging the missing
+publisher's close during reconciliation and rejecting committed replay each
+failed the corresponding generated case. Scoped Ruff, ty, Pylint, DF12, Nose
+and CodeScene checks passed. This amendment uses 58 net Python lines for a
+total of 207 of 550. Full gates remain due.
