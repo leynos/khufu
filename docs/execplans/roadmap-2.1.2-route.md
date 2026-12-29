@@ -63,7 +63,7 @@ claim after the last read.
   duplicate fields and port boundaries. Assert public error classification
   without input text, no mutation and no dependent follow-up. Include competing
   private file replacement and bounded cancellation.
-- [ ] Mutate the state check, second binding and endpoint comparison
+- [x] Mutate the state check, second binding and endpoint comparison
   separately in isolated exports. Require failures at the specific assertions.
   Install the exact locked wheel outside the checkout, verify all module bytes
   and rerun the selections. Repeat the stopped-node probe on the installed
@@ -175,3 +175,39 @@ The suite on `64d22ffb` passed 2,829 tests and 11 snapshots after an automation
 interruption. Formatting moved the parent reference to a line that Markdown
 lint interpreted as a heading. Reword it and rerun the documentation gates
 before the checkpoint.
+
+### Integrate the shared capture and identity policy
+
+The merge of `edbbd04` into `43673ca` keeps the closed projection mapping
+inside the command factory. All three invocations use the same bounded
+transport with fresh worker and executable checks. The route comparison retains
+the attributed facts for later checks in the same observation. The first
+resolution lost the typed cause of the last command refusal. The new refusal
+test failed before preserving that cause and then passed.
+
+The route selection passed 48 tests. On Python tree
+`5fc531b09360f35c45d6049eb7f2f7af87f6f87c`, skipping the final executable
+check, ignoring the observed binding or dropping the refusal cause each failed
+a separate control. Restoring the source passed 196 tests in an isolated export
+with the following selection.
+
+```sh
+python -m pytest -q tests/test_node*.py tests/test_bootstrap.py \
+  tests/test_client_document.py tests/test_private_kubeconfig.py
+```
+
+Scoped Ruff, ty, Pylint, DF12, Nose and CodeScene checks passed.
+
+All nine gates above exited zero on tree
+`161c6202fc4a780d4c160c6e81989ff2b6177c94`. With one worker the suite passed
+2,840 tests and 11 snapshots. The CPython 3.14.7 wheel had SHA-256
+`71a2e359be7483cd3e0ea70055de50beb86e1358a609471524db16f139ff532a`. All 128
+installed package files matched the wheel and archive. The installed selection
+passed 48 route and 201 regression cases without skips.
+
+The installed probe refused the stopped container twice despite matching
+loopback bindings on port 37503. The private fixture stayed unchanged. Removal
+of the fixture, container and volumes was verified. The backend identity was
+controlled. No live readiness or application deployment was established. The
+receipt has SHA-256
+`7733a0abd8c586b2a54ab1a967a6097937c1e2e4681cb6933d9fb3c95ccf5e46`.

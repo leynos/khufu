@@ -266,3 +266,121 @@ Formatting affected only documentation. The published tree was
 [Act Validation](https://github.com/leynos/khufu/actions/runs/52570964813)
 passed on that commit. The audit excludes the unpublished project itself.
 Repeat qualification on the landed stack.
+
+### Review follow-up on repository pins and inspection policy
+
+The saved pre-merge report for `609e174` identifies a missing regression.
+Splitting on the last colon preserves the port in `registry:5000/node:v1` but
+loses it in the documented untagged `registry:5000/node` case. Test both
+against an isolated packaged candidate and split the tag only in the last path
+component. Do not relax the packaged identity check. Document platform lookup
+failure. Correct the misleading 9,000 byte transport case and retain the exact
+16,384 byte boundary test.
+
+- [x] Add failing examples, then repair the tag derivation. Generate valid
+  registry, port and path components with Hypothesis. Independently check pin
+  inclusion at varying positions, omission, duplicates and malformed
+  neighbours. Prove a wrong derivation and a weakened comparison fail.
+- [x] Commit that repair before the separate refactor. Separate bounded
+  Podman transport, projection decoding and pure identity agreement. Share
+  domain policy with bootstrap where the evidence is equivalent. Keep reported
+  digest distinct from manifest provenance. Preserve exact worker revalidation
+  per effect. Inject dependencies only at a private boundary assembled by the
+  production adapter. Avoid a provider switch or public test hook. Replace
+  empty failure sentinels with explicit refusal while retaining bounded
+  diagnostics, cancellation and the public mismatch type.
+- [x] Repeat focused and installed checks, stopped-container verification and
+  all nine gates for each commit. Keep both consumer names and the original
+  argv contract. Revert any increment that admits a stale observation or
+  weakens revalidation.
+- [ ] Requalify the route and CA children against the new
+  boundary before requesting their reviews.
+
+```sh
+uv run --locked pytest -q tests/test_node_inspection.py tests/test_bootstrap.py
+uv run --locked pytest -q -k 'node or bootstrap or handover'
+```
+
+Keep `inspect_node(request, origin)` and `NodeFacts` stable. Assemble a private
+reader using a fresh worker lookup before each invocation. Test that changing
+the worker on the second lookup prevents image inspection. Use closed failure
+reasons without exposing command results or ambient values. Retain the five
+second bound at composition. Keep Podman syntax in the adapter and share the
+exact identity decision in the domain. Use a separate property test module to
+respect the 400 line limit. Check generated valid and near-miss names against
+an independent component oracle. Include a valid image with padding over the
+limit, so an overflow cannot pass solely because parsing failed.
+
+### Repository port repair evidence
+
+With the original domain module from `906ab46` in a private export, the
+untagged example and generated component property failed. The tagged control
+passed. Python tree `5ca2e2182aa05b2bd2ef2676297287b868a74ffe` strips a tag
+only within the last component. The generator constructs valid names from
+independent components and introduces invalid separators by construction.
+
+Four separate mutations in that export failed. Removing pin membership or
+uniqueness broke the exact membership property. Bypassing grammar checks
+accepted a malformed neighbour. Raising both sink and acceptance limits to
+32,768 bytes admitted the valid 16,385 byte image in the transport test. After
+restoring the implementation, the following command passed 101 tests.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_node_inspection*.py tests/test_bootstrap.py
+```
+
+The isolated wheel of tree `5ca2e2182aa05b2bd2ef2676297287b868a74ffe` had
+SHA-256 `fe3be29ffb05564470018de30eff02dc82a5f3a2a9de5485c8251c2eccf5aded`. All
+126 members matched. CPython 3.14.7 passed 74 node and 33 regression cases
+without skips. The gated tree adds only plan evidence to this export. Two fresh
+rootless inspections of the stopped container matched all five fields. Removal
+and absence were verified. Looking up the removed ID failed before image
+inspection. Backend identity remained controlled. Receipt SHA-256
+`60337afd253f6784d3721f898f3e7feb0903e35eca6135a0dc4014c7ef84989f`.
+
+On `a8714ed7`, eight gates passed. The first suite run missed the expected
+system manager invocation in the doctor test. Three consecutive isolated runs
+passed all three invocation cases. The full one-worker replay passed 2,788
+tests and 11 snapshots unchanged. The original cause remains unconfirmed.
+Repeat these checks after the separate inspection refactor.
+
+### Inspection policy refactor evidence
+
+The four independent domain cases initially failed on the missing projection
+type. The new `bootstrap.InspectedImage` and `require_image` separate observed
+digest agreement from later manifest checks. The command factory obtains a
+fresh worker on every invocation, including the second image read. The
+transport accepts the factory, deadline, limit and sink constructor. Its fixed
+refusal categories preserve the public target mismatch diagnostic.
+
+Python tree `f37d89327a08962fcbd178f44d2d4d35efea05a3` passed 178 cases with
+`.venv/bin/python -m pytest -q -k 'node or bootstrap or handover'`. Scoped
+Ruff, ty, Pylint, DF12 and the CodeScene delta passed. Separately removing
+config, digest, platform or pin agreement in disposable exports failed the
+corresponding domain test. Reporting stderr as a process status failed the
+transport test. Installed and operator evidence remain separate.
+
+### Shared capture correction
+
+The lint gate on `cfc8e24c` found duplicate execution setup in the journal and
+node readers. Extract `creation_window.run_bounded` for the shared Cuprum
+context and child execution. Keep caller-selected sinks, deadlines and distinct
+refusal handling. On `60ed5564083ca1171a1c2523cc7698cc29a4fac3`, Nose 0.20.0
+reported no duplicate family. Ruff, ty, Pylint, DF12 and the CodeScene delta
+passed. The following selection passed 152 cases.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_node*.py tests/test_bootstrap.py tests/test_creation_window.py
+```
+
+The installed wheel of `5af7397bb6218835038aba8fc5a393342a952410` had SHA-256
+`2b2002b3c0ebffad12a932f10a2a24e43438ac5d17bd1e93a9aa66e9a99eb9bf`. All 128
+members matched. CPython 3.14.7 passed 158 cases without skips, including four
+domain policy and 47 creation-window cases. Two independent inspections of the
+stopped container matched all five public fields. Removal and absence were
+verified. The removed ID failed before image inspection. Backend identity
+remained controlled. Receipt SHA-256
+`7bc1530d6a43c43572426b30969623d796ee4b09367d1dce147f6f23f9c0e1d8`.
+
+All nine gates passed on that tree. The one-worker suite passed 2,792 tests and
+11 snapshots. Repeat qualification after the parent lands.

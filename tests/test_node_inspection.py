@@ -72,7 +72,7 @@ def test_transport(
     """Intercept the exact command pair and require early refusal on uncertainty."""
     clean = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"}
     args = ("inspect", "--format")
-    data = {"overflow": "é" * 9000, "id": _FIRST.replace(_CONTAINER, _CONFIG)}
+    container = _FIRST.replace(_CONTAINER, _CONFIG) if fault == "id" else _FIRST
     with (
         mock.patch.dict(os.environ, clean, clear=True),
         mock.patch.object(node, "current_worker", return_value=_worker()),
@@ -91,12 +91,12 @@ def test_transport(
         ]
         replies = [
             (
-                data.get(fault, _FIRST),
+                container,
                 "private" if fault == "stderr" else "",
                 int(fault == "status"),
             )
         ]
-        if fault == "success":
+        if fault in {"success", "overflow"}:
             expected.append((
                 "--remote=false",
                 "image",
@@ -104,7 +104,9 @@ def test_transport(
                 "{{.Id}} {{.Digest}} {{.Os}}/{{.Architecture}} {{json .RepoDigests}}",
                 _CONFIG,
             ))
-            replies.append((_IMAGE, "", 0))
+            # Keep the JSON valid so only the transport bound rejects it.
+            image = _IMAGE[:-1].ljust(16384) + "\n" if fault == "overflow" else _IMAGE
+            replies.append((image, "", 0))
         podman.times(len(expected)).runs(lambda _: replies.pop(0))
         mox.replay()
         if fault == "success":
@@ -112,8 +114,9 @@ def test_transport(
                 _CONTAINER, _CONFIG, _DIGEST, "linux/amd64", _PIN
             ), "Projected incorrect identity"
         else:
-            with pytest.raises(TargetMismatchError):
+            with pytest.raises(TargetMismatchError) as refusal:
                 _run()
+            _check_reason(fault, refusal.value)
     assert [tuple(call.args) for call in podman.invocations] == expected, (
         "Unexpected inspect sequence"
     )
@@ -369,3 +372,10 @@ def test_malformed_alias(name: str, *, first: bool) -> None:
     pins = [alias, _PIN] if first else [_PIN, alias]
     image = _SECOND + json.dumps(pins) + "\n"
     _reject_image(image)
+
+
+def _check_reason(fault: str, error: TargetMismatchError) -> None:
+    """Distinguish a wire mismatch from a typed command failure."""
+    reason = error.__cause__
+    expected = None if fault == "id" else fault
+    assert (str(reason) if reason else None) == expected, "Wrong refusal category"
