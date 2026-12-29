@@ -589,3 +589,48 @@ before accepting the integration.
   tests/test_image_receipts.py tests/test_image_recovery.py tests/test_ledger_schema.py \
   tests/test_control_boundaries.py tests/test_job_controls.py tests/test_worker_supervision.py
 ```
+
+### Archive integration on 29 December 2026
+
+At `752393141aea3e70a7c294abf74bd8acbbe4307e`, all nine gates passed on tree
+`5f7a35b3`, including 1977 tests and ten snapshots. The local logs use the gate
+name and suffix `-khufu-roadmap-2.3.4-5f7a35b3.out` under `/tmp`. Hosted
+[lint-test](https://github.com/leynos/khufu/actions/runs/52482833286) and
+[Act](https://github.com/leynos/khufu/actions/runs/52482833245) passed.
+
+The code and test patch retained stable patch ID
+`0276f7ec616795ae8a173fd0488d07a0d278b9eb` across the move from `cfd31f3` to
+`35bd222`. The subsequent parent update `e5a0570` changes only the chart
+ExecPlan. The pinned source command above must still be run explicitly.
+Ordinary discovery does not establish that witness. The parent remains open and
+its final accepted revision still requires reconciliation.
+
+### Original chain with a supported host driver
+
+On 29 December 2026 the unmodified Episodic archive at
+`93d0a3bfbb4b83967c4b21ed84f7fd47f3debb5c` reached the migration head twice
+using psycopg 3.3.6 on isolated PostgreSQL 16.10. This exercises the supported
+host path. The preview application still uses asyncpg. No Secret or migration
+changed. The original asyncpg failure above and the corrected consumer branch
+remain separate evidence.
+
+Use `uv sync --offline --python 3.14 --locked --no-install-project --no-dev` in
+the archive, with an isolated environment. Supply a private host database URL
+for the owned database to Alembic without logging it. Check `alembic heads` and
+run `alembic upgrade head` twice, inspecting the database through an
+independent connection after each invocation.
+
+- The empty database accepted connections and failed the migration gate.
+- Both upgrades exited zero. Only the first ran the pricing migration.
+  Each independent read returned the single head `20261123_000019`, the
+  `series_profiles` table and `uq_pricing_snapshots_content_hash`.
+- The credential canary was absent from both outputs. The probe dropped the
+  database, stopped the owned server with exit zero and verified the listener,
+  PID file and data directory were absent. Files matched a fresh archive.
+
+The lock SHA-256 was
+`fadc271f0ccd46fe500ac1d964130b39db3d7f8425127760e31907cc374e4aaa`. The lease
+receipt `ep87-pg16.pcXVmTIw/RECEIPT` had SHA-256
+`0d9ca06600a88033b05a6d0464179676e761ee64da16b79ee4f75f7fa68f212b`. The cluster
+fixture, default driver and application operation still need joint
+qualification.
