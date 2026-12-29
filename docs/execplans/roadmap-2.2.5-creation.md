@@ -1,7 +1,7 @@
 # 2.2.5. Keep interrupted creation pending without readiness
 
-Status: The observability amendment passed local and installed checks. Hosted
-and formal review and qualification after landing remain separate gates.
+Status: The observability amendment passed local, installed and hosted checks at
+`237e9cb`. Formal review and qualification after landing remain open.
 
 ## Purpose / big picture
 
@@ -288,3 +288,9 @@ formatting changed during the gates. Repeating the installed selection above in
 `75771c956ed8bd7dd665b0bc01cd25b1c376b030dcb4ac15d3c18a6bbb4e1d89`. The lease
 retains the receipt and JUnit results. The private source export and
 installation were removed.
+
+The [hosted tests](https://github.com/leynos/khufu/actions/runs/52538000338) and
+[workflow validation](https://github.com/leynos/khufu/actions/runs/52538000314)
+passed at `237e9cb`. Review identified missing operator guidance. The
+[users’ guide](../users-guide.md) now explains exit 10, inspection of the
+original attempt and why generic evidence cannot settle creation.
