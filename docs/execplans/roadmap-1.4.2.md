@@ -572,3 +572,8 @@ invalid-input channel assertion. Returning an empty result from the binding
 failed both consumer assertions. Restoring the harness passed all four cases.
 Scoped Ruff and ty passed. The two test files use 75 net additional lines. The
 installed-wheel check remains separate from this source evidence.
+
+The separate isolated probe on tree `9e9430fd` passed both consumer bindings,
+invalid input and help with closed stdin. The wheel SHA-256 was
+`e48f7a8d4ae97485f5a8470a536c80e0aa4eb2c6edc2c1e14f0f18b51bf36c91`. All nine
+gates passed with 576 tests before integrating parent `17599a7`.
