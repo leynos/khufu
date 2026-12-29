@@ -10,6 +10,7 @@ import typing as typ
 import yaml
 from yaml.events import AliasEvent, CollectionEndEvent, CollectionStartEvent
 
+from khufu.adapters.commands.chart_workload import application_container
 from khufu.domain.releases import BindingError
 
 _MAX_BYTES = 2 * 1024 * 1024
@@ -119,8 +120,15 @@ def _direct_binding(
     )
 
 
+class SecretTarget(typ.NamedTuple):
+    """Bind the required Secret name to its release namespace."""
+
+    namespace: str
+    reference: str
+
+
 def verify_manifest(
-    text: str, image: str, reference: str, expected: Projection
+    text: str, image: str, target: SecretTarget, expected: Projection
 ) -> None:
     """Require the imported image and exact application Secret before hashing.
 
@@ -134,14 +142,13 @@ def verify_manifest(
     valid = False
     try:
         if _bounded(text):
-            documents = yaml.safe_load_all(text)
-            (workload,) = [item for item in documents if item["kind"] == "Deployment"]
-            (container,) = workload["spec"]["template"]["spec"]["containers"]
+            container = application_container(
+                yaml.safe_load_all(text), target.namespace
+            )
             valid = all((
-                workload["apiVersion"] == "apps/v1",
                 container["image"] == image,
                 container["imagePullPolicy"] == "Never",
-                _binding(container, reference, expected),
+                _binding(container, target.reference, expected),
             ))
     except (
         yaml.YAMLError,

@@ -16,7 +16,7 @@ import typing as typ
 import cuprum
 
 from khufu.adapters.commands import _check_release, _helm
-from khufu.adapters.commands.chart_manifest import verify_manifest
+from khufu.adapters.commands.chart_manifest import SecretTarget, verify_manifest
 from khufu.adapters.contract import Checkout
 from khufu.domain.ledger import Digest
 from khufu.domain.releases import BindingError, overrides, permits
@@ -131,6 +131,9 @@ async def render(request: Preview) -> Digest:
         msg = "Chart rendering failed"
         raise BindingError(msg)
     verify_manifest(
-        manifest, request.imports.export.name, request.reference, request.projection
+        manifest,
+        request.imports.export.name,
+        SecretTarget(request.release.namespace, request.reference),
+        request.projection,
     )
     return Digest.of(manifest.encode())

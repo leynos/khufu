@@ -13,7 +13,11 @@ from cmd_mox import CmdMox
 
 from khufu.adapters.commands import ClusterTarget
 from khufu.adapters.commands.chart import Preview, render
-from khufu.adapters.commands.chart_manifest import Projection, verify_manifest
+from khufu.adapters.commands.chart_manifest import (
+    Projection,
+    SecretTarget,
+    verify_manifest,
+)
 from khufu.domain.contract import Chart
 from khufu.domain.ledger import Digest
 from khufu.domain.releases import BindingError
@@ -58,7 +62,10 @@ def test_render(
     preview: Preview, status: int, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Capture a real shim invocation and verify temporary file lifetime."""
-    manifest = _manifest(preview)
+    manifest = json.dumps({
+        **json.loads(_manifest(preview)),
+        "metadata": {"namespace": preview.release.namespace},
+    })
     canary = secrets.token_hex(32)
     paths: list[Path] = []
     values: list[dict[str, object]] = []
@@ -196,7 +203,12 @@ def test_ignored_values(preview: Preview, fault: str, *, nested: bool) -> None:
         )
     valid = _manifest(preview)
     image = preview.imports.export.name
-    verify_manifest(valid, image, preview.reference, preview.projection)
+    verify_manifest(
+        valid,
+        image,
+        SecretTarget(preview.release.namespace, preview.reference),
+        preview.projection,
+    )
     mutations = {
         "image": valid.replace(image, "other:local"),
         "policy": valid.replace("Never", "Always"),
@@ -223,7 +235,10 @@ def test_bad_render(preview: Preview, text: str) -> None:
     """Malformed or ambiguous inputs yield a fixed public refusal."""
     with pytest.raises(BindingError, match="Rendered workload refused") as error:
         verify_manifest(
-            text, preview.imports.export.name, preview.reference, preview.projection
+            text,
+            preview.imports.export.name,
+            SecretTarget(preview.release.namespace, preview.reference),
+            preview.projection,
         )
     assert error.value.__context__ is None, "Parser diagnostic retained"
 
@@ -239,6 +254,55 @@ def test_ambiguous_render(preview: Preview, extra: str) -> None:
         verify_manifest(
             candidate,
             preview.imports.export.name,
-            preview.reference,
+            SecretTarget(preview.release.namespace, preview.reference),
             preview.projection,
         )
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "foreign",
+        "substitution",
+        "initContainers",
+        "ephemeralContainers",
+        "Pod",
+        "Job",
+        "CronJob",
+        "DaemonSet",
+        "StatefulSet",
+        "ReplicaSet",
+        "List",
+        "custom",
+    ],
+)
+def test_unverified_workload(preview: Preview, fault: str) -> None:
+    """Refuse a successful render that leaves a workload outside the checks."""
+    doc = json.loads(_manifest(preview))
+    doc["metadata"] = {"namespace": preview.release.namespace}
+    spec = doc["spec"]["template"]["spec"]
+    extra = ""
+    if fault == "foreign":
+        doc["metadata"]["namespace"] = "elsewhere"
+    elif fault == "substitution":
+        doc["kind"] = "StatefulSet"
+    elif fault.endswith("Containers"):
+        spec[fault] = [{"name": "other", "image": "unverified"}]
+    else:
+        versions = {
+            "Job": "batch/v1",
+            "CronJob": "batch/v1",
+            "Pod": "v1",
+            "List": "v1",
+            "custom": "example.org/v1",
+        }
+        extra = "\n---\n" + json.dumps({
+            "apiVersion": versions.get(fault, "apps/v1"),
+            "kind": "Service" if fault == "custom" else fault,
+            "spec": spec,
+        })
+    with CmdMox() as mox:
+        mox.mock("helm").returns(stdout=json.dumps(doc) + extra)
+        mox.replay()
+        with pytest.raises(BindingError, match="Rendered workload refused"):
+            asyncio.run(render(preview))

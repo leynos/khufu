@@ -1214,7 +1214,16 @@ construction it rejects aliases, explicit tags, duplicate mapping keys, nesting
 above 64 levels, over 50,000 parser events and renders above 2 MiB. These
 limits apply after capturing Helm output. This extraction requires a single
 application Deployment with one container, the imported image name, `Never`
-pull policy and the exact projection.
+pull policy and the exact projection. The adapter binds the release namespace
+and Secret name in `SecretTarget`. An omitted resource namespace inherits the
+Helm release namespace. An explicit namespace must match it.
+
+Use `chart_workload.application_container` only for this preview. It accepts one
+`apps/v1` Deployment without init or ephemeral containers. The two qualified
+chart shapes also allow core v1 Services, ServiceAccounts and ConfigMaps, and
+`networking.k8s.io/v1` Ingresses. Refuse other resource types until their
+workload semantics have been checked. A digest covers only the rendered input,
+before admission or controller changes.
 
 A successful preview cannot verify a target, authorize a mutation, or prove
 readiness. Keep child output private. Acquire the actual worker lock and repeat

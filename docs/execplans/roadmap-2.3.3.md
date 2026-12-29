@@ -470,3 +470,38 @@ Rebuilt and installed the wheel as above. SHA-256 was
 isolated installed probe reproduced the two local and two nondefault render
 hashes and all four refusals byte for byte. See `/tmp/85-refactor-probe.out`.
 This remains client-only evidence.
+
+### Release namespace and workload coverage after assessment 8175219896
+
+At `c87e5bfff60b606533ad78297fcc7d894bffc807`, Act validation 52454442877 and
+lint-test 52454442822 passed. Eleven new CmdMox controls then showed that an
+otherwise successful Helm render could bypass the release namespace or leave
+extra workloads or containers unexamined. All eleven failed before the repair.
+The caller now binds the Secret reference to the release namespace. The
+workload selector accepts the single Deployment and supporting resource types
+observed in both pinned local charts. Reject other resources, explicit foreign
+namespaces and additional init or ephemeral containers. Keep an omitted
+namespace valid because both Helm renders depend on that default.
+
+The five-module pytest command above passed 151 tests. Ruff and ty passed.
+CodeScene scored all four changed Python files 10.00. A further control
+substituted a StatefulSet for the Deployment. All 12 controls passed with
+`.venv/bin/pytest -q --tb=line tests/test_helm_deployment.py -k unverified`. See
+`/tmp/r85-scope-<case>.out` for `red`, `green`, `lint` and `recheck`.
+
+Built and installed source tree `0efd9a3b5eee33d303c031c62b971b9bf8dde448`
+before the last test-only addition using the offline wheel procedure above.
+Wheel SHA-256 was
+`e530a4223c883c88038d64f2e97d475b21a29a4482933e7296e6c6a5ef268407`. The
+isolated interpreter verified the installed module origin. Repeating the direct
+Helm template commands with the `verify233-dedf964` overrides and the two
+`85-preview.tog0AnBf` chart copies produced these raw stdout digests.
+
+- Episodic `f6ddcd33bb0a7e53cda6af916be6d92920433c1cf08c40f3efb366a4c9107a22`.
+- Ghillie `345dd001f1193089eb19b386a4af8be273807aad8a5c3df96759123f16343b71`.
+
+For both, installed verification accepted the original documents, rejected a
+foreign namespace on the Deployment and independently on the ServiceAccount,
+and accepted matching explicit namespaces. See `/tmp/r85-scope-probe.out`.
+These checks cover client preview only. M2 ordering, compatibility, live
+ownership, actual deployment and M3–M5 acceptance remain outstanding.
