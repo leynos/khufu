@@ -1352,3 +1352,16 @@ test tree is `bb8f1d9643333df7941578060238b62410aaf21d`.
 passed. The M6i branch at `2e81875` separately records local refusal,
 absent-manager replay and installed observer evidence. Its version 11 storage
 depends on intervening migrations and is outside this revision.
+
+### Cross-version observer handover
+
+With CPython 3.14.7, the installed worker from `515ec07` matched 49 files. Its
+wheel SHA-256 was
+`176f6d26b223a509b16f2f3574e5f087aaca0de2052040a38999a98ec0892826`. The
+[recovery procedure](https://github.com/leynos/khufu/blob/62dae35/docs/execplans/roadmap-2.2.5.md)
+on the downstream branch at `62dae35` records the other wheel and checks. The
+version 5 observers refused version 4 before migration. Migration preserved the
+worker, job and history. Timeout left the queued job unchanged. Explicit
+cancellation produced `JOB_CANCELLED`. No dispatch occurred. Both isolated
+environments and private state were removed. This does not qualify the later
+v11 writer.
