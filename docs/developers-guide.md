@@ -1758,3 +1758,24 @@ Missing evidence leaves recovery pending.
 - Retain public contract refusal coverage. Check the registry, built wheel,
   installed parser and remaining tests for fixture imports and entry points.
   The public Postgres contract continues to describe shared service needs.
+
+### Rehearsing fixture retirement
+
+Stage the entire candidate in an isolated worktree. Check `git diff` for
+unstaged changes and `git status --short` for untracked inputs. Run
+`uv run --locked pytest -q tests/manual/fixture_retirement.py` from its root.
+This explicit operator check builds two wheels and collects the suite twice. It
+uses the Git index to populate a private temporary directory under `build/`.
+Only that copy loses the nine extraction files.
+
+The test compares every wheel member and the complete sorted list of surviving
+pytest node IDs. It runs the public exclusion tests without the fixture. The
+child interpreter skips site startup hooks because an editable install can
+otherwise reintroduce the checkout through a path file. A final seeded import
+must fail specifically for the omitted module. Collection alone leaves all
+snapshots unused, so only that inventory step requests unused snapshot
+warnings. Keep the ordinary test gate and its snapshot checks unchanged.
+
+Use this check only for the temporary extraction. A passing rehearsal cannot
+establish live parity or detect every late import. Remove the rehearsal with
+the fixture after 3.3.1 qualifies and repeat the complete surviving suite.

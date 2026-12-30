@@ -71,7 +71,7 @@ restore the removal commit on a branch if needed and requalify before landing.
 ## Progress
 
 - [x] Reconcile the existing exclusion tests and removal prerequisites.
-- [ ] Exercise the rehearsal and record installed artefact evidence.
+- [x] Exercise the rehearsal and compare the two wheel payloads.
 - [ ] Await 3.3.1 and perform the actual removal.
 
 ## Surprises and discoveries
@@ -86,3 +86,19 @@ Use real pytest collection and wheel builds. Neither requires a solver.
 ## Outcomes and retrospective
 
 Pending. No CNPG qualification or tracked removal is claimed.
+
+### Rehearsal on 30 December 2026
+
+Initial collection returned one because collection alone never consumes
+snapshots. Request warnings only during inventory. The seeded import then
+succeeded because the editable installation exposed the original helper even
+with isolated mode. Suppress site startup and add only the interpreter's
+library directories. The missing import now produces the required failure. The
+real rehearsal passed.
+
+The original 2,063 cases yielded exactly 2,022 retained cases. A control
+dropping one extra case failed the comparison. Both wheels contained 103
+members and had SHA-256
+`a25f08b55c2220cf37a8f94c3f326fc1aaa1c116561ddd5a47af2116a99cb634`. Appending
+one byte in memory to a returned member failed the distribution comparison.
+This is package and collection evidence only. M2 remains blocked.
