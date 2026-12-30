@@ -1984,3 +1984,20 @@ request. Only a returned `Request` can proceed to
 `khufu.application.submission.submit`. Preserve the same identity and key on
 retry. The worker must revalidate ownership and identity before effects. This
 decision alone cannot verify a cluster or start a worker.
+
+## Forwarding admission
+
+The supervised worker can build a targeted command with
+`khufu.adapters.commands.forward_service`. Pass the Service port. The command
+requests an allocated IPv4 loopback listener. Resolve the numeric Pod target
+port independently, including named Service targets, before constructing
+`khufu.domain.endpoints.Forward`. Pin the service UID, generation, selected Pod
+UID, environment and invocation.
+
+Give `khufu.adapters.forwarding.announcement` at most 64 bytes across at most
+64 chunks of the startup frame. Always check the announcement against a fresh,
+independently attributed socket observation using
+`khufu.domain.endpoints.admit`. Recheck the live invocation with `may_stop`
+before an explicit deletion. These decisions cannot establish ownership on
+their own or guarantee liveness after observation. Supervised stream capture,
+persistence and reconciliation remain worker responsibilities.
