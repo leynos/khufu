@@ -2164,3 +2164,27 @@ races. Restoring the verifier passed all five cases. Scoped Ruff, formatting
 and ty passed. CodeScene scored the verifier module 10.00 and reported no
 issues in its staged delta. Repeat the full gates and hosted checks before
 reassessment.
+
+### Review the observer lifetime and writer reservation
+
+On 30 December 2026 run 52754856968 reached 96.97% against a 96.99% floor. The
+lead approved up to 100 further net test lines and 30 plan lines against
+`8140d6b`, counted with `git diff --numstat 8140d6b`. No production or
+configuration changes are authorized. The focused SlipCover 1.1.0 report showed
+that storage failure on an image receipt read was not exercised.
+
+Require a missing receipt on a live reader to remain distinct from a closed
+reader. Require the closed receipt and history queries to expose only bounded
+ledger errors. A writer may neither install a new invocation outside its
+transaction nor replace a claimed image owner inside a transaction. Verify the
+committed owner and history after reopening. Run
+`uv run --locked pytest -q tests/test_image_observer.py` and all nine gates. In
+a private copy return absence on a closed receipt read and require the test to
+fail. Revert the test increment if it cannot distinguish the two.
+
+The focused selection above plus ledger and migration cases passed 286 before
+and 288 after, with the same SlipCover assertion rewrite warning. It reached
+eight further production lines without losing any. Returning absence instead of
+refusing an expired image read failed the new assertion. The three observer
+tests then passed unmodified. The increment uses 42 net test lines. Hosted
+coverage remains a separate check.
