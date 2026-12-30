@@ -10,7 +10,7 @@ import typing as typ
 
 import pytest
 
-from khufu.adapters import profiles as storage
+from khufu.adapters import private_files as storage
 from khufu.adapters.profiles import FileProfiles
 from khufu.domain.profiles import MissingProfileError
 
@@ -81,7 +81,7 @@ def test_staging_setup_failure(
         with monkeypatch.context() as patch:
             patch.setattr(storage.os, operation, fail)
             with pytest.raises(OSError, match="setup"):
-                storage._replace(directory, b"candidate", bytes(16))
+                storage.replace(directory, b"candidate", staged.name, published.name)
         (fd,) = descriptors
         with pytest.raises(OSError, check=lambda exc: exc.errno == errno.EBADF):
             real_stat(fd)

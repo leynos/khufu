@@ -1972,3 +1972,34 @@ Pass the validated topological check order and per-run receipts to
 missing prerequisite blocks its dependants. Use
 `khufu.application.run_results.validation_exit` for the validation stage only.
 These decisions assume authenticated observations and do not submit jobs.
+
+### Validation report projection and export
+
+Use `khufu.domain.reports.Report` with a frozen plan and the assessed `Run`
+from the worker. The worker must supply authentic observations, a public
+dependency inventory and the correct mode, interval, exclusions and release.
+The projection checks the plan digest and exact check set. It records the
+version-one contract schema, chart and values digests (`overlays`), source and
+image identities and platform lock. It omits bindings and raw command data.
+Coverage identifies the selected suite. A report cannot independently prove
+execution or infer overall success.
+
+Pass a trusted user selection to `khufu.application.reports.deliver`. The
+stdout result uses the shared envelope budget. File delivery selects JUnit for
+an explicit `.xml` suffix and canonical JSON otherwise. JUnit distinguishes
+blocked checks (errors), failures and unrequested or skipped checks. Consumers
+needing full provenance should retain the JSON record.
+
+Use `khufu.adapters.report_file.publish` for explicitly selected local exports.
+The parent must already be private (mode 0700). The writer refuses symbolic
+links and existing files unless they are private regular files (mode 0600)
+owned by the user with a single link. Publication replaces the selected
+directory entry. A late destination link cannot redirect the write. If
+directory synchronization fails after replacement, inspect the visible report
+before retrying.
+
+Profile persistence and report export share the descriptor-relative directory
+and replacement primitives in `khufu.adapters.private_files`. Their callers
+supply validated single-component names and own destination policy. Neither
+primitive authenticates its caller. The installed command still needs the
+durable report producer and lookup path.
