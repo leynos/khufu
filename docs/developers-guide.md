@@ -1580,3 +1580,139 @@ A busy operation lock produces the private `LOCK_BUSY` reason and preserves the
 original exception even when the diagnostic sink refuses the event. The sink
 does not publish metrics or traces. Reopening stored evidence needs no process
 or ledger write.
+
+### Check imported image identity
+
+The 2.3.2 policy compares observations supplied by trusted adapters. It does
+not export an image, import an archive, schedule a Pod or validate a cluster.
+Keep those effects behind the existing worker, authenticated target guard and
+command catalogue.
+
+1. Reopen the build's `ImageReceipt` and independently inspect its complete
+   local tag and immutable config ID. Give `khufu.domain.image_export.Export`
+   the measured archive digest and its parsed platform descriptors. Exactly one
+   descriptor must match the built platform and config. A local manifest digest
+   can change during transport even when the config ID is stable. Never
+   substitute the source manifest or an OCI index for the selected archive
+   manifest. Call `check_archive` with a fresh digest before import.
+2. Take a nonempty snapshot of schedulable nodes. Bind names to full provider
+   IDs and platforms with `khufu.domain.image_nodes.Node`. Supply one
+   `Inventory` per observed node, keeping each load outcome, tag, CRI config ID
+   and repository digests together. Never combine fields from different runtime
+   records. `khufu.domain.image_identity.Imports` retains successful and failed
+   nodes. Missing observations fail their nodes. Foreign and duplicate
+   observations invalidate the report.
+3. Recheck the target and pass a fresh scheduling snapshot to `deployable`
+   immediately before Pod creation. Any added, removed or replaced node blocks
+   dispatch. Repeat verification before using a new snapshot. Never pull on
+   failure. Both witnessed charts support `Never`. No alternative policy is
+   qualified yet.
+4. Call `verify_pod` for each observed application container. Supply its actual
+   scheduled node, image, pull policy and status image ID. The currently
+   supported form is the repository qualified by the selected manifest digest.
+   Require that exact reference in the node's CRI inventory for the expected
+   config. Other forms fail closed pending live runtime qualification. `Proof`
+   records this association. A single proof cannot certify the entire
+   deployment.
+
+Use the same pure checks in controlled tests and installed qualification.
+Archive ownership, cleanup and authenticated target observations remain
+separate obligations. No image transport command is exposed yet.
+
+### Export a worker-owned image archive
+
+Within a supervised mutation, use the concrete
+`khufu.adapters.image_archive.Archive(job, frozen, build)` for the successful
+build receipt and its private stage. Enter `with archive.reserve()` before
+awaiting `archive.export()`. Each attempt owns an anonymous temporary inode
+inside its private staging directory. The archive path remains unoccupied and
+the descriptor stays open through export and import. `O_TMPFILE | O_EXCL` and
+the zero-link check prevent publishing the inode through a procfs link. A
+pre-existing archive path refuses the reservation. A conflicting entry during
+use or cleanup remains untouched. Read `archive.cleanup` after leaving the
+context, including on cancellation. The handle records file and directory
+release independently. The first failed directory close blocks settlement even
+if a later close succeeds. Never retry a close by descriptor number. Check
+Podman's scratch files separately.
+
+The Cuprum adapter checks the local tag and streams an OCI image archive to a
+duplicate of the reserved descriptor. It disables capture and rejects
+observation hooks, which would interpret binary output as text. Short writes
+and storage errors are latched while the child output is drained. Any such
+error makes the export fail. Stderr goes to `/dev/null`. `oci_archive.decode`
+accepts a single named manifest, hashes every blob, checks descriptor lengths
+and reads the platform from the config. It never extracts archive paths. The
+index need not provide platform metadata. Whole-archive hashes apply to that
+export only. Independent exports of the same image can have different tar bytes.
+
+Before import, compare every manifest layer with the corresponding ordered
+`rootfs.diff_ids` entry in the verified config. Require the same number of
+entries. The digest of a plain tar blob is its DiffID. For gzip, stream the
+decompressed bytes through SHA-256. Reject unknown encodings and malformed
+streams. Rewriting the manifest to match a substituted blob cannot change the
+filesystem declared by the built config.
+
+`archive.load(export, cluster, node)` measures the file again before targeting
+one named node through kind with the Podman provider. It passes a process-local
+`/proc/<pid>/fd/<n>` path while retaining the descriptor, and checks that the
+path still identifies the open inode after the command. A true result means
+only that kind exited successfully. Require the independent inventory and Pod
+checks above. Do not retry by pulling from a registry. Each actual dispatch
+still requires fresh target verification. Production dispatch remains unwired
+until that guard and supervised recovery are integrated. The in-memory receipt
+does not survive process loss. Real kind descriptor access and child lifetime
+after worker loss still need qualification. A Podman cancellation probe left
+internal scratch files in a private test directory. Installed runs must
+separately verify their containment and cleanup.
+
+### Recovering a worker-owned image archive
+
+For supervised transfers, use `application.archive_cleanup.managed` with the
+verified worker, build step and `adapters.image_archive.Archive`. The transient
+`reserve` context used in local transport tests has no durable job and cannot
+qualify worker recovery. The `ports.archive.Transfer` and `Journal` protocols
+connect this application service to the existing ledger and filesystem. Reuse
+them only for the single-use image archive. The adapter owns descriptors and
+names. The service owns job history, lock admission and worker checks.
+
+The private directory must support anonymous temporary files and user extended
+attributes. Missing support refuses the operation before export. The ledger
+stores commitments to ownership and content, never the private path or marker.
+Anonymous reservations use a distinct scope from historical named archives.
+Only the original publisher can acknowledge a newly completed cleanup. Require
+confirmed release of the original descriptor, its writer duplicate and every
+directory opened during reservation, publication and verification. An active
+writer or a failed directory close leaves the cleanup intent open. An actual
+load handoff also retains the intent, even on exit zero, because the command
+result cannot establish reader closure. A selector rejected before launch has
+no reader. After worker loss, `recover_cleanup` can replay an existing success.
+It cannot infer release from a missing path, a stopped unit or reconstructed
+inputs. A new success would require proof that the exact invocation admits no
+more readers and all its descendants have exited. The current adapter has no
+such proof. Leave the intent unresolved, blocking dispatch and pruning. Never
+delete a rediscovered pathname.
+
+Keep the pending archive check before generic image and effect observation. An
+interrupted job must remain in reconciliation while descriptor cleanup is
+unresolved. Use the same typed service observations for build and archive
+recovery. An absent unit during a reserved start cannot establish worker loss
+until the manager resolves the attempt. Cancellation stays pending across a
+late receipt and prevents that worker from claiming the job.
+
+### Observing supervised archive failures
+
+Bind the existing private diagnostic sink on `ImageWorker` for publication and
+on `Observers` for targeted recovery. Within one anonymous reservation,
+`Transfer.publish` yields a `TransferStatus` that remembers the first transport
+failure. Reuse this record only for that supervised transfer. A refused export
+records `EXPORT`. A failed load records `LOAD` even when the command simply
+returns false. An unconfirmed release records `RELEASE` only if no earlier
+transport failure was recorded.
+
+After leaving the mutation lock, `managed` offers the first reason through
+`application.image_diagnostics.report`. Targeted recovery offers
+`CLEANUP_UNRESOLVED` only after a verified pending attempt fails to settle.
+Successful replay and missing attempts stay silent. The private image event
+contains the archive operation, phase, reason and attempt number. Keep paths,
+selectors, command output and exceptions out of the event. Sink failure never
+changes the original result or authorizes cleanup.

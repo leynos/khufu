@@ -38,6 +38,10 @@ class Reason(enum.Enum):
     IDENTITY_MISMATCH = enum.auto(), "build", "inspection"
     UNRESOLVED = enum.auto(), "recover", "indeterminate"
     STAGE_REFUSED = enum.auto(), "stage", "staging"
+    EXPORT = enum.auto(), "archive", "export"
+    LOAD = enum.auto(), "archive", "load"
+    RELEASE = enum.auto(), "archive", "release"
+    CLEANUP_UNRESOLVED = enum.auto(), "archive", "recovery"
 
 
 # Match the most specific drift first because it also satisfies StaleBuildError.

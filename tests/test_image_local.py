@@ -7,8 +7,7 @@ import cuprum
 import pytest
 
 from khufu.adapters.commands import images
-from khufu.adapters.frozen import freeze
-from khufu.domain.images import Inputs
+from tests.frozen_image import scratch_image
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -19,17 +18,14 @@ if typ.TYPE_CHECKING:
 
 @pytest.fixture
 def frozen(tmp_path: Path) -> Frozen:
-    """Stage an input outside its source tree.
+    """Supply a fresh local image for one engine check.
 
     Returns
     -------
     Frozen
-        A verified input with no prior build.
+        A staged scratch recipe.
     """
-    root = tmp_path / "source"
-    root.mkdir()
-    (root / "Dockerfile").write_bytes(b"FROM scratch\n")
-    return freeze(root, tmp_path, Inputs("linux/amd64", "Dockerfile"))
+    return scratch_image(tmp_path)
 
 
 @pytest.fixture

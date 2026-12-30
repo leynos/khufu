@@ -24,7 +24,7 @@ from khufu.domain.ledger import Digest, Idempotency, Job, Plan
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
-    from khufu.ports.supervision import ControlStore, WorkerStore
+    from khufu.ports import supervision
 
 
 _TERMINAL = frozenset({State.SUCCEEDED, State.FAILED, State.CANCELLED, State.TIMED_OUT})
@@ -63,7 +63,7 @@ def _stopped(current: svc.Worker | None, owner: svc.Worker) -> bool:
 
 
 def _settle(
-    store: ControlStore, owner: svc.Worker, prior: State, *, gone: bool
+    store: supervision.ControlStore, owner: svc.Worker, prior: State, *, gone: bool
 ) -> State:
     """Recheck the attempt and finalizer after releasing the writer to stop.
 
@@ -89,7 +89,9 @@ def _settle(
 _FINALIZER_GRACE_SECONDS = 5.0
 
 
-def _await_finalizer(store: ControlStore, owner: svc.Worker, clock: Clock) -> None:
+def _await_finalizer(
+    store: supervision.ControlStore, owner: svc.Worker, clock: Clock
+) -> None:
     """Bound the grace period between leader exit and the ExecStopPost receipt."""
     deadline = clock.monotonic() + _FINALIZER_GRACE_SECONDS
     while store.worker(owner.attempt.job) == owner:
@@ -98,7 +100,9 @@ def _await_finalizer(store: ControlStore, owner: svc.Worker, clock: Clock) -> No
         clock.sleep(0.05)
 
 
-def _cancel_unclaimed(store: ControlStore, job: Digest, state: State) -> State:
+def _cancel_unclaimed(
+    store: supervision.ControlStore, job: Digest, state: State
+) -> State:
     """Close a queued job before dispatch while retaining legacy running jobs.
 
     Returns
@@ -120,7 +124,7 @@ class CancellationOptions(typ.TypedDict, total=False):
 
 
 def cancel(
-    store: ControlStore,
+    store: supervision.ControlStore,
     job: Digest,
     stop: cabc.Callable[[svc.Worker], bool],
     **options: typ.Unpack[CancellationOptions],
@@ -148,7 +152,7 @@ def cancel(
     return _settle(store, owner, run.state, gone=gone)
 
 
-def _verify_resume(store: ControlStore, expected: Job) -> None:
+def _verify_resume(store: supervision.ControlStore, expected: Job) -> None:
     """Check both identities inside the resume transaction.
 
     Raises
@@ -169,7 +173,7 @@ _NO_OBSERVERS = Observers()
 
 
 def resume(
-    store: ControlStore,
+    store: supervision.ControlStore,
     expected: Job,
     *,
     key: Digest | None = None,
@@ -223,7 +227,7 @@ class Inspection(enum.Enum):
 
 
 def inspect_ownership(
-    store: ControlStore,
+    store: supervision.ControlStore,
     job: Digest,
     inspect: cabc.Callable[[svc.Attempt], svc.Observation | None],
 ) -> Inspection:
@@ -243,7 +247,7 @@ def inspect_ownership(
     return Inspection.NO_ORPHAN
 
 
-def prune(store: ControlStore, job: Digest) -> bool:
+def prune(store: supervision.ControlStore, job: Digest) -> bool:
     """Remove selected terminal detail, for example prune(store, done).
 
     Returns
@@ -263,7 +267,7 @@ def prune(store: ControlStore, job: Digest) -> bool:
         return True
 
 
-def _bind_resume(store: ControlStore, expected: Job, key: Digest) -> None:
+def _bind_resume(store: supervision.ControlStore, expected: Job, key: Digest) -> None:
     """Bind the resume key to the original job inside the same transaction.
 
     Raises
@@ -284,7 +288,7 @@ def _bind_resume(store: ControlStore, expected: Job, key: Digest) -> None:
         raise ValueError(message)
 
 
-def fail_start(store: WorkerStore, current: svc.Worker, run: Run) -> None:
+def fail_start(store: supervision.WorkerStore, current: svc.Worker, run: Run) -> None:
     """Commit a definite start failure through the legal queued transitions."""
     if run.state is not State.QUEUED:
         return
@@ -293,7 +297,7 @@ def fail_start(store: WorkerStore, current: svc.Worker, run: Run) -> None:
         store.record(current.attempt.job, target, None)
 
 
-def interrupt(store: WorkerStore, current: svc.Worker, run: Run) -> None:
+def interrupt(store: supervision.WorkerStore, current: svc.Worker, run: Run) -> None:
     """Preserve unresolved effects, for example interrupt(db, owner, run)."""
     job = current.attempt.job
     if current.denied and run.state is State.QUEUED:

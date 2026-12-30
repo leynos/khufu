@@ -13,7 +13,14 @@ import typing as typ
 from khufu.application import image_diagnostics
 from khufu.application.jobs import record_change, recover
 from khufu.domain.job_transitions import transition
-from khufu.domain.jobs import Effect, Phase, Result, State, TransitionError
+from khufu.domain.jobs import (
+    Effect,
+    Phase,
+    State,
+    TransitionError,
+    interrupted_outcome,
+    pending_archive,
+)
 from khufu.domain.ledger import Job
 from khufu.domain.supervision import Outcome, valid_invocation
 
@@ -217,34 +224,6 @@ def settled(owner: supervision.Worker) -> bool:
     )
 
 
-def _failed(run: jobs.Run) -> bool:
-    """Check only the latest outcome of each step, excluding superseded failures.
-
-    Returns
-    -------
-    bool
-        Whether a current step failed definitively.
-    """
-    latest = {item.intent.step: item.outcome for item in run.attempts}
-    return any(item and item.result is Result.FAILURE for item in latest.values())
-
-
-def _outcome(run: jobs.Run, owner: supervision.Worker | None) -> State:
-    """Choose a safe terminal result when no executor can continue the job.
-
-    Returns
-    -------
-    State
-        Failed for definitive failure, otherwise indeterminate.
-    """
-    if any(item.phase is Phase.NEEDS_RECONCILIATION for item in run.attempts):
-        return State.INDETERMINATE
-    stop = owner.stop if owner else None
-    if stop and stop.result in {Outcome.SIGNAL, Outcome.EXIT_CODE, Outcome.TIMEOUT}:
-        return State.FAILED
-    return State.FAILED if _failed(run) else State.INDETERMINATE
-
-
 def reconcile(
     store: ControlStore,
     job: Digest,
@@ -259,6 +238,8 @@ def reconcile(
         The persisted result. A missing observer leaves the effect uncertain.
     """
     run = recover(store, job)
+    if pending_archive(run):
+        return run.state
     changes, pending = _observations(store, job, run, observers)
     with store.transaction():
         current = recover(store, job)
@@ -384,7 +365,10 @@ def _record_outcomes(
 
 
 def _settle(
-    store: ControlStore, job: Digest, owner: supervision.Worker | None, run: jobs.Run
+    store: ControlStore,
+    job: Digest,
+    owner: supervision.Worker | None,
+    run: jobs.Run,
 ) -> State:
     """Record the final decision in the same reservation as the evidence.
 
@@ -395,6 +379,14 @@ def _settle(
     """
     if run.state is State.INDETERMINATE:
         return run.state
-    target = transition(run, _outcome(run, owner)).state
+    stop = owner.stop if owner else None
+    result = Outcome(stop.result) if stop and stop.result else None
+    failed = result in {
+        Outcome.SIGNAL,
+        Outcome.EXIT_CODE,
+        Outcome.TIMEOUT,
+    }
+    outcome = interrupted_outcome(run, worker_failed=failed)
+    target = transition(run, outcome).state
     store.record(job, target, None)
     return target

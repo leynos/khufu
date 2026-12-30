@@ -10,11 +10,12 @@ import pytest
 from hypothesis import strategies as st
 
 from khufu.adapters.ledger import ledger
-from khufu.application.job_controls import Observers
+from khufu.application.job_controls import Observers, reconcile
 from khufu.application.jobs import advance, recover
 from khufu.application.lifecycle import resume
 from khufu.domain.jobs import Intent, Observation, Phase, Result, RetryRequest, State
 from khufu.domain.ledger import Digest, Job
+from khufu.domain.supervision import Attempt, Outcome, Stop, Worker
 from tests.job_fixture import FIRST, JOB, enqueue, observed
 
 
@@ -97,3 +98,48 @@ def test_resume_absent_effect(tmp_path: Path) -> None:
             assert attempt.phase is Phase.PENDING, "Lost safe retry eligibility"
             assert store.worker(JOB) is None, "Dispatched a worker"
     observer.assert_called_once_with(intent)
+
+
+@pytest.mark.parametrize("reopened", [False, True])
+@pytest.mark.parametrize(
+    ("stop_case", "expected"),
+    [
+        ((Outcome.TIMEOUT, False), State.FAILED),
+        ((Outcome.SIGNAL, False), State.FAILED),
+        ((Outcome.EXIT_CODE, False), State.FAILED),
+        ((Outcome.SUCCESS, False), State.INDETERMINATE),
+        ((Outcome.WATCHDOG, False), State.INDETERMINATE),
+        ((Outcome.TIMEOUT, True), State.INDETERMINATE),
+    ],
+)
+def test_stop_classification(
+    tmp_path: Path, stop_case: tuple[Outcome, bool], expected: State, *, reopened: bool
+) -> None:
+    """Settle typed and persisted stops without guessing unresolved effects."""
+    result, pending = stop_case
+    owner = Worker(Attempt(JOB), "c" * 32, Stop(result, "0"))
+    with ledger(tmp_path) as store:
+        enqueue(store)
+        with store.transaction():
+            store.save_worker(owner)
+        advance(store, JOB, State.RUNNING)
+        if pending:
+            advance(store, JOB, FIRST)
+        advance(store, JOB, State.INTERRUPTED)
+        advance(store, JOB, State.RECONCILING)
+    with ledger(tmp_path) as store:
+        worker = store.worker(JOB) if reopened else owner
+        assert worker, "Missing worker"
+        assert worker.stop, "Lost stop evidence"
+        assert isinstance(worker.stop.result, Outcome) != reopened, (
+            "Wrong representation"
+        )
+        assert reconcile(store, JOB, worker, Observers()) is expected, (
+            "Wrong settlement"
+        )
+    with ledger(tmp_path) as store:
+        run = recover(store, JOB)
+        assert run.state is expected, "Settlement was not durable"
+        if pending:
+            (attempt,) = run.attempts
+            assert attempt.outcome is None, "Stop manufactured effect evidence"

@@ -697,10 +697,12 @@ drift after dispatch leaves the outcome unconfirmed. Read the receipt and its
 matching step history in one database snapshot to avoid combining observations
 from different commits.
 
-Podman builds and exports an archive to a unique temporary path; kind imports
-it into every scheduled node. The chart references exactly that qualified name
-and tag. Khufu removes temporary archives on success, failure, and
-cancellation, and records import results. Pull policy is `Never` for proven
+Podman builds and streams the export into an anonymous per-attempt temporary
+file. Kind receives the held descriptor through a process-local procfs path
+while importing it into every scheduled node. The chart references exactly that
+qualified name and tag. Khufu closes the archive descriptor on success,
+failure, and cancellation, and records import results. This does not establish
+cleanup of Podman's internal temporary files. Pull policy is `Never` for proven
 imported images where the chart allows it, otherwise an explicitly verified
 non-stale policy. A failed import never falls back to pulling a different image.
 
