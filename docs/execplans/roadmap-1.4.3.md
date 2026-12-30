@@ -1,7 +1,8 @@
 # 1.4.3. Bound complete responses and resume ordered results
 
-Status: Local and hosted gates passed for `67ba117`. Formal review and
-integration after PR #64 lands remain open.
+Status: The repaired implementation `cfc12d1` and receipt `da5271a` passed
+local and hosted checks. Formal review and integration after PR #64 lands
+remain open.
 
 ## Purpose and conformance basis
 
@@ -205,6 +206,8 @@ dependency order if needed. No persistent state requires rollback.
       stays open pending verification after the predecessor lands.
 - [x] Recheck assessments through 8125644274 and separate private observation
       from rendering. Repeat focused and installed checks.
+- [x] Verify the invocation observer on the integrated candidate and record
+      its nine gate results and two hosted runs below.
 - [ ] Renew integrated gates and complete PR verification after the
       predecessor lands.
 
@@ -219,6 +222,16 @@ Reuse the 64 KiB cap for aggregate log bytes and check the final wire form
 independently. Record this choice in both guides for consumer authors.
 
 ## Outcomes & retrospective
+
+The repaired invocation boundary passed 233 focused cases and four snapshots.
+The isolated wheel with SHA-256
+`5720d0d9466ad03ac8e2ecafe53caee5350fa131648a95ccfd9cbab20bf3d5c5` verified
+both consumer bindings, page reconstruction, wire framing and generated help.
+The integrated suite passed 761 cases and five snapshots. The final gate
+receipt below identifies both workflows. No application was deployed. Keep the
+roadmap open pending the landed parent.
+
+### Earlier library evidence above 0a68c4a
 
 The initial listing test failed on the missing bounds module. Temporarily
 omitting the newline defeated the 65,537-byte case. Advancing a cursor by one
@@ -788,3 +801,29 @@ checks above also passed. No consumer workload ran.
 The repair leaves 1,297 net code and fixture lines against `a94d5fa`. Repeat
 local and hosted gates on the repaired candidate. Once #64 lands, verify the
 actual base and head, recount scope and repeat qualification before landing.
+
+### Integrated candidate verification
+
+The following sequential commands each exited 0 on the candidate with index tree
+`2973d0a1b2481f022a15a607e715c3b2ca77193e`. The test suite passed 761 cases
+and five snapshots with one worker.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+PYTEST_XDIST_WORKERS=1 make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+Formatting affected only documentation. The published tree was
+`732023661174aaf3cb5d5bdc91367bf33ec11e79` at
+`cfc12d1cb10bcbb13cc5e8c700947dd76ce5b8f4`. Both
+[CI](https://github.com/leynos/khufu/actions/runs/52563408334) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52563408122)
+passed on that commit. The audit excludes the unpublished project itself.
+Repeat qualification on the landed stack.
