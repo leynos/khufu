@@ -1,6 +1,6 @@
 # Capture bounded redacted evidence (2.5.2)
 
-Status: approved for implementation on the published report draft.
+Status: M1 implemented. M2 awaits the live producer.
 
 ## Conformance basis
 
@@ -36,7 +36,7 @@ before truncation, refuse oversize unparsed input and test canaries.
 ## Progress
 
 - [x] 2026-12-30 UTC. Identify common serialization and descriptor surface.
-- [ ] M1. Build the bounded service and exercise consumer evidence.
+- [x] M1. Build the bounded service and exercise consumer evidence.
 - [ ] M2. Verify the installed command against durable run data.
 
 ## Milestones and recovery
@@ -67,7 +67,7 @@ Keep the existing serializer and apply service-specific narrowing first.
 
 ## Outcomes & retrospective
 
-Awaiting the report milestone.
+M1 controlled evidence passed. No live collection is claimed.
 
 Revision 1 identifies the dependency and redaction boundary.
 
@@ -104,3 +104,19 @@ verify wrong resource identity and failed transport never appear as an empty
 success. Use a recording cleanup port in the orchestration test to assert
 capture finishes before the first deletion. Never claim arbitrary unknown
 application text is safe.
+
+Revision 3 (2026-12-30 UTC). The focused suite first failed on the missing
+module. Restoring the shared credential inventory after deliberately omitting
+it fixed two failures, one per consumer. All 26 cases passed. The quoted log
+test uses raw stream bytes, so it reaches aggregate JSON escaping without
+parsing the stream as a structured resource. Coverage inspection showed only
+the type-checking import unexecuted in the service.
+
+Build tree `639044552e8426643340f66f1879c8fe924eca15` with `uv build --wheel`.
+Install the wheel and locked development dependencies with
+`uv pip install --only-binary=:all:` under isolated CPython 3.14.7. Wheel
+SHA-256 `a7a09bb854549843335a143cd9e9c1dfad89b43087eea906781107e5c1e9805d`
+passed all 26 tests with only the tests directory copied outside the checkout.
+This checks ordering through acknowledged storage. The actual deletion boundary
+remains for 2.5.3. Job and Pod termination diagnostics and installed log lookup
+remain open for M2.
