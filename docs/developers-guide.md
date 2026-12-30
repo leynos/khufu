@@ -967,3 +967,24 @@ encoding. Only the binding metadata may enter a receipt. A changed source,
 destination, codec or endpoint requires delivery and a successful workload
 restart before recording the new receipt. The production worker and installed
 services remain prerequisites for live delivery.
+
+## Data-service observations
+
+The worker must open a bounded in-cluster session with the application binding
+and independently verify authentication before exposing the session. The
+protocols in `khufu/ports/service_checks.py` require the observed binding,
+including the actual Secret revision. A connection accepting anonymous requests
+cannot satisfy the contract.
+
+Use `check_postgres` to verify the effective role and database and
+`check_cache` to verify authenticated PING and a namespaced write and read. The
+cache probe requires exclusive creation with a 60-second lifetime. When
+transactions are declared, issue MULTI, GET, STRLEN and EXEC on one connection.
+Check both queue acknowledgements and both replies. Cleanup uses an atomic
+compare-and-delete script to avoid removing a replacement. A denied script or
+missing deletion acknowledgement fails the check. The expiry limits leftovers
+after loss of the session.
+
+These are application checks over a session port. Qualification still requires
+a real in-cluster worker, supported client permissions and the consumer's own
+transaction scenarios.
