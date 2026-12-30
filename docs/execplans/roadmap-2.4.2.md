@@ -1,6 +1,6 @@
 # Guard validation runs against stale inputs and empty observations (2.4.2)
 
-Status: Draft implementation authorized by the roadmap assignment.
+Status: M1 implemented, candidate gates pending. M2 awaits predecessors.
 
 ## Purpose
 
@@ -136,3 +136,10 @@ Add these cases to the same feature.
 Revision 2026-12-30 12:05 UTC. Independent review prompted explicit dependency,
 rollback, mutation and coverage checks before M1. M2 remains conditional on
 qualified predecessors.
+
+Revision 2026-12-30 12:09 UTC. M1 reuses FrozenPlan.matches directly and maps
+outcomes through khufu/application/run_results.py. The focused run failed first
+on the missing module. With the implementation it passed 12 tests including
+Episodic and Ghillie fixture declarations. Weakening exact coverage to subset
+inclusion failed on the extra worker observation. Restored equality. These are
+source witnesses only. M2 still requires real dispatch.
