@@ -1325,9 +1325,11 @@ Retain their writer or restore a version 4 backup before upgrade.
 
 The common response writer owns byte limits, stream selection, and interruption
 handling. The process test waits for the observer to open the private ledger
-before sending SIGINT. It checks the original invocation again after each
-observer exit. See the [job control ExecPlan](execplans/roadmap-2.2.5.md) for
-the installed-wheel qualification commands.
+before sending SIGINT or SIGKILL to a separately launched waiting child. The
+latter must leave no partial response on either channel. The test checks the
+original invocation again after each observer exit. See the
+[job control ExecPlan](execplans/roadmap-2.2.5.md) for the installed-wheel
+qualification commands.
 
 ## Application diagnostics
 

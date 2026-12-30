@@ -99,7 +99,7 @@ is authorized by the M1 test itself.
 ## Progress
 
 - [x] 2026-12-30 12:31 UTC. Reviewed the installed witness and dependencies.
-- [ ] M1. Demonstrate abrupt reader death.
+- [x] 2026-12-30 12:34 UTC. M1. Demonstrate abrupt reader death.
 - [ ] M2. Exercise real application effect boundaries.
 
 ## Surprises and discoveries
@@ -115,3 +115,34 @@ existing test-only service instead of a separate simulated engine.
 ## Outcomes and retrospective
 
 Live preview interruption still requires public plan and run commands.
+
+### Revision after the installed observation
+
+Built the unchanged package at `8e353be` under CPython 3.14.7. The wheel
+SHA-256 was `91110f61268b9fcbd8c7fca6879d81f9ef0b125380e828f8a74e5bc5a3516957`
+and the lock SHA-256 was
+`8ba0c4abcdd325940dcbaf4c96265c10af4b1e45bf572407e38d342d4ee4954f`. The initial
+run sent SIGINT to the third reader. It failed with exit 130 where the test
+required -9. Sending SIGKILL instead passed. The same service invocation
+remained active after each attached reader left:
+
+```plaintext
+9 3e3219428af143249cf6ce62fdefba13 active
+130 3e3219428af143249cf6ce62fdefba13 active
+-9 3e3219428af143249cf6ce62fdefba13 active
+```
+
+A new reader saw success. Both the competing unit and the original unit were
+collected. The terminal record was pruned and absence confirmed. This real
+observer experiment used a controlled worker effect. M2 still requires
+application-level interruption during the installed run loop.
+
+### Revision after the negative control
+
+The first failed observation removed the private ledger before the worker saw
+the release marker. The service reached its 30-second limit and the finalizer
+recreated an empty directory. Move the service collection wait into the release
+path so it also runs when assertions fail. On a fresh private directory the
+SIGINT substitution again failed with (130, -9). After restoring SIGKILL,
+invocation `cded1688207a486491173f7eb223726f` survived all three observer exits
+and completed. Both the negative and restored directories were empty afterwards.
