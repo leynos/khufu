@@ -170,7 +170,11 @@ async def inspect_backend(request: Creation) -> bootstrap.Backend:
         uid = worker.account.uid
         tools = identities(uid, worker.search_path)
         graph, run = _roots(worker)
-        raw = await _capture(_podman("--remote=false", "info", "--format", _FORMAT))
+        raw = await _capture(
+            uid,
+            request.platform,
+            lambda: _podman("--remote=false", "info", "--format", _FORMAT),
+        )
         current = _worker(request)
         unchanged = current == worker and identities(uid, current.search_path) == tools
         if all((

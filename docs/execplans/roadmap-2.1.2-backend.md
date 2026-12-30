@@ -184,3 +184,12 @@ installed observation agreed for Episodic and Ghillie requests before, during
 and after the control. Removal exited zero and the exact container existence
 check exited one. No cluster or application ran. Integration still requires
 migrating the capture transport and repeating these checks.
+
+### Integrate marker transport on 30 December 2026
+
+Merging parent 9052593 exposed four failing query cases. The new capture
+function requires an account, platform and deferred command builder. Reuse its
+bounded transport so validation precedes command construction. All 42 focused
+tests passed. In an isolated export, omitting the platform comparison failed
+with the explicit premature command assertion. Repeat the wheel control and
+repository gates against this integration before publishing it.

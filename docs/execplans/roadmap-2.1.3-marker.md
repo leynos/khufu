@@ -126,3 +126,29 @@ including 26 marker, 13 admin, 27 CA and 47 route cases. The receipt has SHA-256
 `f800c2be84168cce096fcdb96dc4bdaeea8ada9a41fb264224bf7ef050710ec1`. Repeat
 qualification after integrating the updated parents. These tests used
 controlled observations and did not contact a cluster.
+
+### Integrate fresh worker validation
+
+On 30 December 2026 the parent transport began preserving bounded refusal
+categories. Two new client tests failed because stderr and an unsuccessful exit
+both lost the reason. Share the parent's bounded transport and validate the
+account, platform and executable search path immediately before each command.
+The sixth call uses the private client. The first five remain container, image,
+route, CA and administrator observations.
+
+Review identified a false positive in the changed-platform case. Removing the
+platform comparison still caused a refusal when a later executable check
+failed. Control that lookup, require the worker refusal and assert that neither
+tool validation nor client construction began. In one export independently
+change the account, substitute another search path, drop the client refusal
+cause and omit platform agreement. The tests rejected all four changes. The
+restored marker and administrator selection passed 39 cases. These controlled
+commands do not establish live cluster identity.
+
+Revision note. The shared transport replaces the earlier client capture path.
+Repeat installed and repository checks on the integrated candidate.
+
+Revision note. The installed wheel passed 114 route and 201 regression cases.
+The duplication gate identified the same account and executable assertions in
+both command tests. Share them with an explicit observation count and repeat
+the checks. The production package is unchanged by this extraction.

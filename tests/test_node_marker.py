@@ -61,7 +61,7 @@ def test_commands(
         mock.patch.object(node_inspection, "identities", return_value=()) as tools,
         mock.patch.object(
             node_inspection, "current_worker", return_value=node._worker()
-        ),
+        ) as workers,
         CmdMox() as mox,
     ):
         podman = mox.mock("podman")
@@ -71,8 +71,11 @@ def test_commands(
         )
         mox.replay()
         if diagnostic or status:
-            with pytest.raises(bootstrap.TargetMismatchError):
+            with pytest.raises(bootstrap.TargetMismatchError) as caught:
                 _observe(selected, name)
+            assert str(caught.value.__cause__) == ("status" if status else "stderr"), (
+                "Wrong client refusal"
+            )
         else:
             marker = bootstrap.Marker(ca._DIGEST, admin._UID)
             expected = (
@@ -82,7 +85,7 @@ def test_commands(
             assert _observe(selected, name, {"PRIVATE": "foreign"}) == expected, (
                 "Wrong observations"
             )
-    assert tools.call_count == 6, "Skipped executable check"
+    admin.assert_worker_checks(workers, tools, 6)
     assert len(podman.invocations) == 5, "Missing admin read"
     (call,) = client.invocations
     expected_args = (
@@ -218,12 +221,19 @@ def test_worker(tmp_path: pathlib.Path) -> None:
         mock.patch.object(
             node_inspection, "current_worker", return_value=worker
         ) as lookup,
-        mock.patch.object(node_inspection, "_capture") as capture,
-        pytest.raises(bootstrap.TargetMismatchError),
+        mock.patch.object(node_inspection, "identities", return_value=()) as tools,
+        mock.patch.object(
+            node_marker,
+            "namespace_query",
+            side_effect=AssertionError("Unexpected client dispatch"),
+        ) as capture,
+        pytest.raises(bootstrap.TargetMismatchError) as caught,
     ):
         _observe(target)
     assert read.await_count == 5, "Missing preflight"
     lookup.assert_called_once()
+    assert str(caught.value.__cause__) == "worker", "Wrong worker refusal"
+    tools.assert_not_called()
     capture.assert_not_called()
 
 

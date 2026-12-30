@@ -14,6 +14,7 @@ from hypothesis import strategies as st
 from pytest_bdd import given, parsers, scenarios, then, when
 
 from khufu.adapters.commands import node_backend as backend
+from khufu.adapters.commands import node_inspection
 from khufu.adapters.commands.worker_inputs import Account, Worker, worker_environment
 from khufu.domain import bootstrap, environment
 
@@ -57,6 +58,8 @@ def store(tmp_path: Path) -> cabc.Iterator[Store]:
     with (
         mock.patch.object(backend, "current_worker", return_value=worker),
         mock.patch.object(backend, "identities", return_value=()),
+        mock.patch.object(node_inspection, "current_worker", return_value=worker),
+        mock.patch.object(node_inspection, "identities", return_value=()),
         mock.patch.object(backend, "local_engine", return_value=True),
         mock.patch.object(backend, "default_storage", return_value=True),
         mock.patch.object(backend, "active_store", return_value=True),
@@ -117,6 +120,20 @@ def test_query(store: Store, fault: str, capfd: pytest.CaptureFixture[str]) -> N
         assert call.env[key] == store.worker.environment[key], "Changed worker input"
     assert "CONTAINER_HOST" not in call.env, "Remote selector propagated"
     assert "canary" not in repr(capfd.readouterr()), "Leaked child output"
+
+
+def test_changed_capture_worker(store: Store) -> None:
+    """Refuse a platform change before constructing the Podman command."""
+    changed = dc.replace(store.worker, platform="unsupported")
+    with (
+        mock.patch.object(node_inspection, "current_worker", return_value=changed),
+        mock.patch.object(
+            backend, "_podman", side_effect=AssertionError("Premature command")
+        ) as command,
+        pytest.raises(bootstrap.TargetMismatchError),
+    ):
+        _observe()
+    command.assert_not_called()
 
 
 @pytest.mark.parametrize("check", ["local_engine", "default_storage", "active_store"])
@@ -183,7 +200,7 @@ def test_revalidation(store: Store, fault: str) -> None:
         return store.output
 
     with (
-        mock.patch.object(backend, "_capture", side_effect=lambda _: sample()),
+        mock.patch.object(backend, "_capture", side_effect=lambda *_: sample()),
         mock.patch.object(
             backend, "identities", side_effect=[(), (1,) if fault == "tool" else ()]
         ),

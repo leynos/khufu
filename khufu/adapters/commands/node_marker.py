@@ -3,7 +3,7 @@
 import typing as typ
 
 from khufu.adapters import private_kubeconfig
-from khufu.adapters.commands import namespace_query, node_inspection
+from khufu.adapters.commands import namespace_query, node_inspection, node_transport
 from khufu.domain import bootstrap
 from khufu.schemas.envelope import Failure
 
@@ -22,12 +22,12 @@ async def _query(
     Returns
     -------
     str
-        Empty when the worker or response is unusable.
+        For example, the canonical namespace UID.
     """
-    if not node_inspection._worker_matches(origin.backend.uid, request.platform):
-        return ""
     return await node_inspection._capture(
-        namespace_query(target, "kube-system", uid_only=True)
+        origin.backend.uid,
+        request.platform,
+        lambda: namespace_query(target, "kube-system", uid_only=True),
     )
 
 
@@ -60,6 +60,9 @@ async def inspect_markers(
         raise bootstrap.TargetMismatchError(msg)
     try:
         uid = await _query(request, origin, target)
+    except node_transport.RefusalError as error:
+        msg = "Cannot establish private namespace marker"
+        raise bootstrap.TargetMismatchError(msg) from error
     except OSError, ValueError:
         uid = ""
     if private_kubeconfig.select_stamp(target, inherited, context=context) != stamp:
