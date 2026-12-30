@@ -2003,3 +2003,32 @@ and replacement primitives in `khufu.adapters.private_files`. Their callers
 supply validated single-component names and own destination policy. Neither
 primitive authenticates its caller. The installed command still needs the
 durable report producer and lookup path.
+
+### Collecting bounded evidence
+
+Use `khufu.application.evidence.collect` before cleanup. The authenticated
+worker chooses an ordered set of public resource names and channels within a
+fixed cluster, namespace and container scope. It must verify the live target
+and resource identity separately. Names alone cannot establish ownership. The
+read callback supplies one bounded Kubernetes JSON document per structured
+observation or one complete UTF-8 stream per log selection. It returns no data
+or raises an operating system error if unavailable. The worker must bound reads
+at acquisition and distinguish overflow from a complete response.
+
+The service retains at most 64 selections, each at most 65,536 bytes. It
+projects manifest kind and name, event type and reason, Pod phase and Job
+counters. It omits arbitrary payloads, annotations and messages. Supply known
+credentials separately to the shared diagnostic serializer. Current and
+previous logs are scrubbed before clipping to 100 lines of 1,024 characters per
+stream. Unknown credentials in arbitrary application text remain a limitation.
+
+The complete encoded capture fits within 65,536 bytes. It records a partial
+result on missing, malformed, redirected or truncated observations. Use
+`Capture.logs()` with the shared log pager. A changed completeness flag changes
+the cursor revision even when the retained prefix is identical.
+
+Use `preserve` with a trusted durable store. It acknowledges a complete capture
+only if the stored digest matches. Partial evidence remains useful for
+diagnosis. A receipt says nothing about deletion authority. The live worker,
+durable read path, termination detail and installed log dispatch remain
+separate integration obligations.
