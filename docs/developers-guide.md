@@ -1972,3 +1972,15 @@ Pass the validated topological check order and per-run receipts to
 missing prerequisite blocks its dependants. Use
 `khufu.application.run_results.validation_exit` for the validation stage only.
 These decisions assume authenticated observations and do not submit jobs.
+
+## Environment mutation admission
+
+Use `khufu.domain.environment_requests.prepare` with a preallocated environment
+identity, an operation-bound plan and the policy decision. For an update or
+deletion, the verifier must supply the recorded and newly authenticated node,
+CA and marker commitments and owning environment. Creation requires an unused
+identity. A delete preview reports node volume loss without producing a
+request. Only a returned `Request` can proceed to
+`khufu.application.submission.submit`. Preserve the same identity and key on
+retry. The worker must revalidate ownership and identity before effects. This
+decision alone cannot verify a cluster or start a worker.
