@@ -119,3 +119,15 @@ interrupt, exception and worker, expecting four passes. Replace the post-exit
 fault proposed above with a test-only omission of restoration during shutdown.
 Require the exact attribute comparison to fail. The predecessor must be the
 verified published 6.1.1 head before implementation.
+
+### Implementation revision
+
+On 30 December 2026 the child returned the protocol's internal error status 70
+for the injected exception. The original guess of 1 failed, so assert the
+documented taxonomy. This Python build cannot create a session via the spawn
+flag. The child calls setsid before claiming its controlling terminal instead.
+A test-only replacement of tcsetattr omitted the restore call. The quit case
+failed with a terminal state mismatch at index zero. After restoring the
+implementation all four parametrized cases passed. The two example scenarios
+above map to the interrupt and worker parameters. The worker case represents a
+committed failure and does not qualify a live cluster.
