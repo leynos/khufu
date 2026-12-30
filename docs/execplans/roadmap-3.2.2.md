@@ -18,7 +18,7 @@ allowance without revision. The second renderer adds no fixture data.
 ## Conformance basis
 
 Use the terms of reference, ADR 0004 and design sections 7.1, 7.3 and 7.4 at
-`a22f320b478612ed29db3d090239228231bafd5e`. M1 traces the 1.2.3 group and
+`f3c67306c3abad3f13b31c9f97909a42653ead17`. M1 traces the 1.2.3 group and
 topology hazards to negative controls. M2 needs the 1.2.3 evidence and 3.1.2
 worker admission.
 
@@ -30,7 +30,7 @@ input carries Secret names only. Keep live qualification separate.
 
 ## Tolerances (exception triggers)
 
-Measure net lines by whole file using `git diff --cached --numstat a22f320`.
+Measure net lines by whole file using `git diff --cached --numstat f3c6730`.
 Exclude ExecPlans. Allow 400 code lines for renderer and behavioural tests,
 zero configuration changes and 90 documentation lines for usage and
 limitations. Escalate each excess or any changed lock schema separately.
@@ -92,7 +92,7 @@ and resume after fresh observation under the mutation lock.
 ## Progress
 
 - [x] 2026-12-30 12:30 UTC. Verified parent and Nile Valley candidate.
-- [ ] M1. Demonstrate authenticated single-primary rendering.
+- [x] 2026-12-30 12:32 UTC. M1 focused controls passed.
 - [ ] M2. Qualify deployment and client behaviour.
 
 ## Surprises & discoveries
@@ -108,3 +108,17 @@ reference. Reuse 3.2.1 to avoid a second fixture reader.
 ## Outcomes & retrospective
 
 M2 remains blocked pending operator and lock qualification.
+
+Revision 2, 2026-12-30. Added the Hyperspike projection and tested each
+identity component, Boolean counts, authentication and clustered clients. The
+first run failed on the missing renderer. M2 still requires the live operator
+and client checks.
+
+Revision 3, 2026-12-30. The duplication gate identified the identical resource
+envelope in both renderers. Share canonical encoding while keeping
+operator-specific field selection inside each renderer. Both suites now
+exercise the shared boundary.
+
+Revision 4, 2026-12-30. Incorporated #109 at f3c6730 after malformed budget
+tests identified an acceptance gap. Recheck both renderers against the
+strengthened shared reader. The original plan checkpoint remains in history.

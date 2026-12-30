@@ -58,15 +58,36 @@ def fixture(
         bundle = json.loads(source)
         item = bundle[operator]
         resource = item["resource"]
+        budget = resource["spec"]["resources"]
         matches = (
             bundle["$id"] == pins["bundle_id"],
             item["operator"]["version"] == fields["charts"][operator]["version"],
             identity in fields["schemas"],
             resource["apiVersion"] + "/" + resource["kind"] == identity,
-            isinstance(resource["spec"], dict),
+            isinstance(budget, dict),
+            bool(budget),
         )
     except KeyError, TypeError, ValueError:
         raise ValueError(_INVALID) from None
     if not all(matches):
         raise ValueError(_INVALID)
     return resource
+
+
+def encode_resource(
+    template: dict[str, typ.Any], target: Target, name: str, spec: dict[str, object]
+) -> bytes:
+    """Combine the admitted identity with explicit local metadata and spec.
+
+    Returns
+    -------
+    bytes
+        Canonical JSON, for example a namespaced Cluster without production labels.
+    """
+    resource = {
+        "apiVersion": template["apiVersion"],
+        "kind": template["kind"],
+        "metadata": {"name": name, "namespace": target.namespace},
+        "spec": spec,
+    }
+    return json.dumps(resource, sort_keys=True, separators=(",", ":")).encode()

@@ -107,3 +107,20 @@ def test_locked_resources() -> None:
     assert spec["imageName"] == f"{image['image']}@sha256:{image['sha256']}", (
         "image drift"
     )
+
+
+@pytest.mark.parametrize("source", [b"{", b"[]", b"{}", b"null"])
+def test_malformed_bundle(source: bytes) -> None:
+    """Map syntax, missing-key and invalid-type failures to a stable refusal."""
+    with pytest.raises(ValueError, match=r"^INVALID_FIXTURE$"):
+        render_cnpg(candidate(source), source, Target("app", "local"))
+
+
+@pytest.mark.parametrize("budget", [None, {}, "provider-default"])
+def test_invalid_resource_budget(budget: object) -> None:
+    """An incomplete estate budget must not reach a local manifest."""
+    bundle = json.loads(BUNDLE)
+    bundle["cnpg"]["resource"]["spec"]["resources"] = budget
+    source = json.dumps(bundle).encode()
+    with pytest.raises(ValueError, match=r"^INVALID_FIXTURE$"):
+        render_cnpg(candidate(source), source, Target("app", "local"))

@@ -929,3 +929,22 @@ from Nile Valley revision `b6d8df1f0e9ebe132c14a89fa0c81f772c14a34d` at
 `fixtures/platform/shared-fixtures.json`. Its SHA-256 is
 `9f9838fcb5d4e722a463179e6e587ce7b3919065985eb509574163176341d25b`. It carries
 no qualification or release authority.
+
+## Local Valkey rendering
+
+Use `khufu.platform.valkey.render_valkey` with the same target, lock and
+digest-checked fixture bytes as the CNPG renderer. Only the exact
+`hyperspike.io/v1` Valkey shape with one node and zero replicas can serve
+`single-primary`. A clustered request returns `UNSUPPORTED_SERVICE_TOPOLOGY`.
+The projection requires the pinned password reference, disables anonymous
+access and leaves the cloud storage class out of the local request. For
+example, Corbusier in namespace `local` needs the `password` key of
+`corbusier-valkey-auth` in that namespace.
+
+The projection does not authorize creation. Qualification still requires schema
+validation, authenticated service discovery and the application transaction
+checks on the installed operator.
+
+Both renderers call `encode_resource` in the fixture module. It carries only
+admitted resource identity, fresh local metadata and the explicitly projected
+specification into canonical JSON.
