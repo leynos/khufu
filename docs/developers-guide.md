@@ -1364,3 +1364,12 @@ opens the same read-only ledger used by job queries, delegates to
 Reuse that projection for bounded job summaries. It exposes digest and enum
 values only. The sixteen-line viewport never renders arbitrary worker text.
 Storage failures replace the previous screen with a fixed diagnostic.
+
+## Verify terminal restoration
+
+Run `uv run --locked pytest -q tests/test_terminal_restoration.py` on Linux.
+Each case starts the console in its own session on a pseudo-terminal, confirms
+that echo and canonical input are disabled and compares every terminal setting
+after exit. The suite also checks the cursor and alternate screen sequences.
+Only the child receives the interruption. The failed job case uses committed
+history and compares the database contents after detaching.
