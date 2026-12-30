@@ -2003,3 +2003,19 @@ and replacement primitives in `khufu.adapters.private_files`. Their callers
 supply validated single-component names and own destination policy. Neither
 primitive authenticates its caller. The installed command still needs the
 durable report producer and lookup path.
+
+### Local feedback records
+
+The existing command registry routes feedback through `khufu.feedback_host`.
+`khufu.application.feedback` applies the shared diagnostic serializer before
+publication and checks canonical records before display. Callers with known
+credential material supply it separately to `compose`. The command does not
+enumerate host credentials.
+
+`khufu.adapters.feedback.Notes` stores one immutable file per generated
+identifier. Writers use the shared descriptor-relative private file primitives
+and lock the directory across collision checks and publication. Readers request
+bounded data or enumerate public names under a shared lock. The list revision
+covers all sorted identifiers. Memory for the name index scales with the number
+of local notes. The shared response selector limits each page. Treat job IDs as
+optional annotations only.

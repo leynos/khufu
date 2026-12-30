@@ -960,3 +960,27 @@ staged. The image ID identifies the actual build result. A successful build
 alone does not import an image into kind or establish application readiness.
 The installed library exposes this step to workers. There is no standalone
 image build command.
+
+### Leave feedback on this host
+
+Pipe a single printable UTF-8 line of at most 4,096 bytes, including any final
+newline, into `feedback create`. Interactive input is refused. Use `--command`
+with a command name from `agent-context` or `--job` with a full job ID. Both
+references are optional. A job reference records its spelling without checking
+the ledger or changing the job.
+
+```sh
+printf '%s\n' 'Ghillie check report' | khufu feedback create --command 'run create' --json
+khufu feedback list --limit 20 --json
+khufu feedback get "$FEEDBACK_ID" --json
+```
+
+Set `FEEDBACK_ID` to the returned `result.id`. Listing returns identifiers in
+lexical order. Pass the same limit and `--cursor` with the returned
+`next_cursor` for another page. Restart the list if the collection changes.
+
+Notes stay under `$XDG_STATE_HOME/khufu/feedback`, defaulting to
+`~/.local/state/khufu/feedback`. The directory must have mode 0700 with no
+special bits. Each note has mode 0600. Nothing is sent upstream. Never enter
+credentials. The command masks URLs but cannot recognize arbitrary secrets in
+free text.
