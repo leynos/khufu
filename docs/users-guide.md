@@ -960,3 +960,20 @@ staged. The image ID identifies the actual build result. A successful build
 alone does not import an image into kind or establish application readiness.
 The installed library exposes this step to workers. There is no standalone
 image build command.
+
+## Inspecting a stored plan
+
+Use `khufu plan get "$PLAN_ID" --json` with the full identifier supplied
+by the plan producer. This candidate reads committed plans without contacting
+the cluster or rereading the application. The result contains `plan_id` and
+the verified `plan`. Without JSON, the summary prints the identifier.
+
+A scoped ID begins with `plan_` followed by the plan digest, an underscore and
+the environment digest. Each digest has 64 lowercase hexadecimal digits. Short
+examples such as `plan_7e4c` are illustrative and cannot select a plan.
+An invalid ID exits 2. A missing plan exits 4. Unsafe or corrupt storage exits
+6. A plan that exceeds the response limit is never truncated.
+
+Public `plan create`, including `--dry-run`, currently exits 6 with
+`PLAN_UNQUALIFIED`. The production source snapshot and platform lock resolver
+still require qualification. No storage is created by that refusal.

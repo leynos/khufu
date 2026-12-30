@@ -1873,8 +1873,8 @@ Use `khufu.domain.plans.freeze(inputs)` to compute a plan from one resolved,
 validated snapshot. The pure function neither obtains these inputs nor
 authorizes a run. It produces `FrozenPlan.encoding` and a ledger `Digest` over
 those exact bytes. This internal projection has version 1. It is independent of
-response pagination, display and storage metadata. No `plan create` or
-`plan get` handler is registered by this increment.
+response pagination, display and storage metadata. The scoped reader
+uses the verified ledger projection described below.
 
 Use `khufu.domain.checks.valid_source_revision` for the application source
 object ID across check planning, freezing and stored plan validation. Supply
@@ -1957,3 +1957,18 @@ the nonce and name on both the build and its receipt. With the same verified
 image and other inputs, the frozen bytes and digest stay identical. The caller
 must independently verify that the build belongs to this source revision.
 Matching tags alone cannot establish that provenance.
+
+## Publishing and inspecting plans
+
+Pass a successful `khufu.application.plan_projection.project` result to
+`khufu.application.plan_service.publish` with its registered environment.
+Omit the writer for a pure preview. Supply the existing Ledger for an atomic
+save. The service checks the complete success envelope against the shared
+wire bound before opening the transaction. Storage exceptions propagate
+to the caller. A preview is an identifier prediction, not a stored record.
+
+The installed `plan get` handler decodes both digests, opens the read-only
+ledger and uses its verified plan body. It does not initialize or migrate
+storage. Never expose the publication service as a user-supplied projection
+loader. The production resolver must first authenticate the source, trust
+and compatibility evidence in one snapshot.

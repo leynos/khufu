@@ -1565,3 +1565,13 @@ A worker can claim a queued job without changing its invocation. Persist a
 definite start denial against the pending attempt before inspecting the
 manager. Only confirmed absence permits that queued job to pass through
 interruption and reconciliation to failure. A foreign unit is never adopted.
+
+### Scoped plan references
+
+The plan reader uses `plan_<plan digest>_<environment digest>` with two
+full lowercase hexadecimal digests. The ledger key contains both, so a
+shared semantic plan cannot implicitly select a different environment.
+The first digest identifies the canonical projection independently of the
+environment. The reader verifies that projection before returning it and
+never authorizes execution from an identifier. A response too large for the
+shared machine envelope cannot be published through the creation service.
