@@ -1,0 +1,4 @@
+# serializer version: 1
+# name: test_receipt_formats
+  '<testsuite name="episodic" tests="5" errors="1" failures="1" skipped="2"><testcase name="blocked"><error type="blocked"/></testcase><testcase name="failed"><failure type="failed"/></testcase><testcase name="not_requested"><skipped type="not_requested"/></testcase><testcase name="passed"></testcase><testcase name="skipped"><skipped type="skipped"/></testcase></testsuite>'
+# ---

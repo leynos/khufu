@@ -1,6 +1,6 @@
 # Render and deliver validation reports (2.5.1)
 
-Status: approved for implementation. Live retrieval awaits the producer.
+Status: M1 implemented, gates pending. Live retrieval awaits the producer.
 
 ## Purpose
 
@@ -48,7 +48,7 @@ temporary files to avoid following redirected paths.
 ## Progress
 
 - [x] 2026-12-30 UTC. Survey predecessor and designs.
-- [ ] M1. Build report projection and delivery with consumer witnesses.
+- [x] M1. Build report projection and delivery with consumer witnesses.
 - [ ] M2. Bind report get to durable live run evidence.
 
 ## Milestones and recovery
@@ -110,7 +110,7 @@ the selected workload ran on a node.
 
 ## Outcomes & retrospective
 
-Pending focused tests and gates.
+M1 passes focused tests. Whole-repository gates remain pending.
 
 Revision 1 records the consumer witness and live producer boundary.
 
@@ -133,3 +133,33 @@ khufu/adapters/private_files.py, preserving profile semantics and the same
 typed refusal categories. Parameterize the target name and staging prefix.
 Repeat all profile tests alongside report exports. Use the existing diagnostic
 serializer in future log and feedback work.
+
+Revision 5 (2026-12-30 UTC). M1 initially failed on the missing export adapter.
+A seeded mutation mapped blocked checks to skips and failed the Ghillie
+scenario. Restoring it passed all 22 report tests and the JUnit snapshot. A
+restrictive umask removed owner access before explicitly setting the staging
+mode. The regression now passes. The profile failure test now targets the
+shared replacement primitive. An explicit XML suffix selects JUnit for file
+delivery and JSON remains the provenance format.
+
+Tree `983fb8f949acbb9bbff9c155ae7a20f368bc13ec` yielded wheel SHA-256
+`f701df24318bd517f04b48ac2ac8f3d57d6706ac6e6241b55e920b95811e9039`. Build using
+`uv build --wheel`, then install with the locked development dependencies and
+`uv pip install --only-binary=:all:` into an isolated CPython 3.14 environment.
+Copy only tests outside the checkout and run
+`python -m pytest -q tests/test_reports.py tests/test_profiles_storage_failures.py`.
+All 31 cases passed from the installed wheel. An independent XML parser
+confirmed blocked operations for both application witnesses. These inputs use
+synthetic worker timings, lock and outcomes. No live run is claimed.
+
+Revision 6. Advance the comparison base to 7b8e446 after the parent test
+update. The first 2,430 tests passed but Nose rejected three repeated import
+groups. Qualify Hypothesis and wire module names to clarify their roles. The
+duplication gate now passes. Tree `65e304c9e7b8bf5e8d6b5b6f896b02b0b67363a9`
+produced wheel SHA-256
+`b26edbd42e3b4b4dd5dca06fde54af2432fc07229843ce975e2b977842e2a97e`. The same
+isolated 31 tests and both XML parses passed again.
+
+Revision 7. Vulture missed module-qualified BDD decorators. Keep those
+decorators direct and qualify the property generator instead. This changes only
+test imports. The package source remains identical to the last wheel.

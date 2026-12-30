@@ -55,12 +55,10 @@ def unavailable(checks: tuple[declarations.Check, ...]) -> dict[str, Outcome]:
 @then("the check is blocked and validation fails with exit 8")
 def blocked(results: dict[str, Outcome]) -> None:
     """Verify the actual terminal classification."""
-    assert results == {item.identifier: Outcome.BLOCKED for item in _GH}, (
-        "Missing executable did not block"
-    )
-    assert validation_exit(_GH, results) == Exit.VALIDATION_FAILED == 8, (
-        "Wrong validation exit"
-    )
+    expected = {item.identifier: Outcome.BLOCKED for item in _GH}
+    assert results == expected, "Missing executable did not block"
+    status = validation_exit(_GH, results)
+    assert status == Exit.VALIDATION_FAILED == 8, "Wrong validation exit"
 
 
 @precondition("a planned workload", target_fixture="expected")
@@ -124,9 +122,9 @@ def stale(digest: Digest) -> bool:
 def test_exact_coverage(names: set[str]) -> None:
     """Exhaust missing, extra and complete matches."""
     expected = workload() | {"database"}
-    assert ready(expected, dict.fromkeys(names, _GOOD)) == (
-        len(names) == 2 and "worker" not in names
-    ), "Wrong selector coverage"
+    complete = len(names) == 2 and "worker" not in names
+    matched = ready(expected, dict.fromkeys(names, _GOOD))
+    assert matched == complete, "Wrong selector coverage"
     assert not ready(frozenset(), {}), "Empty plan passed"
 
 
@@ -141,9 +139,8 @@ def test_exact_coverage(names: set[str]) -> None:
 )
 def test_unready(bad: Observation) -> None:
     """One unhealthy member invalidates an otherwise healthy set."""
-    assert not ready(frozenset({"api", "db"}), {"api": _GOOD, "db": bad}), (
-        "Unhealthy dependency passed"
-    )
+    observations = {"api": _GOOD, "db": bad}
+    assert not ready(frozenset(observations), observations), "Unhealthy member passed"
 
 
 @given(length=st.integers(min_value=1, max_value=30), missing=st.booleans())
@@ -160,12 +157,10 @@ def test_dependency_chain(*, length: int, missing: bool) -> None:
         del receipts["step-0"]
     results = assess(items, receipts)
     assert len(results) == length, "Lost a chain member"
-    assert set(results.values()) == {Outcome.BLOCKED if missing else Outcome.PASSED}, (
-        "Incorrect dependency propagation"
-    )
-    assert validation_exit(items, results) == (
-        Exit.VALIDATION_FAILED if missing else Exit.SUCCESS
-    ), "Wrong chain classification"
+    outcome = Outcome.BLOCKED if missing else Outcome.PASSED
+    assert set(results.values()) == {outcome}, "Incorrect dependency propagation"
+    status = Exit.VALIDATION_FAILED if missing else Exit.SUCCESS
+    assert validation_exit(items, receipts) == status, "Wrong chain classification"
 
 
 @pytest.mark.parametrize(
@@ -175,6 +170,24 @@ def test_required_failure(outcome: Outcome) -> None:
     """An explicit skip must never satisfy a required declaration."""
     checks = required_check()
     receipts = dict.fromkeys((item.identifier for item in checks), outcome)
-    assert validation_exit(checks, receipts) == Exit.VALIDATION_FAILED, (
-        "Required check failure ignored"
-    )
+    status = validation_exit(checks, receipts)
+    assert status == Exit.VALIDATION_FAILED, "Required check failure ignored"
+
+
+@pytest.mark.parametrize("outcome", list(Outcome))
+def test_optional_dependency(outcome: Outcome) -> None:
+    """Optional omissions matter only when a required check depends on them."""
+    smoke = _EP[1]
+    optional = dc.replace(_EP[0], required=False)
+    receipts = {optional.identifier: outcome, smoke.identifier: Outcome.PASSED}
+    independent = dc.replace(smoke, dependencies=())
+    standalone = validation_exit((optional, independent), receipts)
+    assert standalone is Exit.SUCCESS, "Unrelated optional outcome blocked smoke"
+    ordered = (optional, smoke)
+    results = assess(ordered, receipts)
+    assert results[optional.identifier] is outcome, "Lost optional outcome"
+    passed = outcome is Outcome.PASSED
+    expected = Outcome.PASSED if passed else Outcome.BLOCKED
+    assert results[smoke.identifier] is expected, "Bypassed migration dependency"
+    status = Exit.SUCCESS if passed else Exit.VALIDATION_FAILED
+    assert validation_exit(ordered, receipts) is status, "Required smoke misclassified"
