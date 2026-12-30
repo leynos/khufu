@@ -1215,3 +1215,23 @@ The focused command above passed 291 tests and one snapshot, including the
 installed protocol scenario. See `focus6.log`. Ruff, ty, both Pylint passes,
 the pinned duplication check and CodeScene passed after consolidating the
 engine root selection. The separate host qualification remains open.
+
+### First-read repair on 30 December 2026
+
+The ingress run 52751058560 exposed a false refusal on the shared doctor code.
+Adopt the independently reviewed 2.1.1 store metadata repair from the operator
+stack without importing that stack. The lead approves 3,310 net code and
+fixture lines against `ac1f8f1` under the roadmap execution authority. The
+previous 3,241 plus 52 lines for this repair fit. Keep the existing file,
+configuration and guide limits. Reuse the private snapshot and fixture.
+
+Age access time before reading a real SQLite fixture. Require the first and
+second reads to return overlay. Exercise all retained stat fields independently
+and require a missing second observation to fail. Compare nanosecond change and
+modification times where the filesystem supports them. Exclude only access
+time, which the immutable read can advance. Metadata alone cannot prove the
+absence of concurrent writers. Keep journal and symlink refusals intact.
+
+Run `uv run --locked pytest -q tests/test_host_engine.py` before and after the
+repair, then repeat all repository gates above. Revert the isolated patch if
+any admission check weakens. Host qualification remains separate.
