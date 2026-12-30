@@ -82,7 +82,7 @@ release tag before all real acceptance evidence exists.
 ## Progress
 
 - [x] 2026-12-30 12:50 UTC. Review the consumer and observation contracts.
-- [ ] M1 lifecycle oracle.
+- [x] 2026-12-30. M1 lifecycle oracle.
 - [ ] M2 live execution.
 
 ## Surprises and discoveries
@@ -99,3 +99,11 @@ identities. Keep operator ownership separate from application resources.
 ## Outcomes and retrospective
 
 The real data-service release remains unqualified.
+
+M1 revision. The test module initially failed to import the missing verifier.
+Using constructed observations, permitting the later read to supply its own
+expected data broke both service controls. Restoring comparison with the
+earlier write caught both defects. The suite compares sorted owned resource
+identities, operator UIDs and data digests from the same authenticated
+collector. M2 still needs that collector, the installed candidate and actual
+migrations, operations and teardown.
