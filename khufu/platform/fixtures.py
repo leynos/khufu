@@ -72,3 +72,22 @@ def fixture(
     if not all(matches):
         raise ValueError(_INVALID)
     return resource
+
+
+def encode_resource(
+    template: dict[str, typ.Any], target: Target, name: str, spec: dict[str, object]
+) -> bytes:
+    """Combine the admitted identity with explicit local metadata and spec.
+
+    Returns
+    -------
+    bytes
+        Canonical JSON, for example a namespaced Cluster without production labels.
+    """
+    resource = {
+        "apiVersion": template["apiVersion"],
+        "kind": template["kind"],
+        "metadata": {"name": name, "namespace": target.namespace},
+        "spec": spec,
+    }
+    return json.dumps(resource, sort_keys=True, separators=(",", ":")).encode()
