@@ -94,7 +94,7 @@ bounded key lifetime to recover after interruption.
 ## Progress
 
 - [x] 2026-12-30 12:57 UTC. Reviewed service and cleanup obligations.
-- [ ] M1. Demonstrate the application checks.
+- [x] 2026-12-30 12:59 UTC. M1 exercised eight controlled cases.
 - [ ] M2. Exercise actual in-cluster services.
 
 ## Surprises & discoveries
@@ -110,3 +110,14 @@ transaction replies and cleanup after failures.
 ## Outcomes & retrospective
 
 M2 awaits qualified workloads.
+
+Revision 2, 2026-12-30. Added the authenticated session protocols and service
+checks. The focused run failed at the missing application service, then passed
+eight cases including failed reads and cleanup. The Redis transaction checks
+GET and STRLEN together. Conditional deletion requires script permission, which
+M2 must verify against the deployed client role.
+
+Revision 3, 2026-12-30. Added a ninth case that deliberately switches the
+transaction key to check the recording session's oracle. Extracted the atomic
+cleanup decision after CodeScene identified excessive branching. M2 still needs
+real permissions and transaction evidence.
