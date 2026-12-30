@@ -883,3 +883,26 @@ after existing runtime and storage checks. Trace failures separately from
 successful opens. On Podman 5.8.2 the client attempts to create an existing
 runtime directory. It must return `EEXIST`. A successful creation fails the
 qualification.
+
+## Operator admission
+
+The environment worker owns one reconciliation boundary for CNPG and Valkey. Use
+`khufu.application.operators.reconcile_operators` only with a qualified
+packaged lock under the environment mutation lock. The current loader refuses
+all candidate locks, so the coordinator remains unwired. Application charts
+cannot override the pins.
+
+The `OperatorInstaller` port binds reads and writes to the authenticated
+environment. Its adapter must verify inventory ownership and account for every
+expected CRD, deployment and webhook service from verified chart bytes. Report
+complete absence only after checking every component. Raise on partial
+inventory, uncertain reads or target changes. Project each required webhook
+service to its count of ready endpoints and each controller to its generation,
+observed generation and available replica count. The coordinator requires
+non-empty sets and an established matching schema before returning.
+
+Installation is create-only. Record intent before effects and the observed
+outcome afterwards. Recheck absence before writing. If interrupted, retain the
+inventory and restart from observation. A changed schema requires an explicit
+platform upgrade plan or recreation. The ordinary worker cannot repair it by
+reapplying a chart.
