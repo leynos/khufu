@@ -112,6 +112,28 @@ class ByteSink(io.StringIO):
 _Sink = ByteSink
 
 
+async def run_bounded(
+    command: cuprum.SafeCmd,
+    out: ByteSink,
+    err: ByteSink,
+    deadline: asyncio.Timeout,
+) -> int:
+    """Drain a child into separate bounded sinks under the caller's deadline.
+
+    Returns
+    -------
+    int
+        Exit status only. For example, a zero status still requires the
+        caller to check stderr and the retained byte count.
+    """
+    context = cuprum.ExecutionContext(
+        stdout_sink=out, stderr_sink=err, encoding="latin-1", cancel_grace=0
+    )
+    async with deadline:
+        result = await command.run(context=context, capture=False, echo=True)
+    return result.exit_code
+
+
 async def _read(invocation: str, cursor: str | None = None) -> bytes:
     """Read inclusively, retaining an extra row to reveal truncation.
 
@@ -133,18 +155,11 @@ async def _read(invocation: str, cursor: str | None = None) -> bytes:
         "_SYSTEMD_INVOCATION_ID=" + invocation,
     )
     out, err = _Sink(), _Sink()
-    context = cuprum.ExecutionContext(
-        stdout_sink=out,
-        stderr_sink=err,
-        encoding="latin-1",
-        cancel_grace=0,
-    )
     try:
-        async with asyncio.timeout(5):
-            result = await command.run(context=context, capture=False, echo=True)
+        status = await run_bounded(command, out, err, asyncio.timeout(5))
     except OSError, TimeoutError:
         return b""
-    if any((result.exit_code, err.tell(), out.tell() > _BYTES)):
+    if any((status, err.tell(), out.tell() > _BYTES)):
         return b""
     return out.getvalue().encode("latin-1")
 

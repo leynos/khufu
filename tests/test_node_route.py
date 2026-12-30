@@ -13,7 +13,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from khufu.adapters import client_document, private_kubeconfig
-from khufu.adapters.commands import ClusterTarget, node_inspection
+from khufu.adapters.commands import ClusterTarget, node_inspection, node_transport
 from khufu.adapters.commands.node_inspection import inspect_route
 from khufu.domain import environment
 from khufu.domain.bootstrap import TargetMismatchError
@@ -91,13 +91,14 @@ def test_vector(name: str, tmp_path: Path) -> None:
         ),
         mock.patch.object(
             node_inspection, "current_worker", return_value=fixture._worker()
-        ),
-        mock.patch.object(node_inspection, "identities", return_value=()),
+        ) as workers,
+        mock.patch.object(node_inspection, "identities", return_value=()) as tools,
         cmd_mox.CmdMox() as mox,
     ):
         podman = mox.mock("podman").times(3).runs(lambda _: (next(replies), "", 0))
         mox.replay()
         result = _run(selected, name, private_kubeconfig.selectors(selected))
+    assert workers.call_count == tools.call_count == 3, "Missed worker revalidation"
     assert result == _URL, "Failed to compare running route"
     expected = [
         ("container", "{{.Id}} {{.Image}} {{.ImageDigest}}", fixture._CONTAINER),
@@ -304,3 +305,19 @@ def test_consistent_invalid_bindings(target: ClusterTarget, both: str) -> None:
     ):
         _run(target)
     assert read.await_count == 3, "Missing binding check"
+
+
+def test_route_refusal(target: ClusterTarget) -> None:
+    """The third read retains its bounded transport category."""
+    fault = node_transport.RefusalError("stderr")
+    with (
+        mock.patch.object(
+            node_inspection,
+            "_read",
+            side_effect=[fixture._FIRST, fixture._IMAGE, fault],
+        ) as read,
+        pytest.raises(TargetMismatchError) as caught,
+    ):
+        _run(target)
+    assert read.await_count == 3, "Missing route read"
+    assert caught.value.__cause__ is fault, "Lost bounded transport refusal"
