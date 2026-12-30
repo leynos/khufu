@@ -379,9 +379,11 @@ The [source register](../tests/fixtures/baseline/hazards/register.toml) indexes
 the five paragraphs of
 [design §3.2](khufu-design.md#32-hazards-the-contract-must-expose). Run
 `uv run --locked pytest -q tests/test_source_hazards.py` to check the paragraph
-mapping, pinned sources, expected observations and closure tasks. A green
-result means the register is complete. It says nothing about whether a pending
-hazard has been eliminated.
+mapping against the checked-out design and the closure tasks against the
+roadmap. The test compares source pins, observations and the design blob ID
+with recorded expectations. It neither reads the pinned consumer sources nor
+computes the design blob ID. Verify those values against the source revisions
+when updating the register. A passing test leaves each pending hazard open.
 
 The `observed` table assigns historical values to their source roles. The
 `expected` list names assertions required for closure. For example, swapping

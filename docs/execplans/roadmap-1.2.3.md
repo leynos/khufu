@@ -334,7 +334,7 @@ source-hazard register.
 - Every §3.2 hazard has a stable case ID, revision-pinned evidence class,
   expected contract, responsible later task, and initial pending status.
 - Ghillie variable naming and driver packaging remain separate cases and are
-  not mislabeled as runtime failures.
+  not mislabelled as runtime failures.
 - The Ghillie health hazard requires deterministic report-domain behaviour.
 - The register has no credentials, plaintext URIs, or claims of unrun runtime
   qualification.
