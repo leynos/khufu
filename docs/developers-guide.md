@@ -906,3 +906,24 @@ outcome afterwards. Recheck absence before writing. If interrupted, retain the
 inventory and restart from observation. A changed schema requires an explicit
 platform upgrade plan or recreation. The ordinary worker cannot repair it by
 reapplying a chart.
+
+### Optional ingress candidate checks
+
+Call `khufu.application.ingress.plan_ingress` with the frozen source and
+worktree scope digest and the complete application list. Disabled requests
+return `not_requested`. An enabled candidate needs both `traefik.chart` and
+`traefik.image` in the same platform lock, using the existing chart and image
+shapes. This optional pair participates in its fingerprint.
+
+Render one explicit host per application with class `traefik`. Supply every
+owned rule as a class and host pair to `Ingress.verify`, preserving duplicate
+rules and representing missing fields as empty strings. Check the observed
+chart digest and controller image against the same plan. After verification the
+worker must supply the port of its authenticated Traefik forward to
+`khufu.adapters.ingress.probe` with the planned host and readiness path. The
+adapter contacts only IPv4 loopback, sends the explicit HTTP Host and requires
+a 2xx response. A socket timeout applies to individual operations. The
+supervisor remains responsible for the overall deadline and teardown.
+
+This is a candidate interface. The loader still rejects unqualified locks. No
+live installer, forwarding lifecycle or CLI capability is enabled here.

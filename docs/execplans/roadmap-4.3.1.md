@@ -101,7 +101,7 @@ Feature: Optional ingress
 ## Progress
 
 - [x] 2026-12-30 12:20 UTC. Verify the base and inspect chart semantics.
-- [ ] M1 candidate and local acceptance.
+- [x] 2026-12-30 12:30 UTC. M1 candidate and local acceptance.
 - [ ] M2 live qualification.
 
 ## Surprises and discoveries
@@ -122,3 +122,34 @@ including the Traefik class, and reject catch-all defaults before opening HTTP.
 Use only numeric loopback and an allocated high port. Verify Ghillie's actual
 default Helm render fails and the explicit replacement succeeds. Require
 matching chart and controller pins before accepting a check.
+
+### M1 evidence
+
+On 30 December 2026 integrate the readiness update from #104 at
+`757064cc2b4c042c11c6b0447dc1d6af5d0505ae`. Initial collection failed on the
+missing adapter. All 20 focused tests passed. Omitting the Host header failed
+all three wire checks. Restoration passed all 20.
+
+Run the following from the Ghillie checkout at `8f767cf1`. Its default Ingress
+lacks both fields. The corrected render below uses the plan for a synthetic
+scope of 64 lower-case a characters.
+
+```sh
+helm template gh charts/ghillie --show-only templates/ingress.yaml
+host=ghillie.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.test
+helm template gh charts/ghillie --show-only templates/ingress.yaml \
+  --set-string ingress.className=traefik --set-string "ingress.hosts[0].host=$host" \
+  --set-string 'ingress.hosts[0].paths[0].path=/' --set-string 'ingress.hosts[0].paths[0].pathType=Prefix'
+```
+
+With identical synthetic pin observations, comparing all rules rejected the
+first render and accepted the second. This proves chart shape only.
+
+Revision note. Parent readiness changes do not affect the optional lock layout.
+M2 still requires actual admission, installation and live probes.
+
+Revision after M1 checks. The first complete run passed 1,343 tests and eight
+snapshots. The isolated wheel passed the 20 ingress cases. CodeScene identified
+extra branches in the lock decoder. Treat a malformed document as an empty
+inventory so the same mandatory-field check rejects both without exposing
+parser diagnostics. Repeat the gates and wheel tests.

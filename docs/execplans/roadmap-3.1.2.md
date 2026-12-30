@@ -139,3 +139,8 @@ Revision 3, 2026-12-30. Independent review identified missing provenance at the
 installer boundary. Added chart version and immutable chart and schema sources
 from the same lock. A focused assertion failed on the omitted source before the
 change. M2 must verify the packaged bytes against these pins.
+
+Revision 4, 2026-12-30. Local CodeScene found redundant branching in the
+readiness check. Evaluate the four independent predicates together, using zero
+as the minimum for absent webhook observations. The same empty-set and
+single-defect controls must still fail closed.
