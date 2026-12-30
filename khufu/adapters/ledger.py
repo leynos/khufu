@@ -12,6 +12,7 @@ import sqlite3
 import typing as typ
 
 from khufu.adapters import control_records, job_history, ledger_schema
+from khufu.adapters.image_records import ImageRecords
 from khufu.adapters.ledger_location import prepare
 from khufu.adapters.ledger_reader import SQLiteReader
 from khufu.adapters.ledger_schema import (
@@ -79,7 +80,7 @@ def _writing(*, migration: bool = False) -> cabc.Generator[None]:
         raise model.LedgerError(message) from None
 
 
-class _Store(SQLiteReader, Ledger):
+class _Store(SQLiteReader, ImageRecords, Ledger):
     """Provide write capability only on a writer connection."""
 
     @_writing()
@@ -300,8 +301,10 @@ def _migrate(db: sqlite3.Connection, extension: tuple[str, ...]) -> None:
         extension if current < ledger_schema.HISTORY_VERSION else (),
         (ledger_schema.WORKERS,) if current < ledger_schema.WORKER_VERSION else (),
         (ledger_schema.WORKER_EVENTS,) if current < ledger_schema.EVENT_VERSION else (),
-        ledger_schema.CONTROLS,
-        ("INSERT INTO controls(job,environment) SELECT job,environment FROM jobs",),
+        ledger_schema.INSTALL_CONTROLS
+        if current < ledger_schema.CONTROL_VERSION
+        else (),
+        (ledger_schema.IMAGES,),
     ):
         db.execute(statement)
     db.execute(f"PRAGMA user_version={CURRENT_VERSION}")

@@ -86,7 +86,25 @@ TABLES: dict[type[model.Record], _Table] = {
 }
 
 
-CURRENT_VERSION = 5
+CURRENT_VERSION = 6
+CONTROL_VERSION = 5
+IMAGES = (
+    "CREATE TABLE image_receipts (job BLOB NOT NULL REFERENCES jobs,"
+    " step BLOB NOT NULL REFERENCES steps ON DELETE CASCADE,"
+    " attempt BLOB PRIMARY KEY CHECK(length(attempt)=32),"
+    " fingerprint TEXT NOT NULL CHECK(length(fingerprint)=64),"
+    " nonce TEXT NOT NULL UNIQUE CHECK(length(nonce)=32),"
+    " name TEXT NOT NULL UNIQUE CHECK(name='localhost/khufu/build:'||nonce),"
+    " platform TEXT NOT NULL CHECK(length(platform) BETWEEN 1 AND 128),"
+    " recipe TEXT NOT NULL CHECK(length(recipe) BETWEEN 1 AND 4096),"
+    " arguments BLOB NOT NULL CHECK(length(arguments)=32),"
+    " phase TEXT NOT NULL CHECK(phase IN "
+    "('reserved','dispatching','failed','succeeded')),"
+    " identity TEXT CHECK(length(identity)=71),"
+    " exit_code INTEGER CHECK(exit_code BETWEEN 1 AND 255),"
+    " CHECK(phase='failed' OR exit_code IS NULL),"
+    " CHECK((phase='succeeded')=(identity IS NOT NULL))) STRICT"
+)
 ARTEFACT_INDEX = "CREATE INDEX artefacts_by_event ON artefacts(event,digest)"
 HISTORY_VERSION = 2
 WORKERS = (
@@ -118,7 +136,8 @@ def _expected_schema(version: int, extension: tuple[str, ...]) -> set[str]:
     additions = {
         WORKER_VERSION: (WORKERS,),
         EVENT_VERSION: (WORKER_EVENTS,),
-        CURRENT_VERSION: CONTROLS,
+        CONTROL_VERSION: CONTROLS,
+        CURRENT_VERSION: (IMAGES,),
     }
     for since, declarations in additions.items():
         if version >= since:
@@ -163,7 +182,15 @@ def _verify_snapshot(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
         row[0]
         for row in db.execute("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL")
     }
-    supported = {0, 1, HISTORY_VERSION, WORKER_VERSION, EVENT_VERSION, CURRENT_VERSION}
+    supported = {
+        0,
+        1,
+        HISTORY_VERSION,
+        WORKER_VERSION,
+        EVENT_VERSION,
+        CONTROL_VERSION,
+        CURRENT_VERSION,
+    }
     if version not in supported or actual != _expected_schema(version, extension):
         message = "unsupported ledger schema"
         raise model.LedgerError(message)
@@ -246,4 +273,9 @@ CONTROLS = (
     ),
     "CREATE INDEX visible_jobs ON controls(job) WHERE pruned IS NOT 1",
     "CREATE INDEX environment_jobs ON controls(environment,job) WHERE pruned IS NOT 1",
+)
+
+INSTALL_CONTROLS = (
+    *CONTROLS,
+    "INSERT INTO controls(job,environment) SELECT job,environment FROM jobs",
 )

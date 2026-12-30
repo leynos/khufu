@@ -9,6 +9,7 @@ import sqlite3
 import typing as typ
 
 from khufu.adapters import job_history
+from khufu.adapters.image_records import ImageQueries
 from khufu.adapters.ledger_schema import (
     TABLES,
     bind_digest,
@@ -27,7 +28,7 @@ _PAGE = 100
 _MAX_WINDOW = 201
 
 
-class SQLiteReader:
+class SQLiteReader(ImageQueries):
     """Typed queries shared by observers and transactional writers."""
 
     def __init__(self, db: sqlite3.Connection) -> None:

@@ -61,6 +61,25 @@ def test_schema(tmp_path: Path) -> None:
             db.execute("SELECT name,sql FROM sqlite_schema WHERE type='table'")
         )
         _check_history(db, tables.pop("job_history"))
+        assert tables.pop("image_receipts").endswith(" STRICT"), "Untyped image data"
+        expected_images = {
+            "job": "BLOB",
+            "step": "BLOB",
+            "attempt": "BLOB",
+            "fingerprint": "TEXT",
+            "nonce": "TEXT",
+            "name": "TEXT",
+            "platform": "TEXT",
+            "recipe": "TEXT",
+            "arguments": "BLOB",
+            "phase": "TEXT",
+            "identity": "TEXT",
+            "exit_code": "INTEGER",
+        }
+        columns = db.execute("PRAGMA table_xinfo(image_receipts)")
+        assert dict(row[1:3] for row in columns) == expected_images, (
+            "Image schema drift"
+        )
         assert tables.pop("worker_events").endswith(" STRICT"), "Wrong event schema"
         assert tables.pop("controls").endswith(" STRICT"), "Wrong control schema"
         assert tables.pop("workers").endswith(" STRICT"), "Worker type drift"
@@ -320,6 +339,7 @@ def test_control_migration(tmp_path: Path) -> None:
     with ledger(tmp_path) as store:
         enqueue(store)
     with contextlib.closing(sqlite3.connect(tmp_path / "ledger.db")) as db, db:
+        db.execute("DROP TABLE image_receipts")
         db.execute("DROP TABLE controls")
         db.execute("PRAGMA user_version=4")
     with ledger(tmp_path) as updated:

@@ -10,6 +10,7 @@ import typing as typ
 if typ.TYPE_CHECKING:
     import contextlib
 
+    from khufu.domain.image_receipts import ImageReceipt
     from khufu.domain.jobs import Change
     from khufu.domain.ledger import (
         Artefact,
@@ -149,7 +150,27 @@ class LedgerReader(typ.Protocol):
         ...
 
 
-class Ledger(LedgerReader, LedgerWriter, typ.Protocol):
+class ImageLedger(typ.Protocol):
+    """Tie image receipts to the same writer that owns their step events."""
+
+    def image_receipt(
+        self, job: Digest, step: Digest, attempt: Digest
+    ) -> ImageReceipt | None:
+        """Recover one image declaration and its confirmed status.
+
+        Returns
+        -------
+        ImageReceipt | None
+            No receipt for unrelated or legacy attempts.
+        """
+        ...
+
+    def save_image(self, job: Digest, step: Digest, receipt: ImageReceipt) -> None:
+        """Record image provenance inside the corresponding writer transaction."""
+        ...
+
+
+class Ledger(LedgerReader, LedgerWriter, ImageLedger, typ.Protocol):
     """Combine capabilities for transactions that read before writing."""
 
     def find_submission(self, request: Request) -> tuple[Job, Plan] | None:

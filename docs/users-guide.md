@@ -842,12 +842,12 @@ inspect the service, it retains the job and reports retryable
 before retrying. Pruning keeps the submission key and shared content. It does
 not remove clusters.
 
-### Upgrade a version 4 job ledger
+### Upgrade a version 4 or 5 job ledger
 
-Job selection uses a read-only connection. An existing version 4 ledger
-therefore returns `JOB_STORAGE` until a writer upgrades it. Finish any active
-jobs with the earlier installation first. Preserve a consistent backup of the
-private state directory, including SQLite side files. Use the same user and
+Job selection uses a read-only connection. A version 4 or 5 ledger therefore
+returns `JOB_STORAGE` until a writer upgrades it. Finish any active jobs with
+the earlier installation first. Preserve a consistent backup of the private
+state directory, including SQLite side files. Use the same user and
 `XDG_STATE_HOME` as the original installation. Run the following once with the
 Python interpreter from the new Khufu installation.
 
@@ -868,8 +868,30 @@ PYTHON
 khufu jobs list --json
 ```
 
-Opening the writer installs the version 5 indexes and control rows in one
-transaction. A second open does not repeat the upgrade. If the writer refuses
-the storage or schema, preserve the original files for diagnosis. Do not edit
-the schema version manually or point an older client at the upgraded ledger.
-For rollback, restore the complete backup with all writers stopped.
+Opening the writer adds any missing version 5 controls and version 6 image
+receipts in one transaction. Reopening does not repeat it. If the writer
+refuses the storage or schema, preserve the original files for diagnosis. Do
+not edit the schema version manually or point an older client at the upgraded
+ledger. For rollback, restore the complete backup with all writers stopped.
+
+## Frozen image inputs
+
+Image builds use a private copy of the selected working directory. Review
+uncommitted and untracked files as well as tracked files. Use the effective
+Podman ignore file to exclude credentials, local caches and unrelated data.
+Khufu keeps the recipe and effective ignore file available to the builder. Use
+simple globs such as `*.py[cod]` and `**/cache`. Khufu rejects ambiguous
+patterns such as `foo+`, `ab**cd` and `[!a]` before dispatch. Review the
+supported patterns in the developers' guide before changing exclusion rules.
+
+A changed input or damaged copy prevents the queued build from starting. Create
+a new plan for the changed content. If the source or private copy changes
+during the build, Khufu refuses the result. A recorded dispatch alone cannot
+establish that the image exists. Check the stored receipt before repeating work.
+
+The worker uses local rootless Podman with a unique, fully qualified image tag.
+Base images must already be present. The source fingerprint identifies what was
+staged. The image ID identifies the actual build result. A successful build
+alone does not import an image into kind or establish application readiness.
+The installed library exposes this step to workers. There is no standalone
+image build command.

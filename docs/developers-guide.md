@@ -1353,3 +1353,230 @@ detaches and closes its own stderr handler. A successful enqueue cannot prove
 delivery. Ordinary diagnostic exceptions cannot replace command outcomes.
 Interrupts still reach the caller. Keep the adapter disabled when stderr forms
 part of a machine contract.
+
+## Freezing image inputs
+
+Use `khufu.ports.images.FrozenBuild` for one frozen build. Its `plan` exposes
+the immutable declaration. Call `verify()` before entering the effect boundary.
+The `build()` method checks the inputs again, submits one local build and
+returns the verified image ID. A `BuildFailedError` means the process returned
+a definite non-zero exit. Other exceptions leave the outcome unconfirmed.
+Preserve the pending attempt for reconciliation in that case.
+`khufu.adapters.image_records` stores the receipts behind
+`khufu.ports.ledger.ImageLedger`.
+
+For a private, bounded context use the internal
+`khufu.adapters.supervised_stage.supervise` adapter when the caller must
+observe staging loss. The interpreter must have Khufu installed. For example,
+the following helper waits for publication and returns a verified reservation.
+
+```python
+from khufu.adapters.supervised_stage import supervise
+
+
+async def prepare_supervised(source, parent, settings):
+    async with supervise(source, parent, settings) as ticket:
+        return await ticket.publish_stage()
+```
+
+The supervisor creates one private workspace and controls one non-forking
+child. The Cuprum catalogue fixes the isolated interpreter and module. A
+private Unix socket checks peer credentials against the Cuprum launch. The
+child receives a bounded request of at most 8 KiB. After closing the first
+copied file it acknowledges the reservation and waits. The supervisor pins the
+workspace, reservation and pending directory before releasing the child. Allow
+ten seconds for the initial handshake and thirty seconds for the child to
+receive release and for each wait. No asynchronous job uses this path yet.
+
+Keep child ownership in `supervised_stage`. The `stage_peer` adapter checks
+peer credentials and implements the one-shot acknowledgement. The copier
+invokes its release callback only after the first regular file closes.
+`stage_handles` pins the three directories and verifies their lineage. Keep the
+launch identifiers and deadlines private to the supervisor. They grant no
+independent authority to remove files.
+
+If the acknowledged child dies before release, await `ticket.wait_for_stager()`
+inside the context. Only an observed exit by `SIGKILL` permits an explicit
+one-shot `ticket.discard_partial()`. This checks the process result, all three
+inode identities, effective ownership, private modes and pending-only layout.
+It removes the partial tree relative to the pinned reservation and confirms
+absence. Leave both parent directories intact. A published ticket cannot
+authorize cleanup. Context exit revokes the ticket without deleting files.
+
+This assumes cooperating writers and an exclusive workspace. On timeout,
+supervisor loss, uncertain writer lifetime or changed ownership, retain the
+workspace. Never infer ownership from a name or scan for abandoned stages. The
+ordinary adapter below supplies no process-loss recovery on its own.
+
+Use `khufu.adapters.frozen.freeze(source, workspace, settings)` before handoff
+to an asynchronous worker. Supply an existing private local workspace outside
+the context, a normalized recipe path and public build arguments. Never pass
+credentials through build arguments. Keep the returned reservation private.
+Only the image plan is public. Reuse this adapter and the single Podman
+catalogue across applications.
+
+```python
+from pathlib import Path
+from khufu.adapters.frozen import freeze
+from khufu.domain.images import Inputs
+
+def prepare_image(source: Path, workspace: Path):
+    return freeze(source, workspace, Inputs("linux/amd64", "Dockerfile"))
+```
+
+The version-one hash starts with the ASCII bytes `khufu-build-v1` and a NUL
+byte. Subsequent fields each start with an unsigned eight-byte big-endian byte
+count. Text uses UTF-8. Write platform, recipe path and effective ignore bytes,
+then sorted tuples of `arg`, key and value. Visit directories top-down in
+sorted order. Within each directory emit all immediate children in sorted name
+order before visiting its subdirectories. Each record contains `entry`,
+relative POSIX path, type, four-byte big-endian permission bits and payload.
+The payload is empty for a directory, the literal target for a link and exact
+bytes for a file. The recipe is a regular file in this stream. Modes, additions
+and untracked inputs therefore affect the identity. No timestamp or Git
+revision substitutes for content.
+
+The staging matcher targets Podman 5.8.2 with Buildah 1.43.1. With an explicit
+recipe, check its appended `.dockerignore` and `.containerignore` names first,
+then root `.containerignore` and `.dockerignore`, in that order. Use the first
+existing file. Root-relative slash patterns support shell globs, recursive
+double stars and ordered exceptions. An excluded directory is traversed when an
+exception names it as a literal parent. For example, after `cache/`,
+`!cache/keep.txt` and `!./cache/keep.txt` restore the file and its parent. Use
+UTF-8 without a byte-order mark and LF or CRLF endings. Start comments with `#`
+in column one. Leave rules unpadded. After an optional `!`, allow one leading
+`/` or `./` and one trailing slash. Refuse repeated separators and all other
+dot segments before staging. The pattern `!**/keep.txt` alone does not reopen
+`cache/`. Backslash escapes and parent traversal are unsupported. Use word
+characters, spaces, dots, hyphens, slashes, `?`, `*` and simple bracket lists
+of ASCII letters, digits and underscores. Use `**` as a whole path component.
+Reject ambiguous expressions such as `foo+` and `[!a]` before staging because
+Buildah and Python disagree on their meaning. Nested ignore files are ordinary
+inputs. Explicitly exclude `.git` and nested caches when appropriate. Always
+stage the recipe, effective ignore file and their ancestors, even beneath
+excluded paths. Keep the rules unchanged for the builder to apply to `COPY` and
+`ADD`. Finish writing the private copy before hashing it. Verify the source
+against that fingerprint before handing the reservation to the worker.
+
+Use `khufu.application.images.ImageWorker(owner, locks, timeout)` to bind the
+claimed worker, the ledger directory's `EnvironmentLocks` and the lock wait in
+seconds. Pass this context to
+`khufu.application.images.execute(store, worker, step, frozen)`. The service
+enters `job_controls.mutation`, checks ownership on both sides of acquisition
+and uses the persisted job identity for the registered step. Contention or a
+stale claim prevents reservation. The lock covers verification, intent,
+dispatch and the final transaction. Never acquire the same lock outside this
+call. The service verifies source and stage before recording intent. The
+adapter verifies again immediately before and after Podman. The worker owns the
+stage exclusively. Linux change times detect edits that restore the original
+bytes during the command. A changed stage invalidates the result. This check
+provides no isolation against another process with the same UID. Create a fresh
+plan after drift and reconcile any unconfirmed effects before proceeding.
+
+The ledger links intent to the fingerprint and attempt-specific image name. The
+outcome references the independently confirmed image ID. Keep the reservation
+and its ID file until the owner records the receipt and finishes using the
+image. An unresolved intent forbids automatic replay. Observe it through the
+existing job reconciliation path. Never infer success from a tag. The future
+export path is reserved only. This task does not export archives.
+
+Reuse `khufu.adapters.image_ignore` for rule selection and
+`khufu.adapters.image_snapshot` for source and stage traversal.
+`khufu.adapters.frozen` owns the private reservation. The Podman catalogue in
+`khufu.adapters.commands.images` compares the ID file with a separate lookup.
+The runtime adapter allocates random reservation IDs. Tests can pass an
+`allocate` callable returning a UUID to reproduce collisions. Command builders
+validate inputs without reading host state. The adapter checks local rootless
+execution immediately before each command. A build returns a verified ID or
+raises `BuildFailedError` on definite process failure. Other exceptions leave
+the outcome unconfirmed. Keep deterministic controls at these boundaries.
+
+The build and image inspection each call `require_local()` immediately before
+running Podman. `sample_local_engine()` reads the current effective UID and
+whether a connection override is present. The immutable observation checks
+these values without retaining connection strings. Never cache a successful
+check or allow callers to substitute process identity. Tests can isolate the
+sampler without replacing the operating system module.
+
+### Private image diagnostics
+
+Pass the existing private diagnostic sink to `ImageWorker` and `Observers` using
+`sink=`. Bind `supervise(on_refusal=stage_refusal(sink))` using
+`khufu.application.image_diagnostics`. The stage callback accepts no data.
+Omitting the sink keeps these internal services silent.
+
+An `image` event contains only operation, phase, reason, worker attempt when
+known and a build exit code from 1 to 255 when applicable. Interpret the reason
+alongside the durable receipt.
+
+- `PREFLIGHT_DRIFT` means verification refused an input before the command.
+  Review the plan before starting a fresh build.
+- `COMMAND_DRIFT` means the process ran and inputs changed. Preserve the
+  pending reservation for reconciliation.
+- `BUILD_EXIT` means the failed receipt was committed. Investigate the
+  bounded Podman exit before planning a new attempt.
+- `IDENTITY_UNAVAILABLE` means the ID was malformed or inspection failed.
+  `IDENTITY_MISMATCH` means the inspected ID differed. Neither proves success.
+  Preserve both the reservation and local evidence.
+- `UNRESOLVED` means recovery committed an indeterminate decision with
+  missing image evidence. Supply an authoritative observer before retrying.
+- `STAGE_REFUSED` records a failed staging operation. Only the live owning
+  supervisor may discard an interrupted copy after proving writer loss.
+
+Sink refusal and exceptions never authorize a retry. The ledger remains
+authoritative even when no event arrives. File access and decoding failures
+retain their original exceptions. The events do not cover every I/O error.
+
+### Recovering image builds
+
+For interrupted builds, supply `Observers(image=...)` with a check that returns
+a terminal receipt for the exact reservation or `None` if uncertain. The
+reconciler derives the event from the receipt and saves both in one
+transaction. Generic observations lack an image ID and cannot settle a reserved
+build. Legacy builds without a receipt retain their existing observation path.
+
+Back up the ledger before migrating to version 6. The writer adds image
+receipts after the version 5 controls and retains worker events and
+cancellation markers. `khufu.ports.ledger.ImageLedger` groups the receipt
+methods on the existing transactional ledger. Use it with the step writer so
+the history and receipt change together. Pruning a completed, finalized job
+removes its receipts with its steps and preserves the retention marker. A
+missing receipt for an older job cannot rule out a previous build. Read
+`reader.image_receipt(job, step, attempt)` inside `read_ledger(directory)` to
+check the tag, nonce, fingerprint, recipe, platform, argument digest and
+outcome without writer access. A SQLite savepoint keeps the declaration and
+history on one snapshot. The next independent query sees subsequent commits.
+The same query inside a transaction preserves its caller's snapshot.
+
+Keep the public `Inputs` in the reviewed build plan. Compare
+`receipt.arguments` with `argument_digest(inputs)` from
+`khufu.adapters.image_declaration`. This adapter owns the sorted argument
+encoding and local tag format. The domain owns the allowed transitions through
+`ImageReceipt.advance` and `follows`. The writer checks the persisted
+predecessor inside the transaction. Compare the platform, recipe and
+fingerprint separately. The ledger cannot reconstruct argument values. Match
+the private reservation by nonce and fingerprint. The writer commits `reserved`
+with intent and records `dispatching` before the command. That phase cannot
+tell whether a process started or is still running. Reconcile before any retry.
+
+A `succeeded` receipt carries the verified image ID. A `failed` receipt for a
+normal Podman exit carries its non-zero status. Use that bounded code and the
+step identity to locate the failed operation. Child output can contain
+credentials, so no stderr tail or raw argument values enter the receipt. The
+existing job history records transitions. A drift refusal raises
+`StaleBuildError`, invalid configuration raises `ValueError` and unreadable
+input propagates `OSError`. A preflight refusal records no intent. A later
+interruption or identity mismatch leaves the dispatch unconfirmed.
+
+### Verify the installed image worker
+
+Run `uv run --locked pytest -q tests/manual/installed_image_build.py` on a
+rootless Podman host with a functioning user manager. The explicit test uses a
+minimal offline context and checks the installed worker, image identity and
+teardown twice. Missing host support is a failure. Keep the separately recorded
+Episodic and Ghillie builds for application evidence.
+
+A busy operation lock produces the private `LOCK_BUSY` reason and preserves the
+original exception even when the diagnostic sink refuses the event. The sink
+does not publish metrics or traces. Reopening stored evidence needs no process
+or ledger write.

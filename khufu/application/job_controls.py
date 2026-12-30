@@ -1,8 +1,7 @@
 """Coordinate execution and observation against existing durable job history.
 
-The observer never reserves the environment. The verified worker owns the
-mutation lock for its whole effect window and rechecks its durable identity
-after waiting, before handing control to the operation.
+Only the worker holds the mutation lock. It rechecks its durable identity
+after waiting and keeps the lock throughout the effect.
 """
 
 import contextlib
@@ -11,9 +10,10 @@ import math
 import time
 import typing as typ
 
+from khufu.application import image_diagnostics
 from khufu.application.jobs import record_change, recover
 from khufu.domain.job_transitions import transition
-from khufu.domain.jobs import Phase, Result, State, TransitionError
+from khufu.domain.jobs import Effect, Phase, Result, State, TransitionError
 from khufu.domain.ledger import Job
 from khufu.domain.supervision import Outcome, valid_invocation
 
@@ -21,8 +21,8 @@ if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
     from khufu.domain import jobs, supervision
+    from khufu.domain.image_receipts import ImageReceipt
     from khufu.domain.ledger import Digest
-    from khufu.domain.supervision import Worker
     from khufu.ports.ledger import LedgerReader
     from khufu.ports.mutation_lock import MutationLocks
     from khufu.ports.supervision import ControlStore
@@ -106,7 +106,7 @@ def _running_job(store: ControlStore, identity: Digest) -> Job:
     return job
 
 
-def _verified(store: ControlStore, owner: Worker) -> Job:
+def _verified(store: ControlStore, owner: supervision.Worker) -> Job:
     """Check the durable attempt, for example _verified(store, worker).
 
     Returns
@@ -132,7 +132,7 @@ def _verified(store: ControlStore, owner: Worker) -> Job:
 def mutation(
     store: ControlStore,
     locks: MutationLocks,
-    owner: Worker,
+    owner: supervision.Worker,
     *,
     timeout: float,
 ) -> cabc.Generator[Job]:
@@ -165,8 +165,10 @@ class Observers:
         cabc.Callable[[supervision.Attempt], supervision.Observation | None] | None
     ) = None
     observe: cabc.Callable[[jobs.Intent], jobs.Observation | None] | None = None
+    image: cabc.Callable[[ImageReceipt], ImageReceipt | None] | None = None
+    sink: image_diagnostics.DiagnosticSink | None = None
 
-    def gone(self, owner: Worker) -> bool:
+    def gone(self, owner: supervision.Worker) -> bool:
         """Check for verified loss outside the writer transaction.
 
         Returns
@@ -202,7 +204,7 @@ class Observers:
         return change
 
 
-def settled(owner: Worker) -> bool:
+def settled(owner: supervision.Worker) -> bool:
     """Check durable terminal evidence, for example settled(claimed).
 
     Returns
@@ -227,7 +229,7 @@ def _failed(run: jobs.Run) -> bool:
     return any(item and item.result is Result.FAILURE for item in latest.values())
 
 
-def _outcome(run: jobs.Run, owner: Worker | None) -> State:
+def _outcome(run: jobs.Run, owner: supervision.Worker | None) -> State:
     """Choose a safe terminal result when no executor can continue the job.
 
     Returns
@@ -246,7 +248,7 @@ def _outcome(run: jobs.Run, owner: Worker | None) -> State:
 def reconcile(
     store: ControlStore,
     job: Digest,
-    owner: Worker | None,
+    owner: supervision.Worker | None,
     observers: Observers,
 ) -> State:
     """Observe uncertain attempts, for example reconcile(db, job, owner, checks).
@@ -257,28 +259,113 @@ def reconcile(
         The persisted result. A missing observer leaves the effect uncertain.
     """
     run = recover(store, job)
-    changes = _observations(run, observers)
+    changes, pending = _observations(store, job, run, observers)
     with store.transaction():
         current = recover(store, job)
         if current != run or store.worker(job) != owner:
             return current.state
-        return _settle(store, job, owner, _record_outcomes(store, job, run, changes))
+        state = _settle(store, job, owner, _record_outcomes(store, job, run, changes))
+    image_diagnostics.recovered(observers.sink, owner, state, pending=pending)
+    return state
 
 
-def _observations(run: jobs.Run, observers: Observers) -> list[jobs.Observation]:
+type _Evidence = tuple[jobs.Observation, ImageReceipt | None]
+
+
+def _observations(
+    store: ControlStore, job: Digest, run: jobs.Run, observers: Observers
+) -> tuple[list[_Evidence], bool]:
     """Collect typed observations without holding a SQLite writer reservation.
 
     Returns
     -------
-    list[jobs.Observation]
-        Evidence in original attempt order, limited to unresolved intents.
+    tuple[list[_Evidence], bool]
+        Ordered evidence and whether an image still lacks an observation.
     """
-    pending = (a.intent for a in run.attempts if a.phase is Phase.NEEDS_RECONCILIATION)
-    return [change for intent in pending if (change := observers.effect(intent))]
+    changes: list[_Evidence] = []
+    pending = False
+    for attempt in run.attempts:
+        if attempt.phase is not Phase.NEEDS_RECONCILIATION:
+            continue
+        intent = attempt.intent
+        prior = _pending_image(store, job, intent)
+        if prior is not None and _history_changed(store, job, run):
+            return [], False
+        if evidence := _evidence(observers, intent, prior):
+            changes.append(evidence)
+        elif prior is not None:
+            pending = True
+    return changes, pending
+
+
+def _history_changed(store: ControlStore, job: Digest, run: jobs.Run) -> bool:
+    """Check that the receipt read belongs to the observed history.
+
+    Returns
+    -------
+    bool
+        True when another writer changed the run during observation.
+    """
+    return recover(store, job) != run
+
+
+def _pending_image(
+    store: ControlStore, job: Digest, intent: jobs.Intent
+) -> ImageReceipt | None:
+    """Distinguish image reservations from legacy builds and unrelated effects.
+
+    Returns
+    -------
+    ImageReceipt | None
+        The coherent receipt for this attempt when one exists.
+    """
+    if intent.effect is not Effect.BUILD:
+        return None
+    return store.image_receipt(job, intent.step, intent.attempt)
+
+
+def _evidence(
+    observers: Observers, intent: jobs.Intent, prior: ImageReceipt | None
+) -> _Evidence | None:
+    """Derive image outcomes from receipts because a digest cannot recover an ID.
+
+    Returns
+    -------
+    _Evidence | None
+        One verified pair or no authoritative observation.
+    """
+    if prior is None:
+        change = observers.effect(intent)
+        return (change, None) if change else None
+    result = observers.image(prior) if observers.image else None
+    if result is None:
+        return None
+    return _confirmed(intent, prior, result)
+
+
+def _confirmed(
+    intent: jobs.Intent, prior: ImageReceipt, result: ImageReceipt
+) -> _Evidence:
+    """Bind the recovered identity to the original immutable reservation.
+
+    Returns
+    -------
+    _Evidence
+        A terminal receipt and its corresponding history event.
+
+    Raises
+    ------
+    TransitionError
+        If the image observer substitutes another build or a nonterminal phase.
+    """
+    outcome = result.observation(intent.step)
+    if not outcome or not result.follows(prior):
+        raise TransitionError
+    return outcome, result
 
 
 def _record_outcomes(
-    store: ControlStore, job: Digest, run: jobs.Run, changes: list[jobs.Observation]
+    store: ControlStore, job: Digest, run: jobs.Run, changes: list[_Evidence]
 ) -> jobs.Run:
     """Stop recording evidence at the first terminal transition.
 
@@ -287,18 +374,17 @@ def _record_outcomes(
     jobs.Run
         The projection after the accepted observations.
     """
-    for change in changes:
+    for change, receipt in changes:
         run = record_change(store, job, run, change)
+        if receipt is not None:
+            store.save_image(job, change.step, receipt)
         if run.state is State.INDETERMINATE:
             break
     return run
 
 
 def _settle(
-    store: ControlStore,
-    job: Digest,
-    owner: Worker | None,
-    run: jobs.Run,
+    store: ControlStore, job: Digest, owner: supervision.Worker | None, run: jobs.Run
 ) -> State:
     """Record the final decision in the same reservation as the evidence.
 
