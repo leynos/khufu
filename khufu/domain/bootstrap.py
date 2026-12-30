@@ -192,12 +192,7 @@ def _check_marker(request: Creation, node: Observation) -> None:
     _require(condition=node.admin.container == node.container)
     _require(condition=_digest(node.node_ca) and client.marker.ca == node.node_ca)
     _require(condition=node.admin.marker == client.marker)
-    uid = client.marker.uid
-    _require(
-        condition=isinstance(uid, str)
-        and re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", uid)
-        is not None
-    )
+    require_marker_uid(client.marker.uid)
 
 
 def _identity(
@@ -267,4 +262,19 @@ def recheck(recorded: Identity, node: Observation) -> None:
     observed = _identity(recorded.request, recorded.backend, recorded.container, node)
     if observed != recorded:
         msg = "Cluster identity differs from readiness"
+        raise TargetMismatchError(msg)
+
+
+def require_marker_uid(uid: str) -> None:
+    """Check the exact namespace UID shape used by both readers.
+
+    Raises
+    ------
+    TargetMismatchError
+        For example, trailing whitespace invalidates the observation.
+    """
+    if not isinstance(uid, str) or not re.fullmatch(
+        r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", uid
+    ):
+        msg = "Invalid namespace marker"
         raise TargetMismatchError(msg)

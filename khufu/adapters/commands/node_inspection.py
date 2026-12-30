@@ -16,6 +16,7 @@ from khufu.adapters.commands.creation_host import check_worker
 from khufu.adapters.commands.creation_window import ByteSink
 from khufu.adapters.commands.worker_tools import identities
 from khufu.domain import bootstrap
+from khufu.domain.environment import Creation
 from khufu.schemas.envelope import Failure
 
 if typ.TYPE_CHECKING:
@@ -24,7 +25,6 @@ if typ.TYPE_CHECKING:
     import cuprum
 
     from khufu.adapters.commands import ClusterTarget
-    from khufu.domain.environment import Creation
 
 _LIMIT = 16384
 _CONTAINER = "{{.Id}} {{.Image}} {{.ImageDigest}}"
@@ -52,21 +52,48 @@ class NodeFacts:
     repository_pin: str
 
 
-def _arguments(kind: str, identifier: str) -> tuple[str, ...]:
+def _admin_arguments(request: Creation, identifier: str) -> tuple[str, ...]:
+    """Bind the namespace query to the creation request and attributed node.
+
+    Returns
+    -------
+    tuple[str, ...]
+        For example, an episodic request selects kubernetes-admin@episodic.
+    """
+    return (
+        "exec",
+        identifier,
+        "kubectl",
+        "get",
+        "namespace",
+        "kube-system",
+        "--kubeconfig",
+        "/etc/kubernetes/admin.conf",
+        "--context",
+        f"kubernetes-admin@{request.environment_id}",
+        "--request-timeout=3s",
+        "--output",
+        "jsonpath={.metadata.uid}",
+    )
+
+
+def _arguments(kind: str | Creation, identifier: str) -> tuple[str, ...]:
     """Project a closed set of worker observations.
 
     Returns
     -------
     tuple[str,...]
-        For example, only the public CA path is readable via exec.
+        For example, the admin context comes from the creation request.
     """
+    if isinstance(kind, Creation):
+        return _admin_arguments(kind, identifier)
     if kind == "ca":
         return ("exec", identifier, "cat", "/etc/kubernetes/pki/ca.crt")
     resource, template = _PROJECTIONS[kind]
     return (resource, "inspect", "--format", template, identifier)
 
 
-async def _read(uid: int, platform: str, kind: str, identifier: str) -> str:
+async def _read(uid: int, platform: str, kind: str | Creation, identifier: str) -> str:
     """Read one bounded projection in the verified local worker.
 
     Returns
@@ -296,4 +323,40 @@ async def inspect_ca(
     except OSError, ValueError:
         pass
     msg = "Cannot establish node trust anchor"
+    raise bootstrap.TargetMismatchError(msg)
+
+
+async def inspect_admin(
+    request: Creation,
+    origin: bootstrap.Origin,
+    target: ClusterTarget,
+    inherited: cabc.Mapping[str, str],
+) -> bootstrap.Administrator | Failure:
+    """Observe the marker through the attributed node's kubeadm client.
+
+    Returns
+    -------
+    bootstrap.Administrator | Failure
+        The node's public CA and observed UID, or a selection refusal.
+
+    Raises
+    ------
+    bootstrap.TargetMismatchError
+        For example, two concatenated UIDs cannot identify a namespace.
+    """
+    digest = await inspect_ca(request, origin, target, inherited)
+    if isinstance(digest, Failure):
+        return digest
+    container = origin.created_container
+    try:
+        uid = await _read(origin.backend.uid, request.platform, request, container)
+    except node_transport.RefusalError as error:
+        msg = "Cannot establish node-admin marker"
+        raise bootstrap.TargetMismatchError(msg) from error
+    except OSError, ValueError:
+        pass
+    else:
+        bootstrap.require_marker_uid(uid)
+        return bootstrap.Administrator(container, bootstrap.Marker(digest, uid))
+    msg = "Cannot establish node-admin marker"
     raise bootstrap.TargetMismatchError(msg)
