@@ -111,7 +111,7 @@ fresh observations. Never uninstall a shared CRD as rollback.
 ## Progress
 
 - [x] 2026-12-30 12:04 UTC. Verified #84 and its unavailable lock boundary.
-- [ ] M1. Demonstrate the reconciliation gate.
+- [x] 2026-12-30 12:09 UTC. M1 focused gate passed ten cases.
 - [ ] M2. Qualify the live worker and both consumer installations.
 
 ## Surprises & discoveries
@@ -129,3 +129,13 @@ wiring an unqualified production route.
 ## Outcomes & retrospective
 
 No live evidence yet. M2 depends on the qualification receipts from 3.1.1.
+
+Revision 2, 2026-12-30. Added the recording installer and the silent failure
+control to distinguish a command return from resource readiness. The focused
+suite first failed at the missing application module and then exercised both
+installation and retry. M2 remains blocked on the packaged lock.
+
+Revision 3, 2026-12-30. Independent review identified missing provenance at the
+installer boundary. Added chart version and immutable chart and schema sources
+from the same lock. A focused assertion failed on the omitted source before the
+change. M2 must verify the packaged bytes against these pins.
