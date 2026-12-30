@@ -1353,3 +1353,14 @@ detaches and closes its own stderr handler. A successful enqueue cannot prove
 delivery. Ordinary diagnostic exceptions cannot replace command outcomes.
 Interrupts still reach the caller. Keep the adapter disabled when stderr forms
 part of a machine contract.
+
+## Interactive job inspection
+
+Only the console composition root loads `khufu.tui.inspector` dynamically after
+the protocol accepts interactive output and the console confirms both terminal
+streams. The espresso model schedules a read on entry and refresh. Each read
+opens the same read-only ledger used by job queries, delegates to
+`khufu.application.jobs.activity` and closes before returning the projection.
+Reuse that projection for bounded job summaries. It exposes digest and enum
+values only. The sixteen-line viewport never renders arbitrary worker text.
+Storage failures replace the previous screen with a fixed diagnostic.

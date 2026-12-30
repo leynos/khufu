@@ -276,6 +276,26 @@ def _render(
     return Exit.SUCCESS, document if machine else summary, ""
 
 
+def _operate(
+    context: Invocation, request: Request, *, machine: bool, tokens: tuple[str, ...]
+) -> Success | Failure | Page:
+    """Keep terminal commands away from non-interactive streams.
+
+    Returns
+    -------
+    Success | Failure | Page
+        For example, tui --json fails before the client loads.
+    """
+    noninteractive = machine or _switch(tokens, "--no-input")
+    if request.command.path == ("tui",) and noninteractive:
+        return Failure(
+            Exit.INVALID_INPUT,
+            "TERMINAL_REQUIRED",
+            "Interactive terminal required.",
+        )
+    return context.operation(request)
+
+
 def _response(
     tokens: tuple[str, ...],
     operation: Operation | Invocation,
@@ -300,7 +320,7 @@ def _response(
         if isinstance(parsed, Request):
             command = ".".join(parsed.command.path)
             stage = "operation"
-            outcome = context.operation(parsed)
+            outcome = _operate(context, parsed, machine=machine, tokens=tokens)
             if isinstance(outcome, StorageFailure) and isinstance(
                 outcome.fault, StorageFault
             ):
