@@ -211,3 +211,42 @@ of the fixture, container and volumes was verified. The backend identity was
 controlled. No live readiness or application deployment was established. The
 receipt has SHA-256
 `7733a0abd8c586b2a54ab1a967a6097937c1e2e4681cb6933d9fb3c95ccf5e46`.
+
+### Retain facts and interrupt the final route command
+
+Integrate parent `05c2a16` into `7f2513d`. Return the exact endpoint together
+with the attributed `NodeFacts` from `inspect_route`. The internal
+`_verified_route` still takes the selected endpoint and returns facts for the
+independent certificate check. No command output or schema changes.
+
+Both consumer vectors failed against the previous endpoint-only result. A
+controlled executable now serves the first two projections and blocks on the
+route projection. The tests observe its live process through the shared Cuprum
+transport and check it has exited after either cancellation or the five-second
+deadline. Cancellation must propagate within two seconds. The outer nine-second
+limit covers all three commands.
+
+In a private export, shortening the deadline to half a second failed
+`test_in_flight[deadline]`. Delaying cancellation by three seconds failed
+`test_in_flight[cancel]`. Both exited 1. Restoring the source passed the 202
+cases in the node and selector command above, including the 50 route cases.
+Scoped Ruff, ty and Python 3.14 Pylint passed. CodeScene scored both changed
+Python files 10.00. Repeat the full gates and installed qualification for this
+candidate. The controlled child establishes transport behaviour only.
+
+### 30 December 2026 recovery
+
+Recovered the interrupted merge with #96 at `05c2a16`. The two outstanding
+assessment findings concern preserving attributed facts and observing actual
+child exit. The staged repair addresses both. The installed qualification
+receipt for tree `da55bc74196c2f9a2c5b6cdabf205aea72dc5ae4` records SHA-256
+`29a8c28d7d85fd9bea09a9dd46971d4d92685d1c858cef8edc32c52fb50f2d6a` for the
+wheel. The 128 installed members matched. The route and regression selections
+passed 50 and 205 tests respectively. Two observations refused a stopped node
+on loopback port 34203. The private fixture and owned stopped container were
+removed and absence was verified. The backend was controlled. This is no live
+readiness claim.
+
+Only Markdown wrapping and this receipt changed after that qualification. The
+source, tests and lock match that tree. Repeat the full gates on the reconciled
+merge before publishing and renew the assessment against its new base and head.

@@ -33,6 +33,11 @@ _TEMPLATE = (
 )
 
 
+_FACTS = node_inspection.NodeFacts(
+    fixture._CONTAINER, fixture._CONFIG, fixture._DIGEST, "linux/amd64", fixture._PIN
+)
+
+
 def _install(root: Path, name: str, port: str = "39121") -> ClusterTarget:
     """Install a real private file with inert test data.
 
@@ -65,13 +70,13 @@ def _run(
     target: ClusterTarget,
     name: str = "episodic",
     inherited: dict[str, str] | None = None,
-) -> str | Failure:
+) -> tuple[str, node_inspection.NodeFacts] | Failure:
     """Observe exactly one candidate.
 
     Returns
     -------
-    str | Failure
-        The confirmed URL or a classified selector failure.
+    tuple[str, node_inspection.NodeFacts] | Failure
+        The confirmed URL and attributed facts or a classified selector failure.
     """
     return asyncio.run(
         inspect_route(
@@ -99,7 +104,7 @@ def test_vector(name: str, tmp_path: Path) -> None:
         mox.replay()
         result = _run(selected, name, private_kubeconfig.selectors(selected))
     assert workers.call_count == tools.call_count == 3, "Missed worker revalidation"
-    assert result == _URL, "Failed to compare running route"
+    assert result == (_URL, _FACTS), "Failed to compare running route"
     expected = [
         ("container", "{{.Id}} {{.Image}} {{.ImageDigest}}", fixture._CONTAINER),
         (
@@ -190,7 +195,7 @@ def test_changed(target: ClusterTarget, line: str) -> None:
     with mock.patch.object(
         node_inspection, "_read", side_effect=[*records, _ROUTE, *records, line]
     ) as read:
-        assert _run(target) == _URL, "Positive control failed"
+        assert _run(target) == (_URL, _FACTS), "Positive control failed"
         with pytest.raises(TargetMismatchError) as error:
             _run(target)
     assert read.await_count == 6, "Skipped fresh identity"
@@ -227,7 +232,7 @@ def test_replacement(target: ClusterTarget) -> None:
             side_effect=[fixture._FIRST, fixture._IMAGE, _ROUTE],
         ),
     ):
-        assert _run(target) == _URL, "Reopened a different private file"
+        assert _run(target) == (_URL, _FACTS), "Reopened a different private file"
     validate.assert_called_once()
     assert b"39122" in path.read_bytes(), "Replacement not exercised"
 
@@ -243,7 +248,7 @@ def test_ports(tmp_path: Path, port: str) -> None:
     ) as read:
         result = _run(selected)
     if port in {"1", "65535"}:
-        assert result == f"https://127.0.0.1:{port}", "Rejected boundary"
+        assert result == (f"https://127.0.0.1:{port}", _FACTS), "Rejected boundary"
     else:
         assert isinstance(result, Failure), "Invalid port"
         read.assert_not_awaited()
@@ -321,3 +326,69 @@ def test_route_refusal(target: ClusterTarget) -> None:
         _run(target)
     assert read.await_count == 3, "Missing route read"
     assert caught.value.__cause__ is fault, "Lost bounded transport refusal"
+
+
+async def _interrupt_route(
+    target: ClusterTarget, marker: Path, *, cancel: bool
+) -> None:
+    """Wait for the route child before testing cancellation or its own deadline."""
+    loop = asyncio.get_running_loop()
+    started = loop.time()
+    task = asyncio.create_task(
+        inspect_route(environment.candidate("episodic"), fixture._ORIGIN, target, {})
+    )
+    async with asyncio.timeout(9):
+        while not await asyncio.to_thread(marker.exists) and not task.done():
+            await asyncio.wait({task}, timeout=0.01)
+        assert not task.done(), "Route did not block"
+        pid = int(await asyncio.to_thread(marker.read_text))
+        process = Path("/proc") / str(pid)
+        assert await asyncio.to_thread(process.exists), "Route child missing"
+        if cancel:
+            task.cancel()
+            await asyncio.wait({task}, timeout=2)
+            assert task.done(), "Cancellation exceeded its bound"
+            with pytest.raises(asyncio.CancelledError):
+                await task
+        else:
+            with pytest.raises(TargetMismatchError) as caught:
+                await task
+            cause = caught.value.__cause__
+            assert isinstance(cause, node_transport.RefusalError), "Missing refusal"
+            assert str(cause) == "timeout", "Unexpected refusal"
+            assert loop.time() - started >= 5, "Premature deadline"
+        assert not await asyncio.to_thread(process.exists), (
+            "Route child survived interruption"
+        )
+
+
+@pytest.mark.parametrize("cancel", [True, False], ids=["cancel", "deadline"])
+def test_in_flight(
+    target: ClusterTarget,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    cancel: bool,
+) -> None:
+    """Drive the production transport against a blocking final executable."""
+    command = tmp_path / "podman"
+    command.write_text(
+        "#!/bin/sh\n"
+        'case "$5" in\n'
+        f"  *ImageDigest*) printf '%s' '{fixture._FIRST}' ;;\n"
+        f"  *RepoDigests*) printf '%s' '{fixture._IMAGE}' ;;\n"
+        '  *PortBindings*) echo "$$" > "$HOME/pid"; '
+        '/usr/bin/mv "$HOME/pid" "$HOME/route.pid"; exec /usr/bin/sleep 15 ;;\n'
+        "  *) exit 2 ;;\n"
+        "esac\n"
+    )
+    command.chmod(0o700)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PATH", str(tmp_path))
+    with (
+        mock.patch.object(
+            node_inspection, "current_worker", return_value=fixture._worker()
+        ),
+        mock.patch.object(node_inspection, "identities", return_value=()),
+    ):
+        asyncio.run(_interrupt_route(target, tmp_path / "route.pid", cancel=cancel))
