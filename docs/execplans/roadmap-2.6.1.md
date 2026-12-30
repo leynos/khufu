@@ -126,3 +126,14 @@ outstanding in M2. No host credential was needed.
 The HTTP fixture now explicitly registers its request handlers. The missing
 credential case covers both cold and warm runs. The full suite passed 289 tests
 with one worker. The audit excluded the unpublished local package.
+
+### Revision after hosted collection
+
+The generated profile UUID leaked into a parameter identifier. Different
+workers collected different names. The following two-worker control reproduced
+the mismatch before explicit cold and warm IDs, then passed all nine cases.
+Keep this control alongside the resource-bounded single-worker gate.
+
+```sh
+uv run --python 3.14 --locked python -m pytest -n 2 -q tests/test_episodic_operation.py
+```

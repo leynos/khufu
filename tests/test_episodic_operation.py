@@ -121,7 +121,7 @@ def test_rejected_create(preview: list[str]) -> None:
     )
 
 
-@pytest.mark.parametrize("profile", [None, _ID])
+@pytest.mark.parametrize("profile", [None, _ID], ids=["cold", "warm"])
 def test_missing_credential(
     preview: list[str], monkeypatch: pytest.MonkeyPatch, profile: str | None
 ) -> None:
