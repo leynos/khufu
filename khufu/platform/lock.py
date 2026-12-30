@@ -108,8 +108,11 @@ def _decode_lock(source: bytes) -> dict[str, typ.Any]:
         document = tomllib.loads(source.decode("utf-8"))
     except ValueError, RecursionError:
         # Keep parser details out of the public exception and its context.
-        document = None
-    if document is None or not _matches(document, _LAYOUT):
+        document = {}
+    layout: _Shape = _LAYOUT
+    if "traefik" in document:
+        layout = {**_LAYOUT, "traefik": {"chart": _CHART, "image": _IMAGE}}
+    if not _matches(document, layout):
         raise ValueError(msg)
     return document
 
