@@ -5,6 +5,7 @@ khufu.schemas.bounds.Page and resolves the skill through khufu.skills.workflow.
 The entry point delegates parsing, rendering and stream selection to
 khufu.cli.protocol.invoke so both inspections use the same wire contract.
 The profile_host boundary binds profile operations to private storage.
+Doctor routes host observations through diagnosis and CLI redaction.
 """
 
 import collections
@@ -15,7 +16,10 @@ import typing as typ
 from pathlib import Path
 
 from khufu import profile_host
+from khufu.adapters.doctor import inspect_host
+from khufu.application.doctor import diagnose
 from khufu.cli.context_page import context_page as _context
+from khufu.cli.doctor import response
 from khufu.cli.protocol import invoke
 from khufu.schemas.envelope import Exit, Failure, Success
 from khufu.skills import workflow
@@ -47,7 +51,7 @@ def _skill(locator: cabc.Callable[[], Path]) -> Success | Failure:
 def dispatch(
     request: Request,
     *,
-    env: cabc.Mapping[str, str],
+    env: cabc.Mapping[str, str] | None,
     locator: cabc.Callable[[], Path] = workflow.skill_path,
 ) -> Success | Failure | Page:
     """Handle a registered operation without simulating unavailable services.
@@ -59,6 +63,11 @@ def dispatch(
     Success | Failure | Page
         The operation outcome for the shared renderer.
     """
+    if request.command.path == ("doctor",):
+        inherited = os.environ if env is None else env
+        return response(diagnose(inspect_host(os.geteuid(), inherited)))
+    if env is None:
+        env = _host_environment()
     match request.command.path:
         case ("agent-context",):
             public = profile_host.inventory(env)
@@ -104,7 +113,5 @@ def main(
     int
         The protocol exit status.
     """
-    operation = functools.partial(
-        dispatch, locator=locator, env=_host_environment() if env is None else env
-    )
+    operation = functools.partial(dispatch, locator=locator, env=env)
     return invoke(sys.argv[1:], operation, stdout=sys.stdout, stderr=sys.stderr)

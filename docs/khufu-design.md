@@ -601,6 +601,19 @@ observations rather than inferring readiness from a distribution version. Khufu
 uses a per-invocation container-configuration overlay where supported; any
 host-level fix remains an explicit user action.
 
+Implementation note, 27 December 2026. Until an effective, non-activating
+observation of memory-pressure policy is qualified, doctor reports
+`OOMD_UNAVAILABLE`. It reads the effective login manager stop delay only via
+`busctl --system --auto-start=no` on an existing session. File metadata
+supplies lingering. Only a missing marker for a uniquely identified local
+account establishes disabled lingering. Inaccessible metadata leaves the
+observation unavailable. Ambiguous rootless configuration, including drop-ins,
+withholds Podman. A verified active default store permits the client-only
+version flag. Doctor reads existing store and process metadata for the engine
+facts because even an informational engine query can initialize state. Unknown
+layout or changing evidence cannot authorize a probe. These observations never
+establish cluster ownership or authorize mutation.
+
 ### 8.2. kind on rootless Podman
 
 Khufu sets `KIND_EXPERIMENTAL_PROVIDER=podman` in the controlled command

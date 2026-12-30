@@ -762,3 +762,112 @@ When a Page implementation changes the representation of an item, its
 Use the same empty envelope and shared selector. The installed context test
 runs the protocol probe with closed input. Other wheel witnesses can reuse the
 `installed_python` context manager in `tests/test_installed_context.py`.
+
+## Extending the host check
+
+`khufu/adapters/host_files.py` reads bounded Linux metadata.
+`khufu/adapters/host_session.py` inspects existing manager and bus evidence.
+`khufu/adapters/commands/host.py` owns the command allow-list check, timeout
+and output parsing. Keep these adapters outside the pure domain.
+`khufu.domain.preflight` selects permitted probes and qualifies storage, log
+drivers, controller names and systemd scopes. Its scalar `Readings` mapping and
+string statuses preserve the public codes and diagnostic serialization. `Unmet`
+names filesystem and mapping failure values. Discard unrecognized process
+fields before presentation.
+
+`khufu.adapters.host_engine` reads the existing schema-one SQLite `DBConfig`
+graph driver for the selected root through a read-only immutable connection. It
+checks for journals and changed metadata around the query. The observation is
+advisory evidence for the instant sampled, never a transactional snapshot of a
+running engine. Match the filesystem device to mount information, inspect the
+pause scope, and use explicit log settings. A missing setting cannot be
+replaced with a distribution guess. Isolate configuration, database and process
+reads so an unavailable graph driver leaves the logging diagnosis intact. Pass
+no runtime to `host_engine.observe` until the store is verified. This retains
+unambiguous local settings without reading store or process state.
+
+Use `host_metadata.directory` for ownership checks and `host_metadata.marker`
+for typed Linux markers. Only a missing entry proves absence. A failed metadata
+read leaves the observation unavailable. Boolean path predicates remain
+suitable when either result withholds a command or a text reading.
+
+Use `khufu.adapters.host_storage` for passive Podman store admission. It
+recognizes the default rootless layout and the observed Rocky Linux
+`catatonit -P` process by owner, executable inode, root UID mapping and exact
+arguments. Unknown layouts must withhold engine queries. These checks are a
+point-in-time observation. A process could still exit before invocation. Never
+use them as proof of cluster ownership.
+
+For
+[kind rootless prerequisites](https://kind.sigs.k8s.io/docs/user/rootless/),
+`host_files.packet_filters` combines the running kernel's configuration, loaded
+modules and installed IPv4 and IPv6 module files. A file on disk does not prove
+loading will succeed. Do not invoke a loader to test it.
+
+The console supplies UID and environment to
+`khufu.adapters.doctor.inspect_host`. It copies the mapping before calling
+`collect`. Profile home defaults apply only to profile and context inspection.
+Cuprum overlays its settings on the inherited process environment, so each
+probe requires the process environment to match the admitted copy. A mismatch
+stops the sequence and discards command observations. Doctor reports
+unavailable versions through its usual failed prerequisite response. Keep
+environment values out of the evidence and report.
+
+Embedding callers must keep the process environment stable during inspection.
+The check cannot prevent another thread changing it between comparison and
+process creation. Use a separate process to inspect a different environment.
+
+The resulting evidence separates metadata and tool availability from the pure
+`permitted` decision. Compose `inspect_host` with
+`khufu.application.doctor.diagnose`. The adapter reads Linux metadata and
+selects a subset of the fixed Cuprum host catalogue. It rebuilds each command
+from the catalogue before execution. Cluster queries are outside this subset,
+even when the caller provides a complete cluster target. The session tools
+share that catalogue but have a separate project from the four substrate tools.
+Extend the single catalogue and the independent CmdMox vectors together.
+
+Use `host_metadata.podman_root` for remote connection admission, passive engine
+settings, storage overrides and store selection. Unset or empty
+`XDG_CONFIG_HOME` and `XDG_DATA_HOME` select `$HOME/.config/containers` and
+`$HOME/.local/share/containers/storage` respectively. A relative selector
+cannot authorize engine access. Keep profile root selection separate.
+
+For state and cache observations, ignore empty or relative selectors and check
+the home defaults `.local/state` and `.cache`. An absolute selector wins even
+when the selected directory is absent. Recheck ownership, permissions and
+capacity on each inspection. Never create missing roots or infer a runtime
+directory from a home default.
+
+Collect public scalar observations only. Discard unrecognized process data,
+paths and child diagnostics. Each process has a five-second deadline and
+bounded stream capture. The pure policy in `khufu.domain.preflight` supplies
+the ordered check inventory, severity and remediation. The CLI adapter
+`khufu.cli.doctor.response` serializes the findings through the shared
+diagnostic redactor before building the existing machine response. Never send a
+diagnostic stream alongside that machine document.
+
+Keep `loginctl` outside live admission because its default bus call can
+activate a service. Query the login manager using
+`busctl --system --auto-start=no` for its unsigned stop delay. Withhold the
+command unless an existing session and logind are observable. The effective
+`systemd-oomd` watch list can differ from unit preferences and depends on
+ancestor slices. Querying the daemon risks activation, so report
+`OOMD_UNAVAILABLE` until a non-activating effective observation is qualified.
+Treat ambiguous configuration, including rootless drop-ins, as unavailable and
+withhold Podman entirely. Check both `containers.rootless.d` and
+`containers.rootless.conf.d`, plus `storage.conf.d` at each configuration root.
+For explicit log and manager observations, pass the vendor, system and user
+roots to `host_engine.settings` in that order. Apply the system
+`containers.rootless.conf` after the system `containers.conf` and before the
+user file. A rootless override in an unknown location, an unreadable file or
+invalid syntax prevents qualification.
+
+Run `uv run --locked pytest -q tests/test_doctor*.py` for controlled probes.
+CmdMox is development-only. Separately test an installed wheel with closed
+stdin on a previously active local engine and with an isolated cold home.
+Record service ownership, child activity, changes in monitored paths and both
+output channels. The only permitted Podman invocation is `podman --version`
+after existing runtime and storage checks. Trace failures separately from
+successful opens. On Podman 5.8.2 the client attempts to create an existing
+runtime directory. It must return `EEXIST`. A successful creation fails the
+qualification.

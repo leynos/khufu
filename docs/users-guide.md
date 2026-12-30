@@ -27,7 +27,7 @@ tested-example loader.
 
 ## Prerequisites
 
-The planned toolchain targets Linux with rootless container execution. Run
+The toolchain targets Linux with rootless container execution. Run
 `khufu doctor` before the first validation to classify the host rather than
 infer readiness from a distribution version. The design (§8.1) specifies these
 host checks:
@@ -46,6 +46,62 @@ Khufu never runs `sudo`, edits sysctls, changes global container configuration,
 or switches to rootful containers. When a prerequisite fails, `doctor` reports
 the supported value and a specific remediation that the maintainer applies
 explicitly.
+
+### Rootless networking and logging
+
+Doctor checks IPv4 and IPv6 tables and network address translation (NAT)
+support. Built-in and loaded support pass. An installed module that is absent
+from the running kernel gives an `_UNLOADED` failure. A disabled kernel option
+gives `_MISSING`. A lack of evidence gives `_UNAVAILABLE`. Ask the
+administrator to check these prerequisites. Doctor never loads modules. An
+unreadable link state can also leave routing unavailable.
+
+The `LOG_DRIVER_TAIL_RISK` warning means kind may miss startup messages with
+journald. If affected, use `k8s-file` for the invocation. Doctor never changes
+the host configuration. Empty remote selectors still select remote mode. Unset
+them before checking a local engine. A customized store or unrecognized pause
+process can leave Podman observations unavailable. Doctor requires a verified
+existing store before querying the client version. It obtains engine details
+from local configuration and metadata. If the selected store changes during
+inspection or a setting cannot be established, the corresponding check can
+remain unavailable. Doctor never initializes a store to fill in missing data.
+
+### Reading a doctor report
+
+If you used a development build where `doctor` returned `COMMAND_UNAVAILABLE`,
+update scripts to handle a prerequisite refusal instead. Run
+`khufu doctor --json` without a cluster. A successful check returns
+`result.findings`. A failed prerequisite returns exit 3 and one error on
+stderr. Read `error.message` for the stable code, severity, observed value,
+supported value and action for every check. The `error.received` string
+summarizes the observations. Doctor does not apply the suggested fixes.
+
+- A missing executable requires the named tool on the invoking account's
+  `PATH`. Versions and positive resource counters are observations until a
+  platform lock qualifies them. An observed value alone does not establish
+  compatibility.
+- Pre-release tools produce an unavailable version finding. Use a stable
+  release. Build metadata such as Helm's Git identifier is allowed.
+- For a remote or ambiguous Podman connection, select the local rootless
+  engine explicitly outside Khufu. Doctor skips engine queries on a cold store.
+  Unexamined connection or storage drop-ins also prevent the version probe. Do
+  not initialize a store merely to obtain a diagnostic.
+- A missing or unsafe XDG directory requires an existing directory owned by
+  the invoking account with safe permissions. Doctor inspects the metadata and
+  available bytes without a test write. An unavailable directory observation
+  can mean a parent denies access. Check traversal permissions before creating
+  any directory. If storage inspection fails, independent logging findings
+  still apply.
+- Manager presence and user bus reachability are separate checks. Missing
+  lingering warns that logout can interrupt jobs. An inaccessible linger marker
+  produces `LINGERING_UNAVAILABLE`. A missing stop delay means the host did not
+  expose the effective value. Never infer logout survival from an unavailable
+  value. Reboot interrupts jobs regardless of lingering.
+- PID, inotify, controller and network findings describe local kernel state.
+  The default IPv4 route must be enabled on an interface reporting `up`. Doctor
+  checks overlay backing storage and reports disabled logging. Ask the host
+  administrator to review failed prerequisites. No test contacts a Kubernetes
+  API or sends network traffic to a remote host.
 
 The Python baseline for working on Khufu itself is `3.14` (minimum: `3.12`).
 
@@ -248,7 +304,7 @@ original file untouched.
 
 ## Validation workflow
 
-The planned workflow is a check, a plan, and a run. `doctor` is read-only.
+The workflow starts with the read-only `doctor` check before planning a run.
 `plan create` freezes sources and effects into a typed, redacted plan and
 prints its plan ID. `run create` submits that frozen plan as a durable job and
 can wait for its verdict.
