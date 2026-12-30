@@ -69,7 +69,7 @@ result.
   each comparison and bypass CA parsing separately in disposable exports and
   require the relevant assertion to fail.
 - [x] Run the following sequential gates and record the results.
-- [ ] Reconcile
+- [x] Reconcile
   the exact parent before opening the dependent PR.
 
 ```sh
@@ -175,3 +175,23 @@ package files matched. The installed suite passed 27 CA, 48 route and 201
 regression cases without skips. Three public certificate fixtures and import
 origins were verified. No cluster was contacted. The receipt SHA-256 was
 `82412f48e653fb536b0a492658675d3041f30640218328d8d49aa2b85cd36b2a`.
+
+### 30 December 2026 parent integration
+
+Merged #97 at `3ca9022c4787ba644293bb811b4f103aed4576f8` into `4129003`.
+Preserved both the attributed route result and independent trust anchor
+selection. The developer guide now documents both observations.
+
+The assessment identified retained parser exceptions. On the prior revision two
+direct selector tests failed because YAML marks and a Unicode decoding error
+remained attached to the public refusal. Raise the bounded refusal after the
+handler returns control so it carries neither parser context nor cause. This
+change addresses exception chaining only. Never log traceback locals containing
+private input.
+
+The combined CA and route selection passed 79 cases. A clean CPython 3.14.7
+installation from tree `224176b79d08763e9daa6acf0ecf240032bc56c2` verified all
+129 package members against the archive and wheel. The wheel SHA-256 was
+`0cfad3a83c3a799ab97dedc73f97794af19dc854b0a3650aa2f0e8d564dd43c4`. The
+installed selection passed all 79 cases and 205 regression cases without skips.
+No live cluster was contacted.

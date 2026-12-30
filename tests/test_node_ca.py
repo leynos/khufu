@@ -283,3 +283,12 @@ def test_decode_limit() -> None:
     ):
         trust_anchor.fingerprint(_FIRST.ljust(16385))
     decode.assert_not_called()
+
+
+@pytest.mark.parametrize("payload", [b"private: [unterminated", bytes([255])])
+def test_parse_refusal(payload: bytes) -> None:
+    """A bounded parser refusal must not retain the private parser exception."""
+    with pytest.raises(ValueError, match="Invalid private client document") as caught:
+        client_document.select_anchor(payload, "kind-preview")
+    assert caught.value.__context__ is None, "Retained parser exception"
+    assert caught.value.__cause__ is None, "Retained parser cause"

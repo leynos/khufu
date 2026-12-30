@@ -209,13 +209,13 @@ async def inspect_route(
     origin: bootstrap.Origin,
     target: ClusterTarget,
     inherited: cabc.Mapping[str, str],
-) -> str | Failure:
+) -> tuple[str, NodeFacts] | Failure:
     """Compare a selected private endpoint to fresh local node evidence.
 
     Returns
     -------
-    str | Failure
-        The exact URL, or a selection failure before probing Podman.
+    tuple[str, NodeFacts] | Failure
+        The exact URL and its attributed node facts, or a selection failure.
 
     A changed config invalidates even a matching port and propagates
     bootstrap.TargetMismatchError from the route check.
@@ -225,8 +225,8 @@ async def inspect_route(
     )
     if isinstance(endpoint, Failure):
         return endpoint
-    await _verified_route(request, origin, endpoint)
-    return endpoint
+    facts = await _verified_route(request, origin, endpoint)
+    return endpoint, facts
 
 
 async def _verified_route(

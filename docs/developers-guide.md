@@ -1995,12 +1995,13 @@ dispatch. Live mutation dispatch and host qualification remain outstanding.
 
 Use `khufu.adapters.commands.node_inspection.inspect_node` only with a frozen
 `Creation` and an attributed `Origin`. The caller must independently verify the
-backend and the creation window. Each await checks worker policy and executable
-selection before each local Podman read. The container command takes the full
-attributed ID. Its answer must match before the image command can use the full
-config ID. Both commands use fixed field projections and a five-second timeout.
-The journal and node adapters share `creation_window.ByteSink` for bounded
-Latin-1 transport. Node reads reject any stderr or stdout above 16 KiB.
+backend and creation window. Before building argv, `require_origin` checks
+supplied backend shape, prior absence and full ID. It cannot attest the current
+backend. Check worker policy and tools per read. Match the full ID before
+querying the exact config. Each child has five seconds to run. An image can
+survive container removal. Split reads cannot prove continuity. The journal and
+node adapters share `creation_window.ByteSink` for bounded Latin-1 transport.
+Node reads reject any stderr or stdout above 16 KiB.
 
 `Creation.platform` uses the packaged candidate that `freeze` verifies.
 `Creation.repository_pin` supplies the exact untagged repository and digest for
@@ -2048,8 +2049,10 @@ identifiers and report a running, unpaused node. The configured and observed
 TCP 6443 bindings must agree on one loopback address and port.
 `client_document.require_endpoint` applies the same canonical port grammar to
 both sources. A selector failure returns `Failure`. Uncertain engine evidence
-raises `TargetMismatchError`. A successful URL still needs independent
-authentication and a fresh check before dispatch.
+raises `TargetMismatchError`. Success returns `(endpoint, facts)` for the same
+observation. Keep these `NodeFacts` inside the adapter. Reuse `_verified_route`
+when the caller already selected the endpoint from a verified descriptor. The
+route still needs independent authentication and a fresh check before dispatch.
 
 ### Comparing public trust anchors
 

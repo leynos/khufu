@@ -181,8 +181,10 @@ def _validated(payload: bytes, context: str) -> tuple[str, str]:
             _reject()
         return _check(root, context)
     except yaml.YAMLError, ValueError:
-        msg = "Invalid private client document"
-        raise ValueError(msg) from None
+        # Parser marks and decoding errors can carry the private input.
+        pass
+    msg = "Invalid private client document"
+    raise ValueError(msg)
 
 
 @dc.dataclass(frozen=True, slots=True)
