@@ -1,6 +1,6 @@
 # Reserve environment mutations without bypassing deletion safeguards (2.4.3)
 
-Status: Approved for draft implementation by the roadmap assignment.
+Status: M1 implemented, candidate gates pending. M2 awaits dispatch.
 
 ## Purpose
 
@@ -110,3 +110,13 @@ requirements independent of confirmation and avoid allocating on retry.
 ## Outcomes & retrospective
 
 No command acceptance claimed. A reservation is a queued job only.
+
+Revision 2026-12-30 12:35 UTC. M1 implementation reused the submission service
+unchanged. The focused run failed first on the missing module, then passed 35
+cases. Replacing identity equality with presence accepted a replacement and
+failed the stale cluster scenario. Restoring equality passed all cases. M2
+still requires real target verification and command integration.
+
+Revision 2026-12-30 12:38 UTC. Added explicit non-destructive previews,
+misplaced force, creation collision and foreign-owner negatives. The expanded
+focused suite passed 38 cases under SlipCover.
