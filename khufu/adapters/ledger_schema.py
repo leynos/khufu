@@ -206,22 +206,35 @@ def verify(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
     int
         Supported schema version.
 
+    For example, migration retains its immediate writer reservation.
+    """
+    if db.in_transaction:
+        return _verify_snapshot(db, extension)
+    db.execute("BEGIN")
+    try:
+        return _verify_snapshot(db, extension)
+    finally:
+        db.rollback()
+
+
+def _verify_snapshot(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
+    """Compare the version and declarations in the same transaction.
+
+    Returns
+    -------
+    int
+        The schema version visible at the first read.
+
     Raises
     ------
     LedgerError
         If existing declarations do not match the recorded version.
     """
-    # Pin one read snapshot even before the initial writer reservation.
-    # A nested savepoint also preserves the migration's existing writer lock.
-    db.execute("SAVEPOINT schema_inspection")
-    try:
-        version = db.execute("PRAGMA user_version").fetchone()[0]
-        actual = {
-            row[0]
-            for row in db.execute("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL")
-        }
-    finally:
-        db.execute("RELEASE schema_inspection")
+    version = db.execute("PRAGMA user_version").fetchone()[0]
+    actual = {
+        row[0]
+        for row in db.execute("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL")
+    }
     supported = {
         0,
         1,

@@ -126,3 +126,126 @@ def test_bare_repository_refusal(tmp_path: Path) -> None:
     require_refusal(root, "repository")
     assert not root.exists(), "Created a ledger directory in a bare repository"
     assert not (root / "ledger.db").exists(), "Created a repository database"
+
+
+@pytest.mark.parametrize("read_only", [False, True])
+def test_changed_ancestor(tmp_path: Path, *, read_only: bool) -> None:
+    """Recheck a stable path between opens without simulating a concurrent swap."""
+    from khufu.adapters.ledger import ledger, read_ledger
+    from khufu.application.ledger import append
+    from khufu.domain.ledger import Digest, Environment
+
+    parent = tmp_path / "trusted"
+    path = parent / "state"
+    owner = Environment(Digest.of(b"baseline"))
+    with ledger(path) as writer:
+        append(writer, owner)
+    original = parent.stat()
+    moved = tmp_path / "moved"
+    parent.rename(moved)
+    parent.symlink_to(moved, target_is_directory=True)
+    before = (path / "ledger.db").read_bytes()
+    require_refusal(path, "unsupported", read_only=read_only)
+    assert (path / "ledger.db").read_bytes() == before, "Alias changed storage"
+    assert parent.is_symlink(), "Repaired alias unexpectedly"
+    with read_ledger(moved / "state") as reader:
+        assert moved.samefile(parent), "Ancestor no longer reaches the same directory"
+        assert moved.stat().st_ino == original.st_ino, "Changed trusted ancestor"
+        assert reader.lookup(Environment, owner.environment) == owner, "Lost baseline"
+
+
+def _lose_creation(winner: Path, target: Path, window: str) -> None:
+    """Install a competitor at the requested boundary and trap any SQLite call."""
+    from unittest import mock
+
+    from khufu.adapters.ledger import ledger
+    from khufu.domain.ledger import LedgerError
+
+    exists = Path.exists
+    touch = Path.touch
+
+    def inspect(path: Path, *, follow_symlinks: bool = True) -> bool:
+        """Install the competitor immediately after a negative result.
+
+        Returns
+        -------
+        bool
+            The result obtained before the competitor won.
+        """
+        present = exists(path, follow_symlinks=follow_symlinks)
+        if path == target and not present:
+            winner.rename(target)
+        return present
+
+    def compete(path: Path, *, mode: int, exist_ok: bool) -> None:
+        """Install the winner just before the actual exclusive create."""
+        if path == target:
+            winner.rename(target)
+        touch(path, mode=mode, exist_ok=exist_ok)
+
+    race = (
+        mock.patch.object(Path, "exists", inspect)
+        if window == "inspection"
+        else mock.patch.object(Path, "touch", compete)
+    )
+    with (
+        race,
+        mock.patch(
+            "sqlite3.connect", side_effect=AssertionError("Opened winner")
+        ) as connect,
+        pytest.raises(LedgerError, match=r"^ledger busy$") as caught,
+        ledger(target.parent),
+    ):
+        pytest.fail(f"Losing writer entered the ledger after {window}")
+    assert not connect.mock_calls, "Losing call attempted SQL"
+    assert caught.value.__suppress_context__, "Leaked creation error"
+
+
+@pytest.mark.parametrize("window", ["inspection", "exclusive"])
+@pytest.mark.parametrize("mode", [0o600, 0o644])
+def test_competing_creation(tmp_path: Path, window: str, mode: int) -> None:
+    """Refuse the losing open, then independently validate the winning file."""
+    from unittest import mock
+
+    from khufu.adapters.ledger import ledger
+    from khufu.application.ledger import append
+    from khufu.domain.ledger import Digest, Environment
+
+    owner = Environment(Digest.of(b"winner"))
+    seed = tmp_path / "seed"
+    with ledger(seed) as writer:
+        append(writer, owner)
+    winner = seed / "ledger.db"
+    winner.chmod(mode)
+    original = winner.stat()
+    contents = winner.read_bytes()
+    target = tmp_path / "ledger.db"
+    _lose_creation(winner, target, window)
+    current = target.stat()
+    assert current.st_ino == original.st_ino, "Replaced winner"
+    assert current.st_mode == original.st_mode, "Changed winner permissions"
+    assert target.read_bytes() == contents, "Changed winner contents"
+    if mode == 0o600:
+        with ledger(tmp_path) as reader:
+            assert reader.lookup(Environment, owner.environment) == owner, "Lost winner"
+    else:
+        with mock.patch("sqlite3.connect", side_effect=AssertionError("Unsafe retry")):
+            require_refusal(tmp_path, "unsafe ledger permissions")
+        assert target.read_bytes() == contents, "Unsafe retry modified contents"
+
+
+def test_creation_io_failure(tmp_path: Path) -> None:
+    """Keep unrelated exclusive-create failures distinct from contention."""
+    from unittest import mock
+
+    from khufu.adapters.ledger import ledger
+    from khufu.domain.ledger import LedgerError
+
+    with (
+        mock.patch.object(Path, "touch", side_effect=PermissionError) as create,
+        pytest.raises(LedgerError, match=r"^ledger unavailable$"),
+        ledger(tmp_path),
+    ):
+        pytest.fail(f"Opened the ledger despite {create.call_count} failed creates")
+    create.assert_called_once()
+    assert not tuple(tmp_path.iterdir()), "I/O failure left a ledger or sidecars"

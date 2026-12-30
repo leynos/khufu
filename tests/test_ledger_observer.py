@@ -31,7 +31,6 @@ def committed(tmp_path: Path) -> Environment:
     Environment
         The committed row.
     """
-    assert isinstance(tmp_path, Path), "Invalid path fixture"
     owner = Environment(Digest.of(b"preview"))
     with ledger(tmp_path) as store:
         append(store, owner)
@@ -77,7 +76,7 @@ def test_read_only(tmp_path: Path) -> None:
     owner = Environment(ref)
     with ledger(tmp_path) as writer:
         append(writer, owner)
-        files = [tmp_path / "ledger.db", tmp_path / "ledger.db-wal"]
+        files = [Path(tmp_path, name) for name in ("ledger.db", "ledger.db-wal")]
         before = [p.read_bytes() for p in files]
         with read_ledger(tmp_path) as reader:
             assert reader._db.execute("PRAGMA foreign_keys").fetchone() == (1,), (

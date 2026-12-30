@@ -677,3 +677,155 @@ All nine local gates passed for the integration published as `fc477fc`,
 including 976 tests and five snapshots. Both hosted workflows passed and
 CodeScene reported no issues in the delta. These results cover the open
 predecessor at `a4722ef`. Repeat qualification on its landed revision.
+
+The parent advanced to `750e9aa` with generated transaction histories and
+directory checks. Merge its two test changes and plan update into `cdecc34`.
+The package tree remains unchanged. Repeat all nine gates to check the
+generated histories against version 2 as well as their original schema.
+
+The combined tree `8643404d` passed all nine gates with 981 tests and five
+snapshots. The parent remains open.
+
+### Concurrent creation integration
+
+Integrate the reviewed first-open repair from #71 at `c2c8ffd`. The automatic
+merge produced tree `d621fae6` before this note. Confirm schema version 2
+retains the losing writer diagnostic and untouched winner in both collision
+windows. Repeat all nine gates. If the schema changes the outcome, withhold
+publication until the existing assertions pass.
+
+### Integrated candidate verification
+
+The following sequential commands each exited 0 on the candidate with index tree
+`9fc45b1f93a3c4276ed17d99f61d9ed0f980ef3b`. The test suite passed 986 cases
+and five snapshots with one worker.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+PYTEST_XDIST_WORKERS=1 make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+Formatting affected only documentation. The published tree was
+`5a846bf7dad62c67b5ee2225067024d9404a206e` at
+`9563e3a5810c2d33b10fb4a3f7e8ccf35dec76d3`. Both
+[CI](https://github.com/leynos/khufu/actions/runs/52563822434) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52563822469)
+passed on that commit. The audit excludes the unpublished project itself.
+Repeat qualification on the landed stack.
+
+### Review follow-up on schema and writer races
+
+[Review 6548494491](https://github.com/leynos/khufu/pull/74#pullrequestreview-6548494491)
+identified a race between reading the schema version and its declarations.
+With autocommit, migration can commit between the two statements. Both writer
+preflight and read-only verification need one committed snapshot. Preserve the
+recheck inside the existing immediate writer transaction. Acquire and release
+only a locally owned read snapshot. Never commit or roll back a caller's
+transaction. In rollback journal mode a conflicting commit may return busy.
+Document that outcome and preserve the existing diagnostic contract. Do not
+change the schema, migration policy or job API.
+
+- [x] Force a second connection to migrate between reads in WAL mode.
+  Demonstrate the old erroneous refusal before fixing verification. Exercise
+  reader and writer paths, busy handling and transaction cleanup.
+- [x] Seed an independent version 1 job with step, event and artefact. Check
+  their original references after migration, unavailable job history and the
+  queued control. Verify that dropping evidence breaks the test.
+- [x] Interleave two writers so the competing transition commits before
+  writer reservation. Require fresh validation inside the transaction,
+  rejection of the stale transition and exact reopened history. Move recovery
+  outside the transaction in an isolated control and require this test to fail.
+  Replace the maximum identity assertion on cleared model state with an
+  observation of persisted job behaviour.
+- [x] Run targeted tests, restore controls and repeat all nine gates above.
+  Refresh the PR evidence and request reassessment. Revert this increment if it
+  alters migration data or caller transaction ownership.
+
+```sh
+uv run --locked pytest -q tests/test_job_migration.py tests/test_job_state_machine_hypothesis.py
+uv run --locked pytest -q -k 'ledger or job or migration'
+```
+
+Review requires a deterministic schedule, with no sleeps. Prove the competing
+migration actually commits during verification. A reader retaining version 1
+must report unsupported settings and succeed on a fresh open. A mixed schema
+diagnostic is incorrect. Release the local read transaction before changing
+journal mode. Check uncommitted sentinel data after both successful and failed
+verification inside a borrowed transaction. Distinguish the existing file
+creation collision tests from the new two-writer history test in PR evidence.
+
+### Review follow-up evidence
+
+On `dbc8983`, running the migration module with the new controls exited 1. Both
+openers reported `unsupported ledger schema` after a competing migration. The
+schedule uses a SQLite trace callback before the declarations query. A third
+connection verifies that the rival committed version 2 before that query
+proceeds. After the repair the reader retains version 1 and reports
+`unsupported ledger settings`. The writer rechecks under its existing lock. A
+fresh reader sees the preserved version 2 data.
+
+On Python tree `85d25b1b95a02e818b0697366e4fdc90aab55fe5` the two commands
+above passed 10 and 139 tests respectively with one worker. Scoped Ruff, ty,
+Pylint, DF12, Nose and CodeScene checks passed.
+
+All six controls in a disposable export exited 1. Removing the read snapshot
+broke both openers. Rolling back a borrowed transaction lost caller state.
+Deleting legacy events or artefacts broke their separate reference checks.
+Moving recovery before reservation admitted a repeated running edge.
+Substituting identity 254 for 255 broke the reopened retry assertion. The
+two-writer test races one job in an initialized ledger. The predecessor's
+file-creation collision tests exercise a different boundary.
+
+Tree `629b978e192835940dacf7f72adcf85e90034e65` produced wheel SHA-256
+`e22c1307da655dcc3db9d670f16ae854b59338056c5f4d9672408e0af8578ea3`. All 35
+package members matched. Eight migration and two state machine cases passed
+outside the checkout on installed CPython 3.14.7. Receipt SHA-256
+`8b447562445dbb03a62a77670a86cbc7f0513cc448249e2540c1cd3aaf9a5f1b`.
+
+Eight gates passed. The full suite passed 991 cases and failed the ledger order
+property. Its first run took 318.03 ms against the 200 ms deadline. Repeat that
+property separately and repeat the suite without relaxing deadlines. Keep the
+failed attempt in the record.
+
+### Snapshot and writer verification
+
+The following sequential commands each exited 0 on the candidate with index tree
+`b512348a702ff477783d0e16f5e4abfe9f0a02c9`. The test suite passed 992 cases
+and five snapshots with one worker.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+PYTEST_XDIST_WORKERS=1 make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+Formatting affected only documentation. The published tree was
+`08901dafb1f35da1c9011c666b8e9e4aa68f9d55` at
+`bd0f4bac2f5ec98c25e46db744af966a112d586f`. Both
+[CI](https://github.com/leynos/khufu/actions/runs/52576666137) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52576666077)
+passed on that commit. The audit excludes the unpublished project itself.
+Repeat qualification on the landed stack.
+
+An automation wake interrupted lint. Verification resumed at lint and repeated
+the first three commands to retain their exit statuses. The index tree remained
+unchanged. Both inline review findings were confirmed resolved on the
+implementation commit.
+
+[Reassessment of the repair](https://github.com/leynos/khufu/pull/74#issuecomment-8194458841)
+found no remaining implementation defect in the inspected paths. The follow-up
+checklist now records the completed gates. Formal review and qualification
+after the predecessor lands remain open.
