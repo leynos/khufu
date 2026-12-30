@@ -18,12 +18,12 @@ if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
 
-def _snapshot(database: Path) -> os.stat_result | None:
+def _snapshot(database: Path) -> tuple[int, ...] | None:
     """Check that the database has no journal requiring recovery.
 
     Returns
     -------
-    os.stat_result | None
+    tuple[int, ...] | None
         None when an immutable read cannot be trusted.
     """
     if any(
@@ -33,7 +33,19 @@ def _snapshot(database: Path) -> os.stat_result | None:
         return None
     if database.resolve() != database:
         return None
-    return database.stat()
+    # The immutable read can advance access time even on a quiescent store.
+    info = database.stat()
+    return (
+        info.st_dev,
+        info.st_ino,
+        info.st_mode,
+        info.st_nlink,
+        info.st_uid,
+        info.st_gid,
+        info.st_size,
+        info.st_mtime_ns,
+        info.st_ctime_ns,
+    )
 
 
 def graph_driver(store: Path) -> str | None:
