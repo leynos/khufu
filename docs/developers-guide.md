@@ -948,3 +948,22 @@ checks on the installed operator.
 Both renderers call `encode_resource` in the fixture module. It carries only
 admitted resource identity, fresh local metadata and the explicitly projected
 specification into canonical JSON.
+
+## Application URI bindings
+
+Use `SqlIdentity` for explicitly declared application owner and database names
+when calling the CNPG renderer. The generated names above apply when no pair
+was declared. For example, Ghillie requests the database and owner `ghillie`, a
+`postgresql-asyncpg-uri` and the application Secret key `GHILLIE_DATABASE_URL`.
+Corbusier uses `postgresql-uri` and `redis-uri`. Redis credentials have an
+empty username and no database path.
+
+The worker passes the last completed binding and current metadata to
+`khufu.application.bindings.refresh`. The `BindingWriter` port must confirm the
+target, application Secret ownership, UID and resource version before reading.
+It must transport encoded bytes through protected storage or stdin and redact
+failures before logging. URI payloads are credentials even after percent
+encoding. Only the binding metadata may enter a receipt. A changed source,
+destination, codec or endpoint requires delivery and a successful workload
+restart before recording the new receipt. The production worker and installed
+services remain prerequisites for live delivery.

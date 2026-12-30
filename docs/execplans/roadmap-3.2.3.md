@@ -101,7 +101,7 @@ new authenticated read. Never restore a plaintext payload from logs.
 ## Progress
 
 - [x] 2026-12-30 12:48 UTC. Reviewed codec and restart contracts.
-- [ ] M1. Demonstrate round trips and refresh.
+- [x] 2026-12-30 12:51 UTC. M1 exercised URI and refresh controls.
 - [ ] M2. Verify real application bindings.
 
 ## Surprises & discoveries
@@ -134,3 +134,15 @@ The consumer declaration witness is Khufu #94 at
 `b4c5f4a362432c412d511a04492a9ff02e419c3c` under `tests/fixtures/contracts/`.
 Exercise those exact inputs outside the checkout after the focused tests. These
 fixtures establish source compatibility only.
+
+Revision 3, 2026-12-30. Added ephemeral URI delivery and an explicit
+application identity for CNPG. Focused tests failed at the missing module, then
+covered every byte, replacement, rotation, interruption and canary retention.
+M2 still requires real application and Secret observations.
+
+Revision 4, 2026-12-30. An external source check loaded the three #94 contracts
+and verified all four generated bindings against their declared keys, endpoints
+and schemes. The two asynchronous clients use port 5432, Corbusier uses
+PostgreSQL on 5432 and Redis on 6379. No application was launched or deployed.
+Split query and fragment assertions and simplified the component checks after
+lint and CodeScene feedback.
