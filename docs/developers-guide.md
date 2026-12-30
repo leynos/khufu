@@ -327,3 +327,28 @@ For a replay, require the temporary file to close successfully. A buffered
 write can report success before a flush fails. The record tests use the
 development dependency tomli-w to write altered witnesses and pass them to
 `verify_preview(path)`. Keep this helper confined to evidence tests.
+
+## Episodic application witness
+
+The test-only [profile witness](../tests/episodic_operation.py) exercises
+Episodic's loopback API from inside a disposable preview pod. Use it only after
+the environment lock, authenticated target and recorded pod identity have been
+checked. The first call creates a profile. Its public UUID is the only output
+on success. Keep the identifier for the second call after reconciling the same
+environment. The second call makes no write.
+
+The following fragments describe the pod command and its standard input. The
+caller supplies the witness file over standard input on each invocation, using
+its existing verified execution channel. Never copy a bearer credential to the
+host.
+
+```sh
+python -I -B -
+python -I -B - "$profile_id"
+```
+
+A missing credential, unsuccessful request or missing profile fails the
+operation. A failed create may have reached the application. Retain the
+environment for diagnosis and reconcile the effect before retrying. This
+witness does not establish migration state, source identity or teardown. The
+installed plan and run workflow must collect those separately.

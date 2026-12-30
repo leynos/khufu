@@ -1,6 +1,6 @@
 # Verify an Episodic preview through a profile operation (2.6.1)
 
-Status: Approved for draft implementation after review.
+Status: M1 implemented after review. M2 awaits live acceptance.
 
 ## Purpose and conformance basis
 
@@ -98,7 +98,7 @@ chart inputs and host capabilities block acceptance.
 ## Progress
 
 - [x] 2026-12-30 12:18 UTC. Compared current chart and API with the baseline.
-- [ ] M1. Qualify the application witness.
+- [x] 2026-12-30 12:24 UTC. M1. Qualify the application witness.
 - [ ] M2. Exercise installed commands and teardown.
 
 ## Surprises and discoveries
@@ -114,3 +114,15 @@ failure output. Keep the witness outside the installed Khufu package.
 ## Outcomes and retrospective
 
 No live receipt yet. M2 remains blocked on the installed plan and run loop.
+
+### Revision after the HTTP experiment
+
+The initial import failed with the witness absent. On CPython 3.14.7 all nine
+loopback cases passed, including a healthy API returning a different profile, a
+failed write and an oversized but otherwise valid JSON reply. M1 now has
+controlled HTTP evidence. Live cluster and installation evidence remain
+outstanding in M2. No host credential was needed.
+
+The HTTP fixture now explicitly registers its request handlers. The missing
+credential case covers both cold and warm runs. The full suite passed 289 tests
+with one worker. The audit excluded the unpublished local package.
