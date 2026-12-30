@@ -2032,3 +2032,24 @@ Use `creation_window.run_bounded` for journal and node reads that require
 lossless Latin-1 capture and immediate cancellation. It drains both streams
 into the caller's bounded sinks under the supplied deadline. Each adapter
 retains its own exit status, overflow, stderr and timeout policy.
+
+### Comparing the API route
+
+Await `node_inspection.inspect_route(request, origin, target, inherited)` for a
+fresh comparison. Pass the original selectors for conflict detection. The
+private selector checks the expected `kind-<environment_id>` context before the
+first Podman command. `private_kubeconfig.select_endpoint` uses the pinned file
+descriptor to obtain the validated server from `client_document.validate`.
+Reuse it whenever the endpoint matters. Existing `select` callers still receive
+the target or the same classified failure. A successful comparison describes
+the file read at that point. It gives no guarantee about a later path lookup.
+
+After node and image inspection, a third bounded projection must match both
+identifiers and report a running, unpaused node. The configured and observed
+TCP 6443 bindings must agree on one loopback address and port.
+`client_document.require_endpoint` applies the same canonical port grammar to
+both sources. A selector failure returns `Failure`. Uncertain engine evidence
+raises `TargetMismatchError`. Success returns `(endpoint, facts)` for the same
+observation. Keep these `NodeFacts` inside the adapter. Reuse `_verified_route`
+when the caller already selected the endpoint from a verified descriptor. The
+route still needs independent authentication and a fresh check before dispatch.

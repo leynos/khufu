@@ -115,17 +115,24 @@ def _check(info: os.stat_result) -> None:
         raise ValueError(msg)
 
 
-def _verify(directory: int, context: str | None = None) -> None:
-    """Pin the regular file before reading any client input."""
+def _verify(directory: int, context: str | None = None) -> str | None:
+    """Pin the regular file before reading any client input.
+
+    Returns
+    -------
+    str | None
+        The selected endpoint, or None for a publication permission check.
+    """
     fd = os.open(_NAME, os.O_PATH | os.O_NOFOLLOW, dir_fd=directory)
     try:
         info = os.fstat(fd)
         _check(info)
         if context is not None:
             with Path(f"/proc/self/fd/{fd}").open("rb") as stream:
-                client_document.validate(
+                return client_document.validate(
                     stream.read(client_document.MAX_BYTES + 1), context
                 )
+        return None
     finally:
         os.close(fd)
 
@@ -238,6 +245,23 @@ def select(
     ClusterTarget | Failure
         The explicit client target or a refusal without foreign selector text.
     """
+    endpoint = select_endpoint(target, inherited, context=context)
+    return endpoint if isinstance(endpoint, Failure) else target
+
+
+def select_endpoint(
+    target: ClusterTarget,
+    inherited: cabc.Mapping[str, str],
+    *,
+    context: str | None = None,
+) -> str | Failure:
+    """Apply selector policy and read the private file once.
+
+    Returns
+    -------
+    str | Failure
+        For example, a conflicting context returns UNSAFE_TARGET.
+    """
     checks = (
         context is None or context == target.context,
         inherited.get("KUBECONFIG", "") in {"", target.kubeconfig},
@@ -247,7 +271,7 @@ def select(
         return _REFUSED
     try:
         with _parent(target, create=False) as directory:
-            _verify(directory, target.context)
+            endpoint = _verify(directory, target.context)
     except ValueError, FileNotFoundError, NotADirectoryError, PermissionError:
         return _REFUSED
     except OSError as error:
@@ -258,7 +282,7 @@ def select(
             "SELECTION_FAILED",
             "Private configuration could not be inspected.",
         )
-    return target
+    return endpoint or _REFUSED
 
 
 def selectors(target: ClusterTarget) -> dict[str, str]:

@@ -94,8 +94,14 @@ def _entry(node: nodes.Node, key: str, name: str) -> nodes.Node:
     return item[key]
 
 
-def _check(root: nodes.Node, name: str) -> None:
-    """Accept only the local kind shape with inline client material."""
+def _check(root: nodes.Node, name: str) -> str:
+    """Accept only the local kind shape with inline client material.
+
+    Returns
+    -------
+    str
+        The loopback server in the selected cluster.
+    """
     config = _mapping(
         root,
         "apiVersion",
@@ -126,12 +132,17 @@ def _check(root: nodes.Node, name: str) -> None:
         _text(context["user"]) == name,
     )):
         _reject()
-    _endpoint(_text(cluster["server"]))
+    server = _text(cluster["server"])
+    require_endpoint(server)
     _embedded(cluster["certificate-authority-data"], *user.values())
+    return server
 
 
-def _endpoint(server: str) -> None:
-    """Permit only the fixed loopback API host and a valid TCP port."""
+def require_endpoint(server: str) -> None:
+    """Permit only the fixed loopback API host and a valid TCP port.
+
+    For example, a leading zero invalidates an otherwise safe port.
+    """
     endpoint = re.fullmatch(r"https://127\.0\.0\.1:([1-9][0-9]{0,4})", server)
     if endpoint is None or int(endpoint[1]) > _LAST_PORT:
         _reject()
@@ -144,8 +155,13 @@ def _embedded(*items: nodes.Node) -> None:
             _reject()
 
 
-def validate(payload: bytes, context: str) -> None:
+def validate(payload: bytes, context: str) -> str:
     """Check one private document before selection, for example kind-preview.
+
+    Returns
+    -------
+    str
+        The validated server from the same document.
 
     Raises
     ------
@@ -160,7 +176,7 @@ def validate(payload: bytes, context: str) -> None:
         root = yaml.compose(text, Loader=yaml.BaseLoader)
         if root is None:
             _reject()
-        _check(root, context)
+        return _check(root, context)
     except yaml.YAMLError, ValueError:
         msg = "Invalid private client document"
         raise ValueError(msg) from None
