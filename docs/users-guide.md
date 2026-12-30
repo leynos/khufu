@@ -873,3 +873,15 @@ transaction. A second open does not repeat the upgrade. If the writer refuses
 the storage or schema, preserve the original files for diagnosis. Do not edit
 the schema version manually or point an older client at the upgraded ledger.
 For rollback, restore the complete backup with all writers stopped.
+
+## Inspect job activity
+
+Run `khufu tui` with an interactive input and output terminal. Press `r` to
+refresh, `j` or `k` to scroll and `q` to detach. Closing the inspector leaves
+workers running. Redirected streams, `--json` and `--no-input` refuse the
+interactive request. Use `khufu jobs list --json` for automation.
+
+The preview shows the first twenty visible jobs in identifier order and up to
+twenty recent attempts per job. Check effects include their recorded result and
+evidence digest when available. Digests identify evidence without exposing
+payloads. Full logs and report browsing await the phase 2 services.

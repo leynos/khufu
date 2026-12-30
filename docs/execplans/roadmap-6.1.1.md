@@ -141,3 +141,21 @@ the report. Scroll past the first log page and compare with the corresponding
 bounded log query. Reject stale or missing observations. Revert M2 separately
 if the inspector disagrees with machine output. This review revision separates
 the available step projection from those three outstanding dependencies.
+
+### M1 implementation revision
+
+A missing inspector module failed collection before implementation. The three
+focused tests passed after wiring. The ledger already records check effects and
+evidence digests, so M1 includes both in the bounded attempt history. Full
+report browsing and raw log access still require M2. Preserve the static
+package rules by resolving the optional client at the composition root only
+after machine and terminal policy. The read-only snapshot test compares every
+ledger row including control requests.
+
+On 30 December 2026 a private copy injected a committed cancellation request
+immediately after detach. The snapshot assertion failed on the changed controls
+row. The original source passed 146 focused tests, including the boundary
+cases. A real pseudo-terminal displayed the empty state and restored the
+complete termios attributes after q and SIGINT with exits 0 and 130
+respectively. The first lint pass required diagnostic assertions and a
+non-trivial initial model state, so the first frame now indicates loading.

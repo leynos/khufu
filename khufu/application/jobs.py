@@ -9,6 +9,7 @@ from khufu.domain.job_transitions import transition
 if typ.TYPE_CHECKING:
     from khufu.domain.ledger import Digest
     from khufu.ports.ledger import Ledger, LedgerReader
+    from khufu.ports.supervision import JobObserver
 
 
 def recover(store: LedgerReader, job: Digest) -> j.Run:
@@ -58,3 +59,32 @@ def record_change(store: Ledger, job: Digest, run: j.Run, change: j.Change) -> j
         event = row.event
     store.record(job, change, event)
     return updated
+
+
+def activity(reader: JobObserver) -> tuple[str, ...]:
+    """Project a bounded job window using committed transitions only.
+
+    Returns
+    -------
+    tuple[str, ...]
+        For example, a queued submission contains its digest and queued state.
+    """
+    limit = 20
+    _, identities = reader.job_page(b"", None, limit + 1)
+    lines: list[str] = []
+    for identity in identities[:limit]:
+        run = recover(reader, identity)
+        lines.append(f"job_{identity.value.hex()} {run.state.value}")
+        for attempt in run.attempts[-limit:]:
+            detail = f"{attempt.intent.effect.name} {attempt.phase.value}"
+            if attempt.outcome:
+                detail += f" {attempt.outcome.result.name}"
+                lines.extend((
+                    detail,
+                    f"  evidence {attempt.outcome.evidence.value.hex()}",
+                ))
+            else:
+                lines.append(detail)
+    if len(identities) > limit:
+        lines.append("More jobs available via jobs list.")
+    return tuple(lines)
