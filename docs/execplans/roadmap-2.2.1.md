@@ -19,7 +19,7 @@ no column can hold secret values.
 
 Follow [Khufu design §11.1](../khufu-design.md#111-ledger) for location,
 durability, ownership, schema and concurrency contracts. Preserve the accepted
-architecture in [§4](../khufu-design.md#4-architecture) and the secret and
+architecture in [§5](../khufu-design.md#5-architecture) and the secret and
 evidence rules in [§13](../khufu-design.md#13-evidence-secrets-and-delivery).
 Roadmap 2.2.2 owns job and step transition semantics. This task stores the
 records and constraints those transitions will use, but does not implement
@@ -673,3 +673,126 @@ All nine gates passed, including 906 tests. The published tree is
 [CI](https://github.com/leynos/khufu/actions/runs/52520602170) and
 [Act Validation](https://github.com/leynos/khufu/actions/runs/52520602321)
 passed at `0769735`. Earlier installed evidence remains scoped to its wheel.
+
+### Review amendment for generated transaction histories
+
+At `a4722ef` the orphan and interrupted-write examples use fixed orders.
+Generate valid topological orders as well as invalid permutations. Compare each
+insert with an independent model of the immediate parent constraints, including
+cross-environment references. Require exact successful prefixes. For a
+generated first failure position, including after several successful writes,
+reopen the database independently. Verify the entire committed baseline and
+absence of every new key, with unchanged version and indexes. An uninterrupted
+valid sequence must instead persist every expected record.
+
+Check the documented directory preconditions explicitly. Trusted ancestors must
+remain stable during verification and open. Do not claim concurrent replacement
+protection. Verify the controls on isolated exports by disabling foreign keys,
+committing a partial prefix on failure and bypassing the directory check
+separately. A missing rollback alone can be masked by close. Use the focused
+ledger command above, then repeat all nine gates. Discard mutated copies and
+revert only the test change if the reference model is wrong. This exercise
+checks the actual SQLite adapter. A separate solver model would still need
+these checks to establish correspondence.
+
+CI runs 52521376223 and 52519206109 both reported SlipCover assertion
+rewriting, Node action deprecations and missing post-job cache paths. The
+workflow, dependency manifest and lock are unchanged relative to #66. No
+warning filters or workflow changes are part of this test amendment.
+
+### Generated transaction evidence
+
+Test tree `83acb61518875809b15ec6aea2efdff33623f653` adds 224 Python lines in
+two test modules. The independent model names the lookup key and immediate
+parent for each of the eight record kinds. A generated priority order drives
+both a legal traversal and an arbitrary permutation. A separate missing parent
+insert can occur before any valid row, between writes or after the eighth row.
+The explicit six-row case exercises rollback after a non-empty prefix. Wrong
+environment cases use a real committed environment with an unrelated plan or
+job. Each successful insert is read in its transaction. The accepted prefix
+must match the model exactly. After reopening, the baseline and every candidate
+key must match the predicted commit or rollback and the schema version and
+indexes must be unchanged.
+
+The ancestor check renames a trusted directory after closing the writer and
+places a symlink at its former path. The path remains stable throughout each
+open. Both access modes refuse the alias without changing the database. The
+original directory still has its original inode and readable baseline. This
+does not exercise or promise protection against concurrent replacement.
+
+The focused ledger and import command above passed 220 cases. In three isolated
+exports, check the import origin before running the affected tests. Disabling
+foreign keys after setup failed all three generated cases. Changing rollback to
+commit failed the independent lookup after six successful writes. Omitting the
+initial directory check allowed both aliases to open and failed both controls.
+Each altered run returned 1. The disposable copies were removed. The lease
+`txn71.6EDCOV7x` retains `final`, `foreign.log`, `partial.log` and
+`ancestor.log`. Scoped Ruff, ty and Nose passed. CodeScene scored both test
+modules 10.00. Full gates and qualification after the parent lands remain open.
+
+All nine gates passed on staged tree `f0095db7`, including 911 tests and five
+snapshots. This includes the generated transaction and ancestry controls.
+
+### Concurrent first open after review 6547637245
+
+On top of `750e9aa`, keep exclusive creation when the initial database
+inspection finds no file. Classify a competing creation as `ledger busy`
+without opening the winner. Remove the second existence check because a winner
+appearing between the two checks can otherwise escape validation. On retry
+apply every existing ownership, type, link and mode check. Preserve ordinary
+read-only and unrelated I/O failure behaviour. No migration or retry loop
+belongs in this repair.
+
+Allow up to 100 extra net Python lines and ten guide lines. Force a competing
+private file and an unsafe winner after a negative existence result and at
+exclusive creation. Verify the public diagnostic, untouched winner. Install a
+failing SQLite connection trap for the losing call. Check a successful or
+refused retry. Run the tests on both sides of the change and restore the second
+check in an isolated export. Run the corrected object reader example, remove
+the fixture type assertion and check the suggested private docstring against
+enforced Ruff rules.
+
+```sh
+uv run --locked pytest -q tests/test_ledger_locations.py tests/test_ledger_observer.py
+make fmt && make check-fmt && make typecheck && make lint
+PYTEST_XDIST_WORKERS=1 make test && make test-workflow-contracts
+make audit && make markdownlint && make nixie
+```
+
+Withhold publication on an unexpected diagnostic or any write to the competing
+file. Revert the repair as a unit if it breaks existing readers.
+
+#### Review example and fixture controls
+
+Run the two developers' guide examples in sequence with a temporary ledger, a
+private object directory and a mode-0600 file containing the bytes
+`canonical plan` named by their digest. The old expression raised `NameError`
+for `job`. The corrected example returned exactly the stored bytes. Moving the
+fixture path import to type-checking scope alone failed the behavioural
+scenario because the decorator evaluated the annotation. The final repair uses
+the runtime import to construct both WAL observation paths. All 12 observer and
+artefact cases passed. Keep the returns section on `_seed`. Replacing it with
+the requested one-line docstring failed the enforced Ruff 0.17.8 DOC201 check.
+
+Allow up to 130 net Python lines for the first-open repair, including explicit
+interleaving and file metadata assertions. Keep file policy local to the
+existing adapter and preserve all sidecar checks.
+
+Both unsafe and private winners reached the connection trap after the initial
+inspection on the old implementation. At exclusive creation both reported
+unavailable instead of busy. All 30 location and observer tests passed after
+the repair, including unrelated I/O failure. Reintroducing the second existence
+check in an isolated export reached the trap twice. Restoring the inspection
+result passed all 30 cases. CodeScene reports overall complexity in the
+seven-function module despite mean complexity falling from 6.17 to 5.86.
+Combining validation and creation in one function raised its complexity to 11.
+
+### Separate Linux mount classification
+
+Commit `668d566` passed the nine gates with 916 tests and five snapshots. Both
+hosted checks passed. CodeScene still reported overall complexity at 9.38. Move
+only the Linux file descriptor and mount table classification to
+`ledger_mount.is_local`. Retain the same call sites and policy for readers,
+writers and immutable objects. Both modules now score 10.00. Repeat the
+location tests and nine gates. If classification changes, restore the in-module
+function before proceeding.

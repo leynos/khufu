@@ -895,3 +895,71 @@ The integration published as `325abd4` passed all nine local gates with 1,011
 tests and seven snapshots. Both hosted workflows and CodeScene passed. The
 installed result for the earlier wheel does not cover this merge. Repeat the
 installed submission suite and both consumer probes after #74 lands.
+
+### Integrate the reviewed first-open behaviour
+
+Repeat the nine gates and contention cases on #74 at `9563e3a` with the
+generated histories and the first-open correction in #71. Check both the busy
+diagnostic and the subsequent scoped submission. The initial merge tree is
+`3c40f563`. Keep the prior published branch intact on any failure and repeat
+installed qualification after landing.
+
+### Integrated candidate verification
+
+The following sequential commands each exited 0 on the candidate with index tree
+`1ae7e6f9323e1235904299683596cf58cb0dfd8e`. The test suite passed 1,021 cases
+and seven snapshots with one worker.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+PYTEST_XDIST_WORKERS=1 make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+Formatting affected only documentation. The published tree was
+`aa509aaadd53d77a4a9cedc58a26756931952816` at
+`71b4a3ae5e65d9d624095ef1409d986bf01437c5`. Both
+[CI](https://github.com/leynos/khufu/actions/runs/52565751357) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52565751484)
+passed on that commit. The audit excludes the unpublished project itself.
+Repeat qualification on the landed stack.
+
+### Integrate schema snapshot verification
+
+The merge of parent revision `6a8da8a` into `9dc0b26` produced `25f0c5a7`. The
+schema verifier matches the parent exactly. Exercise both migration
+interleavings, borrowed transactions and competing transitions alongside the
+scoped submission and retry tests. Repeat the nine gates above. Retain the
+previous branch on any regression and repeat qualification after landing.
+
+### Schema snapshot integration checks
+
+The following sequential commands each exited 0 on the candidate with index tree
+`199f268971930684b500b894c39886de7dfeb0e6`. The test suite passed 1,027 cases
+and seven snapshots with one worker.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+PYTEST_XDIST_WORKERS=1 make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+Formatting affected only documentation. The published tree was
+`f7d899ba2dba08d3ada45b374c005f481472af63` at
+`fbf1a877e6fa0fa726755b904b884b915dffcc50`. Both
+[CI](https://github.com/leynos/khufu/actions/runs/52579181444) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52579181394)
+passed on that commit. The audit excludes the unpublished project itself.
+Repeat qualification on the landed stack.
