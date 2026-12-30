@@ -1037,3 +1037,12 @@ review requested negative cases for malformed fences and a broken declaration.
 Retain existing host refusal checks. Run the new tests before and after marking
 the guide, then run all nine gates above. Revert the test and guide together if
 extraction fails. No runtime or release change is involved.
+
+The unmarked guide failed both the schema and behavioural cases. After adding
+the markers, 42 tests and one snapshot passed across the guide and existing
+planning selections. The loader checks structure for the other seven blocks.
+
+Lint required test assertions to live in a test module and explicit return and
+exception documentation. Keep both consumers and the shared loader in one test
+module. The lead revises the test allowance to 155 lines to cover those
+requirements without relaxing the malformed fence cases.

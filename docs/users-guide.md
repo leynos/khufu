@@ -95,6 +95,7 @@ field listed as consumer-forbidden in the design (§4.2).
 The following illustrative Corbusier contract shows the implemented schema
 version 1 and is reproduced from the design (§6.2):
 
+<!-- tested-example: corbusier-contract -->
 ```toml
 schema_version = 1
 application = "corbusier"
@@ -136,6 +137,7 @@ The installed Python package can inspect a checkout before the discovery
 commands are available. For example, run this from a repository containing the
 contract and the referenced files.
 
+<!-- tested-example: decode-contract -->
 ```python
 from pathlib import Path
 
@@ -185,6 +187,7 @@ For each ID in the migrations, fixtures or functional lists, supply one
 matching declaration. For example, Ghillie's report assertion uses the
 following shape when its database variable is declared in the environment.
 
+<!-- tested-example: ghillie-report -->
 ```toml
 [checks]
 functional = ["deterministic-report"]
@@ -248,6 +251,7 @@ The planned workflow is a check, a plan, and a run. `doctor` is read-only.
 prints its plan ID. `run create` submits that frozen plan as a durable job and
 can wait for its verdict.
 
+<!-- tested-example: validation-workflow -->
 ```bash
 # Read-only host prerequisite report
 khufu doctor
@@ -346,6 +350,7 @@ stderr chatter is suppressed in machine mode.
 Every machine-mode success shares a stable outer envelope. Values below are
 illustrative.
 
+<!-- tested-example: machine-success -->
 ```json
 {
   "schema_version": "1.0",
@@ -503,6 +508,7 @@ after evidence collection. CI may select retain-never. A pre-existing
 environment is retained unless a separate deletion operation authorizes its
 destruction.
 
+<!-- tested-example: environment-deletion -->
 ```bash
 khufu environment delete env_5c9a --dry-run --json
 khufu environment delete env_5c9a --force --allow-data-loss --wait --json
@@ -676,6 +682,7 @@ The generated Makefile supports optional local workflow validation using
 [`act`](https://github.com/nektos/act). When `act` is installed and Docker is
 available, pass `WITH_ACT=1` to the `test` target:
 
+<!-- tested-example: local-workflow -->
 ```bash
 make test WITH_ACT=1
 ```

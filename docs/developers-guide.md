@@ -592,3 +592,11 @@ service revalidates direct domain values and dependency order, then retains
 only consumed approvals in `PlannedChecks`. Never derive approvals from the
 input contract. Treat `HOST_TRUST_REQUIRED` as a policy refusal (exit 6).
 Planning has no execution port.
+
+## Reading published examples in tests
+
+Use `tests/test_guide_checks.py` for marked triple-backtick fences in the
+users' guide. Register each identifier and language in `LANGUAGES`. Loading
+checks the structure of all registered examples. The report scenario replaces
+the Ghillie fixture's checks table with the published declaration and runs the
+planner. Structural validation alone does not exercise the other examples.
