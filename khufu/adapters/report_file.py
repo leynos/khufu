@@ -2,7 +2,6 @@
 
 import os
 import secrets
-import stat
 from pathlib import Path
 
 from khufu.adapters import private_files
@@ -23,13 +22,18 @@ def publish(destination: str, payload: bytes) -> None:
     if not path.name or ".." in path.parts:
         raise UnsafeStorageError
     with private_files.directory(path.absolute().parent, create=False) as directory:
-        try:
-            info = os.stat(path.name, dir_fd=directory, follow_symlinks=False)
-        except FileNotFoundError:
-            pass
-        else:
-            private_files.check(info, 0o600)
-            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-                raise UnsafeStorageError
+        _check_destination(directory, path.name)
         name = f".report-{secrets.token_hex(16)}"
         private_files.replace(directory, payload, name, path.name)
+
+
+def _check_destination(directory: int, name: str) -> None:
+    """Permit a new file or replacement of a private regular file.
+
+    Shared file validation rejects unsafe entries such as hard links.
+    """
+    try:
+        info = os.stat(name, dir_fd=directory, follow_symlinks=False)
+    except FileNotFoundError:
+        return
+    private_files.check_file(info)

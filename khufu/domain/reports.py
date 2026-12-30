@@ -60,13 +60,13 @@ def _valid_run(run: Run) -> bool:
     ))
 
 
-def _project(plan: FrozenPlan, run: Run) -> dict[str, object]:
-    """Copy only approved fields from a matching plan.
+def _matching_source(plan: FrozenPlan, run: Run) -> dict:
+    """Bind the assessed outcomes to their authenticated plan.
 
     Returns
     -------
-    dict[str, object]
-        Public evidence without binding names or authorization references.
+    dict
+        Canonical source fields including the ordered check commitments.
 
     Raises
     ------
@@ -81,6 +81,18 @@ def _project(plan: FrozenPlan, run: Run) -> dict[str, object]:
     if expected != run.outcomes.keys() or not _valid_run(run):
         message = "Inconsistent report evidence"
         raise ValueError(message)
+    return source
+
+
+def _project(plan: FrozenPlan, run: Run) -> dict[str, object]:
+    """Copy only approved fields from a matching plan.
+
+    Returns
+    -------
+    dict[str, object]
+        Public evidence without binding names or authorization references.
+    """
+    source = _matching_source(plan, run)
     fields = ("application", "revision", "image", "chart", "overlays", "contract")
     return {
         **{name: source[name] for name in fields},

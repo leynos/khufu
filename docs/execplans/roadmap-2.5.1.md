@@ -163,3 +163,16 @@ isolated 31 tests and both XML parses passed again.
 Revision 7. Vulture missed module-qualified BDD decorators. Keep those
 decorators direct and qualify the property generator instead. This changes only
 test imports. The package source remains identical to the last wheel.
+
+Revision 8. Local gates on the published M1 commit passed 2,435 tests and 12
+snapshots. CodeScene flagged two complex methods. Separate validation of the
+plan from field projection and validation of the destination from publication.
+Tree `16d50284844674882ce98034d7e8c6069da2a308` produced wheel SHA-256
+`87c744b0ffcf06f97ff6f1ea658ae191b6b32555de8e4240f22dac917ec2cb55`. The
+isolated 31 tests and both XML parses passed again. M2 remains open.
+
+Revision 9. The complexity repair exposed duplicated file checks. Factor the
+regular-file and link-count policy into private_files.check_file. Nose now
+passes. Tree `4e380ee725e29cf508a4effb5968ff6a96c48ca5` produced wheel SHA-256
+`f469c58eb79c64c84aea022fdf3dd3124e1a2598ba2085b0900d5e2016bf353e`. The same
+isolated 31 cases and both XML parses passed again.
