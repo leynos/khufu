@@ -106,6 +106,11 @@ class Creation:
         -------
         str
             For example, linux/amd64.
+
+        Raises (from _pins)
+        -------------------
+        ValueError
+            When the packaged platform bytes fail digest verification.
         """
         return _pins()["platform"]
 
@@ -119,7 +124,8 @@ class Creation:
             For example, registry:5000/node@sha256:… retains its port.
         """
         tagged, _, digest = self.node.partition("@")
-        return f"{tagged.rsplit(':', 1)[0]}@{digest}"
+        path, slash, image = tagged.rpartition("/")
+        return f"{path}{slash}{image.partition(':')[0]}@{digest}"
 
     @property
     def encoding(self) -> bytes:

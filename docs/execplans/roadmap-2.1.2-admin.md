@@ -130,3 +130,25 @@ All nine gates listed above exited 0 on index tree
 `aa5d85e2d1d12cc47d4e0a63884e42632711c77b`. The suite passed 2,845 cases and 11
 snapshots with one worker. The audit excludes the unpublished package. Repeat
 qualification after integrating the parent inspection refactor.
+
+### Integrate the shared inspection transport
+
+Merge `4129003` into `442df3b`. Keep the fixed admin query in the same command
+factory as the node, image, route and CA observations. Assert all five fresh
+worker lookups and all five executable checks with the exact account and search
+path. The first integration lost the typed cause for stderr and nonzero status.
+Both assertions failed before preserving the bounded category. All 13 admin
+cases then passed.
+
+On Python tree `a73bb549c756e279b056741b30760314e1832cf3`, three isolated
+mutations omitted the final executable check, substituted an unrelated admin
+context or dropped the refusal cause. Each failed the command test. Restoring
+the implementation passed 236 cases with the following selection.
+
+```sh
+python -m pytest -q tests/test_node*.py tests/test_bootstrap.py \
+  tests/test_client_document.py tests/test_private_kubeconfig.py
+```
+
+Scoped Ruff, ty, Pylint, DF12, Nose and CodeScene checks passed. The controlled
+command responses do not establish live authentication.

@@ -55,20 +55,27 @@ def test_query(tmp_path: Path, name: str, diagnostic: str, status: int) -> None:
             os.environ, {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"}, clear=True
         ),
         mock.patch.object(inspect, "identities", return_value=()) as tools,
-        mock.patch.object(inspect, "current_worker", return_value=node._worker()),
+        mock.patch.object(
+            inspect, "current_worker", return_value=node._worker()
+        ) as workers,
         CmdMox() as mox,
     ):
         podman = mox.mock("podman")
         podman.times(5).runs(lambda _: next(replies))
         mox.replay()
         if diagnostic or status:
-            with pytest.raises(bootstrap.TargetMismatchError):
+            with pytest.raises(bootstrap.TargetMismatchError) as caught:
                 _observe(selected, name)
+            expected_reason = "status" if status else "stderr"
+            assert str(caught.value.__cause__) == expected_reason, "Wrong refusal"
         else:
             assert _observe(selected, name) == bootstrap.Administrator(
                 node._CONTAINER, bootstrap.Marker(ca._DIGEST, _UID)
             ), "Incorrect administrator"
-    assert tools.call_count == 5, "Worker recheck skipped"
+    worker = node._worker()
+    expected_check = mock.call(worker.account.uid, worker.search_path)
+    assert workers.call_args_list == [mock.call()] * 5, "Worker recheck skipped"
+    assert tools.call_args_list == [expected_check] * 5, "Wrong tool selection"
     calls = [tuple(event.args) for event in podman.invocations]
     assert [args[1] for args in calls] == [
         "container",

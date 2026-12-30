@@ -143,3 +143,35 @@ separately from serial verification. No limits changed.
 The explicit `make test PYTEST_XDIST_WORKERS=1` replay passed 2,832 cases and
 11 snapshots on the unchanged tree. The other eight gates passed. Reconcile the
 route parent after the pending inspection refactor.
+
+### Integrate the shared route transport
+
+Merge `7f2513d` into `30cf490`. The public CA read now uses the same command
+factory, per-command worker and executable checks, bounded sinks and deadline
+as the three preceding inspections. The first integration lost the typed stderr
+refusal at the final read. The new assertion failed on that missing cause, then
+passed after preserving the bounded category.
+
+On Python tree `33d50d8ce37d19fc5460a150131d66f9983a65c5`, all 75 CA and route
+tests passed. In a separate export, omitting the final executable check,
+accepting a changed valid CA and discarding the refusal cause each failed a
+distinct assertion. Restoring the source passed 223 cases.
+
+```sh
+python -m pytest -q tests/test_node*.py tests/test_bootstrap.py \
+  tests/test_client_document.py tests/test_private_kubeconfig.py
+```
+
+Scoped Ruff, ty, Pylint, DF12, Nose and CodeScene checks passed. These
+controlled checks do not establish live cluster authentication.
+
+### Integrated verification
+
+All nine sequential gates passed on `c6f567dc` with 2,867 tests and 11
+snapshots using one worker. On Python tree `33d50d8c` the installed CPython
+3.14.7 wheel SHA-256 was
+`b841944aed271ad7401772c5754cbb6705dc5c2694c5a0e320c0a6c0ee9a5d8b`. All 129
+package files matched. The installed suite passed 27 CA, 48 route and 201
+regression cases without skips. Three public certificate fixtures and import
+origins were verified. No cluster was contacted. The receipt SHA-256 was
+`82412f48e653fb536b0a492658675d3041f30640218328d8d49aa2b85cd36b2a`.
