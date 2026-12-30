@@ -1,4 +1,4 @@
-"""Construct read-only infrastructure probes for Khufu's command adapter.
+"""Construct targeted infrastructure commands for Khufu's command adapter.
 
 Callers choose operations, never arbitrary subcommands. The adapter retains
 the resulting cuprum commands. No process runs during construction.
@@ -38,6 +38,7 @@ _kubectl = cuprum.sh.make(_KUBECTL, catalogue=_CATALOGUE)
 _helm = cuprum.sh.make(_HELM, catalogue=_CATALOGUE)
 
 _NAMESPACE_LIMIT = 63
+_MAX_SERVICE_PORT = 65535
 _RELEASE_LIMIT = 53
 _LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?")
 _ABSOLUTE_PATH = re.compile(r"/[^\x00]*")
@@ -231,3 +232,40 @@ def stage_child(token: str) -> cuprum.SafeCmd:
         raise ValueError(msg)
     interpreter = cuprum.sh.make(_PYTHON, catalogue=_CATALOGUE)
     return interpreter("-I", "-m", "khufu.adapters._stage_child", token)
+
+
+def forward_service(
+    target: ClusterTarget, namespace: str, service: str, port: int
+) -> cuprum.SafeCmd:
+    """Let kubectl allocate the loopback port without a check-to-bind race.
+
+    Returns
+    -------
+    cuprum.SafeCmd
+        For example, port 80 produces the allocation argument :80.
+
+    Raises
+    ------
+    ValueError
+        Invalid namespace, service name or service port.
+    """
+    _check_query(target, namespace)
+    if _invalid_text(service, _LABEL, _NAMESPACE_LIMIT):
+        message = "Invalid service name"
+        raise ValueError(message)
+    if type(port) is not int or not 1 <= port <= _MAX_SERVICE_PORT:
+        message = "Invalid service port"
+        raise ValueError(message)
+    return _kubectl(
+        "port-forward",
+        "--address",
+        "127.0.0.1",
+        f"service/{service}",
+        f":{port}",
+        "--namespace",
+        namespace,
+        "--kubeconfig",
+        target.kubeconfig,
+        "--context",
+        target.context,
+    )

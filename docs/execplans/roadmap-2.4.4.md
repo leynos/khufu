@@ -1,6 +1,6 @@
 # Accept supervised loopback listeners only after startup (2.4.4)
 
-Status: Approved for draft implementation by the roadmap assignment.
+Status: M1 implemented, candidate gates pending. M2 awaits dispatch.
 
 ## Purpose
 
@@ -112,3 +112,9 @@ supervisor for lifecycle management.
 ## Outcomes & retrospective
 
 No live forwarding evidence yet.
+
+Revision 2026-12-30 12:59 UTC. M1 collection failed first on the missing
+adapter. All 60 focused cases passed under SlipCover. Reducing the ownership
+comparison to environment identity failed the foreign listener and recheck
+cases. Restored full equality. The socket allocation case uses the real kernel
+with controlled worker evidence. It does not exercise a live cluster.
