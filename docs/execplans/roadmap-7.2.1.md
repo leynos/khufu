@@ -36,7 +36,7 @@ the prerequisite revision before deciding.
 ## Progress
 
 - [x] 2026-12-30 12:03 UTC. Identify the design boundary.
-- [ ] M1. Publish the evidence and recommendation.
+- [x] M1. Prepare the evidence and recommendation.
 - [ ] M2. Reassess after the prerequisite and record the owner's decision.
 
 ## Milestones and recovery
@@ -79,7 +79,7 @@ Separate preparatory analysis from authority to graduate an extension.
 
 ## Outcomes & retrospective
 
-M1 pending. No runtime evidence claimed.
+M1 recommends continued deferral. No runtime evidence claimed.
 
 Revision 1 records the initial evaluation boundary.
 
@@ -99,3 +99,5 @@ observations to the decision. Inspect formatter changes and reject unrelated
 edits before staging.
 
 Revision 2 adds the expert review's comparison and rejection criteria.
+
+Revision 3 records the M1 recommendation on 2026-12-30 UTC. M2 remains open.
