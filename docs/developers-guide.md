@@ -577,6 +577,27 @@ namespace UID. Only matching results yield an `Identity` for the readiness
 transaction. Treat `TargetMismatchError` as a refusal and leave uncertain
 effects for reconciliation. The policy itself performs no probes or writes.
 
+### Local backend observations
+
+Use `await khufu.adapters.commands.node_backend.inspect_backend(request)` only
+within an admitted creation worker holding the environment lock. This internal
+observation has no active dispatcher. The worker must already run with the
+exact account environment. The adapter verifies the effective UID, account,
+environment, tool identities and active default local store on both sides of a
+single bounded `podman --remote=false info` query. The four fields must agree
+with rootless operation, both canonical private directories and the overlay
+driver. Ambiguity raises `TargetMismatchError`. Keep doctor passive.
+
+For both Episodic and Ghillie, compare the returned `bootstrap.Backend` with
+the recorded origin before each effect. Each digest hashes a compact ASCII JSON
+array of versioned purpose, UID, canonical path, device, inode and selection.
+Storage uses `khufu.podman.storage.v1` with `overlay`. Connection uses
+`khufu.podman.connection.v1` with `--remote=false`. A recreated runtime
+directory can change the connection across a logout or reboot. Reconcile a
+changed identity before cleanup. Directory timestamps are deliberately excluded
+because ordinary engine activity may change them. Matching samples cannot
+establish continuous ownership or authorize a mutation on their own.
+
 ### Application diagnostics
 
 Construct `khufu.adapters.diagnostics.Diagnostics()` at the composition
