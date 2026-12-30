@@ -1,6 +1,6 @@
 # Guard the release candidate before qualification (5.4.1)
 
-Status: Approved for implementation under the roadmap assignment.
+Status: In progress. Local workflow examples pass.
 
 Branch: `roadmap-5.4.1-release-guard`.
 
@@ -103,7 +103,7 @@ Feature: Prepare a reviewed wheel
 ## Progress
 
 - [x] 2026-12-30 12:25 UTC. Review the existing workflow and ADR.
-- [ ] M1. Validate the guard and draft asset transfer.
+- [x] 2026-12-30 12:30 UTC. M1. Validate the guard and draft asset transfer.
 - [ ] Full release qualification remains dependent on estate adoption.
 
 ## Surprises and discoveries
@@ -121,4 +121,10 @@ in M1. Do not enable a publishing environment or add a new public command.
 
 ## Outcomes and retrospective
 
-M1 verification is pending. No consolidation or consumer migration is claimed.
+Repository gates are pending. No consolidation or consumer migration is claimed.
+
+Revision note. Fourteen tests failed on the missing guard and excessive build
+permissions. All fourteen then passed with the real Python and Bash step
+bodies. Removing `--draft` in a private copy failed both valid-wheel cases. The
+recording client returned 7 on the forced upload failure. No tag or release was
+created. Keep the final acceptance milestone open.

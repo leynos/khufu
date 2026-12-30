@@ -178,10 +178,16 @@ actions under `.github/`.
 - `.github/workflows/act-validation.yml` runs rendered workflow validation in a
   separate workflow. It installs `act`, checks Docker availability, and runs
   `make test WITH_ACT=1` outside the coverage path.
-- `.github/workflows/release.yml` publishes wheels when a `v*.*.*` tag is
-  pushed. It builds a pure Python wheel, creates a GitHub release with
-  generated release notes, downloads wheel artefacts, and uploads them to the
-  tag release.
+- `.github/workflows/release.yml` prepares a draft GitHub Release. A tag
+  such as `v1.2.3` or `v1.2.3rc1` must match `project.version` exactly after
+  removing the initial `v`. The read-only build uploads a pure Python wheel.
+  Only the draft job has write access. It refuses missing, extra or wrongly
+  named assets. A failed transfer can leave a partial draft. Inspect its tag,
+  commit and attached files before retrying. Keep it unpublished and resolve
+  any existing draft with the release maintainer. Never overwrite an asset.
+  Before the first tag, confirm the publisher, tag protection and immutable
+  release settings in [ADR 0001](adrs/adr-0001-implementation-home.md). The
+  workflow stops before lock attachment, qualification and publication.
 - `.github/workflows/build-wheels.yml` is a reusable workflow for extension
   builds. It accepts a Python version and builds wheels across Linux, Windows,
   and macOS architectures via `.github/actions/build-wheels`.
