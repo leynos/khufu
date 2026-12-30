@@ -191,8 +191,7 @@ def _check_marker(request: Creation, node: Observation) -> None:
     _require(condition=client.endpoint == f"https://127.0.0.1:{node.port}")
     _require(condition=node.admin.container == node.container)
     _require(condition=_digest(node.node_ca) and client.marker.ca == node.node_ca)
-    _require(condition=node.admin.marker == client.marker)
-    require_marker_uid(client.marker.uid)
+    require_markers(node.admin, client)
 
 
 def _identity(
@@ -278,3 +277,12 @@ def require_marker_uid(uid: str) -> None:
     ):
         msg = "Invalid namespace marker"
         raise TargetMismatchError(msg)
+
+
+def require_markers(admin: Administrator, client: Client) -> None:
+    """Require one canonical namespace UID and CA across independent reads.
+
+    For example, a recreated namespace invalidates the prior observation.
+    """
+    _require(condition=admin.marker == client.marker)
+    require_marker_uid(client.marker.uid)

@@ -10,7 +10,12 @@ import re
 import typing as typ
 
 from khufu.adapters import client_document, private_kubeconfig, trust_anchor
-from khufu.adapters.commands import _podman, node_projection, node_transport
+from khufu.adapters.commands import (
+    _namespace_args,
+    _podman,
+    node_projection,
+    node_transport,
+)
 from khufu.adapters.commands.creation import current_worker
 from khufu.adapters.commands.creation_host import check_worker
 from khufu.adapters.commands.creation_window import ByteSink
@@ -25,6 +30,7 @@ if typ.TYPE_CHECKING:
     import cuprum
 
     from khufu.adapters.commands import ClusterTarget
+
 
 _LIMIT = 16384
 _CONTAINER = "{{.Id}} {{.Image}} {{.ImageDigest}}"
@@ -52,31 +58,6 @@ class NodeFacts:
     repository_pin: str
 
 
-def _admin_arguments(request: Creation, identifier: str) -> tuple[str, ...]:
-    """Bind the namespace query to the creation request and attributed node.
-
-    Returns
-    -------
-    tuple[str, ...]
-        For example, an episodic request selects kubernetes-admin@episodic.
-    """
-    return (
-        "exec",
-        identifier,
-        "kubectl",
-        "get",
-        "namespace",
-        "kube-system",
-        "--kubeconfig",
-        "/etc/kubernetes/admin.conf",
-        "--context",
-        f"kubernetes-admin@{request.environment_id}",
-        "--request-timeout=3s",
-        "--output",
-        "jsonpath={.metadata.uid}",
-    )
-
-
 def _arguments(kind: str | Creation, identifier: str) -> tuple[str, ...]:
     """Project a closed set of worker observations.
 
@@ -86,7 +67,13 @@ def _arguments(kind: str | Creation, identifier: str) -> tuple[str, ...]:
         For example, the admin context comes from the creation request.
     """
     if isinstance(kind, Creation):
-        return _admin_arguments(kind, identifier)
+        query = _namespace_args(
+            "/etc/kubernetes/admin.conf",
+            f"kubernetes-admin@{kind.environment_id}",
+            "kube-system",
+            uid_only=True,
+        )
+        return ("exec", identifier, "kubectl", *query)
     if kind == "ca":
         return ("exec", identifier, "cat", "/etc/kubernetes/pki/ca.crt")
     resource, template = _PROJECTIONS[kind]
@@ -94,6 +81,21 @@ def _arguments(kind: str | Creation, identifier: str) -> tuple[str, ...]:
 
 
 async def _read(uid: int, platform: str, kind: str | Creation, identifier: str) -> str:
+    """Read a node projection.
+
+    Returns
+    -------
+    str
+        For example, the recorded container ID from local Podman.
+    """
+    return await _capture(
+        uid, platform, lambda: _podman("--remote=false", *_arguments(kind, identifier))
+    )
+
+
+async def _capture(
+    uid: int, platform: str, command: cabc.Callable[[], cuprum.SafeCmd]
+) -> str:
     """Read one bounded projection in the verified local worker.
 
     Returns
@@ -120,7 +122,7 @@ async def _read(uid: int, platform: str, kind: str | Creation, identifier: str) 
         if uid != worker.account.uid or platform != worker.platform:
             raise node_transport.RefusalError("worker")
         identities(uid, worker.search_path)
-        return _podman("--remote=false", *_arguments(kind, identifier))
+        return command()
 
     return await node_transport.read(prepare, ByteSink, asyncio.timeout(5), _LIMIT)
 
@@ -299,10 +301,6 @@ async def inspect_ca(
     -------
     str | Failure
         A shared DER digest or a selector failure before the first command.
-
-    Raises
-    ------
-    bootstrap.TargetMismatchError
         For example, a replacement anchor invalidates a matching route.
     """
     selected = private_kubeconfig.select_anchor(
@@ -310,6 +308,24 @@ async def inspect_ca(
     )
     if isinstance(selected, Failure):
         return selected
+    return await _verified_ca(request, origin, selected)
+
+
+async def _verified_ca(
+    request: Creation, origin: bootstrap.Origin, selected: client_document.Selection
+) -> str:
+    """Compare the private selection with the public node certificate.
+
+    Returns
+    -------
+    str
+        The matching certificate fingerprint.
+
+    Raises
+    ------
+    bootstrap.TargetMismatchError
+        For example, the node presented a different certificate.
+    """
     facts = await _verified_route(request, origin, selected.endpoint)
     try:
         observed = await _read(
@@ -338,15 +354,29 @@ async def inspect_admin(
     -------
     bootstrap.Administrator | Failure
         The node's public CA and observed UID, or a selection refusal.
-
-    Raises
-    ------
-    bootstrap.TargetMismatchError
         For example, two concatenated UIDs cannot identify a namespace.
     """
     digest = await inspect_ca(request, origin, target, inherited)
     if isinstance(digest, Failure):
         return digest
+    return await _admin(request, origin, digest)
+
+
+async def _admin(
+    request: Creation, origin: bootstrap.Origin, digest: str
+) -> bootstrap.Administrator:
+    """Read the namespace through the attributed node's kubeadm client.
+
+    Returns
+    -------
+    bootstrap.Administrator
+        The observed namespace UID paired with the checked node CA.
+
+    Raises
+    ------
+    bootstrap.TargetMismatchError
+        For example, kubectl returned an empty UID.
+    """
     container = origin.created_container
     try:
         uid = await _read(origin.backend.uid, request.platform, request, container)

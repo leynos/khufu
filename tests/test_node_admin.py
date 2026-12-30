@@ -37,6 +37,14 @@ def _observe(
     )
 
 
+def assert_worker_checks(workers: mock.Mock, tools: mock.Mock, count: int) -> None:
+    """Require fresh worker and executable validation for each observation."""
+    worker = node._worker()
+    expected = mock.call(worker.account.uid, worker.search_path)
+    assert workers.call_args_list == [mock.call()] * count, "Worker recheck skipped"
+    assert tools.call_args_list == [expected] * count, "Wrong tool selection"
+
+
 @pytest.mark.parametrize(
     ("name", "diagnostic", "status"),
     [
@@ -72,10 +80,7 @@ def test_query(tmp_path: Path, name: str, diagnostic: str, status: int) -> None:
             assert _observe(selected, name) == bootstrap.Administrator(
                 node._CONTAINER, bootstrap.Marker(ca._DIGEST, _UID)
             ), "Incorrect administrator"
-    worker = node._worker()
-    expected_check = mock.call(worker.account.uid, worker.search_path)
-    assert workers.call_args_list == [mock.call()] * 5, "Worker recheck skipped"
-    assert tools.call_args_list == [expected_check] * 5, "Wrong tool selection"
+    assert_worker_checks(workers, tools, 5)
     calls = [tuple(event.args) for event in podman.invocations]
     assert [args[1] for args in calls] == [
         "container",

@@ -116,7 +116,7 @@ def _check(info: os.stat_result) -> None:
 
 
 def _verify[T](
-    directory: int, decode: cabc.Callable[[bytes], T] | None = None
+    directory: int, decode: cabc.Callable[[bytes, os.stat_result], T] | None = None
 ) -> T | None:
     """Pin the regular file before reading any client input.
 
@@ -131,7 +131,7 @@ def _verify[T](
         _check(info)
         if decode is not None:
             with Path(f"/proc/self/fd/{fd}").open("rb") as stream:
-                return decode(stream.read(client_document.MAX_BYTES + 1))
+                return decode(stream.read(client_document.MAX_BYTES + 1), info)
         return None
     finally:
         os.close(fd)
@@ -262,7 +262,12 @@ def select_endpoint(
     str | Failure
         For example, a conflicting context returns UNSAFE_TARGET.
     """
-    return _select(target, inherited, context, client_document.validate)
+    return _select(
+        target,
+        inherited,
+        context,
+        lambda payload, name, _: client_document.validate(payload, name),
+    )
 
 
 def select_anchor(
@@ -278,14 +283,15 @@ def select_anchor(
     client_document.Selection | Failure
         For example, a leaf certificate causes a policy refusal.
     """
-    return _select(target, inherited, context, client_document.select_anchor)
+    stamp = select_stamp(target, inherited, context=context)
+    return stamp if isinstance(stamp, Failure) else stamp.anchor
 
 
 def _select[T](
     target: ClusterTarget,
     inherited: cabc.Mapping[str, str],
     context: str | None,
-    decode: cabc.Callable[[bytes, str], T],
+    decode: cabc.Callable[[bytes, str, os.stat_result], T],
 ) -> T | Failure:
     """Apply the shared selector policy to one internal decoder.
 
@@ -304,7 +310,7 @@ def _select[T](
     try:
         with _parent(target, create=False) as directory:
             selected = _verify(
-                directory, lambda payload: decode(payload, target.context)
+                directory, lambda payload, info: decode(payload, target.context, info)
             )
     except ValueError, FileNotFoundError, NotADirectoryError, PermissionError:
         return _REFUSED
@@ -328,3 +334,52 @@ def selectors(target: ClusterTarget) -> dict[str, str]:
         For example, selectors(target)["KUBECONFIG"] is the recorded path.
     """
     return {"KUBECONFIG": target.kubeconfig, "HELM_KUBECONTEXT": target.context}
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class _Stamp:
+    """Compare only public fields and file identity across command boundaries."""
+
+    anchor: client_document.Selection
+    context: str
+    device: int
+    inode: int
+    size: int
+    modified: int
+    changed: int
+
+
+def select_stamp(
+    target: ClusterTarget,
+    inherited: cabc.Mapping[str, str],
+    *,
+    context: str,
+) -> _Stamp | Failure:
+    """Stamp the same descriptor used for private selection.
+
+    Returns
+    -------
+    _Stamp | Failure
+        For example, an identical replacement has a different inode.
+    """
+
+    def decode(payload: bytes, name: str, info: os.stat_result) -> _Stamp:
+        """Discard the bytes once public fields are known.
+
+        Returns
+        -------
+        _Stamp
+            Metadata captured before reading.
+        """
+        anchor = client_document.select_anchor(payload, name)
+        return _Stamp(
+            anchor,
+            name,
+            info.st_dev,
+            info.st_ino,
+            info.st_size,
+            info.st_mtime_ns,
+            info.st_ctime_ns,
+        )
+
+    return _select(target, inherited, context, decode)
