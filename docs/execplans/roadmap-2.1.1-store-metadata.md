@@ -87,7 +87,8 @@ state changes.
 ## Progress
 
 - [x] 2026-12-30 12:40 UTC. Reconcile failure and review the comparison.
-- [ ] Establish red, repair, verify and reconcile the dependent branches.
+- [x] Reproduced the first-read failure and repaired the comparison.
+- [ ] Verify full gates and reconcile the dependent branches.
 
 ## Surprises and discoveries
 
@@ -102,4 +103,5 @@ part of M1.
 
 ## Outcomes and retrospective
 
-Pending focused and full checks. No application deployment is involved.
+The focused run failed two cases before the repair. All 20 passed afterwards.
+Full gates remain separate. No application deployment is involved.
