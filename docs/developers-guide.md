@@ -2053,3 +2053,26 @@ raises `TargetMismatchError`. Success returns `(endpoint, facts)` for the same
 observation. Keep these `NodeFacts` inside the adapter. Reuse `_verified_route`
 when the caller already selected the endpoint from a verified descriptor. The
 route still needs independent authentication and a fresh check before dispatch.
+
+### Comparing public trust anchors
+
+Call `node_inspection.inspect_ca(request, origin, target, inherited)` with the
+same arguments as the route observation. Await a new call for each observation.
+`private_kubeconfig.select_anchor` applies the normal selector policy and
+decodes the endpoint and public CA from one pinned descriptor. The immutable
+selection retains only the URL and fingerprint. Invalid client material returns
+a selection failure before Podman runs. Route-only callers can still select a
+structurally valid document without establishing trust.
+
+After fresh node, image and route comparison, the worker reads only
+`/etc/kubernetes/pki/ca.crt` via the full attributed container ID. This
+requires trusted node provenance and filesystem contents because the command
+follows links. Both sources use `trust_anchor.fingerprint`. It accepts a single
+canonical PEM certificate within 16 KiB, checks the outer DER sequence length
+and requires one certificate classified as a CA by an initially empty OpenSSL
+store. A match returns lowercase SHA-256 over DER. Uncertain node evidence
+raises `TargetMismatchError`.
+
+Agreement says nothing about validity dates, signatures, key possession or the
+server behind the route. Authenticate the namespace independently and recheck
+identity before dispatch. Never persist certificate bytes as evidence.

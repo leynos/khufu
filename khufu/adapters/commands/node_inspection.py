@@ -9,7 +9,7 @@ import json
 import re
 import typing as typ
 
-from khufu.adapters import client_document, private_kubeconfig
+from khufu.adapters import client_document, private_kubeconfig, trust_anchor
 from khufu.adapters.commands import _podman, node_projection, node_transport
 from khufu.adapters.commands.creation import current_worker
 from khufu.adapters.commands.creation_host import check_worker
@@ -52,6 +52,20 @@ class NodeFacts:
     repository_pin: str
 
 
+def _arguments(kind: str, identifier: str) -> tuple[str, ...]:
+    """Project a closed set of worker observations.
+
+    Returns
+    -------
+    tuple[str,...]
+        For example, only the public CA path is readable via exec.
+    """
+    if kind == "ca":
+        return ("exec", identifier, "cat", "/etc/kubernetes/pki/ca.crt")
+    resource, template = _PROJECTIONS[kind]
+    return (resource, "inspect", "--format", template, identifier)
+
+
 async def _read(uid: int, platform: str, kind: str, identifier: str) -> str:
     """Read one bounded projection in the verified local worker.
 
@@ -79,10 +93,7 @@ async def _read(uid: int, platform: str, kind: str, identifier: str) -> str:
         if uid != worker.account.uid or platform != worker.platform:
             raise node_transport.RefusalError("worker")
         identities(uid, worker.search_path)
-        resource, template = _PROJECTIONS[kind]
-        return _podman(
-            "--remote=false", resource, "inspect", "--format", template, identifier
-        )
+        return _podman("--remote=false", *_arguments(kind, identifier))
 
     return await node_transport.read(prepare, ByteSink, asyncio.timeout(5), _LIMIT)
 
@@ -246,4 +257,43 @@ async def _verified_route(
     except OSError, ValueError, RecursionError:
         pass
     msg = "Cannot establish node route"
+    raise bootstrap.TargetMismatchError(msg)
+
+
+async def inspect_ca(
+    request: Creation,
+    origin: bootstrap.Origin,
+    target: ClusterTarget,
+    inherited: cabc.Mapping[str, str],
+) -> str | Failure:
+    """Compare the public anchor from the selected client and attributed node.
+
+    Returns
+    -------
+    str | Failure
+        A shared DER digest or a selector failure before the first command.
+
+    Raises
+    ------
+    bootstrap.TargetMismatchError
+        For example, a replacement anchor invalidates a matching route.
+    """
+    selected = private_kubeconfig.select_anchor(
+        target, inherited, context=f"kind-{request.environment_id}"
+    )
+    if isinstance(selected, Failure):
+        return selected
+    facts = await _verified_route(request, origin, selected.endpoint)
+    try:
+        observed = await _read(
+            origin.backend.uid, facts.platform, "ca", facts.container_id
+        )
+        if trust_anchor.fingerprint(observed.encode("latin-1")) == selected.fingerprint:
+            return selected.fingerprint
+    except node_transport.RefusalError as error:
+        msg = "Cannot establish node trust anchor"
+        raise bootstrap.TargetMismatchError(msg) from error
+    except OSError, ValueError:
+        pass
+    msg = "Cannot establish node trust anchor"
     raise bootstrap.TargetMismatchError(msg)
