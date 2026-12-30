@@ -159,3 +159,12 @@ cases. A real pseudo-terminal displayed the empty state and restored the
 complete termios attributes after q and SIGINT with exits 0 and 130
 respectively. The first lint pass required diagnostic assertions and a
 non-trivial initial model state, so the first frame now indicates loading.
+
+### Coverage revision
+
+Hosted run 52749850254 recorded 96.92% against a 97.99% baseline with a
+one-point tolerance. Add a committed pending-to-failed check and a real console
+dispatch test with the terminal loop intercepted. Require the exact evidence
+digest and the observed failure result. Substituting an effect for the result
+in a private copy must fail that assertion. The focused module now passes eight
+cases. Keep the existing coverage threshold.

@@ -2,18 +2,20 @@
 
 import pathlib
 import sys
-import typing as typ
+from unittest import mock
 
 import espresso
+import pytest
 from pytest_bdd import given, scenario, then, when
 
 from khufu import console
-from khufu.domain.ledger import LedgerError
+from khufu.adapters.ledger import ledger
+from khufu.application.jobs import advance
+from khufu.application.ledger import append
+from khufu.domain import jobs
+from khufu.domain.ledger import Digest, LedgerError, Step
 from khufu.tui.inspector import Inspector
 from tests.submission_fixture import pending_job, snapshot
-
-if typ.TYPE_CHECKING:
-    import pytest
 
 
 @scenario("features/inspector.feature", "Detach")
@@ -124,3 +126,55 @@ def test_empty(tmp_path: pathlib.Path) -> None:
     observer.update(observer.refresh())
     assert "No jobs." in observer.view(), "Missing empty state"
     assert not target.exists(), "Created storage"
+
+
+def test_check_history(tmp_path: pathlib.Path) -> None:
+    """Distinguish a pending check from its recorded failure and evidence."""
+    root = tmp_path / "khufu"
+    job = pending_job(root)
+    step = Digest.of(b"report")
+    attempt = Digest.of(b"one")
+    evidence = Digest.of(b"bounded observation")
+    intent = jobs.Intent(
+        step,
+        attempt,
+        jobs.Effect.CHECK,
+        job.plan,
+        Digest.of(b"observer"),
+        jobs.Retry.NEVER,
+        jobs.Recovery.NO_REPLAY,
+    )
+    with ledger(root) as store:
+        append(store, Step(step, job.job))
+        advance(store, job.job, jobs.State.RUNNING)
+        advance(store, job.job, intent)
+        pending = console.observations(root)
+        assert pending[1] == "CHECK intent_recorded", "Misreported unfinished check"
+        advance(
+            store,
+            job.job,
+            jobs.Observation(step, attempt, jobs.Result.FAILURE, evidence),
+        )
+        advance(store, job.job, jobs.State.FAILED)
+    committed = console.observations(root)
+    assert committed[0].endswith(" failed"), "Lost failed job"
+    assert committed[1] == "CHECK outcome_recorded FAILURE", "Lost failed check"
+    assert committed[2].strip() == f"evidence {evidence.value.hex()}", "Wrong proof"
+
+
+@pytest.mark.parametrize(("interactive", "status"), [(True, 0), (False, 2)])
+def test_interactive_dispatch(
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    interactive: bool,
+    status: int,
+) -> None:
+    """Only an interactive input may start a Program from the console."""
+    monkeypatch.setattr(sys, "argv", ["khufu", "tui"])
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: interactive)
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    with mock.patch.object(espresso.Program, "run") as run:
+        assert console.main() == status, "Unexpected interactive exit"
+        assert run.call_count == int(interactive), "Wrong terminal ownership"
