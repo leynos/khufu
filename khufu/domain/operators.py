@@ -70,11 +70,12 @@ class Observation:
         if self.pin != expected:
             msg = "OPERATOR_DRIFT"
             raise ValueError(msg)
-        if not (self.established and self.controllers and self.webhook_endpoints):
-            msg = "OPERATOR_NOT_READY"
-            raise ValueError(msg)
-        if min(self.webhook_endpoints) < 1 or not all(
-            Controller.current(controller) for controller in self.controllers
-        ):
+        predicates = (
+            self.established,
+            min(self.webhook_endpoints, default=0) > 0,
+            bool(self.controllers),
+            all(Controller.current(controller) for controller in self.controllers),
+        )
+        if not all(predicates):
             msg = "OPERATOR_NOT_READY"
             raise ValueError(msg)
