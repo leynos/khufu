@@ -847,10 +847,12 @@ use `khufu.cli.submission.acknowledgement` to encode a receipt as `accepted` and
 separately to determine its outcome. A changed plan yields
 `IDEMPOTENCY_CONFLICT` (exit 5). A busy writer returns retryable `LEDGER_BUSY`.
 A uniqueness collision without a resolvable winner returns `LEDGER_INTEGRITY`.
-A missing job or plan, or a job from another environment, returns
-`LEDGER_BROKEN_REFERENCE`. Other transaction failures return `LEDGER_FAILURE`.
-All four storage refusals use exit 7. The service performs no manager probe or
-dispatch and has no public command in this increment.
+Without a mapping, an absent plan or one belonging to another environment
+returns `PLAN_NOT_FOUND`. If an existing mapping references a missing job or
+plan, or one from another environment, the result is `LEDGER_BROKEN_REFERENCE`.
+Other transaction failures return `LEDGER_FAILURE`. The four ledger refusals
+use exit 7. The service performs no manager probe or dispatch and has no public
+command in this increment.
 
 For `LEDGER_BROKEN_REFERENCE`, stop retries and preserve the ledger. Open
 `read_ledger(directory)` privately. Use `lookup` to follow the `Idempotency`
