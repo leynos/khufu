@@ -457,3 +457,19 @@ detaches and closes its own stderr handler. A successful enqueue cannot prove
 delivery. Ordinary diagnostic exceptions cannot replace command outcomes.
 Interrupts still reach the caller. Keep the adapter disabled when stderr forms
 part of a machine contract.
+
+## Scanning test evidence for synthetic credentials
+
+Use [the binary scanner](../tests/evidence_canaries.py) only in tests. Generate
+a fresh marker in memory with reserved URI characters. Within `private_report`,
+pass `scan` the marker and a mapping of `stdout`, `stderr`, `plan`, `ledger`,
+`logs` and `bundle` to sequences of open binary streams at offset zero. Supply
+an explicit stream even for silent standard error. Include sidecars and decoded
+archive members separately. The caller owns stream closure and must establish
+that each collector actually ran and that every required member was supplied.
+Do not retain raw captures.
+
+A clean scan returns `None`. A detected spelling returns only its surface.
+Missing captures and read failures invalidate the check. Treat an unreadable or
+uncollected surface as blocked. Do not infer redaction from an empty capture or
+from the scanner's self-tests.

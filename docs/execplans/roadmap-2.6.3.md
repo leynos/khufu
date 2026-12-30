@@ -94,7 +94,7 @@ Missing collectors block this stage.
 ## Progress
 
 - [x] 2026-12-30 12:26 UTC. Compared diagnostics and real-host prerequisites.
-- [ ] M1. Check streaming and diagnostic evidence.
+- [x] 2026-12-30 12:31 UTC. M1. Check streaming and diagnostic evidence.
 - [ ] M2. Qualify every installed collector.
 
 ## Surprises and discoveries
@@ -111,3 +111,11 @@ separate live prerequisite.
 ## Outcomes and retrospective
 
 No installed collector receipt yet. M2 remains outstanding.
+
+### Revision after the stream experiment
+
+The focused test failed on the missing helper, then passed all 14 cases.
+Removing the suffix from the search window failed all six surface cases.
+Restoring it passed all 14 again. Direct unredacted input failed the logs check
+for both consumer bindings. Only the diagnostic serializer exercised real
+application code. M2 still requires independent collector witnesses.
