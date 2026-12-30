@@ -143,3 +143,11 @@ on the missing module. With the implementation it passed 12 tests including
 Episodic and Ghillie fixture declarations. Weakening exact coverage to subset
 inclusion failed on the extra worker observation. Restored equality. These are
 source witnesses only. M2 still requires real dispatch.
+
+Revision 2026-12-30 12:38 UTC. Hosted run 52750341745 passed 2,408 tests but
+measured 96.95% coverage against a 96.99% floor. Targeted SlipCover identified
+twelve unexecuted multiline assertion diagnostic lines. Separate expected and
+observed values now support concise assertions. The expanded 17-case suite also
+distinguishes an independent optional check from one required by Episodic smoke
+for every outcome. No coverage exclusions or threshold changes. Hosted
+confirmation remains necessary.
