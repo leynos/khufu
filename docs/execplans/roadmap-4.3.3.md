@@ -83,7 +83,7 @@ and actual application outcomes separately.
 ## Progress
 
 - [x] 2026-12-30 12:41 UTC. Review legal dimensions and required evidence.
-- [ ] M1 matrix checks.
+- [x] 2026-12-30 12:48 UTC. M1 matrix checks.
 - [ ] M2 actual contract and live executions.
 
 ## Surprises and discoveries
@@ -98,3 +98,12 @@ selecting retain-never cannot silently exclude reused environments.
 ## Outcomes and retrospective
 
 No live matrix qualification yet.
+
+Revision after M1. The initial focused invocation failed on the missing matrix
+import. The greedy selector chose ten live cases from 64 requests. With
+constructed outcomes the verifier reports 54 live exclusions. Removing the pair
+check allowed an otherwise complete set without Ghillie ingress to pass.
+Restoring it rejected that case. The separate disposable smoke rule catches a
+missing three-factor combination even when all pairs are present. M2 must still
+supply real receipts with a candidate digest binding the environment, installed
+artefact, platform and consumer sources.

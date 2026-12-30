@@ -42,7 +42,7 @@ class Observed:
     routes: tuple[tuple[str, str], ...]
 
 
-def _require(condition: object) -> None:
+def require_evidence(condition: object) -> None:
     """Enforce a receipt invariant.
 
     Raises
@@ -51,28 +51,28 @@ def _require(condition: object) -> None:
         For example, an unobserved application blocks qualification.
     """
     if not condition:
-        msg = "Invalid coexistence inventory"
+        msg = "Invalid estate inventory or coverage"
         raise ValueError(msg)
 
 
 def _unique(values: list[str]) -> None:
     """Reject missing or shared identities, for example reused Secret UIDs."""
-    _require(all(value.strip() for value in values))
-    _require(len(values) == len(set(values)))
+    require_evidence(all(value.strip() for value in values))
+    require_evidence(len(values) == len(set(values)))
 
 
 def _selection(expected: tuple[Deployment, ...]) -> None:
     """Require both worktrees, for example even after a partial rollout."""
     scopes = {item.scope for item in expected}
-    _require(len(scopes) == _WORKTREE_COUNT)
-    _require(
+    require_evidence(len(scopes) == _WORKTREE_COUNT)
+    require_evidence(
         Counter((item.scope, item.app) for item in expected)
         == Counter(product(scopes, CONSUMERS))
     )
     for item in expected:
-        _require(re.fullmatch(r"[a-f0-9]{40}", item.revision))
-        _require(re.fullmatch(r"sha256:[a-f0-9]{64}", item.digest))
-        _require(re.fullmatch(r"[^\s@]+/[^\s@:]+:[\w.-]+", item.image))
+        require_evidence(re.fullmatch(r"[a-f0-9]{40}", item.revision))
+        require_evidence(re.fullmatch(r"sha256:[a-f0-9]{64}", item.digest))
+        require_evidence(re.fullmatch(r"[^\s@]+/[^\s@:]+:[\w.-]+", item.image))
     _unique([item.image for item in expected])
 
 
@@ -85,15 +85,15 @@ def verify(
     The collector owns observation authenticity and application operations.
     """
     _selection(expected)
-    _require(target.marker.strip())
-    _require(re.fullmatch(r"[a-f0-9]{64}", target.platform))
-    _require(Counter(row.deployment for row in rows) == Counter(expected))
+    require_evidence(target.marker.strip())
+    require_evidence(re.fullmatch(r"[a-f0-9]{64}", target.platform))
+    require_evidence(Counter(row.deployment for row in rows) == Counter(expected))
     for row in rows:
-        _require(row.target == target)
-        _require(row.secret_uids)
+        require_evidence(row.target == target)
+        require_evidence(row.secret_uids)
         deployment = row.deployment
         (host,) = hosts(deployment.scope, (deployment.app,))
-        _require(row.routes == (("traefik", host),))
+        require_evidence(row.routes == (("traefik", host),))
     _unique([row.namespace for row in rows])
     _unique([row.release for row in rows])
     _unique([uid for row in rows for uid in row.secret_uids])
