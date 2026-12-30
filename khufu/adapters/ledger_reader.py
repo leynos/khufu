@@ -17,6 +17,7 @@ from khufu.adapters.ledger_schema import (
     restore_digest,
 )
 from khufu.domain import ledger as model
+from khufu.domain.submission import Mode
 from khufu.domain.supervision import valid_invocation
 
 if typ.TYPE_CHECKING:
@@ -179,6 +180,28 @@ class SQLiteReader(ImageQueries):
             return job_history.history(self._db, job)
         except sqlite3.Error:
             message = "ledger unavailable"
+            raise model.LedgerError(message) from None
+
+    def execution_mode(self, job: Digest) -> Mode | None:
+        """Read durable ownership, for example store.execution_mode(job).
+
+        Returns
+        -------
+        Mode | None
+            No inferred ownership for legacy jobs.
+
+        Raises
+        ------
+        LedgerError
+            For a damaged mode field.
+        """
+        rows = self._query(
+            "SELECT mode FROM execution_modes WHERE job=?", (bind_digest(job),)
+        )
+        try:
+            return Mode(rows[0][0]) if rows else None
+        except ValueError:
+            message = "invalid execution mode"
             raise model.LedgerError(message) from None
 
     def job_ids(

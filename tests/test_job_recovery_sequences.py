@@ -15,7 +15,7 @@ from khufu.application.jobs import advance, recover
 from khufu.application.lifecycle import resume
 from khufu.domain.jobs import Intent, Observation, Phase, Result, RetryRequest, State
 from khufu.domain.ledger import Digest, Job
-from tests.job_fixture import FIRST, JOB, enqueue, observed
+from tests.job_fixture import FIRST, JOB, enqueue_supervised, observed
 
 
 def _interrupt(path: Path, retries: int) -> tuple[Job, Intent, list[Observation]]:
@@ -27,7 +27,7 @@ def _interrupt(path: Path, retries: int) -> tuple[Job, Intent, list[Observation]
         The submitted job, pending intent and earlier definitive failures.
     """
     with ledger(path) as store:
-        enqueue(store)
+        enqueue_supervised(store)
         job = store.lookup(Job, JOB)
         assert job is not None, "Missing submitted job"
         advance(store, JOB, State.RUNNING)

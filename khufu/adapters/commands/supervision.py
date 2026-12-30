@@ -8,7 +8,7 @@ import typing as typ
 
 from khufu.adapters.commands import _systemctl, _systemd_run
 from khufu.adapters.commands.service_argv import session_address, unit_name, worker_argv
-from khufu.domain.submission import Manager
+from khufu.domain.submission import Manager, Session, Status
 from khufu.domain.supervision import (
     Accepted,
     Activity,
@@ -50,21 +50,99 @@ async def _run(command: cuprum.SafeCmd, seconds: int) -> cuprum.CommandResult | 
         return None
 
 
-def _local_session() -> bool:
-    """Check that the configured bus belongs to the expected local runtime.
+def _manager_status() -> Status:
+    """Verify the canonical user session with a bounded status read.
 
     Returns
     -------
-    bool
-        False for root, a foreign runtime or a remote bus override.
+    Status
+        A degraded but reachable manager still owns detached work.
+    """
+    result = asyncio.run(_run(_systemctl("--user", "is-system-running"), PROBE_SECONDS))
+    if result is None:
+        return Status.UNKNOWN
+    reply = (result.exit_code, (result.stdout or "").strip())
+    reachable = reply in {(0, "running"), (1, "degraded")}
+    return Status.REACHABLE if reachable else Status.UNKNOWN
+
+
+def _user_service_status(uid: int) -> Status:
+    """Corroborate local absence without starting the user's manager.
+
+    Returns
+    -------
+    Status
+        Only a loaded, cleanly inactive service with no job proves absence.
+    """
+    unit = f"user@{uid}.service"
+    command = _systemctl(
+        "--system",
+        "show",
+        unit,
+        "--property=Id,LoadState,ActiveState,SubState,MainPID,Job,Result",
+        "--all",
+    )
+    reply = asyncio.run(_run(command, PROBE_SECONDS))
+    if reply is None:
+        return Status.UNKNOWN
+    if reply.exit_code != 0 or reply.stderr:
+        return Status.UNKNOWN
+    output = reply.stdout or ""
+    expected = [
+        f"Id={unit}",
+        "LoadState=loaded",
+        "ActiveState=inactive",
+        "SubState=dead",
+        "MainPID=0",
+        "Job=",
+        "Result=success",
+    ]
+    if len(output) > _OUTPUT_LIMIT or sorted(output.splitlines()) != sorted(expected):
+        return Status.UNKNOWN
+    return Status.ABSENT
+
+
+def _missing_runtime(runtime: str, uid: int) -> Status:
+    """Distinguish a missing canonical directory from a hidden session.
+
+    Returns
+    -------
+    Status
+        Only a definite absence can qualify for foreground selection.
+    """
+    try:
+        os.lstat(runtime)
+    except FileNotFoundError:
+        return _user_service_status(uid)
+    except OSError:
+        return Status.UNKNOWN
+    return Status.UNKNOWN
+
+
+def _session_status(uid: int) -> Status:
+    """Check user and bus configuration before contacting the manager.
+
+    Returns
+    -------
+    Status
+        Unsafe for overrides and unknown for inconclusive local evidence.
     """
     runtime, bus = session_address()
-    return all((
-        os.getuid() != 0,
-        os.getenv("XDG_RUNTIME_DIR") == runtime,
-        os.getenv("DBUS_SESSION_BUS_ADDRESS", bus) == bus,
-        not os.getenv("SYSTEMD_BUS_ADDRESS"),
-    ))
+    configured = os.getenv("XDG_RUNTIME_DIR")
+    address = os.getenv("DBUS_SESSION_BUS_ADDRESS")
+    unsafe = (
+        not uid,
+        "SYSTEMD_BUS_ADDRESS" in os.environ,
+        configured not in {None, runtime},
+        address not in {None, bus},
+    )
+    if any(unsafe):
+        return Status.UNSAFE
+    if configured is None:
+        if address is not None or "DBUS_SYSTEM_BUS_ADDRESS" in os.environ:
+            return Status.UNKNOWN
+        return _missing_runtime(runtime, uid)
+    return _manager_status()
 
 
 @dc.dataclass(frozen=True, slots=True)
@@ -74,28 +152,31 @@ class UserServices:
     directory: Path
 
     @staticmethod
-    def probe(environment: Digest) -> Manager | None:
+    def probe(environment: Digest) -> Manager | Session | None:
         """Check reachability, for example host.probe(environment).
 
         Returns
         -------
-        Manager | None
-            A degraded manager is still usable.
+        Manager | Session | None
+            A reachable manager, confirmed absence for replay, or no proof.
         """
-        if not _local_session():
-            return None
-        result = asyncio.run(
-            _run(_systemctl("--user", "is-system-running"), PROBE_SECONDS)
-        )
-        if not result:
-            return None
-        state = (result.stdout or "").strip()
-        if (result.exit_code, state) in {
-            (0, "running"),
-            (1, "degraded"),
-        }:
-            return Manager(environment, os.getuid())
-        return None
+        session = UserServices.session(environment)
+        if session.status is Status.REACHABLE:
+            return Manager(environment, session.uid)
+        return session if session.status is Status.ABSENT else None
+
+    @staticmethod
+    def session(environment: Digest) -> Session:
+        """Observe local evidence, for example host.session(environment).
+
+        Returns
+        -------
+        Session
+            A missing runtime directory requires an independent service read.
+            Timeout, hidden configuration and access errors cannot prove absence.
+        """
+        uid = os.getuid()
+        return Session(environment, uid, _session_status(uid))
 
     def start(self, attempt: Attempt) -> Start | Accepted:
         """Dispatch once, for example host.start(attempt).

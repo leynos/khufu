@@ -5,6 +5,7 @@ refuse schema drift on reopen. Value codecs preserve the domain vocabulary.
 """
 
 import dataclasses as dc
+import itertools
 import typing as typ
 
 from khufu.domain import ledger as model
@@ -86,7 +87,12 @@ TABLES: dict[type[model.Record], _Table] = {
 }
 
 
-CURRENT_VERSION = 6
+CURRENT_VERSION = 7
+IMAGE_VERSION = 6
+MODES = (
+    "CREATE TABLE execution_modes (job BLOB NOT NULL PRIMARY KEY REFERENCES jobs,"
+    " mode INTEGER NOT NULL CHECK(mode IN (1,2))) STRICT"
+)
 CONTROL_VERSION = 5
 IMAGES = (
     "CREATE TABLE image_receipts (job BLOB NOT NULL REFERENCES jobs,"
@@ -137,7 +143,8 @@ def _expected_schema(version: int, extension: tuple[str, ...]) -> set[str]:
         WORKER_VERSION: (WORKERS,),
         EVENT_VERSION: (WORKER_EVENTS,),
         CONTROL_VERSION: CONTROLS,
-        CURRENT_VERSION: (IMAGES,),
+        IMAGE_VERSION: (IMAGES,),
+        CURRENT_VERSION: (MODES,),
     }
     for since, declarations in additions.items():
         if version >= since:
@@ -189,6 +196,7 @@ def _verify_snapshot(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
         WORKER_VERSION,
         EVENT_VERSION,
         CONTROL_VERSION,
+        IMAGE_VERSION,
         CURRENT_VERSION,
     }
     if version not in supported or actual != _expected_schema(version, extension):
@@ -279,3 +287,23 @@ INSTALL_CONTROLS = (
     *CONTROLS,
     "INSERT INTO controls(job,environment) SELECT job,environment FROM jobs",
 )
+
+
+def migrate(db: sqlite3.Connection, extension: tuple[str, ...]) -> None:
+    """Recheck version under the writer lock before additive migration."""
+    current = verify(db, extension)
+    if current == CURRENT_VERSION:
+        return
+    initial = () if current else (table.ddl() for table in TABLES.values())
+    for statement in itertools.chain(
+        initial,
+        () if current else (ARTEFACT_INDEX,),
+        extension if current < HISTORY_VERSION else (),
+        (WORKERS,) if current < WORKER_VERSION else (),
+        (WORKER_EVENTS,) if current < EVENT_VERSION else (),
+        INSTALL_CONTROLS if current < CONTROL_VERSION else (),
+        (IMAGES,) if current < IMAGE_VERSION else (),
+        (MODES,),
+    ):
+        db.execute(statement)
+    db.execute(f"PRAGMA user_version={CURRENT_VERSION}")

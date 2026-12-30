@@ -20,6 +20,7 @@ from khufu.domain import supervision as svc
 from khufu.domain.job_transitions import transition
 from khufu.domain.jobs import Phase, Run, State
 from khufu.domain.ledger import Digest, Idempotency, Job, Plan
+from khufu.domain.submission import Mode
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -136,6 +137,8 @@ def cancel(
         run = recover(store, job)
         if run.state not in {State.QUEUED, State.RUNNING}:
             return run.state
+        if not _managed(store, job):
+            return run.state
         owner = store.worker(job)
         store.request_cancel(job)
         if owner is None:
@@ -186,6 +189,9 @@ def resume(
         The current state or a reconciliation barrier. No effect is replayed.
     """
     job = expected.job
+    if not _managed(store, job):
+        _verify_resume(store, expected)
+        return recover(store, job).state
     owner = store.worker(job)
     gone = owner is None or observers.gone(owner)
     with store.transaction():
@@ -217,9 +223,21 @@ def _retained(worker: svc.Worker | None) -> bool:
 class Inspection(enum.Enum):
     """Describe service ownership independently of a terminal worker result."""
 
+    NOT_SUPERVISED = enum.auto()
     NO_ORPHAN = enum.auto()
     ORPHAN = enum.auto()
     UNKNOWN = enum.auto()
+
+
+def _managed(store: ControlStore, job: Digest) -> bool:
+    """Authorize systemd observations only for explicitly supervised jobs.
+
+    Returns
+    -------
+    bool
+        False for legacy records even if a worker receipt survives.
+    """
+    return store.execution_mode(job) is Mode.SUPERVISED
 
 
 def inspect_ownership(
@@ -234,6 +252,8 @@ def inspect_ownership(
     Inspection
         A missing unit shows no orphan even without a terminal receipt.
     """
+    if not _managed(store, job):
+        return Inspection.NOT_SUPERVISED
     owner = store.worker(job) or svc.Worker(svc.Attempt(job))
     seen = inspect(owner.attempt)
     if seen is None:
@@ -252,7 +272,7 @@ def prune(store: ControlStore, job: Digest) -> bool:
         True only if this request discarded completed history.
     """
     with store.transaction():
-        if store.control(job) == "pruned":
+        if not _managed(store, job) or store.control(job) == "pruned":
             return False
         run = recover(store, job)
         if run.state not in _TERMINAL or unresolved(run):

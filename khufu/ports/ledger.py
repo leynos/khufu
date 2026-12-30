@@ -22,7 +22,7 @@ if typ.TYPE_CHECKING:
         Record,
         Step,
     )
-    from khufu.domain.submission import Request
+    from khufu.domain.submission import Mode, Request
 
 
 class ObjectReader(typ.Protocol):
@@ -59,6 +59,16 @@ class LedgerWriter(typ.Protocol):
 
 class LedgerReader(typ.Protocol):
     """Observe committed identities independently of the writer."""
+
+    def execution_mode(self, job: Digest) -> Mode | None:
+        """Read ownership, for example store.execution_mode(job).
+
+        Returns
+        -------
+        Mode | None
+            Persisted mode or unresolved legacy ownership.
+        """
+        ...
 
     def lookup[T: Record](self, kind: type[T], *identity: Digest) -> T | None:
         """Read a record by its primary identity.
@@ -199,8 +209,10 @@ class Ledger(LedgerReader, LedgerWriter, ImageLedger, typ.Protocol):
         """
         ...
 
-    def reserve_submission(self, request: Request, identity: Digest) -> Job | None:
-        """Insert a job and its key under the caller's writer lock.
+    def reserve_submission(
+        self, request: Request, identity: Digest, mode: Mode
+    ) -> Job | None:
+        """Insert a job, mode and key under the caller's writer lock.
 
         Returns
         -------

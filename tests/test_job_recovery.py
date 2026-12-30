@@ -14,7 +14,7 @@ from khufu.application.supervision import claim
 from khufu.domain.jobs import Result, State
 from khufu.domain.ledger import Job
 from khufu.domain.supervision import Attempt, Observation, Worker
-from tests.job_fixture import FIRST, JOB, enqueue, observed
+from tests.job_fixture import FIRST, JOB, enqueue_supervised, observed
 from tests.service_fixture import ABSENT_SERVICE as _ABSENT
 from tests.service_fixture import active_service
 
@@ -37,7 +37,7 @@ def running(tmp_path: Path) -> Job:
         Durable identity for a worker with no finalizer.
     """
     with ledger(tmp_path) as store:
-        enqueue(store)
+        enqueue_supervised(store)
         attempt = Attempt(JOB)
         with store.transaction():
             store.save_worker(Worker(attempt, _ACTIVE.invocation))
@@ -53,7 +53,7 @@ def test_unconfirmed_start(tmp_path: Path, seen: Observation | None) -> None:
     stop = mock.Mock()
     inspect = mock.Mock(return_value=seen)
     with ledger(tmp_path) as store:
-        enqueue(store)
+        enqueue_supervised(store)
         intent = Worker(Attempt(JOB))
         with store.transaction():
             store.save_worker(intent)

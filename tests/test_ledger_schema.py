@@ -61,6 +61,14 @@ def test_schema(tmp_path: Path) -> None:
             db.execute("SELECT name,sql FROM sqlite_schema WHERE type='table'")
         )
         _check_history(db, tables.pop("job_history"))
+        assert tables.pop("execution_modes").endswith(" STRICT"), "Mode type drift"
+        expected_modes = [
+            ("job", "BLOB", 1, None, 1, 0),
+            ("mode", "INTEGER", 1, None, 0, 0),
+        ]
+        assert [
+            row[1:] for row in db.execute("PRAGMA table_xinfo(execution_modes)")
+        ] == expected_modes, "Mode declarations changed"
         assert tables.pop("image_receipts").endswith(" STRICT"), "Untyped image data"
         expected_images = {
             "job": "BLOB",
@@ -339,6 +347,7 @@ def test_control_migration(tmp_path: Path) -> None:
     with ledger(tmp_path) as store:
         enqueue(store)
     with contextlib.closing(sqlite3.connect(tmp_path / "ledger.db")) as db, db:
+        db.execute("DROP TABLE execution_modes")
         db.execute("DROP TABLE image_receipts")
         db.execute("DROP TABLE controls")
         db.execute("PRAGMA user_version=4")

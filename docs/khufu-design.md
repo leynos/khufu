@@ -1031,6 +1031,19 @@ foreground execution in the job and report, never claim detached durability,
 and mark the job interrupted when its process is lost. It never masquerades as
 detached execution.
 
+The execution mode belongs to the job and is committed with its scoped key.
+Only the session selection policy may choose the mode for fresh work. A replay
+retains the original choice. A missing mode on a legacy job remains unresolved.
+Cancellation and resume must verify supervised ownership before using a systemd
+service observation. Neither a worker receipt nor a missing unit can supply an
+absent mode. Confirmed session absence permits identity replay without dispatch
+or inspection. A manager probe that times out or uses an untrusted address
+cannot establish session absence. A missing runtime directory also requires an
+independent observation of the matching inactive user service from the local
+system manager. If this evidence is unavailable, the session remains
+unverified. Foreground selection remains internal until the shared worker can
+hold the environment lock and record cancellation and recovery.
+
 ### 11.4. Job state machine
 
 For screen readers: the following state diagram shows a job moving from queued
