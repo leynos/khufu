@@ -128,3 +128,9 @@ Revision 3, 2026-12-30. Hosted coverage on a22f320 fell to 96.94%. Added
 missing malformed input partitions. Three new cases exposed that an empty or
 wrongly typed resource budget could reach the manifest. The common reader now
 refuses that input before either projection.
+
+Revision 4, 2026-12-30. Hosted coverage on f3c6730 was 96.97%, just under the
+96.99% threshold. Focused SlipCover reported seven missed lines inside
+multiline assertion diagnostics despite successful comparisons. Named the
+expected resources and preserved each assertion and failure message. No
+threshold or measurement setting changed.

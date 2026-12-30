@@ -21,13 +21,10 @@ def test_render() -> None:
     spec = resource["spec"]
     assert (spec["nodes"], spec["replicas"]) == (1, 0), "wrong topology"
     assert spec["anonymousAuth"] is False, "anonymous access"
-    assert spec["servicePassword"] == {
-        "name": "corbusier-valkey-auth",
-        "key": "password",
-    }, "wrong credential"
-    assert spec["storage"] == {"resources": {"requests": {"storage": "1Gi"}}}, (
-        "cloud storage drift"
-    )
+    password = {"name": "corbusier-valkey-auth", "key": "password"}
+    storage = {"resources": {"requests": {"storage": "1Gi"}}}
+    assert spec["servicePassword"] == password, "wrong credential"
+    assert spec["storage"] == storage, "cloud storage drift"
 
 
 @pytest.mark.parametrize(

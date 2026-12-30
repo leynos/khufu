@@ -18,7 +18,7 @@ allowance without revision. The second renderer adds no fixture data.
 ## Conformance basis
 
 Use the terms of reference, ADR 0004 and design sections 7.1, 7.3 and 7.4 at
-`f3c67306c3abad3f13b31c9f97909a42653ead17`. M1 traces the 1.2.3 group and
+`50340557c11f022eabd44edfc47764831b2ab573`. M1 traces the 1.2.3 group and
 topology hazards to negative controls. M2 needs the 1.2.3 evidence and 3.1.2
 worker admission.
 
@@ -30,7 +30,7 @@ input carries Secret names only. Keep live qualification separate.
 
 ## Tolerances (exception triggers)
 
-Measure net lines by whole file using `git diff --cached --numstat f3c6730`.
+Measure net lines by whole file using `git diff --cached --numstat 5034055`.
 Exclude ExecPlans. Allow 400 code lines for renderer and behavioural tests,
 zero configuration changes and 90 documentation lines for usage and
 limitations. Escalate each excess or any changed lock schema separately.
@@ -122,3 +122,7 @@ exercise the shared boundary.
 Revision 4, 2026-12-30. Incorporated #109 at f3c6730 after malformed budget
 tests identified an acceptance gap. Recheck both renderers against the
 strengthened shared reader. The original plan checkpoint remains in history.
+
+Revision 5, 2026-12-30. Incorporated the CNPG coverage repair. Use named
+expected Secret and storage objects so multiline diagnostic text does not
+obscure exercised assertions in the Valkey suite either.

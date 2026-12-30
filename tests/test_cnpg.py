@@ -45,22 +45,18 @@ def check_pair(databases: dict[str, Database]) -> None:
     assert set(databases) == {"episodic", "ghillie"}, "missing application"
     for app, result in databases.items():
         resource = json.loads(result.resource)
-        assert resource["metadata"] == {"name": f"{app}-pg", "namespace": "local"}, (
-            "wrong target"
-        )
+        metadata = {"name": f"{app}-pg", "namespace": "local"}
+        assert resource["metadata"] == metadata, "wrong target"
         spec = resource["spec"]
-        assert spec["bootstrap"]["initdb"] == {
-            "database": "db_" + app,
-            "owner": "user_" + app,
-        }, "shared owner"
+        init = {"database": "db_" + app, "owner": "user_" + app}
+        assert spec["bootstrap"]["initdb"] == init, "shared owner"
         assert spec["instances"] == 1, "production replica count inherited"
         assert spec["enableSuperuserAccess"] is False, "privileged access requested"
         assert spec["storage"] == {"size": "1Gi"}, "provider-specific storage inherited"
         assert result.secret == f"{app}-pg-app", "not the application Secret"
         assert result.service == f"{app}-pg-rw.local.svc", "wrong managed service"
-        assert result.exclusions == ("HA", "failover", "backups", "restore"), (
-            "coverage overclaim"
-        )
+        excluded = ("HA", "failover", "backups", "restore")
+        assert result.exclusions == excluded, "coverage overclaim"
 
 
 @hyp.given(st.from_regex(r"[a-z][a-z0-9]{0,40}", fullmatch=True))
@@ -104,9 +100,8 @@ def test_locked_resources() -> None:
     original = json.loads(BUNDLE)["cnpg"]["resource"]["spec"]
     assert spec["resources"] == original["resources"], "changed resource budget"
     image = json.loads(candidate().encoding)["images"]["postgresql"]
-    assert spec["imageName"] == f"{image['image']}@sha256:{image['sha256']}", (
-        "image drift"
-    )
+    reference = f"{image['image']}@sha256:{image['sha256']}"
+    assert spec["imageName"] == reference, "image drift"
 
 
 @pytest.mark.parametrize("source", [b"{", b"[]", b"{}", b"null"])
