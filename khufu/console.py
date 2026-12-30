@@ -14,7 +14,7 @@ import sys
 import typing as typ
 from pathlib import Path
 
-from khufu import job_console, profile_host
+from khufu import feedback_host, job_console, profile_host
 from khufu.cli.context_page import context_page as _context
 from khufu.cli.protocol import invoke
 from khufu.domain import profiles as model
@@ -46,6 +46,24 @@ def _skill(locator: cabc.Callable[[], Path]) -> Success | Failure:
     return Success({"path": path}, summary=path)
 
 
+def _jobs(request: Request, env: cabc.Mapping[str, str]) -> Success | Failure | Page:
+    """Resolve the selected job profile before execution.
+
+    Returns
+    -------
+    Success | Failure | Page
+        A job response or a fixed profile refusal.
+    """
+    try:
+        return job_console.handle(request, lambda: profile_host.effective(request, env))
+    except model.InvalidProfileError, model.MissingProfileError, UnsafeStorageError:
+        return Failure(
+            Exit.INVALID_INPUT,
+            "INVALID_JOB_PROFILE",
+            "Cannot resolve job profile.",
+        )
+
+
 def dispatch(
     request: Request,
     *,
@@ -62,24 +80,13 @@ def dispatch(
         The operation outcome for the shared renderer.
     """
     match request.command.path:
+        case ("feedback", _):
+            return feedback_host.handle(request, env)
         case ("agent-context",):
             public = profile_host.inventory(env)
             return public if isinstance(public, Failure) else _context(request, public)
         case ("jobs", _):
-            try:
-                return job_console.handle(
-                    request, lambda: profile_host.effective(request, env)
-                )
-            except (
-                model.InvalidProfileError,
-                model.MissingProfileError,
-                UnsafeStorageError,
-            ):
-                return Failure(
-                    Exit.INVALID_INPUT,
-                    "INVALID_JOB_PROFILE",
-                    "Cannot resolve job profile.",
-                )
+            return _jobs(request, env)
         case ("profile", _):
             return profile_host.profiles(request, env)
         case ("skill-path",):

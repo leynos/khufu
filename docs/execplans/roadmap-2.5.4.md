@@ -1,6 +1,6 @@
 # Keep feedback local (2.5.4)
 
-Status: approved for implementation on the published report draft.
+Status: implemented on the report draft, repository gates pending.
 
 ## Conformance basis
 
@@ -36,8 +36,8 @@ before truncation, refuse oversize unparsed input and test canaries.
 ## Progress
 
 - [x] 2026-12-30 UTC. Identify common serialization and descriptor surface.
-- [ ] M1. Build the bounded service and exercise consumer evidence.
-- [ ] M2. Verify the installed command against durable run data.
+- [x] M1. Build the bounded service and exercise consumer evidence.
+- [x] M2. Verify the installed command against durable run data.
 
 ## Milestones and recovery
 
@@ -67,7 +67,7 @@ Keep the existing serializer and apply service-specific narrowing first.
 
 ## Outcomes & retrospective
 
-Awaiting the report milestone.
+Both milestones have local wheel evidence. Report adoption remains pending.
 
 Revision 1 identifies the dependency and redaction boundary.
 
@@ -106,3 +106,22 @@ CLI feedback without a bound credential inventory can scrub structured URLs but
 cannot recognize arbitrary free text. Warn against entering secrets. Exercise a
 safe note, compare job counts across creation and install a failing network spy
 to reject attempts at transmission.
+
+Revision 3 (2026-12-30 UTC). The focused suite first failed on the missing
+adapter. Removing the supplied credential inventory then failed the redaction
+scenario. Restoring it passed all 20 tests. A real pending job retained its
+entire SQLite snapshot across feedback operations. A network connection spy and
+two distinct pages cover the local-only and pagination boundaries. The
+application examples identify Episodic and Ghillie. They do not prove a running
+cluster.
+
+Tree `eff33cd59dd9511599aa5f5a060d048357c6a38e` produced wheel SHA-256
+`139325cc4ad8bd0ff9b3aa454f5e66ce255471320652d44768f66e1914ea8839`. Build with
+`uv build --wheel`, then install with locked development dependencies and
+`uv pip install --only-binary=:all:` in a fresh Python 3.14 environment. Run
+the focused suite with only the tests copied outside the checkout. All 20
+passed on CPython 3.14.7. The first command rehearsal refused a directory
+inheriting mode 2700. Repeating in a fresh mode 0700 state root passed the user
+guide's create, get and list examples in separate processes, including exact
+message and command assertions. Keep the existing strict directory policy. No
+runtime release or live application is claimed.
