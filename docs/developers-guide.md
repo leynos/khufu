@@ -906,3 +906,24 @@ outcome afterwards. Recheck absence before writing. If interrupted, retain the
 inventory and restart from observation. A changed schema requires an explicit
 platform upgrade plan or recreation. The ordinary worker cannot repair it by
 reapplying a chart.
+
+### Generated session keys
+
+Under a single environment lock, use
+`khufu.application.session_keys.ensure_session` for applications that require a
+64-byte binary session key mounted from `session_key`. The worker port binds
+each read to an authenticated target, namespace and Secret name. Return `None`
+only for confirmed absence. An interrupted create remains pending. Report a key
+as present only after verifying the expected Opaque Secret type and mounted key
+shape. Never return the payload.
+
+The worker must commit intent and revalidate the target before creating a
+Secret. Supply the anonymous reader from
+`khufu.adapters.session_keys.session_input` directly as standard input to one
+create operation. Never log the body or command output. Persist the returned
+UID and resource version before reporting success. Concurrent creation,
+replacement or a changed resource version requires reconciliation. Never use an
+apply or update operation to repair a missing key.
+
+This protocol and input adapter are internal. Dispatch remains disabled until
+the inventory and authenticated worker integration is qualified.
