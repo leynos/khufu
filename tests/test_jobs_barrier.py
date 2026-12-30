@@ -18,7 +18,7 @@ from tests.test_supervision_barrier import wait_for_release
 
 
 def run() -> None:
-    """Hold an authenticated mutation until both observers have exited."""
+    """Hold an authenticated mutation until all observers have exited."""
     assert enter(), "Claim failed"
     directory = Path(sys.argv[2])
     job = restore_digest(bytes.fromhex(sys.argv[3]))

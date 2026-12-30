@@ -36,8 +36,13 @@ from tests.test_supervision_wheel import _wait
 async def _connected(pid: int, database: Path) -> None:
     """Wait for the independent observer to open this exact ledger."""
     directory = Path(f"/proc/{pid}/fd")
+    assert await asyncio.to_thread(database.is_file), "Missing regular ledger"
     await asyncio.to_thread(
-        _wait, lambda: any(path.resolve() == database for path in directory.iterdir())
+        _wait,
+        lambda: any(
+            path.resolve() == database and path.samefile(database)
+            for path in directory.iterdir()
+        ),
     )
 
 
@@ -48,6 +53,17 @@ async def _command(expected: int, *args: str) -> dict[str, typ.Any]:
     -------
     dict
         A decoded public response from the right output stream.
+    """
+    return json.loads(await _exchange(expected, *args))
+
+
+async def _exchange(expected: int, *args: str) -> bytes:
+    """Collect a single installed command response and reap its child.
+
+    Returns
+    -------
+    bytes
+        For example, abrupt observer loss yields no response at all.
     """
     marker = Path(os.environ["XDG_STATE_HOME"]) / "cluster"
     token = os.urandom(16)
@@ -60,17 +76,19 @@ async def _command(expected: int, *args: str) -> dict[str, typ.Any]:
         stderr=asyncio.subprocess.PIPE,
     )
     try:
-        if expected == 130:
+        if expected in {130, -signal.SIGKILL}:
             await _connected(
                 child.pid, Path(os.environ["XDG_STATE_HOME"]) / "khufu" / "ledger.db"
             )
-            child.send_signal(signal.SIGINT)
+            child.send_signal(
+                signal.SIGKILL if expected == -signal.SIGKILL else signal.SIGINT
+            )
         out, err = await asyncio.wait_for(child.communicate(), 10)
         if args[:2] == ("jobs", "prune"):
             assert marker.read_bytes() == token, "Installed prune altered cluster"
-        assert child.returncode == expected, (out, err)
+        assert child.returncode == expected, (child.returncode, expected)
         assert not (out if expected else err), "Mixed output"
-        return json.loads(err if expected else out)
+        return err if expected else out
     finally:
         if child.returncode is None:
             child.kill()
@@ -104,7 +122,7 @@ def _contend(store: WorkerStore, host: UserServices, request: Request) -> None:
 def _observers(
     store: WorkerStore, host: UserServices, attempt: Attempt, request: Request
 ) -> None:
-    """Hold until two separately launched observers leave the worker intact."""
+    """Hold until three separately launched observers leave the worker intact."""
     directory = host.directory
     try:
         _wait((directory / "ready").exists)
@@ -112,14 +130,25 @@ def _observers(
         assert owner, "No claimed worker"
         _contend(store, host, request)
         query = ("jobs", "get", "job_" + attempt.job.value.hex(), "--wait")
-        for code, options in ((9, ("--wait-timeout", "50ms")), (130, ())):
-            result = asyncio.run(_command(code, *query, *options))
-            assert result["status"] == "error", "Missing failure envelope"
+        for code, options in (
+            (9, ("--wait-timeout", "50ms")),
+            (130, ()),
+            (-signal.SIGKILL, ()),
+        ):
+            response = asyncio.run(_exchange(code, *query, *options))
+            if code == -signal.SIGKILL:
+                assert not response, "Killed reader produced a partial response"
+            else:
+                assert json.loads(response)["status"] == "error", (
+                    "Missing failure envelope"
+                )
             assert owner == store.worker(attempt.job), "Unexpected ownership change"
             assert owner.classify(host.inspect(attempt)) is Verdict.LIVE, "Lost service"
             print(code, owner.invocation, "active")
     finally:
         (directory / "release").touch()
+        # Even a failed assertion must leave the ledger available to the finalizer.
+        _wait(lambda: getattr(host.inspect(attempt), "load", None) is Load.ABSENT)
 
 
 def _legacy(directory: Path, environment: str) -> None:
@@ -192,7 +221,6 @@ def witness(root: Path) -> None:
         reply = asyncio.run(_command(0, *query))
         assert reply["result"]["state"] == "succeeded", "Missing terminal state"
         assert reply["job_id"] == name, "Wrong job observed"
-        _wait(lambda: getattr(host.inspect(attempt), "load", None) is Load.ABSENT)
         print(name, "succeeded", "collected")
     _controls(name)
 
