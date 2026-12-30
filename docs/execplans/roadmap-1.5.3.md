@@ -1019,3 +1019,21 @@ Both rejected malformed fields and orphan declarations. The responses contained
 no canaries and measured 360 and 217 bytes for Episodic and 354 and 217 bytes
 for Ghillie. Command execution and rootless kind remain outside this planning
 check. Repeat qualification after #66 lands.
+
+### Exercise the published check declaration
+
+Review 5089875379 identified a missing example marker. The lead approves an
+additional 130 test lines, five feature lines and 20 guide lines for this
+repair. CodeGraph found no shared fenced example loader on this branch. Add a
+test-only loader for the user guide and share it between the contract test and
+a behavioural scenario. Require adjacent unique markers, the expected language
+and non-empty closed fences. Identify all current guide examples. Only the
+Ghillie check declaration enters the planner here. Other planned commands still
+require their respective integrations.
+
+Use the Ghillie fixture up to its checks table and append the marked example.
+Require the exact report job, required status and Secret reference. Independent
+review requested negative cases for malformed fences and a broken declaration.
+Retain existing host refusal checks. Run the new tests before and after marking
+the guide, then run all nine gates above. Revert the test and guide together if
+extraction fails. No runtime or release change is involved.
