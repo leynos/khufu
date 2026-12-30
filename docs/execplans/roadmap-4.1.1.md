@@ -119,3 +119,34 @@ Revision 2, 30 December 2026. Wildside review noted that matching UIDs alone
 cannot detect updates in place. Require matching resource versions as well when
 verifying either an existing receipt or the result of creation. Add an
 independent changed-version refusal to M1. M2 must still prove continuity.
+
+Revision 3, 30 December 2026. The focused run failed first on the missing
+adapter. All 25 cases then passed. In a private export, comparing only scope
+instead of the complete receipt failed four drift cases across initial creation
+and reuse. The input check sends public test bytes through a real pipe and
+verifies their decoded length and value. No generated key is stored. Live
+worker integration remains pending.
+
+Revision 4, 30 December 2026. Moved receipt verification into the pure domain
+and separated the resource and metadata assertions. The recording worker checks
+the target with every reply. Outside the checkout, all 25 tests passed against
+wheel SHA-256
+`35d2e913a5b7fcc1f47f5b9618cd57886847802fc828568c942a81d2c9d1c314`. With the
+Wildside chart at the revision above, run the following command from Wildside
+and parse the Deployment in memory.
+
+```sh
+chart=deploy/charts/wildside
+helm template preview "$chart" -f "$chart/values.local.yaml" \
+  --kube-version 1.31.0 --set-string sessionSecret.name=web-session
+```
+
+The rendered read-only volume at `/var/run/secrets/wildside-session` selected
+the generated Secret name and key. Decoding the selected field once from the
+installed adapter's anonymous reader yielded 64 bytes. This establishes chart
+agreement only. No cluster, qualified platform lock or worker was used.
+
+Revision 5, 30 December 2026. Cover interrupted input at the maximum label
+length. The first repository suite reported a flaky package-tree deadline
+(339.63 ms, then 19.74 ms on replay against 200 ms). Check that case directly
+and repeat the suite with unchanged limits.
