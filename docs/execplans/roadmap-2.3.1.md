@@ -2140,3 +2140,27 @@ hosted checks linked above passed on `4214313`. Recheck after #82 lands.
 - [ ] Repeat consumer qualification after the predecessor lands and obtain
   managed admission for cold builds. Earlier warm receipts retain their
   original candidate identities. Keep 2.3.1 open.
+
+### Integrate schema snapshots from the recovery parent
+
+The merge of `7a932eb` into `93e80e5` conflicted in the schema verifier. Keep
+the upstream transaction ownership guard and run the complete version 6
+verifier inside its snapshot. Existing writer transactions retain their
+reservation. The version 5 control declarations remain separate from the
+version 6 image receipt declaration. No migration or schema version changed.
+
+Tree `e801fdd845437cd0ecc0858a334b686890b232f2` passed 84 cases with the
+following focused selection in Bash.
+
+```bash
+.venv/bin/python -m pytest -q tests/test_{image_receipts,job_migration,job_state_machine_hypothesis}.py \
+    tests/test_ledger_{histories,locations,observer,schema}.py
+```
+
+In a private export, removing the snapshot failed both competing migration
+cases. Rolling back a borrowed transaction failed both caller ownership cases.
+Omitting the image declaration failed the version 5 upgrade and both migration
+races. Restoring the verifier passed all five cases. Scoped Ruff, formatting
+and ty passed. CodeScene scored the verifier module 10.00 and reported no
+issues in its staged delta. Repeat the full gates and hosted checks before
+reassessment.
