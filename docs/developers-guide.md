@@ -1957,3 +1957,18 @@ the nonce and name on both the build and its receipt. With the same verified
 image and other inputs, the frozen bytes and digest stay identical. The caller
 must independently verify that the build belongs to this source revision.
 Matching tags alone cannot establish that provenance.
+
+## Validation run decisions
+
+Use `khufu.domain.runs.ready` for the expected workload set from a frozen plan
+and current authenticated observations. Each member needs ready service
+endpoints, its provider condition and matching generations. Omit both
+generation fields only for resources without generation support. Compare the
+newly projected plan with the stored digest using `FrozenPlan.matches` before
+effects.
+
+Pass the validated topological check order and per-run receipts to
+`khufu.domain.runs.assess`. An unavailable executable contributes no receipt. A
+missing prerequisite blocks its dependants. Use
+`khufu.application.run_results.validation_exit` for the validation stage only.
+These decisions assume authenticated observations and do not submit jobs.
