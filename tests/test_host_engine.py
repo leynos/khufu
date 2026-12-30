@@ -30,10 +30,50 @@ def test_existing_store(tmp_path: Path) -> None:
         conn.commit()
     finally:
         conn.close()
+    os.utime(db, ns=(1_000_000_000, db.stat().st_mtime_ns))
     assert engine.graph_driver(tmp_path) == "overlay", "Lost driver"
+    assert engine.graph_driver(tmp_path) == "overlay", "Repeated read disagreed"
+    with mock.patch.object(
+        engine, "_snapshot", side_effect=[engine._snapshot(db), None]
+    ):
+        assert engine.graph_driver(tmp_path) is None, "Lost second observation accepted"
     assert list(tmp_path.iterdir()) == [db], "Unexpected metadata write"
     (tmp_path / "db.sql-wal").touch()
     assert engine.graph_driver(tmp_path) is None, "Concurrent update accepted"
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "st_dev",
+        "st_ino",
+        "st_mode",
+        "st_nlink",
+        "st_uid",
+        "st_gid",
+        "st_size",
+        "st_mtime_ns",
+        "st_ctime_ns",
+        "st_atime_ns",
+    ],
+)
+def test_store_change(tmp_path: Path, field: str) -> None:
+    """Distinguish a passive read from a change in any retained field."""
+    db = tmp_path / "db.sql"
+    db.touch()
+    info = db.stat()
+    changed = mock.Mock(spec=os.stat_result)
+    for name in os.stat_result.__dict__:
+        if name.startswith("st_"):
+            setattr(changed, name, getattr(info, name))
+    setattr(changed, field, getattr(info, field) + 1)
+    before = engine._snapshot(db)
+    with (
+        mock.patch.object(engine, "present", return_value=False),
+        mock.patch.object(type(db), "stat", return_value=changed),
+    ):
+        after = engine._snapshot(db)
+    assert (before == after) == (field == "st_atime_ns"), field
 
 
 def test_device(tmp_path: Path) -> None:
