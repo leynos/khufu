@@ -123,3 +123,8 @@ the missing-module failure and the missing resource budget control. The estate
 budget survives projection. Prefixed SQL names avoid reserved roles and the
 application label limit reserves operator suffix space. The live check still
 requires a qualified lock and worker.
+
+Revision 3, 2026-12-30. Hosted coverage on a22f320 fell to 96.94%. Added
+missing malformed input partitions. Three new cases exposed that an empty or
+wrongly typed resource budget could reach the manifest. The common reader now
+refuses that input before either projection.

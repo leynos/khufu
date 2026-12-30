@@ -58,12 +58,14 @@ def fixture(
         bundle = json.loads(source)
         item = bundle[operator]
         resource = item["resource"]
+        budget = resource["spec"]["resources"]
         matches = (
             bundle["$id"] == pins["bundle_id"],
             item["operator"]["version"] == fields["charts"][operator]["version"],
             identity in fields["schemas"],
             resource["apiVersion"] + "/" + resource["kind"] == identity,
-            isinstance(resource["spec"], dict),
+            isinstance(budget, dict),
+            bool(budget),
         )
     except KeyError, TypeError, ValueError:
         raise ValueError(_INVALID) from None
