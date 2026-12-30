@@ -77,7 +77,7 @@ Record cleanup separately. Block on missing consumer operations or receipts.
 ## Progress
 
 - [x] 2026-12-30 12:37 UTC. Confirm chart shapes and review invariants.
-- [ ] M1 test oracle.
+- [x] 2026-12-30 12:41 UTC. M1 test oracle.
 - [ ] M2 live observations and application operations.
 
 ## Surprises and discoveries
@@ -93,3 +93,15 @@ cross-worktree Secret UID comparison. Keep these separate from live trust.
 ## Outcomes and retrospective
 
 No application has passed the live coexistence suite yet.
+
+Revision after M1. Collecting before adding the helper raised an import error.
+Sixteen cases passed. Removing cross-row Secret UID comparison failed the
+shared-UID case and restoring it passed all sixteen. The test model expects a
+source revision, worktree digest, full image reference and digest for each
+application. M2 must still supply those observations.
+
+The Helm command was `helm template kh-APP-a PATH --namespace kh-APP-a` with
+`--kube-version 1.31.0`. Use the chart paths in design section 3.2. The
+inspected revisions were Episodic `c34cf2dd`, Ghillie `c5ef8f02`, Corbusier
+`063a499f` and Wildside `7365676d`. Only rendered names were compared. No live
+consumer claim follows.
