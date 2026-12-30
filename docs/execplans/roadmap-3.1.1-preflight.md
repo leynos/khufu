@@ -118,7 +118,7 @@ artefacts before retrying.
 ## Progress
 
 - [x] 2026-12-30 13:06 UTC. Verified #84 and four consumer chart sources.
-- [ ] M1. Demonstrate package and compatibility checks.
+- [x] 2026-12-30 13:12 UTC. M1 focused checks and Helm comparison passed.
 - [ ] M2. Populate and qualify the lock through the parent plan.
 
 ## Surprises & discoveries
@@ -136,3 +136,48 @@ wider chart range. Verify the qualified node and real deployment first.
 ## Outcomes & retrospective
 
 M2 remains open. Operator versions from the candidate are not release pins.
+
+### Static evidence
+
+The missing evaluator and missing resource reader each failed focused
+collection or execution before implementation. The combined command passed 28
+cases, including the isolated installed-wheel refusal.
+
+```sh
+uv run --locked pytest -q tests/test_platform_assets.py tests/test_platform_preflight.py tests/test_platform_lock_wheel.py
+```
+
+The consumer metadata witnesses below list repository, revision and Chart.yaml
+SHA-256 in order. Extract the file at `charts/<name>/Chart.yaml`, adding the
+`deploy/` prefix for Wildside. Place each unmodified file in a separate
+directory with a single static ConfigMap template named `preflight`. This
+isolates the chart compatibility decision from unrelated values and does not
+render the complete workload.
+
+```plaintext
+episodic 1b2330295e24200e57a8aa6876efdd4eca49654b
+e255459fb576176b9cd958df26f29faaf1a82671a70e3044dd7019d3c9581df4
+wildside 6d6bd23aaf9d4124b0326776bc2a533eae54e6c0
+61761eaefa9cd3980c0dc706bf5fdc51e52b08ecee886927bbe281a87956dedd
+corbusier 74427e0c739319aa88eabe4222ecbad3ecc6dc9d
+6ff9f5a5305a499e0dbca47f0dd8dac5aa51ffef18bb7306b00507947e1fb564
+ghillie e3fb6d2d7e06468f3455609cba1b9b77b202835e
+8c580622ba9b06eb983d807bbc1e7d99927585ec7b5b03f884377c944e1d8681
+```
+
+The host reported Helm `v4.1.1+g5caf004` and executable SHA-256
+`18c7ebacdc96555acd877fb14ffa2e06f32267af616819f3843a3b1db886065d`. The static
+evaluator agreed with all 20 real Helm observations. At 1.25.9, 1.26.0, 1.31.0,
+1.32.0 and 1.36.1 the three unconstrained charts returned the marker. Wildside
+returned it at 1.26.0 and 1.31.0 and Helm reported an incompatible Kubernetes
+version for the other three. This host binary is an observation, not an
+approved pin. No cluster was created.
+
+Revision 2, 2026-12-30. Added the resource and range checks, isolated wheel
+refusal and host metadata comparison. The operator charts and full installation
+receipts remain in M2. No chart was widened.
+
+Revision 3, 2026-12-30. Two additional controls showed that a repeated fixture
+identifier and a non-standard JSON constant survived decoding. Reject both
+before returning any bytes. Separated Helm identity verification from the chart
+decision after CodeScene review. Qualification remains open.

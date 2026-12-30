@@ -883,3 +883,24 @@ after existing runtime and storage checks. Trace failures separately from
 successful opens. On Podman 5.8.2 the client attempts to create an existing
 runtime directory. It must return `EEXIST`. A successful creation fails the
 qualification.
+
+## Candidate platform preflight
+
+Use `khufu.platform.resources.read_assets` with the parsed candidate lock.
+Package `shared-fixtures.json`, `shared-fixtures.schema.json`,
+`cnpg.schema.json` and `valkey.schema.json` alongside the platform module. The
+reader compares each raw SHA-256 before decoding it and checks the fixture and
+sidecar identifiers. It does not validate resource semantics or grant
+deployment authority. The ordinary loader remains closed until the full
+qualification receipt is available.
+
+The release-side collector must establish provenance and derive each `Chart`
+observation from the same immutable bytes it supplies. Pass all four consumer
+observations, both operator observations and independently observed Helm
+version and executable bytes to `khufu.platform.compatibility.preflight`. This
+pure check compares the pinned metadata and digests before intersecting each
+constraint with the one locked stable node. The supported grammar is an absent
+constraint or space-separated `>=` and `<` comparisons with three numeric
+components and an optional `-0` suffix. Other forms fail closed. For example,
+the Wildside range `>=1.26.0-0 <1.32.0-0` excludes 1.36.1. A failure at this
+stage cannot authorize widening the chart.

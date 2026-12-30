@@ -54,6 +54,15 @@ def verify(digest: str) -> None:
         "Changed resource bytes", condition=hashlib.sha256(data).hexdigest() == digest
     )
     lock = PlatformLock(data)
+    try:
+        resources.read_assets(lock)
+    except ValueError as exc:
+        _require(
+            "Wrong missing asset classification",
+            condition=str(exc) == "PLATFORM_ASSET_UNAVAILABLE",
+        )
+    else:
+        _require("Unexpected packaged candidate resources", condition=False)
     _require("Lock digest used raw TOML", condition=lock.digest != digest)
     _require(
         "Missing configuration",
