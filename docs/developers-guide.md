@@ -906,3 +906,26 @@ outcome afterwards. Recheck absence before writing. If interrupted, retain the
 inventory and restart from observation. A changed schema requires an explicit
 platform upgrade plan or recreation. The ordinary worker cannot repair it by
 reapplying a chart.
+
+## Local database rendering
+
+The CNPG projection in `khufu/platform/cnpg.py` accepts a validated lock, the
+exact fixture bytes and an application target. The shared fixture reader checks
+the SHA-256 digest, bundle identifier, operator version and resource identity.
+Nile Valley owns schema validation. Before any worker submission the packaged
+installation still needs to verify the locked CRD schema and the operator gate
+must pass.
+
+The small overlay preserves the estate resource budget, uses a digest-pinned
+database image and requests a single instance with 1Gi of default storage. The
+application label uses at most 50 lower-case DNS characters to reserve suffix
+space. Hyphens become underscores only inside the prefixed database and user
+names. For example, `demo-app` in `local` uses `user_demo_app`, Secret
+`demo-app-pg-app` and service `demo-app-pg-rw.local.svc`. Keep HA, failover,
+backups and restore out of coverage claims.
+
+The test-only bundle in `tests/fixtures/platform/shared-fixtures.json` comes
+from Nile Valley revision `b6d8df1f0e9ebe132c14a89fa0c81f772c14a34d` at
+`fixtures/platform/shared-fixtures.json`. Its SHA-256 is
+`9f9838fcb5d4e722a463179e6e587ce7b3919065985eb509574163176341d25b`. It carries
+no qualification or release authority.

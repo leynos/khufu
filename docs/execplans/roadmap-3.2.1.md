@@ -101,7 +101,7 @@ a database on the basis of its name alone.
 ## Progress
 
 - [x] 2026-12-30 12:19 UTC. Verified #104 and the Nile Valley input.
-- [ ] M1. Demonstrate the small-profile renderer.
+- [x] 2026-12-30 12:25 UTC. M1 focused tests passed.
 - [ ] M2. Qualify actual provisioning.
 
 ## Surprises & discoveries
@@ -117,3 +117,9 @@ fields. Share digest and identity checks with Valkey in 3.2.2.
 ## Outcomes & retrospective
 
 M2 remains blocked until the package admits the lock and worker.
+
+Revision 2, 2026-12-30. Added the local renderer and verified 14 cases after
+the missing-module failure and the missing resource budget control. The estate
+budget survives projection. Prefixed SQL names avoid reserved roles and the
+application label limit reserves operator suffix space. The live check still
+requires a qualified lock and worker.
