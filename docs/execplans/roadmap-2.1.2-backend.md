@@ -46,12 +46,12 @@ evidence about these inputs only. No solver or native extension is needed.
 
 ## Milestones and acceptance
 
-- [ ] Reuse the worker environment, tool identities, local engine admission,
+- [x] Reuse the worker environment, tool identities, local engine admission,
   default storage and active store checks. Require positive evidence before and
   after capture. Refuse missing, redirected, foreign or non-private
   directories. Keep filesystem and command effects in adapters. Reuse the
   bounded command transport on the integrated route parent.
-- [ ] Test strict decoding of exactly four typed fields and comparison with
+- [x] Test strict decoding of exactly four typed fields and comparison with
   independently selected paths. Reject malformed, oversized, duplicate or extra
   data, stderr, timeout, nonzero exit and unexpected driver. Preserve
   cancellation. Expose bounded refusals without engine output or paths. Use
@@ -121,3 +121,66 @@ original backend and full ID are verified again. On the verified backend run
 `podman --remote=false rm --volumes "$id"` and require exit zero. Only exit one
 from `podman --remote=false container exists "$id"` confirms absence. Never use
 name matching.
+
+### Implementation checkpoint
+
+The adapter reuses the bounded `node_inspection._capture` and Podman catalogue
+command available on parent `934d0c77`. On integration with the route transport
+at `41290035`, migrate capture to `node_transport.read` with the same sink,
+deadline and limit as the other node queries. Repeat qualification after that
+change. No dispatcher or live consumer was enabled.
+
+The focused selection initially failed to import the missing adapter. The first
+implementation exposed six CmdMox expectations that required a command during
+refusal. Setting the expected count explicitly to zero made the control enforce
+the intended behaviour. All 41 tests then passed, including the two named
+consumer requests over inert directories. Scoped Ruff 0.17.8 and ty 0.0.56
+checks passed. CodeScene scored both Python files 10.00.
+
+With the staged sources in a private index export, each of these changes
+independently made the named pytest selection exit one.
+
+- Removing active store admission made
+  `-k 'test_preconditions and active_store'` report two unexpected commands.
+- Removing directory comparison made `-k 'test_revalidation and graph'`
+  accept the replacement inode (one failure).
+- Omitting projection matching made `-k test_changed_projection` accept all
+  five changed projections.
+
+After restoring the original adapter the exported suite passed all 41 tests.
+Full repository gates, installed qualification, the warm operator control and
+real rootless kind evidence remain separate obligations.
+
+### Lint repair
+
+The first repository lint run flagged missing slots on `Root` and `Store`
+(R9111) and a constant comparison chain in the refusal test (R9103). Added
+slots to both frozen dataclasses and matched on the fault name. The scoped DF12
+check passed and Nose 0.20.0 found no duplication across the two changed Python
+files. Ruff, ty and all 41 focused tests passed again. The repository gates
+still require a fresh run on this repair.
+
+### 30 December 2026 verification
+
+The full Vulture gate could not recognize the aliased pytest-bdd decorator. Use
+its normal name and qualify Hypothesis decorators instead. Five unrelated
+worker loss cases failed during subprocess timeouts in the first full suite.
+Repeat on the revised candidate without weakening the timeouts. Audit, workflow
+contracts, Markdown and diagram checks passed on the first attempt.
+
+### Installed qualification on 30 December 2026
+
+All nine gates passed on tree `e11d7473c3fb5d3f26aff0b431794050534a3c50`. The
+focused recovery run still missed one process boundary, but the subsequent full
+suite passed all 2,912 tests with the original deadlines. The wheel built from
+that tree had SHA-256
+`42be26e349dcc54795bcf6fa68300ce176a04f7c6c940bd9937d68ed47d916c8`. Outside the
+checkout on CPython 3.14.7 with locked dependencies, the installed adapter
+matched the source bytes and all 41 backend tests passed.
+
+The operator control above returned stopped container
+`430bdb8eaaeb41f683812721738e1af191368b9871a227a58e24c0f1d1231ae8`. The
+installed observation agreed for Episodic and Ghillie requests before, during
+and after the control. Removal exited zero and the exact container existence
+check exited one. No cluster or application ran. Integration still requires
+migrating the capture transport and repeating these checks.
