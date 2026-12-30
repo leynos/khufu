@@ -125,3 +125,13 @@ inheriting mode 2700. Repeating in a fresh mode 0700 state root passed the user
 guide's create, get and list examples in separate processes, including exact
 message and command assertions. Keep the existing strict directory policy. No
 runtime release or live application is claimed.
+
+Revision 4. Integrate the updated report base at 89bc330 and reuse its private
+regular-file check. CodeScene flagged the original read method's complexity.
+Separate descriptor-bound reads from identity validation and prove a
+replacement between stat and open is refused. The prior candidate passed all
+local gates, 2,455 tests and 12 snapshots. The same isolated wheel checks,
+including 21 focused tests and separate command processes, passed on tree
+`a343690892c7d70ef2a2e74bb0e976086d055cbb` with SHA-256
+`b0a78913647dd82617a65a1add2dd16aba76288798de409d68deedc73650835b`. Recheck the
+integrated candidate against 89bc330.

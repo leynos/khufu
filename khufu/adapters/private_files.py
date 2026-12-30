@@ -132,3 +132,16 @@ def replace(directory: int, raw: bytes, name: str, target: str) -> None:
         os.fsync(directory)
     except OSError as exc:
         raise IndeterminateWriteError from exc
+
+
+def check_file(info: os.stat_result) -> None:
+    """Require one link to a private regular file, such as a saved profile.
+
+    Raises
+    ------
+    UnsafeStorageError
+        The opened or observed entry has unsafe ownership, mode or type.
+    """
+    check(info, _PRIVATE_FILE)
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise UnsafeStorageError

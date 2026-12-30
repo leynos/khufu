@@ -11,7 +11,6 @@ import fcntl
 import json
 import os
 import secrets
-import stat
 import typing as typ
 
 from khufu.adapters import private_files, profile_codec
@@ -72,9 +71,7 @@ def _read(directory: int) -> model.Records:
         return {}
     try:
         info = os.fstat(fd)
-        private_files.check(info, 0o600)
-        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-            raise UnsafeStorageError
+        private_files.check_file(info)
         with os.fdopen(fd, "rb", closefd=False) as stream:
             raw = stream.read(_LIMIT + 1)
     finally:

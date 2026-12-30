@@ -3,6 +3,7 @@
 import base64
 import io
 import json
+import os
 import secrets
 import socket
 import stat
@@ -260,3 +261,32 @@ def test_interactive_input(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(stream, "isatty", lambda: True)
     monkeypatch.setattr(sys, "stdin", stream)
     assert console.main() == Exit.INVALID_INPUT, "Accepted interactive note"
+
+
+def test_changed_identity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Never display a different note swapped in after directory inspection."""
+    store = Notes(tmp_path)
+    name = store.add(b"original")
+    replacement = tmp_path / "replacement"
+    replacement.write_bytes(b"other")
+    replacement.chmod(0o600)
+    original = os.open
+
+    def change(
+        path: str, flags: int, mode: int = 0o777, *, dir_fd: int | None = None
+    ) -> int:
+        """Switch only the selected entry while its descriptor is being opened.
+
+        Returns
+        -------
+        int
+            An opened descriptor referencing the replacement.
+        """
+        if path == name:
+            replacement.replace(tmp_path / name)
+        return original(path, flags, mode, dir_fd=dir_fd)
+
+    monkeypatch.setattr(os, "open", change)
+    with pytest.raises(UnsafeStorageError):
+        store.get(name)
+    assert (tmp_path / name).read_bytes() == b"other", "Race never happened"

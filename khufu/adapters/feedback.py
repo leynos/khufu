@@ -4,7 +4,6 @@ import dataclasses as dc
 import fcntl
 import os
 import secrets
-import stat
 import typing as typ
 
 from khufu.adapters import private_files
@@ -60,24 +59,8 @@ class Notes:
         """
         if not valid_id(name):
             raise UnsafeStorageError
-        flags = os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW
         with private_files.directory(self.root, create=False) as directory:
-            info = os.stat(name, dir_fd=directory, follow_symlinks=False)
-            if not stat.S_ISREG(info.st_mode):
-                raise UnsafeStorageError
-            fd = os.open(name, flags, dir_fd=directory)
-            try:
-                current = os.fstat(fd)
-                private_files.check(current, 0o600)
-                if current.st_nlink != 1 or not os.path.samestat(info, current):
-                    raise UnsafeStorageError
-                with os.fdopen(fd, "rb", closefd=False) as stream:
-                    data = stream.read(MAX_RECORD + 1)
-            finally:
-                os.close(fd)
-        if len(data) > MAX_RECORD:
-            raise UnsafeStorageError
-        return data
+            return _read_note(directory, name)
 
     def names(self) -> tuple[str, ...]:
         """Enumerate published names under a shared lock.
@@ -101,3 +84,34 @@ class Notes:
                     )
         except FileNotFoundError:
             return ()
+
+
+def _read_note(directory: int, name: str) -> bytes:
+    """Pin a private record before reading a bounded payload.
+
+    Returns
+    -------
+    bytes
+        One encoded feedback note.
+
+    Raises
+    ------
+    UnsafeStorageError
+        A concurrent replacement or oversize note prevents safe display.
+    """
+    info = os.stat(name, dir_fd=directory, follow_symlinks=False)
+    private_files.check_file(info)
+    flags = os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW
+    fd = os.open(name, flags, dir_fd=directory)
+    try:
+        current = os.fstat(fd)
+        private_files.check_file(current)
+        if not os.path.samestat(info, current):
+            raise UnsafeStorageError
+        with os.fdopen(fd, "rb", closefd=False) as stream:
+            data = stream.read(MAX_RECORD + 1)
+    finally:
+        os.close(fd)
+    if len(data) > MAX_RECORD:
+        raise UnsafeStorageError
+    return data
