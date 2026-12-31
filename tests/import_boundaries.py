@@ -2,6 +2,7 @@
 
 The domain may use its own subpackages but cannot depend on the surrounding
 layers. Only the inspector can import terminal libraries or other inspector modules.
+Application services and ports cannot import a Kubernetes client library.
 """
 
 import ast
@@ -14,6 +15,8 @@ OUTWARD = {
     "adapters": {"application", "cli", "tui"},
     "cli": {"adapters", "tui"},
     "tui": {"adapters", "cli"},
+    "schemas": {"application", "adapters", "cli", "tui"},
+    "platform": {"application", "adapters", "cli", "tui"},
 }
 PROCESS_MODULES = {"asyncio", "concurrent.futures", "os", "pty", "posix"}
 PROCESS_IMPORTS = {
@@ -55,16 +58,20 @@ TERMINAL_MODULES = frozenset({
     "textual",
     "tty",
 })
-DOMAIN_EXCLUSIONS = frozenset({
+CLUSTER_CLIENTS = frozenset({"kubernetes", "kubernetes_asyncio"})
+DOMAIN_EXCLUSIONS = CLUSTER_CLIENTS | frozenset({
     "cuprum",
     "cyclopts",
     "femtologging",
-    "kubernetes",
-    "kubernetes_asyncio",
     "logging",
     "multiprocessing",
     "subprocess",
 })
+EXCLUDED_LIBRARIES = {
+    "domain": DOMAIN_EXCLUSIONS,
+    "application": CLUSTER_CLIENTS,
+    "ports": CLUSTER_CLIENTS,
+}
 
 
 def _targets(node: ast.Import | ast.ImportFrom, package: str) -> tuple[str, ...]:
@@ -96,12 +103,10 @@ def _forbidden(layer: str, target: str) -> bool:
     is_terminal = root in TERMINAL_MODULES or internal == "tui"
     if is_terminal and layer != "tui":
         return True
+    if root in EXCLUDED_LIBRARIES.get(layer, frozenset()):
+        return True
     if layer == "domain":
-        return (
-            root in DOMAIN_EXCLUSIONS
-            or target in PROCESS_IMPORTS
-            or (root == "khufu" and internal != "domain")
-        )
+        return target in PROCESS_IMPORTS or (root == "khufu" and internal != "domain")
     return internal in OUTWARD.get(layer, set())
 
 

@@ -1,7 +1,8 @@
 # 1.3.2. Enforce Khufu package boundaries
 
-Status: IMPLEMENTED. Local and hosted gates passed at `db9a0cf`. PR #58 must
-land before the final integration check.
+Status: IMPLEMENTED. PR #58 landed as `453b00c` and is integrated. The final
+checks are recorded under
+[Landed runtime and review 6574069519](#landed-runtime-and-review-6574069519).
 
 ## Purpose and conformance basis
 
@@ -106,6 +107,10 @@ unit if the check obstructs permitted imports.
 - [x] 2026-12-27 11:28 UTC. Located existing syntax checks and package root.
 - [x] 2026-12-27 12:32 UTC. EP-M1. Enforce package boundaries in lint and
       verify negative controls.
+- [x] 2026-12-31 12:22 UTC. Integrate the landed runtime controls from `453b00c`
+      at `57ef7d7` and repeat the local and hosted gates.
+- [x] 2026-12-31 12:36 UTC. Close the schema, platform and Kubernetes client
+      gaps found in review 6574069519.
 
 ## Surprises & discoveries
 
@@ -248,3 +253,24 @@ replace the sorted traversal in `violations` with the raw import list. The new
 case then reported line 3 before line 2. With the sort restored, the focused
 suite passed all 145 cases. The correction only adds evidence for the existing
 diagnostic order.
+
+### Landed runtime and review 6574069519
+
+PR #58 landed as `453b00c`. Integrating it at `57ef7d7` kept both developer
+guide sections. The seven local gates passed on that head, as did the hosted
+lint-test and act-validation jobs.
+
+The review found that `schemas` and `platform` had no outward rule, although
+their package descriptions promise independence, and that application services
+and ports could import a Kubernetes client. Every open branch above this one
+was searched first. Their schemas and platform modules import only the domain
+and their own package, and no service or port imports a Kubernetes client. The
+rules therefore match the code that follows. Allow 40 additional net checker
+and test lines. Eight new cases failed before the repair and all 158 boundary
+cases passed afterwards. Positive controls keep Kubernetes clients available to
+adapters, and schemas and platform definitions available to application
+services.
+
+A repeated suite on a busy host exceeded the default Hypothesis deadline in the
+generated package tree property. It writes files, so its duration depends on
+the disk. Disable the wall-clock deadline for that property only.
