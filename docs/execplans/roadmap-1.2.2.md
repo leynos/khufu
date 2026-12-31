@@ -2,7 +2,7 @@
 
 Status: IMPLEMENTED. Review 6541746704 produced five threads. All five are
 resolved on `074e7a0`. Review 6541922223 requested only numbered footnotes for
-hosted runs. The updated candidate awaits approval.
+hosted runs. The candidate now includes main at `453b00c9` and awaits approval.
 
 ## Purpose and conformance basis
 
@@ -245,6 +245,28 @@ The combined tree `f5a66a7d` from `158423f` and `bf4d5c3` passed all nine local
 Make gates, including 285 tests. The audit excluded the unpublished package.
 Logs are at `/tmp/<target>-khufu-roadmap-1.2.2-merged-bf4d5c3.out`. Both
 baseline procedures remain separate in the developer guide.
+
+### Integration with the landed runtime wheel controls
+
+Main at `453b00c9` (#58) was merged on 31 December 2026. The developer guide
+keeps both procedures. The duplication gate then matched the import blocks of
+`tests/test_corbusier_baseline.py` and `tests/test_runtime_wheels.py`. An
+exception named both files, so it would also have hidden later duplicated test
+logic there. It was removed.
+
+`load_record` in `tests/corbusier_render.py` now parses the fixture for all
+three modules. The baseline test follows bindings through parsed records, so it
+no longer imports the TOML libraries and the match is gone. Nine local gates
+apply: `check-fmt`, `lint`, `typecheck`, `test`, `test-workflow-contracts`,
+`audit`, `markdownlint`, `nixie` and `test-corbusier-render`.
+
+`make fmt` and all nine gates passed for `f6a280d`, including 353 tests and the
+pinned render. `git diff --check` against `453b00c9` also passed. The shared
+loader adds a documented helper, so tests and Make logic total 553 net lines,
+three above the 550 allowed under
+[inventory controls](#inventory-controls-after-review-6541922223). Raise that
+allowance to 560. The loader replaces repeated parsing in three modules and
+avoids the broad exception, so no further reduction is worth its cost.
 
 ### Automated preflight after PR review
 

@@ -5,20 +5,19 @@ Valkey API discrepancy and both credential paths. These tests complement
 the real Helm render without installing controllers or reading Secrets.
 """
 
-import tomllib
+import typing as typ
 import urllib.parse
 
 import pytest
-import tomli_w
 from hypothesis import example, given
 from hypothesis import strategies as st
 
-from tests.corbusier_render import RECORD
+from tests.corbusier_render import load_record
 
 
 def test_distinct_operator_and_application_namespaces() -> None:
     """Keep operator releases separate from their application instances."""
-    record = tomllib.loads(RECORD.read_text(encoding="utf-8"))
+    record = load_record()
     operators = record["operators"]
     namespaces = {operator["namespace"] for operator in operators.values()}
     assert namespaces == {"cnpg-system", "valkey-operator-system"}, (
@@ -40,7 +39,7 @@ def test_distinct_operator_and_application_namespaces() -> None:
 
 def test_valkey_hazard_remains_visible() -> None:
     """Distinguish emitted resources from the upstream example and its shards."""
-    record = tomllib.loads(RECORD.read_text(encoding="utf-8"))
+    record = load_record()
     emitted = record["cache"]
     upstream = record["upstream"]
     assert emitted["kind"] == upstream["kind"] == "Valkey", "Wrong Valkey kind"
@@ -62,23 +61,21 @@ def test_trace_secret_binding(
     variable: str, service: str, suffix: str, field: str
 ) -> None:
     """Trace a rendered variable through the application to its operator Secret."""
-    original = RECORD.read_text(encoding="utf-8")
     expected = (service, suffix, field)
-    _trace_binding(original, variable, expected)
-    redirected = tomllib.loads(original)
+    _trace_binding(load_record(), variable, expected)
+    redirected = load_record()
     bindings = redirected["application"]["bindings"]
     other = "VALKEY_URL" if variable == "DATABASE_URL" else "DATABASE_URL"
     bindings[variable]["key"] = bindings[other]["key"]
     with pytest.raises(AssertionError, match="Wrong key mapping"):
-        _trace_binding(tomli_w.dumps(redirected), variable, expected)
+        _trace_binding(redirected, variable, expected)
 
 
 def _trace_binding(
-    document: str, variable: str, expected: tuple[str, str, str]
+    record: dict[str, typ.Any], variable: str, expected: tuple[str, str, str]
 ) -> None:
-    """Follow one binding from the supplied TOML to its operator field."""
+    """Follow one binding from the supplied record to its operator field."""
     service, suffix, field = expected
-    record = tomllib.loads(document)
     app = record["application"]
     instance = record[service]
     binding = app["bindings"][variable]
@@ -99,7 +96,7 @@ def _trace_binding(
 @example(component="probe@/:?#%雪")
 def test_valkey_uri_uses_password_only_authentication(component: str) -> None:
     """Preserve the empty username and encoded password position."""
-    record = tomllib.loads(RECORD.read_text(encoding="utf-8"))
+    record = load_record()
     source = record["application"]["secret"]["sources"]["VALKEY_URL"]
     cache = record["cache"]
     host = f"{cache['name']}.{cache['namespace']}.svc.cluster.local"
