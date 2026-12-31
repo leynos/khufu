@@ -113,7 +113,7 @@ This step answers whether the required libraries install, import, and shut down
 cleanly on CPython 3.14 from locked wheels. Its outcome removes packaging risk
 from the first live slice. See khufu-design.md §§5.3-5.4.
 
-- [ ] 1.3.1. Add locked runtime dependencies on Cyclopts, cuprum,
+- [x] 1.3.1. Add locked runtime dependencies on Cyclopts, cuprum,
   femtologging, and espressoTUI with exact versions and distribution hashes.
   - Requires 1.1.1.
   - Use a published femtologging wheel; reject any resolution that compiles

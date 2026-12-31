@@ -379,3 +379,41 @@ its diagnostic.
   unlink "$tmp/Makefile"; rmdir "$tmp"
 )
 ```
+
+## Qualifying runtime wheels
+
+Use a fresh environment and empty uv cache to check the locked runtime on Linux
+with CPython 3.14. A warm cache can contain locally built wheels. Run this from
+the repository root in Bash.
+
+```bash
+(
+  set -eu
+  mkdir -p build/.venv
+  root=$(mktemp -d "$PWD/build/.venv/runtime.XXXXXXXX")
+  export UV_CACHE_DIR="$root/cache" UV_PROJECT_ENVIRONMENT="$root/venv"
+  export UV_PYTHON=cpython@3.14+gil
+  uv sync --locked --no-dev --no-build --no-install-project
+  "$root/venv/bin/python" -I -c 'import cyclopts, cuprum, femtologging, espresso'
+  uv pip freeze --python "$root/venv/bin/python"
+)
+```
+
+The manifest restricts Python to the 3.14 series. The uv configuration refuses
+to build femtologging from source if a wheel is missing.
+
+The imports must succeed and the installed versions must match `uv.lock`. The
+espressoTUI distribution provides `espresso`. The current femtologging pin is a
+PyPI beta with a CPython 3.14 Linux x86-64 wheel. This check covers the
+dependency closure. Qualify the packaged Khufu application separately.
+
+The CI job runs this cold installation before setting up Rust. It checks the
+interpreter, imports and installed versions. The policy tests in
+`tests/test_runtime_wheels.py` independently check the Python constraint, the
+source-build restriction and the four direct pins against hashed wheels. With
+an existing development environment from `make build`, run
+`.venv/bin/python -m pytest -q tests/test_runtime_wheels.py` to diagnose a
+failure without downloading the runtime again.
+
+CI also repeats the cold installation in a separate environment with
+`UV_PYTHON` unset to check default selection on the runner.
