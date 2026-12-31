@@ -53,7 +53,8 @@ The Python baseline for working on Khufu itself is `3.14` (minimum: `3.12`).
 
 ## Installation and pinning
 
-No release has been published yet; the commands below describe the intended
+No release has been published yet. A draft wheel awaits qualification and
+cannot serve as a consumer pin. The commands below describe the intended
 contract. Khufu is distributed on the Python Package Index (PyPI) as
 `khufu-cli`, and the planned import package and command remain `khufu`
 ([ADR 0001](adrs/adr-0001-implementation-home.md)). Consumers pin the
