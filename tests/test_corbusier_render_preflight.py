@@ -8,15 +8,14 @@ test-corbusier-render gate still requires the pinned repository and Helm.
 import asyncio
 import os
 import shutil
-import tomllib
 from pathlib import Path
 
 import pytest
 
-from tests.corbusier_render import RECORD
+from tests.corbusier_render import load_record
 
 _MAKEFILE = Path(__file__).parents[1] / "Makefile"
-_SOURCE = tomllib.loads(RECORD.read_text(encoding="utf-8"))["source"]
+_SOURCE = load_record()["source"]
 
 
 async def _run(root: Path, *argv: str) -> tuple[int, str, str]:

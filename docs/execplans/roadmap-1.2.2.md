@@ -250,11 +250,15 @@ baseline procedures remain separate in the developer guide.
 
 Main at `453b00c9` (#58) was merged on 31 December 2026. The developer guide
 keeps both procedures. The duplication gate then matched the import blocks of
-`tests/test_corbusier_baseline.py` and `tests/test_runtime_wheels.py`. The
-record path moved to `tests/corbusier_render.py`, so helpers no longer import a
-test module. `pyproject.toml` records an exception for the remaining match,
-which covers import statements only. On `2c0de39`, all seven local gates
-passed, including 353 tests, and the pinned render passed.
+`tests/test_corbusier_baseline.py` and `tests/test_runtime_wheels.py`. An
+exception named both files, so it would also have hidden later duplicated test
+logic there. It was removed.
+
+`load_record` in `tests/corbusier_render.py` now parses the fixture for all
+three modules. The baseline test follows bindings through parsed records, so it
+no longer imports the TOML libraries and the match is gone. Nine local gates
+apply: `check-fmt`, `lint`, `typecheck`, `test`, `test-workflow-contracts`,
+`audit`, `markdownlint`, `nixie` and `test-corbusier-render`.
 
 ### Automated preflight after PR review
 

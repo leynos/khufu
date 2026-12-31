@@ -6,6 +6,7 @@ consumer repository, cluster, Helm executable or standard input.
 
 import sys
 import tomllib
+import typing as typ
 from collections import Counter
 from pathlib import Path
 
@@ -15,9 +16,25 @@ import yaml
 RECORD = Path(__file__).parent / "fixtures" / "baseline" / "corbusier" / "hosting.toml"
 
 
+def load_record() -> dict[str, typ.Any]:
+    """Read a fresh copy of the historical Corbusier hosting record.
+
+    Returns
+    -------
+    dict[str, typ.Any]
+        Parsed record, which a caller may change without affecting others.
+
+    Examples
+    --------
+    >>> load_record()["application"]["namespace"]
+    'corbusier'
+    """
+    return tomllib.loads(RECORD.read_text(encoding="utf-8"))
+
+
 def test_rendered_hosting_contract() -> None:
     """Check resource multiplicity and Secret selection without logging YAML."""
-    app = tomllib.loads(RECORD.read_text(encoding="utf-8"))["application"]
+    app = load_record()["application"]
     try:
         resources = list(yaml.safe_load_all(sys.stdin))
     except yaml.YAMLError:

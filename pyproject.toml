@@ -354,11 +354,6 @@ pythonpath = ["."]
 [tool.uv]
 package = true
 no-build-package = ["femtologging"]
-
-
-[[tool.duplication_gate.allow]]
-members = ["tests/test_corbusier_baseline.py", "tests/test_runtime_wheels.py"]
-reason = "Both modules import the same TOML and Hypothesis libraries. The match covers import statements only, which a shared helper cannot replace."
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
