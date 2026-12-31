@@ -186,11 +186,14 @@ from khufu.schemas.contract import ContractError
 from khufu.schemas.envelope import encode
 
 assert Path(sys.prefix) in Path(discover.__code__.co_filename).parents
-e, g = map(Path, sys.argv[1:])
+e, g = (Path(arg).resolve(strict=True) for arg in sys.argv[1:])
 episode, report = (discover(Checkout(p)) for p in (e, g))
 for item in (episode, report):
     assert (item.image.context, item.image.dockerfile) == (".", "Dockerfile")
     assert item.chart.path == "charts/" + item.application
+    assert item.chart.bindings.image_repository == "image.repository"
+    assert item.chart.bindings.image_tag == "image.tag"
+    assert item.chart.bindings.image_pull_policy == "image.pullPolicy"
     assert len(item.environment) == 1
     assert item.environment[0].codec == "postgresql-asyncpg-uri"
     assert item.environment[0].source == "postgres.application-uri"
@@ -236,7 +239,10 @@ with tempfile.TemporaryDirectory(dir=e.parent) as temp:
     rejection(bad, "/services/postgres/operator", ["database", "instances", "owner", "storage"], canary)
     overlay = escape / episode.chart.values[0]
     overlay.unlink()
-    overlay.symlink_to(g / report.chart.values[0])
+    external = (g / report.chart.values[0]).resolve(strict=True)
+    assert external.is_file() and not external.is_relative_to(escape)
+    overlay.symlink_to(external)
+    assert overlay.is_symlink() and overlay.samefile(external)
     rejection(escape, "/chart/values/0", [], canary)
 print("episodic ghillie installed discovery and all rejection cases passed")
 PY
@@ -757,3 +763,51 @@ with 836 tests and five snapshots. Lint included 145 boundary cases. Logs use
 [Act Validation](https://github.com/leynos/khufu/actions/runs/52518350550)
 passed on `ec9b875`. The installed consumer evidence above concerns earlier
 wheel builds.
+
+## Installed witness review follow-up
+
+The
+[image binding review](https://github.com/leynos/khufu/pull/66#discussion_r5089197462)
+and
+[containment review](https://github.com/leynos/khufu/pull/66#discussion_r5089197468)
+identified two ways for the installed witness to pass without exercising the
+claimed behaviour. The witness now checks all three image bindings on each
+consumer and verifies that the escaping link resolves to the intended external
+regular file before calling discovery.
+
+A fresh Git archive of `31ca66e7a90a667f240cca9e7ac6adf854a0a63b` produced
+wheel SHA-256
+`6d28e1afb319c36bd25df7e05cb261d71bf04704e0ffb80ba113fa2946ce1f7e` on CPython
+3.14.7. The package tree was `7c0d20676b5825891bab8b5157f16f938da46191`. The
+two consumer archives used the exact revisions above. Each received the
+corresponding `tests/fixtures/contracts/<name>.toml` as `.khufu.toml`. From the
+directory containing these copies, run the witness above with the isolated
+interpreter in the build directory and these arguments.
+
+```sh
+export EPISODIC_ROOT="$PWD/episodic"
+export GHILLIE_ROOT=ghillie
+```
+
+For each consumer separately, prefix one image binding at a time with `worker.`
+in its contract copy. All six changes passed the old witness and failed the
+revised assertion for the changed field. Restore the original fixture after
+each change. With the relative root, an added existence check failed on the
+previous link. Substituting a dangling link or a link to the escape copy's own
+Dockerfile failed the new precondition before discovery. Both restored fixtures
+matched their originals byte for byte. With both relative and absolute Ghillie
+roots, the revised witness exited zero after checking both applications and all
+three refusal cases. This establishes installed discovery only. No cluster or
+image build was involved.
+
+### Recheck the protocol parent
+
+After integrating `a94d5fa`, all nine gates passed on `ed6d7c47` with 867 tests
+and five snapshots. The CPython 3.14.7 wheel SHA-256 was
+`5eaad8a5336475266edb6b7245bcf58ddac8e2a0f7e6bad6a77de5a7db4e0a36`. All 23
+package files matched. The pinned archives passed discovery and three refusals
+with mixed, absolute and relative roots. All six altered bindings escaped the
+old witness and failed the revised one. Both invalid link controls failed.
+Restored fixtures matched and cleanup completed. The receipt SHA-256 was
+`48cef8f1840deb9e4003486bc9d03a7cdac22bf01990ba9e11ad7d83b38b3cb7`. The open
+parent still requires qualification after landing.

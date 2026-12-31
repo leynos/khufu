@@ -42,9 +42,10 @@ def _check_input(text: str) -> None:
     actual = json.dumps(json.loads(text), sort_keys=True)
     assert actual == json.dumps(expected, sort_keys=True), "Invalid input schema"
     assert text.count("\n") == 1, "Extra output"
+    assert "private" not in text, "Leaked supplied text"
 
 
-def _reject(argv: list[str]) -> None:
+def assert_input_refused(argv: list[str]) -> None:
     """Fail if invalid input causes an operation or produces extra output."""
     out, err = io.StringIO(), io.StringIO()
     operation = mock.Mock()
@@ -79,7 +80,7 @@ def _reject(argv: list[str]) -> None:
 )
 def test_bad_option(argv: list[str], capfd: pytest.CaptureFixture[str]) -> None:
     """Reject malformed input before dispatch with no parser side effects."""
-    _reject(argv)
+    assert_input_refused(argv)
     captured = capfd.readouterr()
     assert not captured.out, "Invalid command bypassed stdout routing"
     assert not captured.err, "Invalid command bypassed stderr routing"
@@ -96,7 +97,7 @@ def test_bad_option(argv: list[str], capfd: pytest.CaptureFixture[str]) -> None:
 )
 def test_bad_tokens(prefix: list[str], suffix: str) -> None:
     """An unknown option cannot become an operation by varying its value."""
-    _reject([*prefix, "--unknown=" + suffix, "--json"])
+    assert_input_refused([*prefix, "--unknown=" + suffix, "--json"])
 
 
 @settings(max_examples=35, deadline=None)
@@ -149,16 +150,16 @@ def test_arbitrary_tokens(tokens: list[str]) -> None:
         assert body["command"] == expected, "Wrong command"
 
 
-def test_canary(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_canary() -> None:
     """Check the record before encoding and both streams without leaking inputs."""
     probe = mock.Mock(wraps=json.dumps)
-    monkeypatch.setattr(envelope, "json", mock.Mock(dumps=probe))
     secret = secrets.token_hex(18)
     err = io.StringIO()
     out = io.StringIO()
-    status = invoke(
-        ["doctor", "--bad=\x1b[31m" + secret], mock.Mock(), stdout=out, stderr=err
-    )
+    with mock.patch.object(envelope, "json", mock.Mock(dumps=probe)):
+        status = invoke(
+            ["doctor", "--bad=\x1b[31m" + secret], mock.Mock(), stdout=out, stderr=err
+        )
     probe.assert_called_once()
     for value in (str(probe.call_args), out.getvalue(), err.getvalue()):
         if secret in value or "\x1b" in value:
