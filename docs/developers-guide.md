@@ -83,8 +83,8 @@ dependencies point inward through `domain`, `application`, `ports`, and
 `adapters`, with `cli`, `tui`, `schemas`, `platform`, and `skills` as
 supporting packages (design §5.2). Domain code must not import terminal,
 subprocess, Kubernetes-client, or logging code; adapters implement ports and
-never decide application policy. The roadmap requires an import-boundary check
-that enforces this rule.
+never decide application policy. `make lint` checks these static import
+boundaries. See [Checking package boundaries](#checking-package-boundaries).
 
 All external commands go through cuprum's approved-program catalogue and typed
 builders. There is no arbitrary `exec` escape hatch, and a catalogue entry for
@@ -405,10 +405,14 @@ Extend the rule and its examples together when adding effect libraries. Dynamic
 imports and dependencies loaded transitively by third-party libraries need
 separate review. The helper is for repository checks only.
 
-Application services depend on ports, never on adapters or clients. Ports
-cannot depend on their callers or implementations. Adapters cannot depend on
-application services or clients. Keep the two clients separate and wire
-concrete adapters outside them. The domain excludes `multiprocessing`,
+The `cli` and `tui` packages are Khufu's two clients. Application services
+depend on ports, never on adapters or clients. Ports cannot depend on their
+callers or implementations. Only adapters may import `kubernetes` or
+`kubernetes_asyncio`. Every other package and root module must use a port.
+Adapters cannot depend on application services or clients. The `schemas` and
+`platform` packages supply definitions to the other layers, so they cannot
+import application services, adapters or clients. Keep the two clients separate
+and wire concrete adapters outside them. The domain excludes `multiprocessing`,
 `subprocess` and `pty`. It also rejects explicit imports of
 `asyncio.subprocess`, `asyncio.create_subprocess_exec`,
 `asyncio.create_subprocess_shell`, `concurrent.futures.process` and

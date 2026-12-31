@@ -1,6 +1,6 @@
 # 1.4.1. Generate Cyclopts registration from command descriptors
 
-Status: Local and hosted gates passed for the 75def28 increment. Formal review
+Status: Local and hosted gates passed for the f311f84 increment. Formal review
 and integration after PR #60 lands remain open.
 
 ## Purpose
@@ -423,3 +423,11 @@ The reviewed amendment used 58 net Python lines and 19 design lines. All 68
 focused tests and one snapshot passed. Replacing the immutable vocabulary with
 a mutable mapping, dropping length equality and bypassing preflight validation
 each failed the intended test in an isolated copy.
+
+At `f311f8409f20fb4479e226e7222f4a365e23c333` all nine gates passed on tree
+`00c76c573976661109db38446adf826bf77aae92`. The suite passed 528 tests and one
+snapshot. Both
+[hosted tests](https://github.com/leynos/khufu/actions/runs/52510565414) and
+[workflow validation](https://github.com/leynos/khufu/actions/runs/52510565423)
+passed. CodeScene found no issues against `0675b29`. Parent integration after
+landing and current formal review remain outstanding.
