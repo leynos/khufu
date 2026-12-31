@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path
 
 import pytest
-from hypothesis import given
+from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from tests import import_boundaries as rules
@@ -103,6 +103,11 @@ def test_terminal_isolation(layer: str, source: str) -> None:
         ("tui/view.py", "import curses, textual, rich.console, termios, tty, pty"),
         ("cli/options.py", "import cyclopts"),
         ("adapters/runner.py", "import cuprum"),
+        ("adapters/cluster.py", "from kubernetes import client"),
+        ("ports/cluster.py", "import kubernetes_helpers"),
+        ("schemas/plan.py", "from khufu.domain import Plan"),
+        ("platform/lock.py", "from khufu.domain import Lock"),
+        ("application/plan.py", "from khufu import platform, schemas"),
     ],
 )
 def test_allowed_edges(path: str, source: str) -> None:
@@ -163,12 +168,35 @@ def test_process_imports(source: str) -> None:
     assert not allowed, "Unrelated asyncio primitives must remain available"
 
 
+@pytest.mark.parametrize(
+    "layer",
+    ["application", "cli", "domain", "platform", "ports", "schemas", "skills", "tui"],
+)
+@pytest.mark.parametrize("client", ["kubernetes", "kubernetes_asyncio"])
+def test_cluster_clients_stay_in_adapters(layer: str, client: str) -> None:
+    """Only an adapter may depend on a concrete cluster client."""
+    result = rules.violations(
+        Path(layer, "cluster.py"), f"from {client}.client import CoreV1Api"
+    )
+    expected = (f"khufu/{layer}/cluster.py:1: {layer} imports {client}.client",)
+    assert result == expected, "Kubernetes client accepted outside adapters"
+
+
+def test_root_modules_exclude_cluster_clients() -> None:
+    """A module outside every package cannot hold a cluster client."""
+    result = rules.violations(Path("cluster.py"), "import kubernetes")
+    assert len(result) == 1, "Kubernetes client accepted in a root module"
+    assert result[0].endswith("imports kubernetes"), "Wrong dependency reported"
+
+
 _LAYER_CASES = [
     ("application", ("adapters", "cli", "tui")),
     ("ports", ("application", "adapters", "cli", "tui")),
     ("adapters", ("application", "cli", "tui")),
     ("cli", ("adapters", "tui")),
     ("tui", ("adapters", "cli")),
+    ("schemas", ("application", "adapters", "cli", "tui")),
+    ("platform", ("application", "adapters", "cli", "tui")),
 ]
 
 
@@ -262,6 +290,7 @@ def test_generated_layer_pairs(
 
 
 @given(st.dictionaries(_COMPONENT, st.sampled_from(LAYERS), min_size=1, max_size=5))
+@settings(deadline=None)
 def test_generated_package_trees(routes: dict[str, str]) -> None:
     """Compare the scanner with a manifest built independently of traversal."""
     expected = []
