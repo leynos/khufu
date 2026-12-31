@@ -83,8 +83,8 @@ dependencies point inward through `domain`, `application`, `ports`, and
 `adapters`, with `cli`, `tui`, `schemas`, `platform`, and `skills` as
 supporting packages (design §5.2). Domain code must not import terminal,
 subprocess, Kubernetes-client, or logging code; adapters implement ports and
-never decide application policy. The roadmap requires an import-boundary check
-that enforces this rule.
+never decide application policy. `make lint` checks these static import
+boundaries. See [Checking package boundaries](#checking-package-boundaries).
 
 All external commands go through cuprum's approved-program catalogue and typed
 builders. There is no arbitrary `exec` escape hatch, and a catalogue entry for
@@ -405,10 +405,14 @@ Extend the rule and its examples together when adding effect libraries. Dynamic
 imports and dependencies loaded transitively by third-party libraries need
 separate review. The helper is for repository checks only.
 
-Application services depend on ports, never on adapters or clients. Ports
-cannot depend on their callers or implementations. Adapters cannot depend on
-application services or clients. Keep the two clients separate and wire
-concrete adapters outside them. The domain excludes `multiprocessing`,
+The `cli` and `tui` packages are Khufu's two clients. Application services
+depend on ports, never on adapters or clients. Ports cannot depend on their
+callers or implementations. Only adapters may import `kubernetes` or
+`kubernetes_asyncio`. Every other package and root module must use a port.
+Adapters cannot depend on application services or clients. The `schemas` and
+`platform` packages supply definitions to the other layers, so they cannot
+import application services, adapters or clients. Keep the two clients separate
+and wire concrete adapters outside them. The domain excludes `multiprocessing`,
 `subprocess` and `pty`. It also rejects explicit imports of
 `asyncio.subprocess`, `asyncio.create_subprocess_exec`,
 `asyncio.create_subprocess_shell`, `concurrent.futures.process` and
@@ -462,12 +466,13 @@ roadmap tasks.
 ## Rendering operation outcomes
 
 Call `khufu.cli.protocol.invoke(argv, operation, stdout=out, stderr=err)` at
-the client boundary. Pass tokens without the program name. The operation
-receives a generated `Request` and returns a `Success` or `Failure` from
-`khufu.schemas.envelope`. Return only public data. Never print child output,
-write progress directly to the result streams or include credentials in
-received values. The parser drops untrusted argument text before constructing
-an input error. It cannot sanitize a service's own payload.
+the client boundary. Pass tokens without the program name. The operation is a
+CLI callback. It receives a generated `Request` and translates an application
+outcome into a `Success` or `Failure` from `khufu.schemas.envelope`. Keep these
+wire types out of application services. Return only public data. Never print
+child output, write progress directly to the result streams or include
+credentials in received values. The parser drops untrusted argument text before
+constructing an input error. It cannot sanitize a service's own payload.
 
 The boundary selects a stream after encoding the complete record. An invalid
 result, including a non-finite number, therefore produces an internal error
@@ -480,17 +485,30 @@ For deterministic request identifiers or private diagnostics, pass
 `Invocation(check, request_id_factory=make_id, report_error=observe_fault)` as
 the operation. Import `Invocation` from `khufu.cli.protocol`. This object owns
 a single parser generated from the same command descriptors for help and
-dispatch. Reuse it for sequential calls. The factory supplies the complete
-public request ID. The optional error observer receives only
-`(code, command, stage)`, where the command is the canonical name or empty
-before selection. Unexpected faults use `INTERNAL_ERROR` at stage `parse`,
-`operation` or `render`. At render time it also receives
-`CONTINUATION_UNAVAILABLE` and `RESPONSE_TOO_LARGE` for exit 70. The version
-1.0 error envelope omits the command and request ID. Route these fields to the
-private diagnostic sink at composition time. Without an observer no diagnostic
-is retained. An observer failure cannot replace the public outcome. Never send
-tracebacks, exception names or argument contents to the observer or write
-diagnostics to the result streams.
+dispatch. Reuse it for sequential calls. Each call obtains one opaque ID before
+parsing. Supply a trusted factory independent of arguments and secrets. It must
+return a plain string of 1 to 128 ASCII letters, digits or characters from
+`._~-`. The default uses `req_` and sixteen hexadecimal digits. A failed
+factory or invalid ID produces an internal error before the operation runs and
+leaves the observer unbound.
+
+The caller binds the optional private observer when constructing `Invocation`.
+It receives `(code, command, stage, request_id)`. Unexpected faults use
+`INTERNAL_ERROR`. Render failures at exit 70 also report
+`CONTINUATION_UNAVAILABLE` and `RESPONSE_TOO_LARGE`. The command is the
+canonical name or empty before selection. The stage is `parse`, `operation` or
+`render`. Page sizing and final encoding reuse the same validated ID. Public
+errors omit it. Without a bound observer the CLI retains no diagnostic. An
+observer failure cannot replace the public outcome. Never send tracebacks,
+exception names or argument contents to the observer or write diagnostics to
+the result streams.
+
+For CLI help, pass the generated parser's selected command chain and remaining
+arguments to `khufu.cli.registry.help_command`. The registry recovers canonical
+names from the selected commands and validates supplied arguments without
+requiring missing operation inputs. Keep global controls, delimiter handling
+and output routing in the protocol. Preserve the spelling of option values and
+positional identifiers.
 
 After protocol changes run the focused suite.
 

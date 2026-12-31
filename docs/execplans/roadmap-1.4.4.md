@@ -951,3 +951,43 @@ Formatting the plan changed the staged tree `543b60ac` to the published tree
 [Act Validation](https://github.com/leynos/khufu/actions/runs/52518823359) and
 [CI](https://github.com/leynos/khufu/actions/runs/52518823301) passed on
 `90e6b98`. The earlier installed evidence remains scoped to its wheel.
+
+### Integrate the repaired request observer
+
+Merge #65 at `cfc12d1` into `00b9b9b`. Tree `8fac11ca` before this note
+contains the reviewed parser and the invocation-level overflow observer. Repeat
+the installed protocol and schema tests and all nine gates. Preserve the
+original process deadlines, refusal outputs and schema snapshots. Do not
+publish on unexpected schema drift. Repeat on the landed parent.
+
+Both skill lookup fault cases still expected three observer arguments. The
+merged suite failed those two assertions while the installed protocol and
+schema cases passed. Use a counted ID factory and require its exact value in
+the fourth argument. Preserve the byte-for-byte comparison of public output
+with the unobserved call.
+
+### Integrated candidate verification
+
+The following sequential commands each exited 0 on the candidate with index tree
+`9ba464147524c09567a504564ec332fb4d908570`. The test suite passed 898 cases
+and six snapshots with one worker.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+PYTEST_XDIST_WORKERS=1 make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+Formatting affected only documentation. The published tree was
+`9ba464147524c09567a504564ec332fb4d908570` at
+`9f32ede64628566c3edf56e4d13e42816f9caa2c`. Both
+[CI](https://github.com/leynos/khufu/actions/runs/52565103492) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52565103362)
+passed on that commit. The audit excludes the unpublished project itself.
+Repeat qualification on the landed stack.
