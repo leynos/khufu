@@ -168,15 +168,25 @@ def test_process_imports(source: str) -> None:
     assert not allowed, "Unrelated asyncio primitives must remain available"
 
 
-@pytest.mark.parametrize("layer", ["application", "ports"])
+@pytest.mark.parametrize(
+    "layer",
+    ["application", "cli", "domain", "platform", "ports", "schemas", "skills", "tui"],
+)
 @pytest.mark.parametrize("client", ["kubernetes", "kubernetes_asyncio"])
 def test_cluster_clients_stay_in_adapters(layer: str, client: str) -> None:
-    """Services and port contracts must not depend on a concrete client."""
+    """Only an adapter may depend on a concrete cluster client."""
     result = rules.violations(
         Path(layer, "cluster.py"), f"from {client}.client import CoreV1Api"
     )
     expected = (f"khufu/{layer}/cluster.py:1: {layer} imports {client}.client",)
     assert result == expected, "Kubernetes client accepted outside adapters"
+
+
+def test_root_modules_exclude_cluster_clients() -> None:
+    """A module outside every package cannot hold a cluster client."""
+    result = rules.violations(Path("cluster.py"), "import kubernetes")
+    assert len(result) == 1, "Kubernetes client accepted in a root module"
+    assert result[0].endswith("imports kubernetes"), "Wrong dependency reported"
 
 
 _LAYER_CASES = [

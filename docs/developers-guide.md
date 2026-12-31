@@ -398,21 +398,21 @@ separate review. The helper is for repository checks only.
 
 The `cli` and `tui` packages are Khufu's two clients. Application services
 depend on ports, never on adapters or clients. Ports cannot depend on their
-callers or implementations. Neither may import `kubernetes` or
-`kubernetes_asyncio`, which belong in adapters. Adapters cannot depend on
-application services or clients. The `schemas` and `platform` packages supply
-definitions to the other layers, so they cannot import application services,
-adapters or clients. Keep the two clients separate and wire concrete adapters
-outside them. The domain excludes `multiprocessing`, `subprocess` and `pty`. It
-also rejects explicit imports of `asyncio.subprocess`,
-`asyncio.create_subprocess_exec`, `asyncio.create_subprocess_shell`,
-`concurrent.futures.process` and `concurrent.futures.ProcessPoolExecutor`. For
-`os` and `posix`, the blocked names are `fork`, `forkpty`, `popen`, `system`,
-`posix_spawn`, `posix_spawnp` and the `exec` and `spawn` families with suffixes
-`l`, `le`, `lp`, `lpe`, `v`, `ve`, `vp` and `vpe`. Wildcard imports from those
-two modules, `asyncio`, `concurrent.futures` and `pty` are also forbidden.
-Other asyncio primitives remain available. The check does not analyse attribute
-access at runtime.
+callers or implementations. Only adapters may import `kubernetes` or
+`kubernetes_asyncio`. Every other package and root module must use a port.
+Adapters cannot depend on application services or clients. The `schemas` and
+`platform` packages supply definitions to the other layers, so they cannot
+import application services, adapters or clients. Keep the two clients separate
+and wire concrete adapters outside them. The domain excludes `multiprocessing`,
+`subprocess` and `pty`. It also rejects explicit imports of
+`asyncio.subprocess`, `asyncio.create_subprocess_exec`,
+`asyncio.create_subprocess_shell`, `concurrent.futures.process` and
+`concurrent.futures.ProcessPoolExecutor`. For `os` and `posix`, the blocked
+names are `fork`, `forkpty`, `popen`, `system`, `posix_spawn`, `posix_spawnp`
+and the `exec` and `spawn` families with suffixes `l`, `le`, `lp`, `lpe`, `v`,
+`ve`, `vp` and `vpe`. Wildcard imports from those two modules, `asyncio`,
+`concurrent.futures` and `pty` are also forbidden. Other asyncio primitives
+remain available. The check does not analyse attribute access at runtime.
 
 ### Application diagnostics
 

@@ -271,6 +271,13 @@ cases passed afterwards. Positive controls keep Kubernetes clients available to
 adapters, and schemas and platform definitions available to application
 services.
 
+Assessment 8254300208 then found that `schemas`, `platform`, `cli`, `tui`,
+`skills` and root modules could still import a Kubernetes client. Each library
+now has one owning layer, so every other location is refused. Eleven new cases
+failed before that change and all 171 boundary cases passed afterwards. No open
+branch imports a Kubernetes client. This repair adds 13 net checker and test
+lines.
+
 A repeated suite on a busy host exceeded the default Hypothesis deadline in the
 generated package tree property. It writes files, so its duration depends on
 the disk. Disable the wall-clock deadline for that property only.
