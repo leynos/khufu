@@ -11,6 +11,7 @@ import contextlib
 import dataclasses as dc
 import io
 import itertools
+import re
 import secrets
 import typing as typ
 
@@ -21,8 +22,8 @@ from khufu.cli.registry import (
     NoOperationError,
     Request,
     build_app,
+    help_command,
     parse_request,
-    valid_help_arguments,
 )
 from khufu.schemas.envelope import Exit, Failure, Success, encode
 
@@ -60,11 +61,20 @@ class Invocation:
 
     For example, Invocation(check, request_id_factory=lambda: "req_sample") fixes
     request IDs for a protocol witness. The parser always uses COMMANDS.
+
+    Parameters
+    ----------
+    operation : Operation
+        CLI callback translating a parsed request into a public response.
+    request_id_factory : Callable[[], str]
+        Supply an opaque request identifier.
+    report_error : Callable, optional
+        Receive the fixed code, canonical command, stage and request ID.
     """
 
     operation: Operation
     request_id_factory: cabc.Callable[[], str] = _request_id
-    report_error: cabc.Callable[[str, str, str], object] | None = None
+    report_error: cabc.Callable[[str, str, str, str], object] | None = None
     app: cyclopts.App = dc.field(default_factory=build_app, init=False)
 
 
@@ -134,7 +144,7 @@ def _help_position(argv: tuple[str, ...]) -> int | None:
     return position
 
 
-def _help_path(argv: tuple[str, ...]) -> tuple[str, ...] | None:
+def _help_path(app: cyclopts.App, argv: tuple[str, ...]) -> tuple[str, ...] | None:
     """Resolve the registered prefix and check supplied help arguments.
 
     Returns
@@ -147,14 +157,14 @@ def _help_path(argv: tuple[str, ...]) -> tuple[str, ...] | None:
     if position is None:
         return None
     tokens = argv[:position]
-    for item in COMMANDS:
-        size = len(item.path)
-        if tokens[:size] == item.path:
-            arguments = tokens[size:]
-            if arguments and not valid_help_arguments(item, arguments):
-                return None
-            return item.path
-    return tuple(arg for arg in tokens if not _help_control(arg))
+    _, chain, arguments = app.parse_commands(tokens)
+    if chain[-1].default_command is None and arguments:
+        # Group and root help also accept global controls before the path.
+        bare = tuple(arg for arg in tokens if not _help_control(arg))
+        _, chain, arguments = app.parse_commands(bare)
+        if arguments:
+            return None
+    return help_command(chain, tuple(arguments))
 
 
 def _help(app: cyclopts.App, argv: tuple[str, ...]) -> Success | Failure:
@@ -165,7 +175,7 @@ def _help(app: cyclopts.App, argv: tuple[str, ...]) -> Success | Failure:
     Success | Failure
         Public command vocabulary or a fixed input error.
     """
-    path = _help_path(argv)
+    path = _help_path(app, argv)
     if path is None:
         return _INVALID
     names = [" ".join(item.path) for item in COMMANDS if item.path[: len(path)] == path]
@@ -230,11 +240,19 @@ def _response(
     """
     command = ""
     stage = "parse"
-    context = None
+    observer = None
+    request_id = ""
     with contextlib.suppress(Exception):
         context = (
             operation if isinstance(operation, Invocation) else Invocation(operation)
         )
+        candidate = context.request_id_factory()
+        if type(candidate) is not str or not re.fullmatch(
+            r"[a-zA-Z0-9._~-]{1,128}", candidate
+        ):
+            return _render("", _INTERNAL, machine=machine)
+        request_id = candidate
+        observer = context.report_error
         parsed = _dispatch(context.app, tokens)
         if isinstance(parsed, Request):
             command = ".".join(parsed.command.path)
@@ -244,13 +262,10 @@ def _response(
             command = "help"
             outcome = parsed
         stage = "render"
-        request_id = (
-            context.request_id_factory() if isinstance(outcome, Success) else ""
-        )
         return _render(command, outcome, machine=machine, request_id=request_id)
-    if context is not None and context.report_error is not None:
+    if observer is not None:
         with contextlib.suppress(Exception):
-            context.report_error(_INTERNAL.code, command, stage)
+            observer(_INTERNAL.code, command, stage, request_id)
     return _render("", _INTERNAL, machine=machine)
 
 
@@ -266,6 +281,17 @@ def invoke(
     For example, invoke(["doctor"], check, stdout=out, stderr=err) returns
     zero if check returns Success. Operations supply public data only and
     never write to either stream.
+
+    Parameters
+    ----------
+    argv : Sequence[str]
+        Command and arguments excluding the executable name.
+    operation : Operation or Invocation
+        CLI callback or a reusable parser with its caller-supplied effects.
+    stdout : TextIO
+        Success destination. Redirected output always uses JSON.
+    stderr : TextIO
+        Destination for the single diagnostic on failure.
 
     Returns
     -------
