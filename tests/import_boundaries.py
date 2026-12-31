@@ -59,7 +59,11 @@ TERMINAL_MODULES = frozenset({
     "tty",
 })
 CLUSTER_CLIENTS = frozenset({"kubernetes", "kubernetes_asyncio"})
-DOMAIN_EXCLUSIONS = CLUSTER_CLIENTS | frozenset({
+# Each library belongs to one layer. Every other layer reaches it through a port.
+LIBRARY_OWNERS = dict.fromkeys(TERMINAL_MODULES, "tui") | dict.fromkeys(
+    CLUSTER_CLIENTS, "adapters"
+)
+DOMAIN_EXCLUSIONS = frozenset({
     "cuprum",
     "cyclopts",
     "femtologging",
@@ -67,11 +71,6 @@ DOMAIN_EXCLUSIONS = CLUSTER_CLIENTS | frozenset({
     "multiprocessing",
     "subprocess",
 })
-EXCLUDED_LIBRARIES = {
-    "domain": DOMAIN_EXCLUSIONS,
-    "application": CLUSTER_CLIENTS,
-    "ports": CLUSTER_CLIENTS,
-}
 
 
 def _targets(node: ast.Import | ast.ImportFrom, package: str) -> tuple[str, ...]:
@@ -100,13 +99,15 @@ def _forbidden(layer: str, target: str) -> bool:
     """
     root, _, suffix = target.partition(".")
     internal = suffix.partition(".")[0] if root == "khufu" else ""
-    is_terminal = root in TERMINAL_MODULES or internal == "tui"
-    if is_terminal and layer != "tui":
-        return True
-    if root in EXCLUDED_LIBRARIES.get(layer, frozenset()):
+    owner = "tui" if internal == "tui" else LIBRARY_OWNERS.get(root, layer)
+    if owner != layer:
         return True
     if layer == "domain":
-        return target in PROCESS_IMPORTS or (root == "khufu" and internal != "domain")
+        return (
+            root in DOMAIN_EXCLUSIONS
+            or target in PROCESS_IMPORTS
+            or (root == "khufu" and internal != "domain")
+        )
     return internal in OUTWARD.get(layer, set())
 
 
