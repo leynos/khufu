@@ -688,3 +688,81 @@ All nine gates passed, including 899 tests. The published tree is
 [CI](https://github.com/leynos/khufu/actions/runs/52520518174) and
 [Act Validation](https://github.com/leynos/khufu/actions/runs/52520518220)
 passed at `e7873fa`. Earlier installed evidence remains scoped to its wheel.
+
+### Repeat installed discovery on the integrated branch
+
+At `3db4dd980748aa85f6565433e804e45721eceb99`, repeat the isolated procedure
+above with CPython 3.14.7. The SHA-256 digests were:
+
+- Wheel `89394eb053090a90d7ef4a523db4a6a18ca82b51f59edf039225b4718dc64fc1`.
+- Requirements
+  `1fd79c6d002f1d4f66b9c9661b9d5732b30c4369f75ebf8212d018c852df9a4a`.
+- Unchanged source lock
+  `114d7710bec977a60dd1a437c1274d160e7e9858c437bf3f607a7bec45d7113e`.
+
+Episodic `93d0a3b` and Ghillie `bbdfa61` passed ordered discovery. Mutating
+each digest independently raised `TOOLCHAIN_PIN_MISMATCH` at the matching
+`/toolchain/wheel_sha256` or `/toolchain/release_lock_sha256` pointer.
+Restoring the selection recovered both contracts. The private exports and
+installations were removed. Repeat this check after #66 lands.
+
+### Published workspace reader regression
+
+[Review 5088969843](https://github.com/leynos/khufu/pull/69#discussion_r5088969843)
+identified a gap between the installed experiment and the ordinary suite. The
+reader already had a marker. The old mapping test split the Markdown locally
+and never invoked the documented Python function. The documentation style guide
+requires a shared loader and refusal of ambiguous examples.
+
+Use `tests.guide_examples.example` for both the behaviour scenario and the
+integration test. It checks every fence before returning the requested language
+and source. The initial test rejected the unmarked guide. Mark the six
+remaining fences without changing their bodies. Reverse the order of the
+published workspace mappings to preserve the original scenario's ordering
+control. The reader runs with prepared sibling checkouts, checks both consumer
+binding paths and refuses an independently changed wheel. This exercises the
+two workspace examples. It does not qualify unrelated planned commands, a live
+deployment or an installed release.
+
+On tree `4f40ff559a2c068780847f357e6c3721e3f898d7`, the following selection
+passed 71 cases and one snapshot after restoring four isolated mutations.
+
+```sh
+python -m pytest -q tests/test_guide_examples.py tests/test_workspace*.py
+```
+
+Ignoring the supplied wheel, returning only the first contract, removing the
+reader marker and duplicating it later in the guide each failed the reader
+test. Eight loader controls include an unterminated fence and an absent
+identifier. Scoped Ruff, ty, Pylint, DF12, Nose and CodeScene checks passed.
+
+The nine sequential gates passed on `ecf61c307125baa9c45e7bb1462e082cf080f667`.
+One worker passed 908 tests and six snapshots. The merge of `3800608` changed
+only the parent plan. It adds installed checks of both consumers' image
+bindings and proves that the external overlay exists before discovery refuses
+the link.
+
+### Instrumented reader collection
+
+[Hosted run 52585328006](https://github.com/leynos/khufu/actions/runs/52585328006)
+failed during collection on `d06ffc3`. In a fresh CPython 3.14.7 environment,
+the same `runpy` import raised `AttributeError` for the SlipCover loader's
+missing `get_resource_reader`. Use a file specification and execute the
+published snippet as a temporary module. The test still invokes its
+`read_estate` function and checks the consumer bindings and pin mismatch.
+
+With `CHECK` set to a fresh leased directory, reproduce the focused check.
+
+```sh
+UV_PROJECT_ENVIRONMENT="$CHECK/venv" uv sync --locked --python 3.14
+uv pip install --python "$CHECK/venv/bin/python" slipcover==1.1.0
+"$CHECK/venv/bin/python" -m slipcover --branch --xml --out "$CHECK/result.xml" \
+  -m pytest -n 1 tests/test_workspace_discovery.py
+```
+
+The original command exited 1. On tree
+`24de3cb41451a5e3564692b6d28c36be8e692040` it exited 0 with 17 tests and one
+pytest assertion rewriting warning for SlipCover. Returning only the first
+contract from the guide in an isolated export failed the instrumented reader
+test. Restoring the guide passed it. The focused run makes no claim about
+overall coverage.
