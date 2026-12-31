@@ -7,11 +7,12 @@ consumer repository, cluster, Helm executable or standard input.
 import sys
 import tomllib
 from collections import Counter
+from pathlib import Path
 
 import pytest
 import yaml
 
-from tests.test_corbusier_baseline import RECORD
+RECORD = Path(__file__).parent / "fixtures" / "baseline" / "corbusier" / "hosting.toml"
 
 
 def test_rendered_hosting_contract() -> None:
@@ -21,14 +22,14 @@ def test_rendered_hosting_contract() -> None:
         resources = list(yaml.safe_load_all(sys.stdin))
     except yaml.YAMLError:
         pytest.fail("Helm produced invalid YAML")
+    deployments = [item for item in resources if item["kind"] == "Deployment"]
+    if len(deployments) != 1:
+        pytest.fail("Expected one Corbusier Deployment")
     identities = Counter(
         f"{item['kind']}/{item['metadata']['name']}" for item in resources
     )
     if identities != Counter(app["rendered"]):
         pytest.fail("Corbusier rendered resource inventory changed")
-    deployments = [item for item in resources if item["kind"] == "Deployment"]
-    if len(deployments) != 1:
-        pytest.fail("Expected one Corbusier Deployment")
     containers = deployments[0]["spec"]["template"]["spec"]["containers"]
     applications = [item for item in containers if item["name"] == "app"]
     if len(applications) != 1:
@@ -44,7 +45,10 @@ def _check_bindings(
         matches = [item for item in variables if item["name"] == name]
         if len(matches) != 1:
             pytest.fail(f"Expected one binding for {name}")
-        source = matches[0].get("valueFrom")
-        reference = source.get("secretKeyRef") if isinstance(source, dict) else None
+        match matches[0].get("valueFrom"):
+            case {"secretKeyRef": reference}:
+                pass
+            case _:
+                reference = None
         if reference != {**bindings[name], "name": "probe-name"}:
             pytest.fail(f"Wrong rendered Secret binding for {name}")

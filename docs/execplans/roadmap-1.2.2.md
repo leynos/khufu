@@ -1,8 +1,8 @@
 # 1.2.2. Capture Corbusier operator hosting
 
-Status: IMPLEMENTED. The binding repair at `dc9275b` passed all nine gates,
-including 290 tests. Hosted Act validation 52145114322 and lint-test
-52145114377 passed. Formal review remains open.
+Status: IMPLEMENTED. Review 6541746704 produced five threads. All five are
+resolved on `074e7a0`. Review 6541922223 requested only numbered footnotes for
+hosted runs. The updated candidate awaits approval.
 
 ## Purpose and conformance basis
 
@@ -34,9 +34,9 @@ Do not infer ownership of existing resources from names.
 ## Tolerances (exception triggers)
 
 Measure net additions with `git diff --numstat 568e19d` after staging. Exclude
-ExecPlans. Allow 350 lines of test and Make code for decoding and exercising
+ExecPlans. Allow 510 lines of test and Make code for decoding and exercising
 the record, 160 lines of configuration for one TOML fixture covering both
-services and the chart, and 50 lines of documentation for roadmap and
+services and the chart, and 65 lines of documentation for roadmap and
 provenance. Reassess before exceeding any category or altering contracts.
 
 ## Risks
@@ -313,3 +313,116 @@ published commit. The nine gate logs at
 Pylint argument-count repair. The comparison with `origin/main` also passed
 `git diff --check`. The two negative cases use the same validator as the
 original record.
+
+### Render comparison and preflight controls
+
+The comparison belongs to PR #59. PR #73 inherits the module from this branch.
+The 350 lines of test and Make code consume the existing allowance. Allow 510
+lines against `bf4d5c3` for one default-collected render test module, specific
+diagnostic controls, Git replacement and pipeline failure cases. Allow 65
+documentation lines for the distinction between those controls and the required
+real Helm gate. Keep the fixture local to the test and limited to the fields
+the comparison reads. Require independent failures for both variable bindings,
+wrong Secret identity, key or optional flag, inventory drift and missing or
+duplicate Deployments and application containers.
+
+Both Deployment controls initially failed because inventory comparison masked
+the workload count diagnostic. Checking the count first made both pass. All 26
+focused Corbusier tests passed, including a replacement commit that
+demonstrably redirects the pinned revision outside Make. A failed Helm process
+producing partial output also failed Make despite a successful pipe reader. The
+real `make test-corbusier-render` passed separately against chart tree
+`7694372837d2513dce395113ba8314e2239450ab`.
+
+In a disposable copy, disabling the Deployment, container, inventory or binding
+count comparison individually failed two cases each. Disabling reference
+comparison failed six cases. Removing pipeline failure propagation or Git
+replacement protection independently failed its corresponding test. Logs are
+`/tmp/59-render-red.out`, `/tmp/59-render-check.out`, `/tmp/59-render-real.out`
+and `/tmp/59-render-mut.out`. Ruff, ty, Pylint and Nose passed. The test and
+Make code totals 502 lines.
+
+### Render control gate results
+
+The binding repair at `dc9275b` passed all nine gates, including 290 tests.
+Hosted Act validation 52145114322 and lint-test 52145114377 passed. Act
+validation 52148213710 and lint-test 52148213723 also passed on
+`510c2ac9a614b676b1f554e8489b016a52bf47da`.
+
+The render controls at `27e12cf1682c69632e6c7e8b6ac88b702a09bffa` have tree
+`1d3d665b05d1c820d34f8fcd55bcc62b2116ccf6`. All nine Make targets exited zero
+in sequence. Logs are `/tmp/<target>-khufu122-render.out` for `fmt`,
+`check-fmt`, `typecheck`, `lint`, `test`, `test-workflow-contracts`, `audit`,
+`markdownlint` and `nixie`. Pytest passed 306 tests in 4.84 seconds with one
+worker. Local actionlint disabled its ShellCheck integration. The audit
+excluded the unpublished local package `khufu-cli` 0.1.0.
+
+CI[^1] and Act Validation[^2] passed on merge
+`3a4f2804e7eb476409445f2befe5a75cd3ef4f53` into
+`bf4d5c35825d6f0ea357abf00ff3b38db3ac83be`. The hosted suite also passed 306
+tests. Assessment 8127421773 found no remaining implementation defect in EP-M1
+or EP-M2. GitHub listed no submitted reviews for PR #59 at this check. Refresh
+the pre-merge checks and confirm formal review before merging.
+
+### Formal review on 29 December 2026
+
+Review 6541746704 on `ef0259f` requested five changes. Use structural matching
+for the optional Secret reference, construct the values path with `Path` and
+scope the standard input substitution with `unittest.mock.patch`. Three
+additional controls reject a null source, an empty mapping and a ConfigMap
+reference. All 29 focused cases passed with the following command.
+
+```sh
+.venv/bin/python -m pytest -q tests/test_corbusier*.py --tb=short
+```
+
+Applying both docstring requests caused the pinned Ruff 0.17.8 check to report
+five missing return sections, one for each helper. Retain the five sections and
+the existing lint policy. Focused Ruff, ty and Pylint passed after restoring
+them.
+
+### Reassessment after formal review
+
+The lead revises the test and Make allowance from 510 to 515 net lines against
+`bf4d5c3`. The five-line excess preserves the explicit fallback and exercises
+missing Secret references separately from missing variables. No additional
+product behaviour or dependency is authorized. The four Python files contribute
+53, 123, 121 and 199 lines and the Makefile contributes 19. The separate
+fixture has 103 lines. The guide uses 52 of 65 lines.
+
+All nine gates passed on the repair, including 309 ordinary tests. The pinned
+Corbusier render passed separately against chart tree
+`7694372837d2513dce395113ba8314e2239450ab`. Hosted CI[^3] and Act[^4] passed on
+`074e7a0`. The reviewer confirmed the three repairs and withdrew both docstring
+requests. Assessment 8178801270 requested this accounting and status update.
+Refresh the assessment and formal review on the new head.
+
+[^1]: [CI run 52151916032](https://github.com/leynos/khufu/actions/runs/52151916032)
+
+[^2]: [Act Validation run 52151916037](https://github.com/leynos/khufu/actions/runs/52151916037)
+
+[^3]: [CI run 52476982208](https://github.com/leynos/khufu/actions/runs/52476982208)
+
+[^4]: [Act run 52476982254](https://github.com/leynos/khufu/actions/runs/52476982254)
+
+### Inventory controls after review 6541922223
+
+All six inline threads were resolved. The subsequent pre-merge testing check
+identified missing identity controls. The lead approves up to 35 further net
+test lines (550 total) to exercise every resource name and the three remaining
+resource multiplicities. Keep the 65-line guide limit. Exercise malformed
+references through the full YAML comparison. Reject a kind-only comparison and
+a comparison ignoring each auxiliary kind in separate disposable copies.
+
+The repair adds 25 net test lines for 540 total. The guide remains at 52. All
+40 focused cases passed. In a disposable copy a comparison of kinds alone
+failed all five name cases. Independently omitting ServiceAccount, ConfigMap
+and Ingress from both sides of the comparison failed exactly the three
+corresponding cases each time. All failures reached the assertion requiring
+rejection. The lease records the four logs in `identity59.YOEmqPb1`.
+
+At `2c85fa4028d303ba757d3b4bcbe16afd89bcafde`, the full local suite passed 320
+tests. The pinned Corbusier render passed with `make test-corbusier-render`
+using the local bare Corbusier repository as `CORBUSIER_REPO`. Hosted lint-test
+and Act validation passed. This proves render parity and inventory rejection.
+Live operator deployment and downstream adoption remain separate work.

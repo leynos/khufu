@@ -345,10 +345,17 @@ references with the
 cluster. Ordinary pytest also runs the Make preflight against a temporary Git
 repository. The test substitutes a Helm recorder and a pipe reader, checks each
 rejection and the full Helm argument list, and verifies that the accepted
-archive contains the pinned values despite a working copy edit. It needs Git,
-Make, Bash and tar. The manual gate still verifies the actual consumer
-revision. Before accepting a baseline change, run this required gate in the
-same Bash session. Each failure must precede Helm and match its diagnostic.
+archive contains the pinned values despite a working copy edit and a Git
+replacement reference. A failed Helm process must fail Make even if the reader
+consumes its partial output successfully. These checks need Git, Make, Bash and
+tar.
+
+The default suite also passes minimal YAML through the manual comparison. It
+checks both Secret references and distinguishes workload and container counts
+from other inventory changes. The manual gate still verifies the actual
+consumer revision. Before accepting a baseline change, run this required gate
+in the same Bash session. Each preflight failure must precede Helm and match
+its diagnostic.
 
 ```bash
 (
@@ -404,3 +411,41 @@ Review changes to the five normalized paragraph fingerprints against the
 previously pinned design blob before updating the index. Keep only variable
 names, Secret key references and scheme or encoding requirements in the
 register. Generate any credential canary in test memory.
+
+## Qualifying runtime wheels
+
+Use a fresh environment and empty uv cache to check the locked runtime on Linux
+with CPython 3.14. A warm cache can contain locally built wheels. Run this from
+the repository root in Bash.
+
+```bash
+(
+  set -eu
+  mkdir -p build/.venv
+  root=$(mktemp -d "$PWD/build/.venv/runtime.XXXXXXXX")
+  export UV_CACHE_DIR="$root/cache" UV_PROJECT_ENVIRONMENT="$root/venv"
+  export UV_PYTHON=cpython@3.14+gil
+  uv sync --locked --no-dev --no-build --no-install-project
+  "$root/venv/bin/python" -I -c 'import cyclopts, cuprum, femtologging, espresso'
+  uv pip freeze --python "$root/venv/bin/python"
+)
+```
+
+The manifest restricts Python to the 3.14 series. The uv configuration refuses
+to build femtologging from source if a wheel is missing.
+
+The imports must succeed and the installed versions must match `uv.lock`. The
+espressoTUI distribution provides `espresso`. The current femtologging pin is a
+PyPI beta with a CPython 3.14 Linux x86-64 wheel. This check covers the
+dependency closure. Qualify the packaged Khufu application separately.
+
+The CI job runs this cold installation before setting up Rust. It checks the
+interpreter, imports and installed versions. The policy tests in
+`tests/test_runtime_wheels.py` independently check the Python constraint, the
+source-build restriction and the four direct pins against hashed wheels. With
+an existing development environment from `make build`, run
+`.venv/bin/python -m pytest -q tests/test_runtime_wheels.py` to diagnose a
+failure without downloading the runtime again.
+
+CI also repeats the cold installation in a separate environment with
+`UV_PYTHON` unset to check default selection on the runner.
