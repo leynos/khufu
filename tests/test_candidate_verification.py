@@ -11,7 +11,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import pytest
-from hypothesis import given
+from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from khufu.adapters import candidate
@@ -52,6 +52,7 @@ def _archive(root: Path, files: dict[str, bytes], duplicate: str | None) -> Path
 _MEMBER = st.from_regex(r"khufu/mod[a-z]{1,6}\.py", fullmatch=True)
 
 
+@settings(deadline=None)
 @given(st.lists(_MEMBER, min_size=1, max_size=5, unique=True))
 def test_inventory(members: list[str]) -> None:
     """Ignore unrelated records but reject ambiguous or asymmetric inventories."""

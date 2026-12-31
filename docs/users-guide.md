@@ -795,6 +795,7 @@ matching source lock can supply local evidence. This does not establish a
 published release. Set `KHUFU_WORKSPACE` to the workspace file or use
 `khufu.workspace.toml` in the current directory.
 
+<!-- tested-example: candidate-inspection -->
 ```sh
 khufu app list --limit 10 --json
 khufu app get episodic --json
