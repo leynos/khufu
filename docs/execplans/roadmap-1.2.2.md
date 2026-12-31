@@ -2,7 +2,7 @@
 
 Status: IMPLEMENTED. Review 6541746704 produced five threads. All five are
 resolved on `074e7a0`. Review 6541922223 requested only numbered footnotes for
-hosted runs. The updated candidate awaits approval.
+hosted runs. The candidate now includes main at `453b00c9` and awaits approval.
 
 ## Purpose and conformance basis
 
@@ -245,6 +245,16 @@ The combined tree `f5a66a7d` from `158423f` and `bf4d5c3` passed all nine local
 Make gates, including 285 tests. The audit excluded the unpublished package.
 Logs are at `/tmp/<target>-khufu-roadmap-1.2.2-merged-bf4d5c3.out`. Both
 baseline procedures remain separate in the developer guide.
+
+### Integration with the landed runtime wheel controls
+
+Main at `453b00c9` (#58) was merged on 31 December 2026. The developer guide
+keeps both procedures. The duplication gate then matched the import blocks of
+`tests/test_corbusier_baseline.py` and `tests/test_runtime_wheels.py`. The
+record path moved to `tests/corbusier_render.py`, so helpers no longer import a
+test module. `pyproject.toml` records an exception for the remaining match,
+which covers import statements only. On `2c0de39`, all seven local gates
+passed, including 353 tests, and the pinned render passed.
 
 ### Automated preflight after PR review
 
