@@ -763,6 +763,7 @@ Concatenate each array separately. Restart if the source changes. Use the
 installed executable to inspect the index, then request the plan contract. The
 skill path points to a file that remains available after exit.
 
+<!-- tested-example: installed-guidance -->
 ```sh
 khufu agent-context --json
 khufu agent-context --command "plan create" --detail --json
