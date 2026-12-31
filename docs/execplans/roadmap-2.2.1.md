@@ -796,3 +796,29 @@ only the Linux file descriptor and mount table classification to
 writers and immutable objects. Both modules now score 10.00. Repeat the
 location tests and nine gates. If classification changes, restore the in-module
 function before proceeding.
+
+### Integrated candidate verification
+
+The following sequential commands each exited 0 on the candidate with index tree
+`2ce4c1d9d837da63a0c3cdf489b7235a0c1a7b54`. The test suite passed 916 cases
+and five snapshots with one worker.
+
+```sh
+make fmt
+make check-fmt
+make typecheck
+make lint
+PYTEST_XDIST_WORKERS=1 make test
+make test-workflow-contracts
+make audit
+make markdownlint
+make nixie
+```
+
+Formatting affected only documentation. The published tree was
+`dac962fa460f0939d146f39dd1bbccbc83180790` at
+`c2c8ffd2b26cd75e52519c611a1a9bd498d3cdac`. Both
+[CI](https://github.com/leynos/khufu/actions/runs/52563227272) and
+[Act Validation](https://github.com/leynos/khufu/actions/runs/52563227287)
+passed on that commit. The audit excludes the unpublished project itself.
+Repeat qualification on the landed stack.
