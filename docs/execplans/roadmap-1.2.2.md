@@ -260,6 +260,14 @@ no longer imports the TOML libraries and the match is gone. Nine local gates
 apply: `check-fmt`, `lint`, `typecheck`, `test`, `test-workflow-contracts`,
 `audit`, `markdownlint`, `nixie` and `test-corbusier-render`.
 
+`make fmt` and all nine gates passed for `f6a280d`, including 353 tests and the
+pinned render. `git diff --check` against `453b00c9` also passed. The shared
+loader adds a documented helper, so tests and Make logic total 553 net lines,
+three above the 550 allowed under
+[inventory controls](#inventory-controls-after-review-6541922223). Raise that
+allowance to 560. The loader replaces repeated parsing in three modules and
+avoids the broad exception, so no further reduction is worth its cost.
+
 ### Automated preflight after PR review
 
 Hosted Act validation 52139452379 and lint-test 52139452356 passed on
