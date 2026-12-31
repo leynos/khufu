@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.test_corbusier_baseline import RECORD
+from tests.corbusier_render import RECORD
 
 _MAKEFILE = Path(__file__).parents[1] / "Makefile"
 _SOURCE = tomllib.loads(RECORD.read_text(encoding="utf-8"))["source"]

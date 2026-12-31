@@ -7,11 +7,12 @@ consumer repository, cluster, Helm executable or standard input.
 import sys
 import tomllib
 from collections import Counter
+from pathlib import Path
 
 import pytest
 import yaml
 
-from tests.test_corbusier_baseline import RECORD
+RECORD = Path(__file__).parent / "fixtures" / "baseline" / "corbusier" / "hosting.toml"
 
 
 def test_rendered_hosting_contract() -> None:

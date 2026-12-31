@@ -7,14 +7,13 @@ the real Helm render without installing controllers or reading Secrets.
 
 import tomllib
 import urllib.parse
-from pathlib import Path
 
 import pytest
 import tomli_w
 from hypothesis import example, given
 from hypothesis import strategies as st
 
-RECORD = Path(__file__).parent / "fixtures" / "baseline" / "corbusier" / "hosting.toml"
+from tests.corbusier_render import RECORD
 
 
 def test_distinct_operator_and_application_namespaces() -> None:
