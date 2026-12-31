@@ -2,6 +2,7 @@
 
 The domain may use its own subpackages but cannot depend on the surrounding
 layers. Only the inspector can import terminal libraries or other inspector modules.
+Application services and ports cannot import a Kubernetes client library.
 """
 
 import ast
@@ -14,6 +15,8 @@ OUTWARD = {
     "adapters": {"application", "cli", "tui"},
     "cli": {"adapters", "tui"},
     "tui": {"adapters", "cli"},
+    "schemas": {"application", "adapters", "cli", "tui"},
+    "platform": {"application", "adapters", "cli", "tui"},
 }
 PROCESS_MODULES = {"asyncio", "concurrent.futures", "os", "pty", "posix"}
 PROCESS_IMPORTS = {
@@ -55,12 +58,15 @@ TERMINAL_MODULES = frozenset({
     "textual",
     "tty",
 })
+CLUSTER_CLIENTS = frozenset({"kubernetes", "kubernetes_asyncio"})
+# Each library belongs to one layer. Every other layer reaches it through a port.
+LIBRARY_OWNERS = dict.fromkeys(TERMINAL_MODULES, "tui") | dict.fromkeys(
+    CLUSTER_CLIENTS, "adapters"
+)
 DOMAIN_EXCLUSIONS = frozenset({
     "cuprum",
     "cyclopts",
     "femtologging",
-    "kubernetes",
-    "kubernetes_asyncio",
     "logging",
     "multiprocessing",
     "subprocess",
@@ -93,8 +99,8 @@ def _forbidden(layer: str, target: str) -> bool:
     """
     root, _, suffix = target.partition(".")
     internal = suffix.partition(".")[0] if root == "khufu" else ""
-    is_terminal = root in TERMINAL_MODULES or internal == "tui"
-    if is_terminal and layer != "tui":
+    owner = "tui" if internal == "tui" else LIBRARY_OWNERS.get(root, layer)
+    if owner != layer:
         return True
     if layer == "domain":
         return (
