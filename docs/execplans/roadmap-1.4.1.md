@@ -447,3 +447,18 @@ At `49098ca` the hosted
 [tests](https://github.com/leynos/khufu/actions/runs/53208025539) and
 [workflow validation](https://github.com/leynos/khufu/actions/runs/53208025566)
 also passed.
+
+### Exact command names after review 6586718161
+
+Cyclopts 4.25.2 folds case, hyphens and underscores when no command matches
+exactly. `skill_path`, `skillpath` and `DOCTOR` therefore reached declared
+commands, contrary to the constraint against compatibility aliases.
+`parse_request` now compares each command token with the registered names
+before parsing and raises `UnknownCommandError` for any other spelling.
+Operands after a leaf command keep their text, and options were already matched
+exactly.
+
+Seven named spellings and a generated property over every command failed before
+the change. All 77 focused tests and one snapshot passed afterwards, including
+an operand that resembles a command. This adds 72 net Python lines to the 58 in
+the registry review amendment, within its allowance of 140.

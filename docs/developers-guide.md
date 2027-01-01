@@ -448,7 +448,9 @@ examples. Its path determines the logical request and result schema names.
 These names do not guarantee schema availability. The registry checks examples
 and vocabulary before returning a Cyclopts app. A submitted job has separate
 execution and observation timeouts. Neither a parsed force flag nor a
-descriptor grants authority to act.
+descriptor grants authority to act. Parse through `parse_request`, which
+accepts only the declared spelling of a command. Calling the Cyclopts app
+directly would also accept folded names such as `skill_path` and `DOCTOR`.
 
 Declare the expected typed values alongside each example in the descriptor. For
 instance, `example("--limit 100 --json", limit=100, json=True)` supplies the

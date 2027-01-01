@@ -135,12 +135,37 @@ def _register(items: tuple[Command, ...]) -> cyclopts.App:
     return app
 
 
+def _require_exact_commands(app: cyclopts.App, tokens: cabc.Sequence[str]) -> None:
+    """Reject command spellings that Cyclopts would fold onto a declared one.
+
+    Cyclopts 4 ignores case, hyphens and underscores when no command matches
+    exactly, which would publish aliases that no descriptor declares.
+
+    Raises
+    ------
+    cyclopts.UnknownCommandError
+        If a command token differs from every declared spelling.
+    """
+    group = app
+    for position, token in enumerate(tokens):
+        # Only leaves have a default command; what follows belongs to the leaf.
+        if group.default_command is not None or token.startswith("-"):
+            return
+        if token not in group:
+            raise cyclopts.UnknownCommandError(
+                unused_tokens=list(tokens[position:]), app=group
+            )
+        group = group[token]
+
+
 def parse_request(app: cyclopts.App, tokens: cabc.Sequence[str]) -> Request:
     """Parse ordinary command tokens without printing diagnostics or exiting.
 
     For example, parsing ["doctor", "--json"] records a JSON request.
     Unknown options, missing values and repeated flags propagate
     cyclopts.CycloptsError from the parser, including RepeatArgumentError.
+    Command names must match their declared spelling exactly, so DOCTOR and
+    skill_path raise cyclopts.UnknownCommandError.
 
     Returns
     -------
@@ -152,6 +177,7 @@ def parse_request(app: cyclopts.App, tokens: cabc.Sequence[str]) -> Request:
     ValueError
         If help was requested instead of a command.
     """
+    _require_exact_commands(app, tokens)
     function, bound, _ = app.parse_args(tokens, print_error=False, exit_on_error=False)
     if function == app.help_print:
         msg = "Expected an operation, not help"
