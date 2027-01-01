@@ -31,6 +31,7 @@ from khufu.cli.registry import (
     build_app,
     help_command,
     parse_request,
+    select_command,
 )
 from khufu.schemas.bounds import TOO_LARGE, WIRE_LIMIT, Page, wire_size
 from khufu.schemas.envelope import Exit, Failure, Success, encode
@@ -176,19 +177,24 @@ def _help_path(app: cyclopts.App, argv: tuple[str, ...]) -> tuple[str, ...] | No
     tuple[str, ...] | None
         For example, doctor --help --json=true selects doctor. Invalid
         controls return None, distinct from an empty root command path.
+
+    Notes
+    -----
+    An undeclared command spelling propagates cyclopts.UnknownCommandError.
     """
     position = _help_position(argv)
     if position is None:
         return None
     tokens = argv[:position]
-    _, chain, arguments = app.parse_commands(tokens)
-    if chain[-1].default_command is None and arguments:
+    path, arguments = select_command(app, tokens)
+    is_group = all(item.path != path for item in COMMANDS)
+    if is_group and arguments:
         # Group and root help also accept global controls before the path.
         bare = tuple(arg for arg in tokens if not _help_control(arg))
-        _, chain, arguments = app.parse_commands(bare)
+        path, arguments = select_command(app, bare)
         if arguments:
             return None
-    return help_command(chain, tuple(arguments))
+    return help_command(path, arguments)
 
 
 def _help(app: cyclopts.App, argv: tuple[str, ...]) -> Success | Failure:
@@ -224,9 +230,9 @@ def _dispatch(app: cyclopts.App, argv: tuple[str, ...]) -> Request | Success | F
     Request | Success | Failure
         An operation request or a terminal parser response.
     """
-    if {"-h", "--help"}.intersection(_options(argv)):
-        return _help(app, argv)
     try:
+        if {"-h", "--help"}.intersection(_options(argv)):
+            return _help(app, argv)
         return parse_request(app, argv)
     except (cyclopts.CycloptsError, NoOperationError) as exc:
         return dc.replace(_INVALID, field=argument_pointer(exc))
