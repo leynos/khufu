@@ -991,3 +991,18 @@ Formatting affected only documentation. The published tree was
 [Act Validation](https://github.com/leynos/khufu/actions/runs/52565103362)
 passed on that commit. The audit excludes the unpublished project itself.
 Repeat qualification on the landed stack.
+
+### Review 6581315009 and the updated parent
+
+The review asked for an imperative heading and a tested-example marker on the
+new command fence in the users' guide. Both are added. No loader reads the
+markers yet, as the guide's introduction states.
+`tests/test_installed_context.py` and the console tests exercise the same
+commands.
+
+Its observability warning repeats the deferral recorded above and in design
+§5.3. The installed command keeps its private observer unset until roadmap
+1.3.3 supplies a configured private handler.
+
+The parent now refuses folded command names for requests and help, and marks
+task 1.4.3 complete. Neither needed a change to this branch's code.

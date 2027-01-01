@@ -188,6 +188,14 @@ def test_design_examples(argv: str, expected: dict[str, object]) -> None:
         "jobs get a --timeout 1s",
         "doctor --extra",
         "logs get --job x --limit oops",
+        # Cyclopts would fold case and separators onto declared commands.
+        "skill_path",
+        "skillpath",
+        "DOCTOR",
+        "DOCTOR --help",
+        "JOBS list",
+        "jobs List",
+        "plan cre-ate --app x --suite smoke",
     ],
 )
 def test_silent_error(argv: str, capsys: pytest.CaptureFixture[str]) -> None:
