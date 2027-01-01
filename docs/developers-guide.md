@@ -40,10 +40,11 @@ Ruff and `ty` run from isolated tools on Python 3.14; their versions are pinned
 to Ruff 0.17.8 and `ty` 0.0.56. `make check-fmt` and `make fmt` also check or
 apply Markdown table formatting with mdtablefix 0.6.1.
 
-`make lint-actions` validates YAML under `.github/` with yamllint 1.38.0,
-workflow syntax with actionlint, composite actions with action-validator, and
-shell scripts with shellcheck. `make markdownlint` runs markdownlint-cli2 and
-the spelling gate. Spelling uses `typos-config-builder` with scope `all`.
+`make yamllint`, part of `make lint`, checks every tracked YAML file with
+`yamllint --strict` (1.38.0). `make lint-actions` validates workflow syntax
+with actionlint, composite actions with action-validator, and shell scripts
+with shellcheck. `make markdownlint` runs markdownlint-cli2 and the spelling
+gate. Spelling uses `typos-config-builder` with scope `all`.
 
 Run `make audit` as the dependency vulnerability gate. It runs `pip-audit` for
 Python dependencies, and Rust-enabled projects also run `cargo audit` from the
@@ -168,11 +169,10 @@ actions under `.github/`.
   then runs `make build`, `make check-fmt`, `make lint`, `make typecheck`,
   `make markdownlint`, and `make audit` except for Dependabot pull requests via
   `if: github.actor != 'dependabot[bot]'`. The Markdown target includes
-  repository-wide spelling. CI provisions Go and Rust/Cargo toolchains for
-  installing CLI tools, then delegates coverage generation to the shared
-  coverage action. Rust lint and test tools are installed and
-  `rust_extension/Cargo.toml` is passed to coverage only when the Rust
-  extension is enabled.
+  repository-wide spelling. CI provisions Rust/Cargo toolchains for installing
+  CLI tools, then delegates coverage generation to the shared coverage action.
+  Rust lint and test tools are installed and `rust_extension/Cargo.toml` is
+  passed to coverage only when the Rust extension is enabled.
 - `.github/workflows/audit.yml` runs `make audit` against the default branch
   weekly as the compensating control for the Dependabot CI bypass.
 - `.github/workflows/act-validation.yml` runs rendered workflow validation in a
@@ -203,14 +203,14 @@ actions under `.github/`.
 - `.github/dependabot.yml` enables dependency update pull requests for GitHub
   Actions and Python packages. Rust-enabled projects also receive Cargo updates.
 
-CI provisions Go 1.27 before installing Actionlint 1.7.12, whose minimum is Go
-1.25; module caching is disabled because the project has no Go module. It also
-provisions stable Rust/Cargo for the `mdtablefix` `cargo-binstall` installer in
-both pure-Python and Rust-enabled projects. These prerequisites do not change
-the selected `python_version` application baseline. In Rust-enabled projects,
-the Rust lint and test cache uses the `rust_extension -> target` workspace
-while retaining the tool-cache directories; Rust-specific cache configuration
-and tools remain conditional on the extension.
+CI installs actionlint and ShellCheck with the shared `install-yaml-lint`
+action. It also provisions stable Rust/Cargo for the `mdtablefix`
+`cargo-binstall` installer in both pure-Python and Rust-enabled projects. These
+prerequisites do not change the selected `python_version` application baseline.
+In Rust-enabled projects, the Rust lint and test cache uses the
+`rust_extension -> target` workspace while retaining the tool-cache
+directories; Rust-specific cache configuration and tools remain conditional on
+the extension.
 
 The `CS_ACCESS_TOKEN` secret belongs in the `codescene` environment, whose
 deployment policy admits `main` alone. Without it the publisher skips the
@@ -461,3 +461,21 @@ detaches and closes its own stderr handler. A successful enqueue cannot prove
 delivery. Ordinary diagnostic exceptions cannot replace command outcomes.
 Interrupts still reach the caller. Keep the adapter disabled when stderr forms
 part of a machine contract.
+
+## Running uv through the helper
+
+Every `uv` call in the Makefile goes through `scripts/uv_gate.py`, a copy of
+the helper in
+[shared-actions](https://github.com/leynos/shared-actions/tree/main/uv_gate),
+with one exception, which does not use the helper: the spelling baseline
+requires typos-config-builder at a release tag to be called directly. The
+helper cleans the environment, uses the global uv cache, runs offline first,
+and goes online at most once, only when uv proves a cache entry, a managed
+Python or a Git source is missing. The copy is vendored byte for byte and is
+never edited in place: the concordat `uv-gate-baseline` rule audits its digest,
+so the repository's file-length and scripting-stack conventions do not apply to
+it, and Ruff excludes it. A caller's `UV=/path/to/uv` is honoured by putting
+that uv's directory on `PATH`, so the executable must be named `uv`. A
+Git-sourced tool that is not cached yet needs uv 0.11.28 or newer; with an
+older uv, running the tool once with `uvx` warms the cache. `uv.lock` changes
+only through a manual `uv lock`; the gates never change it.
