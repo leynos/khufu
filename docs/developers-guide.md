@@ -81,8 +81,8 @@ dependencies point inward through `domain`, `application`, `ports`, and
 `adapters`, with `cli`, `tui`, `schemas`, `platform`, and `skills` as
 supporting packages (design §5.2). Domain code must not import terminal,
 subprocess, Kubernetes-client, or logging code; adapters implement ports and
-never decide application policy. The roadmap requires an import-boundary check
-that enforces this rule.
+never decide application policy. `make lint` checks these static import
+boundaries. See [Checking package boundaries](#checking-package-boundaries).
 
 All external commands go through cuprum's approved-program catalogue and typed
 builders. There is no arbitrary `exec` escape hatch, and a catalogue entry for
@@ -370,6 +370,54 @@ failure without downloading the runtime again.
 
 CI also repeats the cold installation in a separate environment with
 `UV_PYTHON` unset to check default selection on the runner.
+
+## Checking package boundaries
+
+Run `make lint` to check the package layout and static import direction. For a
+focused run use the following command from the repository root.
+
+```sh
+uv run --locked pytest -q tests/test_import_boundaries.py tests/test_import_boundaries_bdd.py
+```
+
+All nine packages in [the design](khufu-design.md#52-package-layout) need an
+initializer. Keep the domain independent of the surrounding Khufu layers,
+command execution, logging, Kubernetes clients and terminal rendering. Use
+application services to coordinate effects through ports. Keep imports of
+`espresso`, `curses`, `prompt_toolkit`, `pty`, `rich`, `termios`, `textual` and
+`tty` inside `khufu/tui`. A machine-mode entry point importing `khufu.tui`
+would load terminal code even when no inspector was requested.
+
+The test helper `tests/import_boundaries.py` parses Python syntax without
+loading the modules. It resolves relative imports from the containing package
+and checks imports inside functions and conditionals. For example, an adapter
+import on the first line of a domain module produces this diagnostic.
+
+```text
+khufu/domain/plan.py:1: domain imports khufu.adapters
+```
+
+Extend the rule and its examples together when adding effect libraries. Dynamic
+imports and dependencies loaded transitively by third-party libraries need
+separate review. The helper is for repository checks only.
+
+The `cli` and `tui` packages are Khufu's two clients. Application services
+depend on ports, never on adapters or clients. Ports cannot depend on their
+callers or implementations. Only adapters may import `kubernetes` or
+`kubernetes_asyncio`. Every other package and root module must use a port.
+Adapters cannot depend on application services or clients. The `schemas` and
+`platform` packages supply definitions to the other layers, so they cannot
+import application services, adapters or clients. Keep the two clients separate
+and wire concrete adapters outside them. The domain excludes `multiprocessing`,
+`subprocess` and `pty`. It also rejects explicit imports of
+`asyncio.subprocess`, `asyncio.create_subprocess_exec`,
+`asyncio.create_subprocess_shell`, `concurrent.futures.process` and
+`concurrent.futures.ProcessPoolExecutor`. For `os` and `posix`, the blocked
+names are `fork`, `forkpty`, `popen`, `system`, `posix_spawn`, `posix_spawnp`
+and the `exec` and `spawn` families with suffixes `l`, `le`, `lp`, `lpe`, `v`,
+`ve`, `vp` and `vpe`. Wildcard imports from those two modules, `asyncio`,
+`concurrent.futures` and `pty` are also forbidden. Other asyncio primitives
+remain available. The check does not analyse attribute access at runtime.
 
 ## Running uv through the helper
 

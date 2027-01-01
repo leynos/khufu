@@ -123,7 +123,7 @@ from the first live slice. See khufu-design.md §§5.3-5.4.
     ([ADR 0001](adrs/adr-0001-implementation-home.md)).
   - Success: `uv sync` on a clean CPython 3.14 host installs from wheels only,
     and the lock records hashes for every distribution.
-- [ ] 1.3.2. Lay out the `khufu/` package boundaries with enforced import
+- [x] 1.3.2. Lay out the `khufu/` package boundaries with enforced import
   direction.
   - Requires 1.3.1.
   - Create `domain`, `application`, `ports`, `adapters`, `cli`, `tui`,
