@@ -1,7 +1,7 @@
 # 1.3.3. Redact diagnostic events before handler dispatch
 
-Status: Local and hosted gates passed for the 8d60882 increment. Formal review
-and integration after PR #60 lands remain open.
+Status: Implemented and qualified on the landed parent, PR #60. Hosted checks
+and formal review of the published head remain open.
 
 ## Purpose and conformance basis
 
@@ -563,6 +563,17 @@ gates passed with 564 tests. Hosted runs `52553897699` and `52553897683`
 passed. CodeScene found no issues. The 104 focused cases and five mutation
 controls above cover the completed text and serialized record. Formal review
 and requalification on the landed parent remain outstanding.
+
+### Qualification on the landed parent
+
+PR #60 landed as `34b4eaa` on 1 January 2027, and this branch merged it at
+`3df1b890` (tree `d5e4fd83e9f8f855ba2e8e5c24b5e29cf306314a`). The
+implementation and its tests did not change. After `make fmt`, these local
+gates passed on that tree: `check-fmt`, `lint`, `typecheck`, `test`,
+`test-workflow-contracts`, `audit`, `markdownlint` and `nixie`. The suite
+passed 589 tests, and lint passed 171 package boundary cases. CodeScene found
+no issues against the landed parent. The audit excludes the unpublished local
+package.
 
 [^1]: <https://github.com/leynos/khufu/actions/runs/52143715311>
 [^2]: <https://github.com/leynos/khufu/actions/runs/52143715296>
