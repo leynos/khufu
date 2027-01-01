@@ -146,6 +146,11 @@ pytest-bdd binds `tests/features/decision_records.feature` in
 `tests/test_decision_records_bdd.py`. The other decision-record modules are
 listed under "Decision records".
 
+Set `@settings(deadline=None)` on a property that reads or writes files or
+starts a process. Hypothesis measures its default 200 ms deadline in wall-clock
+time, so a busy host fails such a property without a defect. Keep the default
+for properties that only compute.
+
 ## Automation scripts
 
 The [Scripting standards](scripting-standards.md) document provides guidance
