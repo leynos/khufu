@@ -318,3 +318,8 @@ the public command interfaces. Only docstrings changed in response. Private
 helpers keep their structured sections because Ruff's pydoclint rules require
 them, and errors raised by a helper are described under `Notes` because those
 rules reject them under `Raises`.
+
+The docstrings add 40 net lines, so the scoped code and test total is now 544
+against the 504-line ceiling. The lead accepts the overrun and sets 544 as the
+new ceiling. The excess is interface documentation required by review, with no
+new behaviour, and removing tests to offset it would lose coverage.
