@@ -37,6 +37,20 @@ _CONTEXT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 class ClusterTarget:
     """Explicit selection for a read probe, without an ownership claim.
 
+    Parameters
+    ----------
+    kubeconfig : str
+        Absolute POSIX path to a file, with one root and no ``.``, ``..`` or
+        repeated separators. The path is not resolved or opened.
+    context : str
+        Context name that starts with a letter or digit, then uses only
+        letters, digits, ``_``, ``.`` and ``-``.
+
+    Raises
+    ------
+    ValueError
+        The kubeconfig path or context is invalid.
+
     Examples
     --------
     >>> ClusterTarget("/private/config", "kind-preview").context
@@ -144,10 +158,22 @@ def kind_version() -> cuprum.SafeCmd:
 def namespace_query(target: ClusterTarget, namespace: str) -> cuprum.SafeCmd:
     """Inspect one namespace on an explicit target.
 
+    Parameters
+    ----------
+    target : ClusterTarget
+        Validated kubeconfig path and context.
+    namespace : str
+        Lower-case DNS label of at most 63 characters.
+
     Returns
     -------
     cuprum.SafeCmd
         Fully targeted kubectl query.
+
+    Notes
+    -----
+    Validation raises ``TypeError`` for a target that is not a
+    ``ClusterTarget`` and ``ValueError`` for an invalid namespace.
 
     Examples
     --------
@@ -171,6 +197,15 @@ def release_status(
 ) -> cuprum.SafeCmd:
     """Inspect one Helm release on an explicit target.
 
+    Parameters
+    ----------
+    target : ClusterTarget
+        Validated kubeconfig path and context.
+    namespace : str
+        Lower-case DNS label of at most 63 characters.
+    release : str
+        Lower-case DNS label of at most 53 characters.
+
     Returns
     -------
     cuprum.SafeCmd
@@ -179,7 +214,12 @@ def release_status(
     Raises
     ------
     ValueError
-        Invalid release label.
+        The release is invalid.
+
+    Notes
+    -----
+    Validation also raises ``TypeError`` for a target that is not a
+    ``ClusterTarget`` and ``ValueError`` for an invalid namespace.
 
     Examples
     --------

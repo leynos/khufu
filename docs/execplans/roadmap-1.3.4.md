@@ -1,7 +1,7 @@
 # 1.3.4. Build approved command vectors with cuprum
 
-Status: Implemented and qualified on the landed parent, PR #60. Hosted checks
-and formal review of the published head remain open.
+Status: IMPLEMENTED and qualified locally and by hosted checks on the landed
+parent, PR #60. The pull request records the formal review.
 
 ## Purpose
 
@@ -173,7 +173,8 @@ withdraw the API. No external resources need teardown.
       checks 52114430102 and 52114430133 passed. The latter retried after a
       cargo-binstall download returned HTTP 503. The 479 net lines exclude
       all changes belonging to the parent.
-- [ ] Confirm PR #60 has landed before merging PR #61.
+- [x] Confirm PR #60 has landed before merging PR #61. It landed as `34b4eaa`
+      on 1 January 2027.
 
 ## Surprises & discoveries
 
@@ -308,3 +309,12 @@ gates passed on that tree: `check-fmt`, `lint`, `typecheck`, `test`,
 passed 527 tests, and lint passed 171 package boundary cases. CodeScene found
 no issues against the landed parent. The audit excludes the unpublished local
 package.
+
+At `c818849` the hosted
+[tests](https://github.com/leynos/khufu/actions/runs/53208026087) and
+[workflow validation](https://github.com/leynos/khufu/actions/runs/53208026040)
+also passed. Review 6586407486 then asked for parameter and error sections on
+the public command interfaces. Only docstrings changed in response. Private
+helpers keep their structured sections because Ruff's pydoclint rules require
+them, and errors raised by a helper are described under `Notes` because those
+rules reject them under `Raises`.
