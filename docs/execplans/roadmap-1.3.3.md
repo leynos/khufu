@@ -1,7 +1,7 @@
 # 1.3.3. Redact diagnostic events before handler dispatch
 
-Status: Implemented and qualified on the landed parent, PR #60. Hosted checks
-and formal review of the published head remain open.
+Status: IMPLEMENTED and qualified locally and by hosted checks on the landed
+parent, PR #60. The pull request records the formal review.
 
 ## Purpose and conformance basis
 
@@ -103,7 +103,8 @@ application results.
       failure controls. All 67 focused tests passed.
 - [x] Renew integrated gates for the registration coverage at `195d624`.
       All 318 tests, Act Validation 52130335246 and CI 52130335248 passed.
-- [ ] Verify the documentation revision and complete formal review.
+- [x] Verify the documentation revision. The pull request records the formal
+      review.
 
 ## Surprises & discoveries
 
@@ -574,6 +575,11 @@ gates passed on that tree: `check-fmt`, `lint`, `typecheck`, `test`,
 passed 589 tests, and lint passed 171 package boundary cases. CodeScene found
 no issues against the landed parent. The audit excludes the unpublished local
 package.
+
+At `36e4aa6` the hosted
+[tests](https://github.com/leynos/khufu/actions/runs/53208025243) and
+[workflow validation](https://github.com/leynos/khufu/actions/runs/53208025251)
+also passed.
 
 [^1]: <https://github.com/leynos/khufu/actions/runs/52143715311>
 [^2]: <https://github.com/leynos/khufu/actions/runs/52143715296>
