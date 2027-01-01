@@ -1,7 +1,7 @@
 # 1.3.4. Build approved command vectors with cuprum
 
-Local integration with PR #60 passed at `8d5a566`. Review corrections and
-verification after the predecessor lands remain open.
+Status: Implemented and qualified on the landed parent, PR #60. Hosted checks
+and formal review of the published head remain open.
 
 ## Purpose
 
@@ -297,3 +297,14 @@ and
 [workflow validation](https://github.com/leynos/khufu/actions/runs/52504207089)
 passed. CodeScene found no issues against the parent. The reviewer confirmed
 the fix in discussion 5084843692. Repeat qualification after #60 lands.
+
+### Qualification on the landed parent
+
+PR #60 landed as `34b4eaa` on 1 January 2027, and this branch merged it at
+`2a8d7ba3` (tree `430d4c7a193872be654e427c3973fb33c58ec95a`). The
+implementation and its tests did not change. After `make fmt`, these local
+gates passed on that tree: `check-fmt`, `lint`, `typecheck`, `test`,
+`test-workflow-contracts`, `audit`, `markdownlint` and `nixie`. The suite
+passed 527 tests, and lint passed 171 package boundary cases. CodeScene found
+no issues against the landed parent. The audit excludes the unpublished local
+package.
