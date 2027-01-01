@@ -462,3 +462,21 @@ Seven named spellings and a generated property over every command failed before
 the change. All 77 focused tests and one snapshot passed afterwards, including
 an operand that resembles a command. This adds 58 net Python lines to the 58 in
 the registry review amendment, within its allowance of 140.
+
+The
+[assessment of `367484c`](https://github.com/leynos/khufu/pull/62#issuecomment-8293758825)
+then noted that Cyclopts raises a plain `ValueError` when a token folds to two
+declared names, before `parse_request` can refuse it. The catalogue has no such
+pair. Preflight now rejects commands or groups that differ only by hyphens, so
+none can be added. Two named cases and the generated collision test failed
+before this change; 79 focused tests and one snapshot pass afterwards. It adds
+24 net Python lines, which uses the whole 140-line allowance.
+
+On tree `0d5fce6fc868b187b2505956d83f58b8c74389d7`, before this record was
+added, all eight local gates passed: `check-fmt`, `lint`, `typecheck`, `test`,
+`test-workflow-contracts`, `audit`, `markdownlint` and `nixie`. The suite
+passed 564 tests and one snapshot. The preceding head `367484c` passed 562
+tests locally, and its hosted
+[tests](https://github.com/leynos/khufu/actions/runs/53217085404) and
+[workflow validation](https://github.com/leynos/khufu/actions/runs/53217085407)
+passed.
