@@ -36,9 +36,9 @@ jobs:
         shell: bash
         run: |
           root=$(mktemp -d "$RUNNER_TEMP/khufu-runtime.XXXXXXXX")
-          export UV_CACHE_DIR="$root/cache" UV_PROJECT_ENVIRONMENT="$root/venv"
+          export UV_PROJECT_ENVIRONMENT="$root/venv"
           export UV_PYTHON=cpython@3.14+gil
-          uv sync --locked --no-dev --no-build --no-install-project
+          uv sync --no-cache --locked --no-dev --no-build --no-install-project
           cat > "$root/probe.py" <<'PY'
           import sys, sysconfig, tomllib
           from importlib.metadata import version
@@ -59,8 +59,8 @@ jobs:
           "$root/venv/bin/python" -I "$root/probe.py"
 
           unset UV_PYTHON
-          export UV_CACHE_DIR="$root/default-cache" UV_PROJECT_ENVIRONMENT="$root/default-venv"
-          uv sync --locked --no-dev --no-build --no-install-project
+          export UV_PROJECT_ENVIRONMENT="$root/default-venv"
+          uv sync --no-cache --locked --no-dev --no-build --no-install-project
           "$root/default-venv/bin/python" -I "$root/probe.py"
 
       - name: Set up Rust

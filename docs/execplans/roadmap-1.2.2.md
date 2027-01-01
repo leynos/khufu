@@ -275,6 +275,11 @@ appended a target to the Makefile, so the merge keeps both. CodeRabbit had
 approved `f338621`, and this merge changes no Corbusier record, test or render
 step. All nine gates were repeated on the merged tree before it was published.
 
+Main at `4c34ffd` (#134) was merged later that day. It changes the last line of
+the `yamllint` target, next to this branch's render target. The merge takes
+main's line and leaves the render target as it was. All nine gates were
+repeated before publication.
+
 ### Automated preflight after PR review
 
 Hosted Act validation 52139452379 and lint-test 52139452356 passed on
