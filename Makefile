@@ -2,7 +2,7 @@
 # commit, so a fix is a pin bump. `.github/cv005.toml` holds this repository's
 # only parameters.
 CV005_CONTRACTS_REF ?= 5a99aed78ce68dcebd3052b75c31e6f173162b1e
-CV005_CONTRACTS = $(UV_ENV) $(UV_GATE) tool --python 3.13 --from 'git+https://github.com/leynos/shared-actions@$(CV005_CONTRACTS_REF)\#subdirectory=packages/cv005-contracts' -- cv005-contracts
+CV005_CONTRACTS = $(UV_GATE) tool --python 3.13 --from 'git+https://github.com/leynos/shared-actions@$(CV005_CONTRACTS_REF)\#subdirectory=packages/cv005-contracts' -- cv005-contracts
 MDLINT ?= markdownlint-cli2
 NIXIE ?= nixie
 MDTABLEFIX ?= mdtablefix
@@ -13,6 +13,9 @@ ACTIONLINT ?= actionlint
 ACTION_VALIDATOR ?= action-validator
 export PATH := $(HOME)/.local/bin:$(HOME)/.bun/bin:$(PATH)
 UV ?= $(shell command -v uv 2>/dev/null || printf '%s/.local/bin/uv' "$$HOME")
+# The helper finds uv on PATH, so a caller's UV=/path/to/uv is honoured by putting
+# that uv's directory first on PATH for every recipe.
+export PATH := $(if $(findstring /,$(UV)),$(patsubst %/,%,$(dir $(UV))):)$(PATH)
 # Every uv call but the spelling builder's goes through the vendored helper,
 # which cleans the environment, uses the global uv cache, runs offline first and
 # goes online at most once. The builder runs directly at its release tag,
@@ -31,9 +34,9 @@ USER_WHITAKER := $(HOME)/.local/bin/whitaker
 USER_BIN_PATH := $(HOME)/.cargo/bin:$(HOME)/.local/bin:$(HOME)/.bun/bin
 TOOLS = $(MDTABLEFIX) $(MDLINT) $(ACTIONLINT) $(ACTION_VALIDATOR)
 VENV_TOOLS = pytest
-UV_ENV = PYO3_USE_ABI3_FORWARD_COMPATIBILITY=1
+export PYO3_USE_ABI3_FORWARD_COMPATIBILITY := 1
 TYPOS_CONFIG_BUILDER_VERSION ?= v0.1.3
-TYPOS_CONFIG_BUILDER = env $(UV_ENV) $(UV) tool run --python 3.14 --from \
+TYPOS_CONFIG_BUILDER = env $(UV) tool run --python 3.14 --from \
 	"git+https://github.com/leynos/typos-config-builder.git@$(TYPOS_CONFIG_BUILDER_VERSION)" \
 	typos-config-builder
 WITH_ACT ?= 0
@@ -45,22 +48,22 @@ PYTHON_TARGETS ?=
 RUFF_VERSION ?= 0.17.8
 TY_VERSION ?= 0.0.56
 LINT_PYTHON ?= 3.14
-RUFF = $(UV_ENV) $(UV_GATE) tool --python $(LINT_PYTHON) --from 'ruff==$(RUFF_VERSION)' -- ruff
-TY = $(UV_ENV) $(UV_GATE) tool --python $(LINT_PYTHON) --from 'ty==$(TY_VERSION)' -- ty
+RUFF = $(UV_GATE) tool --python $(LINT_PYTHON) --from 'ruff==$(RUFF_VERSION)' -- ruff
+TY = $(UV_GATE) tool --python $(LINT_PYTHON) --from 'ty==$(TY_VERSION)' -- ty
 # The helper accepts only a full commit; this is the v0.4.0 tag.
 DF12_PYTHON_LINTS_REF ?= 1d6c3bba594651823c9ba8e8b40265cae59a1c52
 DF12_PYTHON_LINTS = git+https://github.com/leynos/df12-python-lints.git@$(DF12_PYTHON_LINTS_REF)
 DF12_PYLINT_MESSAGES = R9101,C9102,R9103,R9104,C9105,C9106,C9107,R9108,R9109,R9110,R9111,R9112,C9112
-DF12_PYLINT = $(UV_ENV) $(UV_GATE) tool --python $(LINT_PYTHON) --from 'pylint==$(PYLINT_VERSION)' --with '$(DF12_PYTHON_LINTS)' -- pylint --disable=all --load-plugins=df12_python_lints --enable=syntax-error,$(DF12_PYLINT_MESSAGES)
-AMBRLEAKS = $(UV_ENV) $(UV_GATE) tool --python $(LINT_PYTHON) --from '$(DF12_PYTHON_LINTS)' -- ambrleaks
-SKYLOS = $(UV_ENV) $(UV_GATE) tool --python $(LINT_PYTHON) --from 'df12-python-lints[skylos] @ $(DF12_PYTHON_LINTS)' -- df12-skylos
-DUPLICATION_GATE = $(UV_ENV) $(UV_GATE) tool --python $(LINT_PYTHON) --from '$(DF12_PYTHON_LINTS)' -- df12-duplication
+DF12_PYLINT = $(UV_GATE) tool --python $(LINT_PYTHON) --from 'pylint==$(PYLINT_VERSION)' --with '$(DF12_PYTHON_LINTS)' -- pylint --disable=all --load-plugins=df12_python_lints --enable=syntax-error,$(DF12_PYLINT_MESSAGES)
+AMBRLEAKS = $(UV_GATE) tool --python $(LINT_PYTHON) --from '$(DF12_PYTHON_LINTS)' -- ambrleaks
+SKYLOS = $(UV_GATE) tool --python $(LINT_PYTHON) --from 'df12-python-lints[skylos] @ $(DF12_PYTHON_LINTS)' -- df12-skylos
+DUPLICATION_GATE = $(UV_GATE) tool --python $(LINT_PYTHON) --from '$(DF12_PYTHON_LINTS)' -- df12-duplication
 # Pylint runs on CPython at the project baseline: no managed PyPy parses
 # Python 3.14 syntax.
 PYLINT_PYTHON ?= cpython@3.14
 PYLINT_VERSION ?= 4.0.9
 PYLINT_TARGETS ?= $(PYTHON_TARGETS)
-PYLINT = $(UV_ENV) $(UV_GATE) tool --managed-python --python $(PYLINT_PYTHON) --from 'pylint==$(PYLINT_VERSION)' -- pylint
+PYLINT = $(UV_GATE) tool --managed-python --python $(PYLINT_PYTHON) --from 'pylint==$(PYLINT_VERSION)' -- pylint
 
 
 .PHONY: help all audit clean build build-release lint lint-python fmt check-fmt \
@@ -75,10 +78,10 @@ all: check-python-sources build check-fmt lint typecheck test test-workflow-cont
 	+$(MAKE) spelling
 
 build: ## Build virtual-env and install deps
-	$(UV_ENV) $(UV_GATE) prepare --group dev
+	$(UV_GATE) prepare --group dev
 
-build-release: ## Build artefacts (sdist & wheel)
-	$(UV_ENV) $(UV_GATE) run -- python -m build --sdist --wheel
+build-release: build ## Build artefacts (sdist & wheel)
+	$(UV_GATE) run -- python -m build --sdist --wheel
 
 clean: ## Remove build artefacts
 	rm -rf build dist *.egg-info \
@@ -95,7 +98,7 @@ define ensure_tool
 endef
 
 define ensure_tool_venv
-	@$(UV_ENV) $(UV_GATE) run -- which $(1) >/dev/null 2>&1 || { \
+	@$(UV_GATE) run -- which $(1) >/dev/null 2>&1 || { \
 	  printf "Error: '%s' is required in the virtualenv, but is not installed\n" "$(1)" >&2; \
 	  exit 1; \
 	}
@@ -143,11 +146,11 @@ check-fmt: check-python-sources build $(MDTABLEFIX) ## Verify formatting
 	$(MDTABLEFIX) --check $(MDTABLEFIX_SELECT) $(MDTABLEFIX_RULES)
 
 lint: lint-python dead-code duplication lint-actions yamllint ## Run linters
-	$(UV_ENV) $(UV_GATE) run -- pytest -q tests/test_import_boundaries.py tests/test_import_boundaries_bdd.py
+	$(UV_GATE) run -- pytest -q tests/test_import_boundaries.py tests/test_import_boundaries_bdd.py
 
 lint-python: check-python-sources build ## Run Python linters
 	$(RUFF) check $(PYTHON_TARGETS)
-	$(UV_ENV) $(UV_GATE) run -- interrogate --fail-under 100 $(PYTHON_TARGETS)
+	$(UV_GATE) run -- interrogate --fail-under 100 $(PYTHON_TARGETS)
 	$(PYLINT) $(PYLINT_TARGETS)
 	$(DF12_PYLINT) $(PYTHON_TARGETS)
 	$(AMBRLEAKS) tests
@@ -158,7 +161,7 @@ typecheck: check-python-sources build ## Run typechecking
 	$(TY) check $(PYTHON_TARGETS)
 
 audit: build ## Audit dependencies for known vulnerabilities
-	$(UV_ENV) $(UV_GATE) run -- pip-audit
+	$(UV_GATE) run -- pip-audit
 
 
 markdownlint: $(MDLINT) ## Lint Markdown files and spelling
@@ -173,7 +176,7 @@ nixie: ## Validate Mermaid diagrams
 	$(NIXIE) --no-sandbox
 
 test: build $(VENV_TOOLS) ## Run tests
-	$(UV_ENV) $(ACT_TEST_ENV) $(UV_GATE) run -- pytest -v -n $(PYTEST_XDIST_WORKERS)
+	$(ACT_TEST_ENV) $(UV_GATE) run -- pytest -v -n $(PYTEST_XDIST_WORKERS)
 
 
 validate: ## Validate the Makefile
@@ -181,7 +184,7 @@ validate: ## Validate the Makefile
 
 dead-code: ## Run the shared strict Skylos gate
 	$(SKYLOS) check --repository .
-	$(UV_ENV) $(UV_GATE) tool --python $(LINT_PYTHON) --from 'vulture==2.16' -- vulture tests
+	$(UV_GATE) tool --python $(LINT_PYTHON) --from 'vulture==2.16' -- vulture tests
 
 install-nose: ## Install the pinned detector with the shared verified installer
 	$(DUPLICATION_GATE) install --repository .
@@ -198,7 +201,7 @@ lint-actions: build $(ACTIONLINT) $(ACTION_VALIDATOR) ## Validate workflows and 
 	find .github/actions -type f \( -name action.yml -o -name action.yaml \) -print > "$$actions"; \
 	while IFS= read -r action; do \
 	  $(ACTION_VALIDATOR) "$$action"; \
-	  $(UV_ENV) $(UV_GATE) run -- python scripts/action_workflow.py "$$action" > "$$workflow"; \
+	  $(UV_GATE) run -- python scripts/action_workflow.py "$$action" > "$$workflow"; \
 	  if [ -s "$$workflow" ]; then \
 	    $(ACTIONLINT) -stdin-filename "$$action" - < "$$workflow"; \
 	  fi; \
@@ -219,4 +222,4 @@ YAMLLINT := $(UV_GATE) tool --from 'yamllint==1.38.0' -- yamllint
 .PHONY: yamllint
 yamllint: ## Lint every tracked YAML file strictly
 	git ls-files --cached -- '*.yml' '*.yaml' >/dev/null
-	git ls-files -z '*.yml' '*.yaml' | $(UV_ENV) xargs -0 -r $(YAMLLINT) --strict --
+	git ls-files -z '*.yml' '*.yaml' | xargs -0 -r $(YAMLLINT) --strict --

@@ -283,6 +283,11 @@ new `yamllint` prerequisite as well as both boundary suites. The checker and
 its tests are unchanged, and the gates were repeated on the merged tree before
 it was published.
 
+Main at `4c34ffd` (#134) was merged later that day. It removes the `UV_ENV`
+variable, so the boundary recipe in `make lint` now calls `$(UV_GATE)` alone.
+The developers' guide keeps both new sections. The checker and its tests are
+again unchanged, and the gates were repeated before publication.
+
 A repeated suite on a busy host exceeded the default Hypothesis deadline in the
 generated package tree property. It writes files, so its duration depends on
 the disk. Disable the wall-clock deadline for that property only.
