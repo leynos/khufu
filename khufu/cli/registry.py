@@ -146,16 +146,13 @@ def _require_exact_commands(app: cyclopts.App, tokens: cabc.Sequence[str]) -> No
     cyclopts.UnknownCommandError
         If a command token differs from every declared spelling.
     """
-    group = app
-    for position, token in enumerate(tokens):
-        # Only leaves have a default command; what follows belongs to the leaf.
-        if group.default_command is not None or token.startswith("-"):
-            return
-        if token not in group:
-            raise cyclopts.UnknownCommandError(
-                unused_tokens=list(tokens[position:]), app=group
-            )
-        group = group[token]
+    names, groups, _ = app.parse_commands(tokens)
+    # Each name was looked up in the group at its position, starting at the root.
+    lookups = zip(names, groups, strict=False)
+    folded = [(name, group) for name, group in lookups if name not in group]
+    if folded:
+        name, group = folded[0]
+        raise cyclopts.UnknownCommandError(unused_tokens=[name], app=group)
 
 
 def parse_request(app: cyclopts.App, tokens: cabc.Sequence[str]) -> Request:

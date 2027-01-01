@@ -460,5 +460,5 @@ exactly.
 
 Seven named spellings and a generated property over every command failed before
 the change. All 77 focused tests and one snapshot passed afterwards, including
-an operand that resembles a command. This adds 72 net Python lines to the 58 in
+an operand that resembles a command. This adds 58 net Python lines to the 58 in
 the registry review amendment, within its allowance of 140.

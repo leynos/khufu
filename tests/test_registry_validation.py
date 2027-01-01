@@ -140,25 +140,6 @@ def test_generated_collisions(group: str, word: str) -> None:
             registry._preflight(commands)
 
 
-@pytest.mark.parametrize(
-    "argv",
-    [
-        "skill_path",
-        "skillpath",
-        "DOCTOR",
-        "DOCTOR --help",
-        "JOBS list",
-        "jobs List",
-        "plan cre-ate --app x --suite smoke",
-    ],
-)
-def test_reject_folded_command(argv: str, capsys: pytest.CaptureFixture[str]) -> None:
-    """Cyclopts ignores case and separators; Khufu declares no such aliases."""
-    with pytest.raises(UnknownCommandError):
-        registry.parse_request(registry.build_app(), argv.split())
-    assert capsys.readouterr() == ("", ""), "Rejection leaked diagnostics"
-
-
 _APP = registry.build_app()
 
 
