@@ -290,9 +290,10 @@ document raised `TypeError` or `KeyError`.
 `check_rendered_contract` now receives the parsed resources and the application
 record. `parse_render` receives the stream and names a malformed document by
 position. `test_rendered_hosting_contract` only connects them to standard input
-and the fixture. The tests pass resources directly, and the preflight reads the
-fixture while preparing each repository. Six new cases cover invalid YAML and
-malformed documents. The pinned chart render passes unchanged.
+and the fixture. The tests serialize each case to YAML, then parse and compare
+it without patching standard input. The preflight reads the fixture while
+preparing each repository. Six new cases cover invalid YAML and malformed
+documents. The pinned chart render passes unchanged.
 
 Main at `c90234a` (#132) was merged first. Tests and Make logic now total 602
 net lines. Raise the allowance from 560 to 610, because explicit inputs and the

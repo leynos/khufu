@@ -7,6 +7,7 @@ from the pinned chart. The real Helm gate remains mandatory.
 import typing as typ
 
 import pytest
+import yaml
 
 from tests.corbusier_render import check_rendered_contract, load_record, parse_render
 
@@ -55,8 +56,9 @@ def _render(
 
 
 def _compare(resources: list[dict[str, typ.Any]]) -> None:
-    """Apply the comparison used by the explicit Helm gate."""
-    check_rendered_contract(resources, load_record()["application"])
+    """Parse and compare complete YAML, as the explicit Helm gate does."""
+    rendered = parse_render(yaml.safe_dump_all(resources))
+    check_rendered_contract(rendered, load_record()["application"])
 
 
 def test_accept_minimal_render() -> None:
