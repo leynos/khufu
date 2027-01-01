@@ -19,7 +19,7 @@ if typ.TYPE_CHECKING:
 INSTALL = r"""
 uv() {
     echo "${UV_PYTHON-default} $*" >> installs
-    mkdir "$UV_CACHE_DIR" "$UV_PROJECT_ENVIRONMENT"
+    mkdir "$UV_PROJECT_ENVIRONMENT"
     mkdir "$UV_PROJECT_ENVIRONMENT/bin"
     cat > "$UV_PROJECT_ENVIRONMENT/bin/python" <<'SH'
 #!/bin/bash
@@ -104,7 +104,7 @@ def _run_step(root: Path, target: str, fault: str) -> subprocess.CompletedProces
 def test_cold_install_branches(tmp_path: Path) -> None:
     """Both fresh environments must run the same isolated validation."""
     assert _run_step(tmp_path, "", "").returncode == 0, "Valid probe failed"
-    flags = "sync --locked --no-dev --no-build --no-install-project"
+    flags = "sync --no-cache --locked --no-dev --no-build --no-install-project"
     installs = (tmp_path / "installs").read_text(encoding="utf-8").splitlines()
     assert installs == [f"{EXPLICIT} {flags}", f"default {flags}"], "Missing sync"
     calls = (tmp_path / "calls").read_text(encoding="utf-8").splitlines()
