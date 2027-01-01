@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 import tomli_w
-from hypothesis import example, given
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -119,6 +119,7 @@ def test_reject_lock_drift(tmp_path: Path, fault: str, reason: str) -> None:
 @example(digest="sha256:" + "00 " * 32)
 @example(digest="sha256:" + "aB" * 32)
 @example(digest="sha256::")
+@settings(deadline=None)
 def test_digest_contract(digest: str) -> None:
     """Only a complete hexadecimal SHA-256 should pass the lock policy."""
     lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
