@@ -15,7 +15,6 @@ import pytest
 from tests.corbusier_render import load_record
 
 _MAKEFILE = Path(__file__).parents[1] / "Makefile"
-_SOURCE = load_record()["source"]
 
 
 async def _run(root: Path, *argv: str) -> tuple[int, str, str]:
@@ -93,9 +92,10 @@ def _prepare(root: Path, *, wrong_tree: bool) -> None:
     assert _git(root, "rev-parse", f"{revision}:charts/corbusier") != tree, (
         "Replacement must redirect the chart before Make disables it"
     )
+    source = load_record()["source"]
     recipe = _MAKEFILE.read_text(encoding="utf-8")
-    recipe = recipe.replace(_SOURCE["render_revision"], revision)
-    recipe = recipe.replace(_SOURCE["chart_tree"], revision if wrong_tree else tree)
+    recipe = recipe.replace(source["render_revision"], revision)
+    recipe = recipe.replace(source["chart_tree"], revision if wrong_tree else tree)
     (root / "Makefile").write_text(recipe, encoding="utf-8")
     helm = root / "helm"
     helm.write_text(

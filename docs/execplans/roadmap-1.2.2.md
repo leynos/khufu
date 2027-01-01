@@ -280,6 +280,25 @@ the `yamllint` target, next to this branch's render target. The merge takes
 main's line and leaves the render target as it was. All nine gates were
 repeated before publication.
 
+### Explicit render inputs after the pre-merge architecture check
+
+CodeRabbit's Unit Architecture check failed on `f338621`. The comparison read
+standard input and the fixture itself, its tests patched `sys.stdin`, and the
+preflight module read the fixture at import time. An empty or malformed
+document raised `TypeError` or `KeyError`.
+
+`check_rendered_contract` now receives the parsed resources and the application
+record. `parse_render` receives the stream and names a malformed document by
+position. `test_rendered_hosting_contract` only connects them to standard input
+and the fixture. The tests pass resources directly, and the preflight reads the
+fixture while preparing each repository. Six new cases cover invalid YAML and
+malformed documents. The pinned chart render passes unchanged.
+
+Main at `c90234a` (#132) was merged first. Tests and Make logic now total 602
+net lines. Raise the allowance from 560 to 610, because explicit inputs and the
+new refusals need documented functions and cases. All nine gates passed before
+publication.
+
 ### Automated preflight after PR review
 
 Hosted Act validation 52139452379 and lint-test 52139452356 passed on
