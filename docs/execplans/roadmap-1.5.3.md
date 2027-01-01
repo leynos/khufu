@@ -1046,3 +1046,7 @@ Lint required test assertions to live in a test module and explicit return and
 exception documentation. Keep both consumers and the shared loader in one test
 module. The lead revises the test allowance to 155 lines to cover those
 requirements without relaxing the malformed fence cases.
+
+After merging exact command names from the parent, CodeScene reported two
+nested blocks in the guide loader. Reading a block's body is now a separate
+function. All ten malformed-guide cases are unchanged and pass.

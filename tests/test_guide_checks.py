@@ -1,6 +1,7 @@
 """Exercise the published report declaration through schema and planning."""
 
 import re
+import typing as typ
 from pathlib import Path
 
 import pytest
@@ -8,6 +9,9 @@ from pytest_bdd import given, scenario, then, when
 
 from khufu.application.checks import PlannedChecks, plan_checks
 from khufu.schemas.contract import ContractError, decode
+
+if typ.TYPE_CHECKING:
+    import collections.abc as cabc
 
 LANGUAGES = {
     "install-from-release-lock": "sh",
@@ -21,6 +25,31 @@ LANGUAGES = {
 }
 
 
+def _body(lines: cabc.Iterator[str]) -> bytes:
+    """Consume the lines of an open block through its closing fence.
+
+    Returns
+    -------
+    bytes
+        For example, the declaration in the ghillie-report block.
+
+    Raises
+    ------
+    AssertionError
+        When the closing fence is missing.
+    """
+    body: list[str] = []
+    for content in lines:
+        if content == "```":
+            assert any(part.strip() for part in body), "Empty example"
+            return ("\n".join(body) + "\n").encode()
+        nested = content.startswith(("<!-- tested-example:", "```"))
+        assert not nested, "Nested fence"
+        body.append(content)
+    msg = "Unterminated example"
+    raise AssertionError(msg)
+
+
 def examples(document: str) -> dict[str, bytes]:
     """Collect adjacent named blocks in the guide's triple-backtick format.
 
@@ -28,11 +57,6 @@ def examples(document: str) -> dict[str, bytes]:
     -------
     dict[str, bytes]
         For example, the Ghillie declaration under ghillie-report.
-
-    Raises
-    ------
-    AssertionError
-        When a marker or fence is malformed.
     """
     blocks: dict[str, bytes] = {}
     lines = iter(document.splitlines())
@@ -46,19 +70,7 @@ def examples(document: str) -> dict[str, bytes]:
         assert name not in blocks, "Duplicate example"
         assert name in LANGUAGES, "Unexpected example"
         assert next(lines, "") == "```" + LANGUAGES[name], "Wrong opening fence"
-        body: list[str] = []
-        for content in lines:
-            if content == "```":
-                break
-            assert not content.startswith(("<!-- tested-example:", "```")), (
-                "Nested fence"
-            )
-            body.append(content)
-        else:
-            msg = "Unterminated example"
-            raise AssertionError(msg)
-        assert any(part.strip() for part in body), "Empty example"
-        blocks[name] = ("\n".join(body) + "\n").encode()
+        blocks[name] = _body(lines)
     assert blocks.keys() == LANGUAGES.keys(), "Missing example"
     return blocks
 
