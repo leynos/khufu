@@ -333,6 +333,58 @@ write can report success before a flush fails. The record tests use the
 development dependency tomli-w to write altered witnesses and pass them to
 `verify_preview(path)`. Keep this helper confined to evidence tests.
 
+## Checking the Corbusier baseline
+
+Run `make build` on CPython 3.14 first. With Helm and a local Corbusier Git
+repository containing revision `063a499f1702e4cdcfc9f6a2bc4286df3e76d30c`, run
+the following from the Khufu root.
+
+```bash
+repo=/absolute/path/to/corbusier
+make test-corbusier-render CORBUSIER_REPO="$repo"
+```
+
+The target compares the pinned chart inventory and both optional Secret
+references with the
+[hosting record](../tests/fixtures/baseline/corbusier/hosting.toml) without a
+cluster. Ordinary pytest also runs the Make preflight against a temporary Git
+repository. The test substitutes a Helm recorder and a pipe reader, checks each
+rejection and the full Helm argument list, and verifies that the accepted
+archive contains the pinned values despite a working copy edit and a Git
+replacement reference. A failed Helm process must fail Make even if the reader
+consumes its partial output successfully. These checks need Git, Make, Bash and
+tar.
+
+The default suite also passes minimal YAML through the manual comparison. It
+checks both Secret references and distinguishes workload and container counts
+from other inventory changes. The manual gate still verifies the actual
+consumer revision. Before accepting a baseline change, run this required gate
+in the same Bash session. Each preflight failure must precede Helm and match
+its diagnostic.
+
+```bash
+(
+  set -eu
+  tmp=$(mktemp -d)
+  export tmp LC_ALL=C
+  helm() { touch "$tmp/rendered"; return 1; }
+  export -f helm
+  reject() {
+    if log=$(make test-corbusier-render CORBUSIER_REPO="$1" -f "${3:-Makefile}" 2>&1); then exit 1; fi
+    test ! -e "$tmp/rendered"
+    grep -F "$2" <<< "$log"
+  }
+  reject '' 'Set CORBUSIER_REPO'
+  reject . 'Expected absolute CORBUSIER_REPO'
+  reject "$tmp/absent" 'cannot change to'
+  sed 's/7694372837d2513dce395113ba8314e2239450ab/0000000000000000000000000000000000000000/' Makefile > "$tmp/Makefile"
+  reject "$repo" 'Wrong chart tree' "$tmp/Makefile"
+  if make test-corbusier-render CORBUSIER_REPO="$repo" >/dev/null 2>&1; then exit 1; fi
+  test -e "$tmp/rendered"; unlink "$tmp/rendered"
+  unlink "$tmp/Makefile"; rmdir "$tmp"
+)
+```
+
 ## Qualifying runtime wheels
 
 Use a fresh environment and empty uv cache to check the locked runtime on Linux

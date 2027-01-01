@@ -354,8 +354,6 @@ pythonpath = ["."]
 [tool.uv]
 package = true
 no-build-package = ["femtologging"]
-
-
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
