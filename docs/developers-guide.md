@@ -40,10 +40,11 @@ Ruff and `ty` run from isolated tools on Python 3.14; their versions are pinned
 to Ruff 0.17.8 and `ty` 0.0.56. `make check-fmt` and `make fmt` also check or
 apply Markdown table formatting with mdtablefix 0.6.1.
 
-`make lint-actions` validates YAML under `.github/` with yamllint 1.38.0,
-workflow syntax with actionlint, composite actions with action-validator, and
-shell scripts with shellcheck. `make markdownlint` runs markdownlint-cli2 and
-the spelling gate. Spelling uses `typos-config-builder` with scope `all`.
+`make yamllint`, part of `make lint`, checks every tracked YAML file with
+`yamllint --strict` (1.38.0). `make lint-actions` validates workflow syntax
+with actionlint, composite actions with action-validator, and shell scripts
+with shellcheck. `make markdownlint` runs markdownlint-cli2 and the spelling
+gate. Spelling uses `typos-config-builder` with scope `all`.
 
 Run `make audit` as the dependency vulnerability gate. It runs `pip-audit` for
 Python dependencies, and Rust-enabled projects also run `cargo audit` from the
@@ -154,6 +155,11 @@ the properties in `tests/test_decision_record_rules.py`; pytest-bdd binds
 `tests/test_decision_records_bdd.py`. The other decision-record modules are
 listed under "Decision records".
 
+Set `@settings(deadline=None)` on a property that reads or writes files or
+starts a process. Hypothesis measures its default 200 ms deadline in wall-clock
+time, so a busy host fails such a property without a defect. Keep the default
+for properties that only compute.
+
 ## Automation scripts
 
 The [Scripting standards](scripting-standards.md) document provides guidance
@@ -177,11 +183,10 @@ actions under `.github/`.
   then runs `make build`, `make check-fmt`, `make lint`, `make typecheck`,
   `make markdownlint`, and `make audit` except for Dependabot pull requests via
   `if: github.actor != 'dependabot[bot]'`. The Markdown target includes
-  repository-wide spelling. CI provisions Go and Rust/Cargo toolchains for
-  installing CLI tools, then delegates coverage generation to the shared
-  coverage action. Rust lint and test tools are installed and
-  `rust_extension/Cargo.toml` is passed to coverage only when the Rust
-  extension is enabled.
+  repository-wide spelling. CI provisions Rust/Cargo toolchains for installing
+  CLI tools, then delegates coverage generation to the shared coverage action.
+  Rust lint and test tools are installed and `rust_extension/Cargo.toml` is
+  passed to coverage only when the Rust extension is enabled.
 - `.github/workflows/audit.yml` runs `make audit` against the default branch
   weekly as the compensating control for the Dependabot CI bypass.
 - `.github/workflows/act-validation.yml` runs rendered workflow validation in a
@@ -212,14 +217,14 @@ actions under `.github/`.
 - `.github/dependabot.yml` enables dependency update pull requests for GitHub
   Actions and Python packages. Rust-enabled projects also receive Cargo updates.
 
-CI provisions Go 1.27 before installing Actionlint 1.7.12, whose minimum is Go
-1.25; module caching is disabled because the project has no Go module. It also
-provisions stable Rust/Cargo for the `mdtablefix` `cargo-binstall` installer in
-both pure-Python and Rust-enabled projects. These prerequisites do not change
-the selected `python_version` application baseline. In Rust-enabled projects,
-the Rust lint and test cache uses the `rust_extension -> target` workspace
-while retaining the tool-cache directories; Rust-specific cache configuration
-and tools remain conditional on the extension.
+CI installs actionlint and ShellCheck with the shared `install-yaml-lint`
+action. It also provisions stable Rust/Cargo for the `mdtablefix`
+`cargo-binstall` installer in both pure-Python and Rust-enabled projects. These
+prerequisites do not change the selected `python_version` application baseline.
+In Rust-enabled projects, the Rust lint and test cache uses the
+`rust_extension -> target` workspace while retaining the tool-cache
+directories; Rust-specific cache configuration and tools remain conditional on
+the extension.
 
 The `CS_ACCESS_TOKEN` secret belongs in the `codescene` environment, whose
 deployment policy admits `main` alone. Without it the publisher skips the
@@ -448,7 +453,11 @@ examples. Its path determines the logical request and result schema names.
 These names do not guarantee schema availability. The registry checks examples
 and vocabulary before returning a Cyclopts app. A submitted job has separate
 execution and observation timeouts. Neither a parsed force flag nor a
-descriptor grants authority to act.
+descriptor grants authority to act. Parse through `parse_request`, which
+accepts only the declared spelling of a command. Calling the Cyclopts app
+directly would also accept folded names such as `skill_path` and `DOCTOR`. Two
+names that differ only by hyphens, such as `doctor` and `doc-tor`, fail
+construction because Cyclopts cannot tell their folded spellings apart.
 
 Declare the expected typed values alongside each example in the descriptor. For
 instance, `example("--limit 100 --json", limit=100, json=True)` supplies the
@@ -500,12 +509,13 @@ Without a bound observer the CLI retains no diagnostic. An observer failure
 cannot replace the public outcome. Never send tracebacks, exception names or
 argument contents to the observer or write diagnostics to the result streams.
 
-For CLI help, pass the generated parser's selected command chain and remaining
-arguments to `khufu.cli.registry.help_command`. The registry recovers canonical
-names from the selected commands and validates supplied arguments without
-requiring missing operation inputs. Keep global controls, delimiter handling
-and output routing in the protocol. Preserve the spelling of option values and
-positional identifiers.
+Select commands only through `khufu.cli.registry.select_command`. It returns
+the declared path with the remaining arguments and rejects any other spelling,
+so `DOCTOR --help` fails like `DOCTOR`. For CLI help, pass both values to
+`help_command`, which validates supplied arguments without requiring missing
+operation inputs. Keep global controls, delimiter handling and output routing
+in the protocol. Preserve the spelling of option values and positional
+identifiers.
 
 Run `uv run --locked pytest -q tests/test_protocol*.py` after protocol changes.
 Review the stable snapshots and the independent classifications in those tests.
@@ -576,3 +586,21 @@ input-error taxonomy. Pass that failure to the existing renderer without
 including raw parser exceptions or rejected values. Exercise the installed
 witness in the [ExecPlan](execplans/roadmap-1.5.1.md) separately from live
 application qualification.
+
+## Running uv through the helper
+
+Every `uv` call in the Makefile goes through `scripts/uv_gate.py`, a copy of
+the helper in
+[shared-actions](https://github.com/leynos/shared-actions/tree/main/uv_gate),
+with one exception, which does not use the helper: the spelling baseline
+requires typos-config-builder at a release tag to be called directly. The
+helper cleans the environment, uses the global uv cache, runs offline first,
+and goes online at most once, only when uv proves a cache entry, a managed
+Python or a Git source is missing. The copy is vendored byte for byte and is
+never edited in place: the concordat `uv-gate-baseline` rule audits its digest,
+so the repository's file-length and scripting-stack conventions do not apply to
+it, and Ruff excludes it. A caller's `UV=/path/to/uv` is honoured by putting
+that uv's directory on `PATH`, so the executable must be named `uv`. A
+Git-sourced tool that is not cached yet needs uv 0.11.28 or newer; with an
+older uv, running the tool once with `uvx` warms the cache. `uv.lock` changes
+only through a manual `uv lock`; the gates never change it.
