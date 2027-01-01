@@ -46,13 +46,13 @@ deployment, logging, cancellation or release claims.
 ## Tolerances (exception triggers)
 
 Measure staged additions minus deletions against `0675b29` with
-`git diff --cached --numstat 0675b29`. Exclude ExecPlans. Allow 504 code lines.
-The original 420 left one line after integration. The review identified two
-missing verification obligations. Retain the 419 lines and allow 20 for the
-Episodic release vector, 30 for generated invalid names and 11 contingency.
-Allow zero configuration lines and 50 documentation lines for the developer
-guide and roadmap, including ten contingency. Reassess before exceeding any
-category or adding a dependency.
+`git diff --cached --numstat 0675b29`. Exclude ExecPlans. Allow 544 code lines,
+raised from 504 for the interface docstrings. The original 420 left one line
+after integration. The review identified two missing verification obligations.
+Retain the 419 lines and allow 20 for the Episodic release vector, 30 for
+generated invalid names and 11 contingency. Allow zero configuration lines and
+50 documentation lines for the developer guide and roadmap, including ten
+contingency. Reassess before exceeding any category or adding a dependency.
 
 ## Risks
 
