@@ -278,6 +278,11 @@ failed before that change and all 171 boundary cases passed afterwards. No open
 branch imports a Kubernetes client. This repair adds 13 net checker and test
 lines.
 
+Main at `7b45b5e` (#133) was merged on 1 January 2027. `make lint` now runs the
+new `yamllint` prerequisite as well as both boundary suites. The checker and
+its tests are unchanged, and the gates were repeated on the merged tree before
+it was published.
+
 A repeated suite on a busy host exceeded the default Hypothesis deadline in the
 generated package tree property. It writes files, so its duration depends on
 the disk. Disable the wall-clock deadline for that property only.
