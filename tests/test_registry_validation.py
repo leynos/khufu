@@ -41,6 +41,8 @@ PLAN = next(item for item in COMMANDS if item.path == ("plan", "create"))
         ({"aliases": ("other",)}, "Forbidden command alias"),
         ({"path": ("doctor",)}, "Duplicate command"),
         ({"path": ("doctor", "get")}, "Duplicate command"),
+        ({"path": ("doc-tor",)}, "Duplicate command"),
+        ({"path": ("doc-tor", "get")}, "Duplicate command"),
     ],
 )
 def test_preflight(
@@ -135,9 +137,13 @@ def test_generated_collisions(group: str, word: str) -> None:
     child = dc.replace(PLAN, path=(group, word))
     sibling = dc.replace(PLAN, path=(group, word + "-other"))
     registry._preflight((child, sibling))
-    for commands in ((leaf, child), (child, leaf), (child, child)):
+    joined = dc.replace(PLAN, path=(group, word + "other"))
+    for commands in ((leaf, child), (child, leaf), (child, child), (sibling, joined)):
         with pytest.raises(ValueError, match="Duplicate command"):
             registry._preflight(commands)
+    pair = (dc.replace(PLAN, path=(group + end, word)) for end in ("-x", "x"))
+    with pytest.raises(ValueError, match="Ambiguous command group"):
+        registry._preflight(tuple(pair))
 
 
 _APP = registry.build_app()

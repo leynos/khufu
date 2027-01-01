@@ -774,3 +774,7 @@ written for.
 
 The package has changed since the recorded installed probe. Repeat the wheel
 probe and the observer fixtures once PR #62 lands.
+
+At `bd66873e` all eight local gates passed with 718 tests, and CodeScene found
+no issues against `roadmap-1.4.1`. The parent then added a preflight check for
+names that differ only by hyphens. It merged without conflict.

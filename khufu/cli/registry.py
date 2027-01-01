@@ -96,6 +96,17 @@ def _leaf(item: Command) -> cabc.Callable[..., Request]:
     return construct
 
 
+def _folded(path: tuple[str, ...]) -> str:
+    """Drop the hyphens that Cyclopts ignores, so doc-tor matches doctor.
+
+    Returns
+    -------
+    str
+        One comparison key for a command or group path.
+    """
+    return " ".join(path).replace("-", "")
+
+
 def help_command(
     path: tuple[str, ...], arguments: tuple[str, ...]
 ) -> tuple[str, ...] | None:
@@ -157,13 +168,18 @@ def _preflight(items: tuple[Command, ...]) -> None:
         If descriptors conflict or an example declaration is missing.
     """
     paths = set()
-    groups = {item.path[:-1] for item in items}
+    parents = {item.path[:-1] for item in items}
+    groups = set(map(_folded, parents))
+    if len(groups) < len(parents):
+        msg = "Ambiguous command group: names differ only by hyphens"
+        raise ValueError(msg)
     for item in items:
         validate(item)
-        if item.path in paths or item.path in groups:
+        path = _folded(item.path)
+        if path in paths or path in groups:
             msg = f"Duplicate command: {item.path}"
             raise ValueError(msg)
-        paths.add(item.path)
+        paths.add(path)
 
 
 def _register(items: tuple[Command, ...]) -> cyclopts.App:
