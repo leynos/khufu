@@ -295,7 +295,7 @@ it without patching standard input. The preflight reads the fixture while
 preparing each repository. Six new cases cover invalid YAML and malformed
 documents. The pinned chart render passes unchanged.
 
-Main at `c90234a` (#132) was merged first. Tests and Make logic now total 602
+Main at `c90234a` (#132) was merged first. Tests and Make logic now total 604
 net lines. Raise the allowance from 560 to 610, because explicit inputs and the
 new refusals need documented functions and cases. All nine gates passed before
 publication.
