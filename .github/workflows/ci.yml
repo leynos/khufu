@@ -64,7 +64,7 @@ jobs:
           "$root/default-venv/bin/python" -I "$root/probe.py"
 
       - name: Set up Rust
-        uses: leynos/shared-actions/.github/actions/setup-rust@18bed1ca49a6de3d8882bd72635a32ae3f023d57
+        uses: leynos/shared-actions/.github/actions/setup-rust@e4193921e37f79a246609f55f0c8eff17a81c23f
         with:
           toolchain: stable
 
