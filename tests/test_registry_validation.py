@@ -11,7 +11,7 @@ import typing as typ
 from unittest import mock
 
 import pytest
-from cyclopts import CycloptsError
+from cyclopts import CycloptsError, UnknownCommandError
 from hypothesis import example, given
 from hypothesis import strategies as st
 
@@ -138,6 +138,33 @@ def test_generated_collisions(group: str, word: str) -> None:
     for commands in ((leaf, child), (child, leaf), (child, child)):
         with pytest.raises(ValueError, match="Duplicate command"):
             registry._preflight(commands)
+
+
+_APP = registry.build_app()
+
+
+@given(st.data())
+def test_only_declared_spellings(data: st.DataObject) -> None:
+    """Changing one path word's case or separators must lose the command."""
+    item = data.draw(st.sampled_from(COMMANDS))
+    tokens = list(item.examples[0])
+    position = data.draw(st.integers(0, len(item.path) - 1))
+    word = tokens[position]
+    cut = data.draw(st.integers(1, len(word)))
+    mark = data.draw(st.sampled_from("-_"))
+    folded = {word.upper(), word.title(), word[:cut] + mark + word[cut:]}
+    folded |= {word.replace("-", ""), word.replace("-", "_")} - {word}
+    assert registry.parse_request(_APP, tokens).command is item, "Declared path lost"
+    for spelling in sorted(folded):
+        tokens[position] = spelling
+        with pytest.raises(UnknownCommandError):
+            registry.parse_request(_APP, tokens)
+
+
+def test_operand_may_resemble_command() -> None:
+    """Exact matching stops at the leaf, so operands keep their spelling."""
+    request = registry.parse_request(_APP, ["jobs", "get", "DOCTOR"])
+    assert list(request.values.values()) == ["DOCTOR"], "Operand was rewritten"
 
 
 @given(key=st.text(), flag=st.booleans())

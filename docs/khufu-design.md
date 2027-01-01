@@ -306,7 +306,9 @@ examples, rejecting malformed quoting before registration. Each descriptor uses
 the same read-only parameter vocabulary. Preflight checks the descriptors and
 checks for path collisions before creating any Cyclopts application. The
 generated parser then checks the published examples against independently
-declared bindings.
+declared bindings. Cyclopts 4 ignores case, hyphens and underscores when no
+command matches exactly. Khufu rejects those spellings before parsing, so the
+catalogue remains the complete list of accepted command names.
 
 **cuprum** is the sole external-command execution boundary.[^21] Khufu uses its
 approved-program catalogue, argument-vector builders, structured results,

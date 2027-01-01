@@ -32,28 +32,26 @@ def _response(tokens: tuple[str, ...], *, terminal: bool) -> str:
 
 @pytest.mark.parametrize("terminal", [True, False])
 @pytest.mark.parametrize(
-    ("path", "variant", "arguments"),
+    ("path", "variant"),
     [
-        ((), (), ()),
-        (("doctor",), ("DOCTOR",), ()),
-        (("app",), ("ApP",), ()),
-        (("app",), ("--no-input", "APP"), ()),
-        (("app", "get"), ("App", "GET"), ("Series-A",)),
-        (("plan", "create"), ("PLAN", "Create"), ("--app", "GhIllie")),
-        (("agent-context",), ("AGENT_CONTEXT",), ()),
+        ((), ()),
+        (("doctor",), ("doctor",)),
+        (("app",), ("--no-input", "app")),
+        (("app", "get"), ("app", "get", "Series-A")),
+        (("plan", "create"), ("plan", "create", "--app", "GhIllie")),
+        (("agent-context",), ("agent-context",)),
     ],
 )
 def test_canonical_help(
     path: tuple[str, ...],
     variant: tuple[str, ...],
-    arguments: tuple[str, ...],
     *,
     terminal: bool,
 ) -> None:
-    """Canonical and normalized command paths must expose identical help."""
-    expected = _response((*path, *arguments, "--help"), terminal=terminal)
-    actual = _response((*variant, *arguments, "-h"), terminal=terminal)
-    assert actual == expected, "Help changed with command spelling"
+    """Supplied arguments and global controls must not change the help."""
+    expected = _response((*path, "--help"), terminal=terminal)
+    actual = _response((*variant, "-h"), terminal=terminal)
+    assert actual == expected, "Help changed with supplied arguments"
     if terminal:
         assert actual.strip(), "Missing human help"
     else:
@@ -65,14 +63,21 @@ def test_canonical_help(
 @pytest.mark.parametrize(
     "tokens",
     [
-        ("UNKNOWN", "--help"),
-        ("APP", "UNKNOWN", "--help"),
-        ("PLAN", "CREATE", "--app", "--help"),
-        ("PLAN", "CREATE", "--suite", "SMOKE", "--help"),
-        ("APP", "GET", "--help", "--", "private"),
-        ("DOCTOR", "--help", "private"),
+        ("unknown", "--help"),
+        ("app", "unknown", "--help"),
+        ("plan", "create", "--app", "--help"),
+        ("plan", "create", "--suite", "SMOKE", "--help"),
+        ("app", "get", "--help", "--", "private"),
+        ("doctor", "--help", "private"),
+        ("DOCTOR", "--help"),
+        ("ApP", "--help"),
+        ("--no-input", "APP", "--help"),
+        ("app", "GET", "Series-A", "--help"),
+        ("PLAN", "create", "--app", "ghillie", "--help"),
+        ("AGENT_CONTEXT", "-h"),
+        ("agent_context", "-h"),
     ],
 )
 def test_invalid_help(tokens: tuple[str, ...]) -> None:
-    """Preserve option value case, delimiter handling and closed diagnostics."""
+    """Refuse undeclared names, malformed values and trailing operands."""
     assert_input_refused(list(tokens))
