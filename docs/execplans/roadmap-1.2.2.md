@@ -268,6 +268,13 @@ three above the 550 allowed under
 allowance to 560. The loader replaces repeated parsing in three modules and
 avoids the broad exception, so no further reduction is worth its cost.
 
+### Integration with repository-wide YAML linting
+
+Main at `7b45b5e` (#133) was merged on 1 January 2027. Both branches had
+appended a target to the Makefile, so the merge keeps both. CodeRabbit had
+approved `f338621`, and this merge changes no Corbusier record, test or render
+step. All nine gates were repeated on the merged tree before it was published.
+
 ### Automated preflight after PR review
 
 Hosted Act validation 52139452379 and lint-test 52139452356 passed on
