@@ -1,7 +1,7 @@
 # 1.4.1. Generate Cyclopts registration from command descriptors
 
-Status: Implemented and qualified on the landed parent, PR #60. Hosted checks
-and formal review of the published head remain open.
+Status: IMPLEMENTED and qualified locally and by hosted checks on the landed
+parent, PR #60. The pull request records the formal review.
 
 ## Purpose
 
@@ -442,3 +442,8 @@ gates passed on that tree: `check-fmt`, `lint`, `typecheck`, `test`,
 passed 553 tests and one snapshot, and lint passed 171 package boundary cases.
 CodeScene found no issues against the landed parent. The audit excludes the
 unpublished local package.
+
+At `49098ca` the hosted
+[tests](https://github.com/leynos/khufu/actions/runs/53208025539) and
+[workflow validation](https://github.com/leynos/khufu/actions/runs/53208025566)
+also passed.
