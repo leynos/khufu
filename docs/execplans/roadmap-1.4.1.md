@@ -1,7 +1,7 @@
 # 1.4.1. Generate Cyclopts registration from command descriptors
 
-Status: Local and hosted gates passed for the f311f84 increment. Formal review
-and integration after PR #60 lands remain open.
+Status: Implemented and qualified on the landed parent, PR #60. Hosted checks
+and formal review of the published head remain open.
 
 ## Purpose
 
@@ -431,3 +431,14 @@ snapshot. Both
 [workflow validation](https://github.com/leynos/khufu/actions/runs/52510565423)
 passed. CodeScene found no issues against `0675b29`. Parent integration after
 landing and current formal review remain outstanding.
+
+### Qualification on the landed parent
+
+PR #60 landed as `34b4eaa` on 1 January 2027, and this branch merged it at
+`c9307487` (tree `cf981ca1b6c0e7e38b69fc2558e6a2625b7ff031`). The
+implementation and its tests did not change. After `make fmt`, these local
+gates passed on that tree: `check-fmt`, `lint`, `typecheck`, `test`,
+`test-workflow-contracts`, `audit`, `markdownlint` and `nixie`. The suite
+passed 553 tests and one snapshot, and lint passed 171 package boundary cases.
+CodeScene found no issues against the landed parent. The audit excludes the
+unpublished local package.
