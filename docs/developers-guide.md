@@ -52,9 +52,10 @@ Python dependencies, and Rust-enabled projects also run `cargo audit` from the
 
 ## Khufu architecture and toolchain
 
-Khufu is designed but not yet implemented. Its developer-facing architecture
-lives in the [Khufu design](khufu-design.md); this section records the
-conventions a contributor must know before implementation begins.
+Khufu implements the command registry and the protocol for rendering operation
+outcomes. The [Khufu design](khufu-design.md) describes the complete system.
+Check the [roadmap](roadmap.md) and the operation's application service before
+relying on a command listed in generated help.
 
 ### Runtime and dependencies
 
@@ -68,11 +69,13 @@ distribution hashes; minimum-version metadata does not establish compatibility
 or logging facade; drift between those seams is the problem Khufu exists to
 remove.
 
-The distribution is named `khufu-cli`; the planned package installs the `khufu`
-import package and the `khufu` command, as
-[ADR 0001](adrs/adr-0001-implementation-home.md) records. The current package
-contains the template stub, and the command arrives with the roadmap 2.x
-implementation.
+The `khufu-cli` distribution provides the `khufu` import package.
+[ADR 0001](adrs/adr-0001-implementation-home.md) specifies the public command
+name. To test the protocol independently of the installed entry point, bind an
+operation to `khufu.cli.protocol.invoke` as described in
+[Rendering operation outcomes](#rendering-operation-outcomes). Keep command
+parsing and wire formatting at this boundary. Application services own the
+operation and return its result without writing to either public stream.
 
 ### Package boundaries
 
@@ -430,8 +433,10 @@ remain available. The check does not analyse attribute access at runtime.
 The 33 commands in [design section 9](khufu-design.md#9-command-surface) are
 registered from `khufu.cli.descriptors.COMMANDS`. Use the same records for
 introspection and workflow examples. The parser constructs a request without
-dispatching application code. To inspect a smoke-plan request in a prepared
-development environment, run the following command.
+dispatching application code. If the parser selects help instead of a command,
+`parse_request` raises `khufu.cli.registry.NoOperationError`, a subclass of
+`ValueError`. To inspect a smoke-plan request in a prepared development
+environment, run the following command.
 
 ```sh
 uv run --locked python - <<'PY'
@@ -466,6 +471,79 @@ Add each command to the independent effect and submission expectations in
 snapshot focused on stable metadata. Review snapshot changes alongside the
 semantic assertions. The machine envelope and execution services are separate
 roadmap tasks.
+
+## Rendering operation outcomes
+
+Call `khufu.cli.protocol.invoke(argv, operation, stdout=out, stderr=err)` at
+the client boundary. Pass tokens without the program name. The operation is a
+CLI callback. It receives a generated `Request` and translates an application
+outcome into a `Success` or `Failure` from `khufu.schemas.envelope`. Keep these
+wire types out of application services. Return only public data. Never print
+child output, write progress directly to the result streams or include
+credentials in received values. The parser drops untrusted argument text before
+constructing an input error. It cannot sanitize a service's own payload.
+
+The boundary selects a stream after encoding the complete record. An invalid
+result, including a non-finite number, therefore produces an internal error
+without a partial success. An operating system write failure may interrupt
+delivery. Do not retry by appending another document. The outer schema version
+is independent of the operation's result schema. Leave absent resource
+identifiers unset. Use the accepted status only for an acknowledged submission.
+
+For deterministic request identifiers or private diagnostics, pass
+`Invocation(check, request_id_factory=make_id, report_error=observe_fault)` as
+the operation. Import `Invocation` from `khufu.cli.protocol`. This object owns
+a single parser generated from the same command descriptors for help and
+dispatch. Reuse it for sequential calls. Supply `items` only to present a
+different command set, such as a test vocabulary. Invalid descriptors raise
+`ValueError` when the object is built, and `invoke` lets that error reach its
+caller if it has to build one. A broken registry is a packaging defect, so it
+must not look like a failed request. Each call obtains one opaque ID before
+parsing. Supply a trusted factory independent of arguments and secrets. It must
+return a plain string of 1 to 128 ASCII letters, digits or characters from
+`._~-`. The default uses `req_` and sixteen hexadecimal digits. A failed
+factory or invalid ID produces an internal error before the operation runs and
+leaves the observer unbound.
+
+The caller binds the optional private observer when constructing `Invocation`.
+It receives `("INTERNAL_ERROR", command, stage, request_id)`. The command is
+the canonical name or empty before selection. The stage is `parse`, `operation`
+or `render`. Successful responses use the allocated ID. Public errors omit it.
+Without a bound observer the CLI retains no diagnostic. An observer failure
+cannot replace the public outcome. Never send tracebacks, exception names or
+argument contents to the observer or write diagnostics to the result streams.
+
+Select commands only through `khufu.cli.registry.select_command`. It returns
+the declared path with the remaining arguments and rejects any other spelling,
+so `DOCTOR --help` fails like `DOCTOR`. For CLI help, pass both values to
+`help_command`, which validates supplied arguments without requiring missing
+operation inputs. `khufu.cli.controls` reads global controls and resolves a
+help path from raw tokens, including delimiter handling. `khufu.cli.help`
+presents a resolved path. Only the protocol uses these two modules, and it
+keeps output routing and error containment. Preserve the spelling of option
+values and positional identifiers.
+
+Run `uv run --locked pytest -q tests/test_protocol*.py` after protocol changes.
+Review the stable snapshots and the independent classifications in those tests.
+The isolated wheel probe in `tests/protocol_wheel.py` checks both consumer
+bindings without running a job. This is a manual gate outside `make test`. From
+the repository root, use a fresh directory, install the locked runtime
+dependencies and run the installed package with isolated imports and closed
+standard input.
+
+```sh
+mkdir -p build
+out=$(mktemp -d "$PWD/build/protocol-wheel.XXXXXX")
+uv build --wheel --out-dir "$out"
+uv venv --python 3.14 "$out/.venv"
+UV_PROJECT_ENVIRONMENT="$out/.venv" uv sync --locked --no-dev --no-build --no-install-project
+uv pip install --no-deps --python "$out/.venv/bin/python" "$out"/*.whl
+timeout 15 "$out/.venv/bin/python" -I tests/protocol_wheel.py </dev/null
+```
+
+The probe must exit zero after checking both smoke bindings, invalid input and
+generated help. Keep `Request`, `Exit` and suggested arguments in the CLI
+adapter. Translate domain outcomes into envelope records there.
 
 ## Constructing infrastructure probes
 
