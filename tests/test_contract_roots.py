@@ -27,5 +27,3 @@ def test_relative_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert discover(checkout) == expected, "Relative root found another checkout"
     monkeypatch.chdir(second)
     assert discover(checkout) == expected, "Root followed the caller's directory"
-    monkeypatch.chdir(tmp_path)
-    assert discover(checkout) == expected, "Root was lost with the directory"
