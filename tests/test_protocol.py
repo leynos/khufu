@@ -17,7 +17,6 @@ from hypothesis import strategies as st
 
 from khufu.cli import protocol
 from khufu.cli.protocol import invoke
-from khufu.schemas import envelope
 from khufu.schemas.envelope import Exit, Failure, Success, encode
 
 if typ.TYPE_CHECKING:
@@ -151,18 +150,16 @@ def test_arbitrary_tokens(tokens: list[str]) -> None:
 
 
 def test_canary() -> None:
-    """Check the record before encoding and both streams without leaking inputs."""
-    probe = mock.Mock(wraps=json.dumps)
+    """Check both complete streams without printing a leaked input."""
     secret = secrets.token_hex(18)
     err = io.StringIO()
     out = io.StringIO()
-    with mock.patch.object(envelope, "json", mock.Mock(dumps=probe)):
-        status = invoke(
-            ["doctor", "--bad=\x1b[31m" + secret], mock.Mock(), stdout=out, stderr=err
-        )
-    probe.assert_called_once()
-    for value in (str(probe.call_args), out.getvalue(), err.getvalue()):
-        if secret in value or "\x1b" in value:
+    status = invoke(
+        ["doctor", "--bad=\x1b[31m" + secret], mock.Mock(), stdout=out, stderr=err
+    )
+    # JSON hides a raw escape character behind its six-character form.
+    for marker in (secret, "\x1b", r"\u001b"):
+        if marker in out.getvalue() + err.getvalue():
             pytest.fail("Unsafe input crossed the output boundary")
     assert status == 2, "Wrong failure category"
     _check_input(err.getvalue())

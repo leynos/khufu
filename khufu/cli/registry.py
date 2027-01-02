@@ -108,12 +108,14 @@ def _folded(path: tuple[str, ...]) -> str:
 
 
 def help_command(
-    path: tuple[str, ...], arguments: tuple[str, ...]
+    items: tuple[Command, ...], path: tuple[str, ...], arguments: tuple[str, ...]
 ) -> tuple[str, ...] | None:
     """Accept a selected path when its supplied arguments are valid.
 
     Parameters
     ----------
+    items : tuple[Command, ...]
+        Descriptors from which the parser was built.
     path : tuple[str, ...]
         Declared command names from select_command, or empty for the root.
     arguments : tuple[str, ...]
@@ -126,7 +128,7 @@ def help_command(
     """
     if not arguments:
         return path
-    item = next((item for item in COMMANDS if item.path == path), None)
+    item = next((item for item in items if item.path == path), None)
     if item is None:
         return None
     return path if valid_help_arguments(item, arguments) else None
