@@ -581,6 +581,11 @@ At `36e4aa6` the hosted
 [workflow validation](https://github.com/leynos/khufu/actions/runs/53208025251)
 also passed.
 
+PR #61 then landed as `f4196bb`. Merging it changed no file under `khufu/` or
+`tests/` that belongs to this task; only the developers' guide conflicted, and
+both new sections are kept. All eight local gates passed on the merged tree
+before publication, with the combined suite.
+
 [^1]: <https://github.com/leynos/khufu/actions/runs/52143715311>
 [^2]: <https://github.com/leynos/khufu/actions/runs/52143715296>
 [^3]: <https://github.com/leynos/khufu/actions/runs/52508572070>
