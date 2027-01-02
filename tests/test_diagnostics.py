@@ -14,7 +14,7 @@ from hypothesis import strategies as st
 
 from khufu.adapters import diagnostics as adapter
 from khufu.application.diagnostics import Event, serialize
-from khufu.application.publication import publish_diagnostic
+from khufu.application.publication import Publication, publish_diagnostic
 from tests.diagnostic_reports import check_safe, private_report, variants
 
 
@@ -123,7 +123,7 @@ def test_independent_workers(capfd: pytest.CaptureFixture[str]) -> None:
     first_status = first.close(), first.close(), first.emit("late")
     peer_status = second.emit("second"), second.close()
     out, err = _safe_output(capfd, secret)
-    assert accepted, "First message rejected"
+    assert accepted is Publication.ACCEPTED, "First message rejected"
     assert first_status == (True, True, False), "Close or late emission failed"
     assert peer_status == (True, True), "Peer emission or drain failed"
     assert not out, "Unexpected stdout"
@@ -195,7 +195,9 @@ def test_failure_independence(
     assert len(stream.received) == 1, "Never reached the handler"
     check_safe(stream.received[0], secret)
     assert "marker" in stream.received[0], "Wrong handler input"
-    assert result == (outcome, True), "Logging replaced the command outcome"
+    assert result == (outcome, Publication.ACCEPTED), (
+        "Logging replaced the command outcome"
+    )
 
 
 def _fail(*_args: object) -> None:
@@ -246,7 +248,7 @@ def test_invalid_fields_never_reach_handler(
     diagnostics = adapter.Diagnostics()
     result = publish_diagnostic(7, Event("unsafe", {"unknown": invalid}), diagnostics)
     assert diagnostics.close(), "Failed to flush empty worker"
-    assert result == (7, False), "Invalid event changed outcome"
+    assert result == (7, Publication.INVALID_EVENT), "Invalid event changed outcome"
     out, err = capfd.readouterr()
     assert not out, "Invalid event reached stdout"
     assert not err, "Invalid event reached stderr"
@@ -257,9 +259,8 @@ def test_unavailable_port(error: type[Exception]) -> None:
     """Preserve the application outcome when the port itself raises."""
     sink = mock.Mock()
     sink.configure_mock(**{"emit.side_effect": error})
-    assert publish_diagnostic(7, Event("failed", {}), sink) == (7, False), (
-        "Port replaced failure"
-    )
+    result = publish_diagnostic(7, Event("failed", {}), sink)
+    assert result == (7, Publication.REJECTED), "Port replaced failure"
     sink.emit.assert_called_once()
 
 
@@ -335,7 +336,9 @@ def _verify_worker(
         check_safe(out, secret)
         check_safe(err, secret)
     assert healthy, "Diagnostic delivery failed"
-    assert result == (7, True), "Diagnostic delivery changed the outcome"
+    assert result == (7, Publication.ACCEPTED), (
+        "Diagnostic delivery changed the outcome"
+    )
     assert not out, "Unexpected stdout"
     assert json.loads(message)["fields"]["stage"] == "safe", "Lost safe field"
     assert err.rstrip().endswith(message), "Unexpected worker output"
@@ -366,18 +369,6 @@ def test_secret_key_at_handler(
     fields = {"name": name, "value": canary} if named else {name: canary}
     event = Event("probe", {"nested": fields, "stage": "safe"})
     _verify_worker(event, capfd, (canary,))
-
-
-@pytest.mark.parametrize("accepted", [False, True])
-def test_publication_result(*, accepted: bool) -> None:
-    """Expose the enqueue decision independently of application outcome."""
-    sink = mock.Mock()
-    sink.configure_mock(**{"emit.return_value": accepted})
-    outcome = object()
-    original, queued = publish_diagnostic(outcome, Event("probe", {}), sink)
-    assert original is outcome, "Outcome replaced"
-    assert queued is accepted, "Sink result lost"
-    sink.emit.assert_called_once_with('{"message":"probe","fields":{}}')
 
 
 @pytest.mark.timeout(8)

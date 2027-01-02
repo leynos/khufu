@@ -262,7 +262,7 @@ khufu/
   domain/          # Contract, Plan, Step, Check, Result, ownership rules
   application/     # plan, submit, reconcile, collect, delete, publish diagnostics
     diagnostics.py # redact and serialize Event objects before sink dispatch
-    publication.py # publish_diagnostic returns the original outcome and sink acceptance
+    publication.py # publish_diagnostic returns the original outcome and a Publication status
   ports/           # typed Protocol boundaries
     diagnostics.py # DiagnosticSink for serialized, redacted observations
   adapters/

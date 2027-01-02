@@ -12,7 +12,7 @@ import pytest
 
 from khufu.adapters import diagnostics as adapter
 from khufu.application.diagnostics import Event, serialize
-from khufu.application.publication import publish_diagnostic
+from khufu.application.publication import Publication, publish_diagnostic
 from tests import diagnostic_reports as reports
 
 
@@ -28,14 +28,14 @@ def _publish(
     """
     primary = object()
     try:
-        outcome, accepted = publish_diagnostic(
+        outcome, status = publish_diagnostic(
             primary, event, sink, credentials=credentials
         )
     finally:
         healthy = sink.close()
     assert healthy, "Diagnostic did not drain"
     assert outcome is primary, "Primary outcome changed"
-    return accepted
+    return status is Publication.ACCEPTED
 
 
 def _check_delivery(

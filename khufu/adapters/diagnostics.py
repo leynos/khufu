@@ -58,14 +58,20 @@ class _Stream:
 class Diagnostics:
     """Own one logger and its stderr worker.
 
+    Construction never raises for a failed setup, because diagnostics must not
+    replace a command's outcome. Check ``available`` to detect the failure.
+
     Examples
     --------
-    >>> Diagnostics().close()
+    >>> diagnostics = Diagnostics()
+    >>> diagnostics.available
+    True
+    >>> diagnostics.close()
     True
     """
 
     def __init__(self) -> None:
-        """Attach a private handler and remember setup failures."""
+        """Attach a private handler and expose setup failure as unavailable."""
         self._closed = False
         self._healthy = False
         self._stream: _Stream | None = None
@@ -78,6 +84,16 @@ class Diagnostics:
             self._healthy = True
         if not self._healthy:
             self.close()
+
+    @property
+    def available(self) -> bool:
+        """Whether the sink is open and no failure has been observed.
+
+        This is a snapshot. The worker can still fail after it is read, so a
+        true value does not guarantee delivery.
+        """
+        failed = self._stream is None or self._stream.failed
+        return self._healthy and not (self._closed or failed)
 
     def emit(self, message: str) -> bool:
         """Enqueue a previously sanitized message.
@@ -95,9 +111,7 @@ class Diagnostics:
         >>> diagnostics.close()
         True
         """
-        if self._closed or not self._healthy:
-            return False
-        if self._logger is None:
+        if self._logger is None or not self.available:
             return False
         self._healthy = False
         with contextlib.suppress(Exception):

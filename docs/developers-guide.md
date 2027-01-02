@@ -427,13 +427,18 @@ boundary. The caller owns that instance and passes it through the
 `khufu.application.publication.publish_diagnostic` with the original command
 outcome, a `khufu.application.diagnostics.Event` and the sink. Publication calls
 `khufu.application.diagnostics.serialize` before invoking the sink. Unpack the
-result as `outcome, accepted`. The first item preserves the original object.
-The second reports sink acceptance and is false for invalid events, rejected
-writes and ordinary diagnostic exceptions. Pass known credentials separately
-for removal from text and keys. The serializer removes sensitive subtrees, URLs
-and known literal, percent-encoded and base64 forms before dispatch. It ignores
-empty registrations, deduplicates spellings and masks longer spellings first to
-avoid leaving a visible suffix. Percent escape hex digits can use either case.
+result as `outcome, status`. The first item preserves the original object. The
+second is a `Publication` member. `ACCEPTED` means that the sink queued the
+record. `INVALID_EVENT` means that the event was unsupported or could not be
+made safe, so nothing was sent. `REJECTED` means that the sink declined the
+record or raised an ordinary exception. Compare members explicitly, because
+every member is truthy. Check `Diagnostics.available` after construction to
+detect a failed setup. It also becomes false after an observed failure or
+`close()`. Pass known credentials separately for removal from text and keys.
+The serializer removes sensitive subtrees, URLs and known literal,
+percent-encoded and base64 forms before dispatch. It ignores empty
+registrations, deduplicates spellings and masks longer spellings first to avoid
+leaving a visible suffix. Percent escape hex digits can use either case.
 Credential fields include access keys, private keys, passphrases and password
 hashes. Never include raw process output or unregistered secrets in free text.
 Unsupported values invalidate the observation.
@@ -450,7 +455,7 @@ join. Compare literal and normalized percent escapes before and after ordinary
 and plus decoding. Skip reserved names without using the safety budget. After
 64 unsafe candidates for one collision, serialization raises a fixed
 `ValueError`. Publication then preserves the original outcome and reports
-rejection without calling the sink.
+`INVALID_EVENT` without calling the sink.
 
 Check each completed string with the alias predicate. If the marker itself or
 its boundary with adjacent text would reproduce a registered spelling, replace

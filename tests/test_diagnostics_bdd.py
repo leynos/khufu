@@ -7,7 +7,7 @@ from pytest_bdd import given, scenario, then, when
 
 from khufu.adapters import diagnostics as adapter
 from khufu.application.diagnostics import Event
-from khufu.application.publication import publish_diagnostic
+from khufu.application.publication import Publication, publish_diagnostic
 from tests.diagnostic_reports import check_safe, private_report
 
 
@@ -47,14 +47,14 @@ def report_failure(
     """
     diagnostics = adapter.Diagnostics()
     event, secret = observation
-    status, accepted = publish_diagnostic(7, event, diagnostics)
+    status, published = publish_diagnostic(7, event, diagnostics)
     drained = diagnostics.close()
     out, err = capfd.readouterr()
     check_safe(out, secret)
     check_safe(err, secret)
     expected = '{"message":"preview failed","fields":{}}'
     safe = err.strip().endswith(expected) and len(err.splitlines()) == 1
-    return status, accepted, drained, not out, safe
+    return status, published is Publication.ACCEPTED, drained, not out, safe
 
 
 @then("the safe observation reaches stderr without changing the outcome")

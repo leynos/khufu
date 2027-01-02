@@ -586,6 +586,30 @@ PR #61 then landed as `f4196bb`. Merging it changed no file under `khufu/` or
 both new sections are kept. All eight local gates passed on the merged tree
 before publication, with the combined suite.
 
+### Make diagnostic failures explicit on 2 January 2027
+
+The saved Unit Architecture check failed on two visibility points and one
+documentation point. CodeRabbit
+[quoted its full text](https://github.com/leynos/khufu/pull/63#issuecomment-8296325117)
+and confirmed that a public logger factory is not required.
+
+- `Diagnostics.available` exposes a failed setup immediately after
+  construction, and later an observed worker failure or closure. Construction
+  still does not raise, because a diagnostic failure must not replace a
+  command's outcome.
+- `publish_diagnostic` returns a `Publication` status in place of a boolean. It
+  separates events that cannot be made safe from records that the sink refused.
+  Interrupts still reach the caller.
+- Redaction and JSON rendering stay together in
+  `khufu/application/diagnostics.py`. They share one set of credential forms,
+  and alias allocation and the final check of the rendered JSON both decide
+  whether text is safe. Separating them would let a caller render a record
+  without that final check. The module has 309 lines and one public function.
+
+`tests/test_diagnostic_status.py` covers each failure and status. Callers on
+later branches ignore the returned status, so none needs a behaviour change.
+Allow 120 further net code and test lines for this amendment.
+
 [^1]: <https://github.com/leynos/khufu/actions/runs/52143715311>
 [^2]: <https://github.com/leynos/khufu/actions/runs/52143715296>
 [^3]: <https://github.com/leynos/khufu/actions/runs/52508572070>
