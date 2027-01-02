@@ -1,6 +1,12 @@
-"""Derive the exact worker environment from supplied account data."""
+"""Derive the exact worker environment from account data.
+
+The service launcher and the worker check both use worker_environment, so a
+launched worker starts with the values that the check requires.
+"""
 
 import dataclasses as dc
+import os
+import pwd
 import typing as typ
 from pathlib import Path
 
@@ -33,6 +39,28 @@ class Worker:
     environment: cabc.Mapping[str, str] = dc.field(repr=False)
     search_path: str
     platform: str
+
+
+def current_account() -> Account:
+    """Look up the invoking account, for example current_account().uid.
+
+    Returns
+    -------
+    Account
+        The effective user's identity, name and home.
+
+    Raises
+    ------
+    WorkerInspectionError
+        If the system account database has no such user.
+    """
+    try:
+        uid = os.geteuid()
+        entry = pwd.getpwuid(uid)
+    except KeyError, OSError:
+        msg = "Cannot inspect worker account or platform"
+        raise WorkerInspectionError(msg) from None
+    return Account(uid, entry.pw_name, entry.pw_dir)
 
 
 def worker_environment(account: Account) -> dict[str, str]:
