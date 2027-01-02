@@ -1251,3 +1251,18 @@ delivered every event. The worker must still send fresh markers and establish
 trusted process and container identities. No production dispatch, readiness
 write or host effect was enabled. Full gates and installed worker qualification
 remain open.
+
+### Launcher and worker policy agreement
+
+The formal review of #96 at `05c2a160708147d6e3e0a9c4b7cfa203cd6e4cca` found
+that no launched worker could pass its own environment check. The launcher set
+`PATH=/usr/bin:/bin` and omitted `HOME`, `USER` and `LC_CTYPE`, while the check
+refused the `INVOCATION_ID` that every service receives. Creation uses the same
+check, so the defect belongs to this branch. The earlier tests built the worker
+from the policy's own mapping and could not detect it. No production command
+dispatches creation yet, so no release was affected.
+
+The launcher now derives its variables from `worker_environment`. The check
+also accepts a well-formed `INVOCATION_ID` and nothing else.
+`tests/test_worker_environment.py` runs the launcher's real `env` command and
+gives the resulting environment to the check.

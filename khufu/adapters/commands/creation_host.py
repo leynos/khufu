@@ -10,6 +10,7 @@ from khufu.adapters.commands.worker_inputs import (
 from khufu.adapters.commands.worker_tools import identities
 from khufu.domain.environment import freeze
 from khufu.domain.preflight import assess, unconfirmed
+from khufu.domain.supervision import valid_invocation
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -19,8 +20,12 @@ if typ.TYPE_CHECKING:
     from khufu.domain.preflight import Readings
 
 
-def _check(worker: Worker) -> None:
+def check_worker(worker: Worker) -> None:
     """Reject inherited overrides before selecting any executable.
+
+    A supervised worker also carries the INVOCATION_ID that systemd assigned.
+    Accept only that addition, and only as a well-formed identity. The ledger
+    claim, not this check, binds the identity to an attempt.
 
     Raises
     ------
@@ -28,7 +33,10 @@ def _check(worker: Worker) -> None:
         On any inherited override or unexpected value.
     """
     expected = worker_environment(worker.account)
-    if worker.environment != expected or worker.search_path != expected["PATH"]:
+    observed = dict(worker.environment)
+    if valid_invocation(observed.get("INVOCATION_ID", "")):
+        del observed["INVOCATION_ID"]
+    if observed != expected or worker.search_path != expected["PATH"]:
         msg = "Unexpected worker environment"
         raise WorkerPolicyError(msg)
 
@@ -47,7 +55,7 @@ async def probe_and_revalidate(
     WorkerInspectionError
         If fresh host evidence cannot be read.
     """
-    _check(worker)
+    check_worker(worker)
     uid = worker.account.uid
     selected = identities(uid, worker.search_path)
     try:
@@ -56,7 +64,7 @@ async def probe_and_revalidate(
         msg = "Cannot inspect worker host"
         raise WorkerInspectionError(msg) from None
     current = _reconstruct(request.environment_id, readings, worker.platform)
-    _check(worker)
+    check_worker(worker)
     if current != request or selected != identities(uid, worker.search_path):
         msg = "Creation inputs changed"
         raise WorkerPolicyError(msg)
