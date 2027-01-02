@@ -690,6 +690,9 @@ remain pending for this amendment.
 
 #### Help and installed protocol checkpoint
 
+Mixed-case help described in this checkpoint is superseded. See
+[Exact command names in help](#exact-command-names-in-help-on-2-january-2027).
+
 Before repair ten mixed-case help cases failed with exit 2 while 128 cases
 passed. The generated parser now selects the command chain. The registry
 recovers canonical names and validates partial arguments. Root and group help
@@ -748,3 +751,30 @@ the plan was reformatted. The published package tree
 runs `52555287998` and `52555288307` passed. All six inline threads from review
 6547036306 were resolved. Requalify the installed wheel and observer fixtures
 on the landed stack. Formal review remains open.
+
+### Exact command names in help on 2 January 2027
+
+PR #62 now refuses command spellings that Cyclopts would fold onto a declared
+name, following review 6586718161. This branch had deliberately accepted them
+in help, so `DOCTOR` would have failed while `DOCTOR --help` succeeded. Help
+now follows the parent's rule.
+
+`khufu.cli.registry.select_command` replaces the parent's private check and
+returns the declared path with its remaining arguments. `parse_request` and the
+protocol's `_help_path` both use it. `help_command` therefore takes a path and
+no longer recovers names by identity. Option values and positional identifiers
+keep their spelling.
+
+`tests/test_protocol_help.py` turns the former mixed-case successes into
+refusals and adds the underscore spelling. All seven new refusals failed before
+the repair. Afterwards the protocol, command registry and registry validation
+suites passed 233 tests and four snapshots. Each malformed help case now uses a
+declared name, so it still reaches the value, delimiter or suffix check it was
+written for.
+
+The package has changed since the recorded installed probe. Repeat the wheel
+probe and the observer fixtures once PR #62 lands.
+
+At `bd66873e` all eight local gates passed with 718 tests, and CodeScene found
+no issues against `roadmap-1.4.1`. The parent then added a preflight check for
+names that differ only by hyphens. It merged without conflict.

@@ -25,6 +25,9 @@ ignore = [
   '(?m)^ +artifacts: tuple\[str, \.\.\.\] = \(\)$',
   '(?m)^ +artifacts=outcome\.artifacts,$',
   "(?m)^ +'artifacts': list[(]\\[$",
+  # The vendored uv_gate.py names uv's colour variables; the file is
+  # byte-for-byte canonical, so exempt those two names.
+  '\b(NO|FORCE)_COLOR\b',
   # The vendored uv_gate.py lists uv's short flags (-U, -P, -n) as the string
   # "UPn"; the file is byte-for-byte canonical, so exempt that one line.
   '(?m)^FORBIDDEN_SHORT = "UPn"$',
