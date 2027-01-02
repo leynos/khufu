@@ -479,3 +479,8 @@ preceding head `367484c` passed 562 tests locally, and its hosted
 [tests](https://github.com/leynos/khufu/actions/runs/53217085404) and
 [workflow validation](https://github.com/leynos/khufu/actions/runs/53217085407)
 passed.
+
+PR #61 then landed as `f4196bb`. Merging it changed no file under `khufu/` or
+`tests/` that belongs to this task; only the developers' guide conflicted, and
+both new sections are kept. All eight local gates passed on the merged tree
+before publication, with the combined suite.

@@ -6,6 +6,7 @@ from unittest import mock
 
 import pytest
 
+from khufu.cli.descriptors import COMMANDS
 from khufu.cli.protocol import Invocation, invoke
 from tests.test_protocol import assert_input_refused
 from tests.test_protocol_channels import Terminal
@@ -40,6 +41,9 @@ def _response(tokens: tuple[str, ...], *, terminal: bool) -> str:
         (("app", "get"), ("app", "get", "Series-A")),
         (("plan", "create"), ("plan", "create", "--app", "GhIllie")),
         (("agent-context",), ("agent-context",)),
+        (("app", "get"), ("--no-input", "app", "get", "Series-A")),
+        (("app", "get"), ("app", "--no-input", "get", "Series-A")),
+        (("plan", "create"), ("--json=false", "plan", "create", "--app", "GhIllie")),
     ],
 )
 def test_canonical_help(
@@ -76,8 +80,26 @@ def test_canonical_help(
         ("PLAN", "create", "--app", "ghillie", "--help"),
         ("AGENT_CONTEXT", "-h"),
         ("agent_context", "-h"),
+        ("--no-input", "app", "Series-A", "--help"),
+        ("--no-input", "app", "get", "Series-A", "extra", "--help"),
+        ("--no-input", "plan", "create", "--suite", "SMOKE", "--help"),
+        ("--no-input", "plan", "create", "--app", "--json", "--help"),
     ],
 )
 def test_invalid_help(tokens: tuple[str, ...]) -> None:
     """Refuse undeclared names, malformed values and trailing operands."""
     assert_input_refused(list(tokens))
+
+
+def test_custom_vocabulary() -> None:
+    """Help and requests must describe the same supplied descriptors."""
+    items = tuple(item for item in COMMANDS if item.path[0] == "app")
+    context = Invocation(mock.Mock(), items=items)
+    out = io.StringIO()
+    status = invoke(["--help"], context, stdout=out, stderr=io.StringIO())
+    assert status == 0, "Help refused"
+    names = [" ".join(item.path) for item in items]
+    assert json.loads(out.getvalue())["result"] == {"commands": names}, "Help diverged"
+    for tokens in (["doctor"], ["doctor", "--help"]):
+        status = invoke(tokens, context, stdout=io.StringIO(), stderr=io.StringIO())
+        assert status == 2, "Undeclared command accepted"

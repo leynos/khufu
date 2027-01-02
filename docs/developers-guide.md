@@ -494,7 +494,11 @@ For deterministic request identifiers or private diagnostics, pass
 `Invocation(check, request_id_factory=make_id, report_error=observe_fault)` as
 the operation. Import `Invocation` from `khufu.cli.protocol`. This object owns
 a single parser generated from the same command descriptors for help and
-dispatch. Reuse it for sequential calls. Each call obtains one opaque ID before
+dispatch. Reuse it for sequential calls. Supply `items` only to present a
+different command set, such as a test vocabulary. Invalid descriptors raise
+`ValueError` when the object is built, and `invoke` lets that error reach its
+caller if it has to build one. A broken registry is a packaging defect, so it
+must not look like a failed request. Each call obtains one opaque ID before
 parsing. Supply a trusted factory independent of arguments and secrets. It must
 return a plain string of 1 to 128 ASCII letters, digits or characters from
 `._~-`. The default uses `req_` and sixteen hexadecimal digits. A failed
@@ -516,9 +520,11 @@ Select commands only through `khufu.cli.registry.select_command`. It returns
 the declared path with the remaining arguments and rejects any other spelling,
 so `DOCTOR --help` fails like `DOCTOR`. For CLI help, pass both values to
 `help_command`, which validates supplied arguments without requiring missing
-operation inputs. Keep global controls, delimiter handling and output routing
-in the protocol. Preserve the spelling of option values and positional
-identifiers.
+operation inputs. `khufu.cli.controls` reads global controls and resolves a
+help path from raw tokens, including delimiter handling. `khufu.cli.help`
+presents a resolved path. Only the protocol uses these two modules, and it
+keeps output routing and error containment. Preserve the spelling of option
+values and positional identifiers.
 
 After protocol changes run the focused suite.
 
@@ -810,6 +816,33 @@ application identifiers from its verified contracts. Keep record grouping in
 `khufu.cli.context_page` so the console never infers a destination array from
 the shape of a record. The same group tag determines both the cost and the
 destination of each selected record.
+
+## Constructing infrastructure probes
+
+Use the named operations in `khufu.adapters.commands` inside the command
+adapter. The private cuprum catalogue permits four programs. The constructors
+limit each program to an approved operation. `podman_info()` requests JSON
+engine information and `kind_version()` requests the version. Neither command
+chooses a provider. Cluster queries take an explicit target.
+
+```python
+from khufu.adapters.commands import ClusterTarget, namespace_query, release_status
+
+target = ClusterTarget("/private/preview", "kind-example")
+namespace = namespace_query(target, "episodic")
+status = release_status(target, "reports", "ghillie")
+assert namespace.argv[-2:] == ("--context", "kind-example")
+assert status.argv[-2:] == ("--kube-context", "kind-example")
+```
+
+Construction performs no process or filesystem I/O. The config path remains a
+single argument even with spaces. Never concatenate a shell string or expose a
+general command builder. Keep cuprum objects inside the adapter. Add one typed
+constructor per new operation and assert the complete argument vector in
+`tests/test_command_builders.py`. Check malformed inputs, option injection and
+conflicts with the ambient kubeconfig. A validated name and absolute path alone
+cannot authorize a mutation. Verify file privacy and authenticate the cluster
+separately before any future mutation.
 
 ## Running uv through the helper
 
