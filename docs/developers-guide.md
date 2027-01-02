@@ -545,6 +545,54 @@ The probe must exit zero after checking both smoke bindings, invalid input and
 generated help. Keep `Request`, `Exit` and suggested arguments in the CLI
 adapter. Translate domain outcomes into envelope records there.
 
+### Application contract discovery
+
+Use `khufu.application.contract.discover` with a `ContractSource` from
+`khufu.ports.contract`. The filesystem adapter `Checkout` binds a single
+consumer root. It checks canonical containment before reading the contract,
+then checks each referenced input without loading charts or application code.
+The immutable values in `khufu.domain.contract` preserve overlay order and sort
+environment bindings by name. Do not treat successful discovery as a durable
+authorization to use a path.
+
+Use the domain constructors for in-memory requirements. Supply the typed nested
+records even when no variable references a declared service. The constructors
+enforce the v1 version, service references, codec pairings, instance counts,
+paired ingress fields and lexical path rules. The decoder shares these
+predicates and vocabularies so it can locate an invalid leaf before
+construction. Direct construction raises a fixed ValueError without the
+rejected value. Preserve the distinction between the static types
+`CheckoutPath` and `ContainerPath` when passing requirements to adapters. Their
+string representations retain the original spelling. Only the checkout adapter
+verifies physical containment. Chart bindings describe application requirements
+and carry no Helm execution behaviour. Discovery uses the same pure decoder as
+in-memory validation.
+
+The filesystem adapter checks containment and translates access failures to
+`SourceError` at the `ContractSource` port. Discovery reports an
+`UnavailableInputError` with field components, for example
+`("chart", "values", "0")` for the first overlay. An empty tuple identifies the
+application declaration. Keep host paths and underlying diagnostics out of
+these components. The private `khufu.application._discovery` module takes a
+decoder callable. The public `discover(source)` facade binds only
+`khufu.schemas.contract.decode_requirements`. This schema adapter translates
+malformed declarations into `InvalidDeclarationError` with field components and
+sorted alternatives before returning control to discovery. The facade passes
+either refusal to `khufu.schemas.contract_fields.reject_input`. Only the schema
+builds the JSON Pointer and `ContractError.failure`. Existing workspace
+consumers can handle checkout and decoding failures identically. Reuse this
+translation for application discovery only. Workspace identity errors retain
+their own diagnostics.
+
+Reuse `khufu.schemas.contract.decode` for in-memory application contracts. The
+local table reader in `khufu.schemas.contract_fields` tracks escaped pointers
+through closed tables and array indexes. It is specific to these contract
+diagnostics. Each decoder reports `ContractError.failure` through the shared
+input-error taxonomy. Pass that failure to the existing renderer without
+including raw parser exceptions or rejected values. Exercise the installed
+witness in the [ExecPlan](execplans/roadmap-1.5.1.md) separately from live
+application qualification.
+
 ## Constructing infrastructure probes
 
 Use the named operations in `khufu.adapters.commands` inside the command

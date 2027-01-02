@@ -374,8 +374,8 @@ that order. A credential reference is never a plaintext profile value.
 
 ### 6.2. Application contract schema
 
-The following illustrative Corbusier contract shows the proposed schema version
-1.
+The following illustrative Corbusier contract shows the implemented schema
+version 1.
 
 ```toml
 schema_version = 1
@@ -430,6 +430,56 @@ Ghillie's contract binds `GHILLIE_DATABASE_URL` for its current runtime and
 selects a URI codec compatible with the asynchronous driver packaged in its
 image. Promoting that driver into the runtime image is an application change;
 Khufu never conceals it by installing a host package.
+
+#### Version 1 decoding rules
+
+The immutable application requirements enforce the same value constraints when
+constructed in memory. Nested values must have their declared requirement
+types, including services without environment references. The domain sorts
+environment bindings by variable name while preserving the order of overlays
+and checks. It also owns lexical rules and closed choices. The schema checks
+those rules at the original document location for diagnostics. The domain
+distinguishes checkout references from container mounts without resolving
+either against the host.
+
+The decoder accepts only the tables and fields described here. The fixed
+forbidden fields from §4.2 are `chart_version`, `cluster_engine`,
+`controller_image`, `kind`, `lifecycle_hook`, `operator`, `raw_manifest` and
+`readiness_algorithm`. Report the first matching constant in that order at its
+exact field pointer. Other unknown keys fail at the containing table's JSON
+Pointer with the local alternatives. Never copy untrusted key text into
+diagnostics, even when it resembles a known name. Known fields and validated
+dynamic names retain their locations. Every table is closed except the variable
+names under `environment`. Version 1 requires the integer version, application
+ID, image and chart from the example. Values overlays default to an empty list.
+The four binding paths in the example are required. Each path is a
+dot-separated sequence of chart keys. The optional `ingress_enabled` and
+`ingress_host` binding paths must occur together.
+
+Application, check, database and owner identifiers start with a lowercase ASCII
+letter or digit and continue with lowercase letters, digits, underscores or
+hyphens. PostgreSQL and cache declarations are optional and each requires all
+its illustrated fields. Instances are positive integers and storage is a
+positive integer followed by Ki, Mi, Gi or Ti. The cache accepts `redis` and
+`single-primary`. Environment names start with an uppercase ASCII letter or
+underscore and continue with those characters or digits. Each variable needs a
+source from a declared service and a compatible codec. PostgreSQL accepts
+`postgresql-uri` and `postgresql-asyncpg-uri`. Cache accepts `redis-uri`. No
+Secret value belongs in a contract.
+
+Optional `health.live` and `health.ready` declare absolute HTTP paths. Require
+a single leading slash, HTTP path characters and complete hexadecimal percent
+escapes. Reject raw spaces, query or fragment delimiters, and parent segments
+even when percent-encoded. Keep the original spelling of valid escapes.
+Container mount names follow filesystem rules independently. Optional
+`checks.migrations`, `checks.fixtures` and `checks.functional` contain ordered
+check IDs. They grant no execution authority. Optional `storage.writable_paths`
+contains absolute container paths, while `storage.persistence_required`
+defaults to false. Arrays contain distinct entries and default to empty. Parent
+traversal is invalid in all paths. Discovery validates checkout-relative paths
+against the canonical consumer root, including symlinks, and checks file and
+directory kinds. This is a snapshot of the checkout. Execution must revalidate
+inputs before use.
 
 ### 6.3. Checks and trust
 
