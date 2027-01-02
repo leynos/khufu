@@ -3,6 +3,7 @@
 import asyncio
 import dataclasses as dc
 import os
+import pwd
 import typing as typ
 from unittest import mock
 
@@ -229,7 +230,7 @@ def test_replaced_tool() -> None:
 def test_inspection_errors() -> None:
     """Discovery failures remain distinct from policy refusals."""
     with (
-        mock.patch.object(creation.pwd, "getpwuid", side_effect=KeyError),
+        mock.patch.object(pwd, "getpwuid", side_effect=KeyError),
         pytest.raises(WorkerInspectionError, match="account"),
     ):
         creation.current_worker()
@@ -370,7 +371,7 @@ def test_machine(machine: str, platform: str) -> None:
     with (
         mock.patch.object(os, "uname", return_value=mock.Mock(machine=machine)),
         mock.patch.object(os, "geteuid", return_value=1000),
-        mock.patch.object(creation.pwd, "getpwuid", return_value=account),
+        mock.patch.object(pwd, "getpwuid", return_value=account),
     ):
         assert creation.current_worker().platform == platform, "Wrong platform"
 
