@@ -55,7 +55,7 @@ def _complete(
     work: creation.Work,
     *,
     before: b.Origin = _ORIGIN,
-    final: b.Observation = _SAMPLE,
+    samples: tuple[b.Observation, b.Observation] = (_SAMPLE, _SAMPLE),
 ) -> b.Identity:
     """Exercise the journal adapter and two independent reads.
 
@@ -70,12 +70,14 @@ def _complete(
     )
     rows = _records(pair)
     for row in rows:
+        if "PODMAN_ID" in row:
+            row["PODMAN_ID"] = samples[0].container
         row.update(_SYSTEMD_USER_UNIT=pair.unit, _SYSTEMD_INVOCATION_ID=pair.invocation)
     raw = b"".join(map(_line, rows))
     with mock.patch.object(window, "_read", side_effect=[_line(rows[0]), raw]):
         anchor = asyncio.run(window.confirm(pair))
         assert anchor is not None, "No anchor"
-        reads = mock.AsyncMock(side_effect=[_SAMPLE, final])
+        reads = mock.AsyncMock(side_effect=samples)
         evidence = window.Evidence(anchor, "/usr/bin/podman", before, reads)
         with ledger(root) as store:
             service = creation.CreationWorker(store, EnvironmentLocks(root))
@@ -208,7 +210,9 @@ def test_rejected_marker(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> 
     with ledger(tmp_path) as store:
         work = _start(store)
         with pytest.raises(b.TargetMismatchError) as caught:
-            _complete(tmp_path, work, final=dc.replace(_SAMPLE, client=invalid))
+            _complete(
+                tmp_path, work, samples=(_SAMPLE, dc.replace(_SAMPLE, client=invalid))
+            )
         _inspect_files(tmp_path, forms, {"ledger.db", "ledger.db-wal"})
     out, err = capsys.readouterr()
     assert not any(
@@ -271,7 +275,7 @@ def test_replacement(tmp_path: Path, final: b.Observation) -> None:
     with ledger(tmp_path) as store:
         work = _start(store)
         with pytest.raises(b.TargetMismatchError):
-            _complete(tmp_path, work, final=final)
+            _complete(tmp_path, work, samples=(_SAMPLE, final))
         assert lifecycle.unresolved(recover(store, work.owner.attempt.job)), (
             "False readiness"
         )
