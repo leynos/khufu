@@ -50,6 +50,7 @@ def discard(db: sqlite3.Connection, job: Digest) -> None:
         " WHERE job=? AND pruned IS NOT 1",
         args,
     )
+    db.execute("DELETE FROM target_refusals WHERE job=?", args)
     db.execute("DELETE FROM workers WHERE job=?", args)
     db.execute("DELETE FROM job_history WHERE job=?", args)
     db.execute(

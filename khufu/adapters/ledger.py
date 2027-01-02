@@ -1,14 +1,12 @@
-"""Coordinate private SQLite ledger access and writer-only migrations.
-
-Readers verify location and schema without starting a write transaction.
-"""
+"""Coordinate private SQLite ledger access and writer-only migrations."""
 
 import contextlib
 import secrets
 import sqlite3
 import typing as typ
 
-from khufu.adapters import control_records, creation_records, job_history, plan_records
+from khufu.adapters import control_records, job_history, plan_records, target_records
+from khufu.adapters.creation_records import CreationRecords
 from khufu.adapters.image_records import ImageRecords
 from khufu.adapters.ledger_location import prepare
 from khufu.adapters.ledger_reader import SQLiteReader
@@ -21,7 +19,7 @@ from khufu.adapters.ledger_schema import (
 )
 from khufu.domain import ledger as model
 from khufu.domain.plans import FrozenPlan
-from khufu.domain.supervision import Attempt, Stop, Worker
+from khufu.domain.supervision import Worker
 from khufu.ports.ledger import Ledger
 
 if typ.TYPE_CHECKING:
@@ -78,7 +76,7 @@ def _writing(*, migration: bool = False) -> cabc.Generator[None]:
         raise model.LedgerError(message) from None
 
 
-class _Store(SQLiteReader, ImageRecords, creation_records.CreationRecords, Ledger):
+class _Store(SQLiteReader, ImageRecords, CreationRecords, Ledger):
     """Provide write capability only on a writer connection."""
 
     @_writing()
@@ -218,26 +216,21 @@ class _Store(SQLiteReader, ImageRecords, creation_records.CreationRecords, Ledge
         if isinstance(record, model.Job):
             control_records.register(self._db, record)
 
-    def worker(self, job: model.Digest) -> Worker | None:
-        """Read the newest attempt, for example store.worker(job).
+    @_writing()
+    def save_target_refusal(self, owner: Worker) -> None:
+        """Bind the refusal to a live owner, for example store.save_target_refusal(w).
 
-        Returns
-        -------
-        Worker | None
-            Typed status or no committed dispatch.
+        Raises
+        ------
+        LedgerReferenceError
+            For a denied or stopped owner.
         """
-        row = self._db.execute(
-            "SELECT attempt,invocation,denied,finalized,result,status,event "
-            "FROM workers "
-            "LEFT JOIN worker_events USING(job,attempt) "
-            "WHERE job=? ORDER BY attempt DESC LIMIT 1",
-            (bind_digest(job),),
-        ).fetchone()
-        if row is None:
-            return None
-        number, identity, denied, finalized, result, status, event = row
-        stop = Stop(result, status, event) if finalized else None
-        return Worker(Attempt(job, number), identity, stop, denied=bool(denied))
+        match owner:
+            case Worker(denied=False, stop=None):
+                target_records.save(self._db, owner)
+            case _:
+                message = "invalid refusal owner"
+                raise model.LedgerReferenceError(message)
 
     def request_cancel(self, job: model.Digest) -> None:
         """Record cancellation, for example store.request_cancel(job)."""

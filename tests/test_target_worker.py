@@ -6,12 +6,12 @@ from unittest import mock
 
 import pytest
 
-from khufu.adapters.ledger import ledger
+from khufu.adapters.ledger import ledger, read_ledger
 from khufu.adapters.mutation_lock import EnvironmentLocks
 from khufu.application import target as verification
 from khufu.domain import bootstrap as b
 from khufu.domain import identity_codec as codec
-from khufu.domain.jobs import TransitionError
+from khufu.domain.jobs import State, TransitionError
 from khufu.ports.mutation_lock import LockBusyError
 from khufu.schemas.envelope import Failure
 from tests.rejected_effect import assert_rejected
@@ -37,6 +37,22 @@ def worker(tmp_path: Path, running: Worker) -> verification.TargetWorker:
         The controlled worker for this private ledger.
     """
     return verification.TargetWorker(running, EnvironmentLocks(tmp_path), 0)
+
+
+def _assert_refused(
+    path: Path, worker: verification.TargetWorker, before: tuple[str, ...]
+) -> None:
+    """Compare every persisted row except the two new refusal records."""
+    attempt = worker.owner.attempt
+    with read_ledger(path) as reader:
+        assert reader.target_refusal(attempt.job) == attempt, "Missing attempt"
+        assert reader.history(attempt.job)[-1] is State.FAILED, "Missing failure"
+    after = snapshot(path)
+    additions = set(after).difference(before)
+    assert len(additions) == 2, "Unexpected writes"
+    assert all(row in after for row in before), "Lost earlier evidence"
+    for table in ("job_history", "target_refusals"):
+        assert any(f'INSERT INTO "{table}"' in row for row in additions), "Wrong writes"
 
 
 def test_exclusion(tmp_path: Path, worker: verification.TargetWorker) -> None:
@@ -80,20 +96,21 @@ def test_locked_drift(
     """Neither sample may drift before a controlled mutation."""
     before = snapshot(tmp_path)
     read = mock.Mock(
-        side_effect=[_LIVE] * at + [dc.replace(_LIVE, fingerprint="stale")]
+        side_effect=[_LIVE] * at + [dc.replace(_LIVE, fingerprint="stale"), _LIVE]
     )
     command = mock.Mock()
     with ledger(tmp_path) as store:
         result = worker.dispatch(store, _RECORDED, read, command)
+    command.assert_not_called()
     assert isinstance(result, Failure), "Expected refusal"
     assert result.exit == 6, "Wrong refusal"
-    command.assert_not_called()
     assert read.call_count == at + 1, "Continued after mismatch"
-    assert snapshot(tmp_path) == before, "Created an effect record"
+    _assert_refused(tmp_path, worker, before)
 
 
 def test_wrong_environment(tmp_path: Path, worker: verification.TargetWorker) -> None:
     """A claim for another environment cannot even start a target inspection."""
+    before = snapshot(tmp_path)
     identity = _RECORDED.identity
     request = dc.replace(identity.request, environment_id="other")
     wrong = dc.replace(_RECORDED, identity=dc.replace(identity, request=request))
@@ -102,6 +119,7 @@ def test_wrong_environment(tmp_path: Path, worker: verification.TargetWorker) ->
         result = worker.dispatch(store, wrong, never, never)
     assert isinstance(result, Failure), "Expected refusal"
     assert result.exit == 6, "Foreign job admitted"
+    _assert_refused(tmp_path, worker, before)
 
 
 @pytest.mark.parametrize("after", [0, 1, 2])
@@ -197,4 +215,4 @@ def test_decoded_replacement(
     assert result == refused, "Worker lost the guard failure"
     assert read.call_count == 2, "Did not reach replacement"
     command.assert_not_called()
-    assert snapshot(tmp_path) == before, "Refusal changed the ledger"
+    _assert_refused(tmp_path, worker, before)

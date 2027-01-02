@@ -274,7 +274,7 @@ def test_upgrade_v5(tmp_path: Path, staged: frozen.Frozen) -> None:
         db.execute("PRAGMA user_version=5")
     require_refusal(directory, "unsupported ledger settings", read_only=True)
     with mock.patch("khufu.adapters.ledger_schema.IMAGES", "invalid DDL"):
-        require_refusal(directory, "^ledger migration v9 transaction failed$")
+        require_refusal(directory, "^ledger migration v10 transaction failed$")
     with closing(sqlite3.connect(path)) as db:
         assert db.execute("PRAGMA user_version").fetchone() == (5,), "Version leaked"
         columns = db.execute("PRAGMA table_info(image_receipts)").fetchall()

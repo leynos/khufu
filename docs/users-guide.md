@@ -865,13 +865,19 @@ khufu jobs get "$JOB" --json
 khufu jobs get "$JOB" --wait --wait-timeout 60s --json
 ```
 
-A plain read succeeds even for a failed job. A waiter returns 7 for a failed or
-cancelled job, 9 for a job deadline, and 10 for interrupted or indeterminate
-work. A worker lock expiry returns retryable conflict 5 (`JOB_BUSY`). The
-retryable error `WAIT_TIMEOUT` distinguishes observer expiry (also 9) from the
-terminal `JOB_TIMED_OUT` error. Ctrl+C ends the observer with exit 130. Neither
-observer expiry nor Ctrl+C cancels the worker. Use positive whole durations with
-`ms`, `s`, `m` or `h`. Supplying `--wait-timeout` implies waiting.
+A plain read succeeds even for a failed job. When a supervised worker records a
+target mismatch before dispatch, the state is `failed` and a waiter returns 6
+(`TARGET_MISMATCH`). This result survives worker shutdown. A command or
+observer returning 6 does not establish a target mismatch. A waiter returns 7
+for ordinary failure or cancellation, 9 for a job deadline, and 10 for
+interrupted or indeterminate work. Inconsistent retained evidence produces
+`JOB_STORAGE` even on a plain read.
+
+A worker lock expiry returns retryable conflict 5 (`JOB_BUSY`). The retryable
+error `WAIT_TIMEOUT` distinguishes observer expiry (also 9) from the terminal
+`JOB_TIMED_OUT` error. Ctrl+C ends the observer with exit 130. Neither observer
+expiry nor Ctrl+C cancels the worker. Use positive whole durations with `ms`,
+`s`, `m` or `h`. Supplying `--wait-timeout` implies waiting.
 
 Use `khufu jobs cancel "$JOB"` to request cancellation. An unconfirmed stop
 returns 10. Inspect the job again before deciding whether to retry.
@@ -899,7 +905,7 @@ not remove clusters.
 
 ### Upgrade an earlier job ledger
 
-A read-only job query requires schema version 9. With a version 1 through 8
+A read-only job query requires schema version 10. With a version 1 through 9
 ledger it returns `JOB_STORAGE` until a writer performs the upgrade. Finish
 active jobs with the earlier installation first. Preserve a consistent backup
 of the private state directory, including SQLite side files. Use the same user
@@ -929,6 +935,9 @@ one transaction. Existing jobs keep their identities. Jobs from before version
 version 7 onwards and stored plans from version 8. Version 9 adds creation
 requests and readiness evidence. The upgrade cannot reconstruct this evidence
 for earlier jobs. Never infer ownership from a name or an old worker record.
+
+Version 10 preserves those records and adds storage for supervised target
+refusals. Upgrading does not classify past failures.
 
 Reopening the writer does not repeat the migration. If the writer refuses the
 storage or schema, preserve the original files for diagnosis. Do not edit the

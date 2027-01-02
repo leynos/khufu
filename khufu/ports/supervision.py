@@ -6,6 +6,7 @@ from khufu.ports.ledger import Ledger, LedgerReader
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
+    import contextlib
 
     from khufu.domain import bootstrap, environment, ledger, submission, supervision
 
@@ -46,8 +47,20 @@ class WorkerStore(Ledger, typ.Protocol):
         ...
 
 
-class JobObserver(LedgerReader, typ.Protocol):
+class RefusalEvidence(typ.Protocol):
+    """Read the retained attempt without granting mutation authority."""
+
+    def target_refusal(self, job: ledger.Digest) -> supervision.Attempt | None:
+        """Return the verified refusal attempt, if present."""
+        ...
+
+
+class JobObserver(LedgerReader, RefusalEvidence, typ.Protocol):
     """Read an indexed window or verify a worker lock timeout."""
+
+    def observation(self) -> contextlib.AbstractContextManager[None]:
+        """Pin history and worker evidence for exactly one read-only poll."""
+        ...
 
     def job_page(
         self, after: bytes, environment: bytes | None, limit: int
@@ -91,7 +104,19 @@ class CreationFacts(typ.NamedTuple):
     has_create_scope: bool
 
 
-class ControlStore(WorkerStore, JobIndex, typ.Protocol):
+class RefusalStore(RefusalEvidence, typ.Protocol):
+    """Validate control ownership and retain target refusals."""
+
+    def has_open_control(self, job: ledger.Job) -> bool:
+        """Check for a present empty slot in the exact environment."""
+        ...
+
+    def save_target_refusal(self, owner: supervision.Worker) -> None:
+        """Bind one target refusal to its claimed worker."""
+        ...
+
+
+class ControlStore(WorkerStore, JobIndex, RefusalStore, typ.Protocol):
     """Expose durable cancellation requests and retention under one writer."""
 
     def request_cancel(self, job: ledger.Digest) -> None:

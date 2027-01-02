@@ -169,7 +169,7 @@ def test_failed_migration(tmp_path: Path, version: int) -> None:
     before = snapshot(tmp_path)
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(schema, "READINESS", "invalid DDL")
-        require_refusal(tmp_path, "migration v9 transaction failed")
+        require_refusal(tmp_path, "migration v10 transaction failed")
     with contextlib.closing(sqlite3.connect(tmp_path / "ledger.db")) as db:
         assert db.execute("PRAGMA user_version").fetchone() == (version,), (
             "Version leaked"
@@ -185,7 +185,7 @@ _OLD_CONTROLS = (
     " pruned INTEGER NOT NULL CHECK(pruned IN (0,1))) STRICT;"
 )
 _COLLISION = (
-    "DROP TABLE readiness; DROP TABLE creation_requests; "
+    "DROP TABLE target_refusals; DROP TABLE readiness; DROP TABLE creation_requests; "
     "DROP TABLE execution_modes; PRAGMA user_version=7;"
 )
 
@@ -194,7 +194,9 @@ _COLLISION = (
     "fault",
     [
         _OLD_CONTROLS + _COLLISION,
-        "PRAGMA user_version=10;",
+        "PRAGMA user_version=9;",
+        "DROP TABLE target_refusals;",
+        "DROP TABLE target_refusals;" + schema.TARGET_REFUSALS.replace("=32", "=33"),
         "PRAGMA user_version=11;",
         "DROP TABLE readiness;" + schema.READINESS.replace("16384", "16385"),
         "DROP TABLE creation_requests;"

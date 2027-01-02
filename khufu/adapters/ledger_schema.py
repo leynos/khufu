@@ -87,7 +87,13 @@ TABLES: dict[type[model.Record], _Table] = {
 }
 
 
-CURRENT_VERSION = 9
+CURRENT_VERSION = 10
+TARGET_REFUSALS = (
+    "CREATE TABLE target_refusals (job BLOB NOT NULL PRIMARY KEY,"
+    " attempt INTEGER NOT NULL, invocation TEXT NOT NULL CHECK(length(invocation)=32),"
+    " FOREIGN KEY(job,attempt) REFERENCES workers(job,attempt)) STRICT"
+)
+CREATION_VERSION = 9
 PLAN_VERSION = 8
 CREATION_REQUESTS = (
     "CREATE TABLE creation_requests ("
@@ -176,7 +182,8 @@ def _expected_schema(version: int, extension: tuple[str, ...]) -> set[str]:
         IMAGE_VERSION: (IMAGES,),
         MODE_VERSION: (MODES,),
         PLAN_VERSION: (PLAN_BODIES,),
-        CURRENT_VERSION: (CREATION_REQUESTS, READINESS),
+        CREATION_VERSION: (CREATION_REQUESTS, READINESS),
+        CURRENT_VERSION: (TARGET_REFUSALS,),
     }
     for since, declarations in additions.items():
         if version >= since:
@@ -218,6 +225,7 @@ def verify(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
         IMAGE_VERSION,
         MODE_VERSION,
         PLAN_VERSION,
+        CREATION_VERSION,
         CURRENT_VERSION,
     }
     if version not in supported or actual != _expected_schema(version, extension):
@@ -326,7 +334,8 @@ def migrate(db: sqlite3.Connection, extension: tuple[str, ...]) -> None:
         (IMAGES,) if current < IMAGE_VERSION else (),
         (MODES,) if current < MODE_VERSION else (),
         (PLAN_BODIES,) if current < PLAN_VERSION else (),
-        (CREATION_REQUESTS, READINESS),
+        (CREATION_REQUESTS, READINESS) if current < CREATION_VERSION else (),
+        (TARGET_REFUSALS,),
     ):
         db.execute(statement)
     db.execute(f"PRAGMA user_version={CURRENT_VERSION}")
