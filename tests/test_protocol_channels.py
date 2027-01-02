@@ -17,10 +17,11 @@ from hypothesis import strategies as st
 from pytest_bdd import given, scenario, then, when
 
 from khufu.cli.protocol import Invocation, invoke
-from khufu.schemas.bounds import Page
+from khufu.schemas import bounds
 from khufu.schemas.envelope import Exit, Failure, Success
 
-_SUMMARY = Success({}, summary="One item")
+_EMPTY_RESULT = Success({})
+_ONE_ITEM_PAGE = bounds.Page(["one"], "rev", metadata=Success({}, summary="One item"))
 
 
 class Terminal(io.StringIO):
@@ -85,14 +86,14 @@ def verify_error(streams: tuple[Terminal, io.StringIO], status: int) -> None:
 @pytest.mark.parametrize(
     ("argv", "expected", "outcome"),
     [
-        (["doctor"], "doctor succeeded", Success({})),
-        (["doctor"], "One item", Page(["one"], "rev", metadata=_SUMMARY)),
-        (["--help"], "Commands", Success({})),
-        (["plan", "--help"], "plan create", Success({})),
+        (["doctor"], "doctor succeeded", _EMPTY_RESULT),
+        (["doctor"], "One item", _ONE_ITEM_PAGE),
+        (["--help"], "Commands", _EMPTY_RESULT),
+        (["plan", "--help"], "plan create", _EMPTY_RESULT),
     ],
 )
 def test_terminal_summary(
-    argv: list[str], expected: str, outcome: Success | Page
+    argv: list[str], expected: str, outcome: Success | bounds.Page
 ) -> None:
     """Render static summaries with no interactive prompts."""
     out, err = Terminal(), io.StringIO()
@@ -212,7 +213,7 @@ def test_human_error(argv: list[str], exit_code: int, message: str) -> None:
     """Terminal failures emit one plain message without a result."""
     out, err = Terminal(), io.StringIO()
     conflict = Failure(Exit.CONFLICT, "STALE", "Plan changed")
-    outcome = Page(range(21), "rev") if exit_code == 70 else conflict
+    outcome = bounds.Page(range(21), "rev") if exit_code == 70 else conflict
     status = invoke(argv, lambda _: outcome, stdout=out, stderr=err)
     assert status == exit_code, "Wrong failure classification"
     assert not out.getvalue(), "Unexpected result"
@@ -223,12 +224,8 @@ def test_human_error(argv: list[str], exit_code: int, message: str) -> None:
 def test_explicit_json_value(*, enabled: bool) -> None:
     """A boolean assignment controls machine output on a terminal."""
     out, err = Terminal(), io.StringIO()
-    status = invoke(
-        ["doctor", f"--json={str(enabled).lower()}"],
-        lambda _: Success({}),
-        stdout=out,
-        stderr=err,
-    )
+    argv = ["doctor", f"--json={str(enabled).lower()}"]
+    status = invoke(argv, lambda _: _EMPTY_RESULT, stdout=out, stderr=err)
     assert status == 0, "JSON flag rejected"
     assert not err.getvalue(), "Unexpected error"
     if enabled:

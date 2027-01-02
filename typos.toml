@@ -33,6 +33,7 @@ extend-ignore-re = [
     "(?m)^    artifacts : tuple\\[str, \\.\\.\\.\\]$",
     "(?m)^ +\"artifacts\": \\[\"report\"\\],$",
     "(?m)^ +\"artifacts\": \\[\\],$",
+    "(?m)^ +\"artifacts\": strings,$",
     "(?m)^ +'artifacts': list[(]\\[$",
     "(?m)^ +\\{\"artifacts\": \"private\"\\},$",
     "(?m)^ +_strings\\(outcome\\.artifacts, outcome\\.warnings\\),$",

@@ -546,10 +546,12 @@ cursor checksum detects accidental changes but does not authorize a read.
 The pytest case in `tests/test_protocol_wheel.py` runs this probe as part of
 `make test`. It builds a wheel in a temporary directory under `build`, installs
 the locked runtime dependencies and checks installed dispatch in fresh child
-processes. It uses the protocol with test operations. The console entry point
-belongs to task 1.4.4. To reproduce the check from the repository root, use a
-fresh directory, install the locked runtime dependencies and run the installed
-package with isolated imports and closed standard input.
+processes. It uses the protocol with test operations for paging and the
+installed console for `agent-context` and `skill-path`. The additional
+`tests/test_installed_context.py` check runs outside the checkout with an
+isolated configuration directory. To reproduce the probe from the repository
+root, use a fresh directory, install the locked runtime dependencies and run
+the installed package with isolated imports and closed standard input.
 
 ```sh
 mkdir -p build
@@ -565,6 +567,55 @@ The probe must exit zero after checking both smoke bindings, continuations, the
 exact wire ceiling, one extra byte, conflict exit 5, invalid input and
 generated help. Keep `Request`, `Exit` and suggested arguments in the CLI
 adapter. Translate domain outcomes into envelope records there.
+
+## Command metadata and packaged instructions
+
+Use `khufu.cli.agent_context.agent_context` with a parsed request and an
+`Inventory` containing only public application and profile IDs. No deployment
+settings or Secret paths belong in this input. The projection deduplicates and
+sorts IDs. Its version describes the index. Descriptor schema names identify
+logical contracts. Expand the parsed request as JSON Schema from each parameter
+and its required set. Include the shared response schema once per expanded
+projection to avoid repeating the same envelope for every command. Keep encoded
+response limits in the shared writer.
+
+Use the same descriptors for the compact index and expanded contracts. Record
+process and network requirements when declaring inputs. Submission implies
+execution and network access. Keep cluster writes separate from submission.
+Cancellation can stop owned Jobs without submitting another job. Endpoint
+forwarding changes local state only. File delivery makes report retrieval a
+potential local write. The reported effects describe potential operations
+before dry-run handling. The workflow path resolves beside the installed
+package. Do not extract it into a temporary directory that vanishes when the
+CLI exits.
+
+Keep each command in `khufu/skills/SKILL.md` on its own line inside a shell
+fence marked `sh`. Run `uv run --locked pytest -q tests/test_agent_context.py`
+after any change. The behavioural test parses every invocation with Cyclopts
+and checks both smoke plans independently.
+
+The console script calls `khufu.console.main`, which passes the original
+arguments and streams to `khufu.cli.protocol.invoke`. Extend the dispatcher
+with an operation returning a shared success or failure object. Never render a
+response in a handler. Unavailable commands must fail without attempting work.
+When profile discovery lands, supply only validated profile names to the
+context projection.
+
+Keep collection-specific pagination in `khufu.cli.context_page`. Each entry
+names its destination array. Both byte accounting and rendering use that name
+so an application and a profile can share an identifier. Reuse the shared page
+selector for limits and cursors. The console binds
+`khufu.skills.workflow.skill_path` as its locator. Tests can pass a callable to
+`main` or `dispatch` and use `workflow.require_skill` with an isolated path to
+exercise real file metadata errors without altering module globals.
+
+The installed inspector has no configured private diagnostic destination. Keep
+the optional observer unset until the roadmap 1.3.3 femtologging adapter can
+route redacted fields to a private handler and flush it on shutdown. A standard
+logger can fall back to stderr and corrupt the error envelope. For
+`skill-path`, missing files yield `SKILL_UNAVAILABLE`. Other filesystem
+exceptions remain internal errors because they do not prove absence and may
+contain private paths.
 
 ## Selecting bounded records
 
@@ -617,6 +668,22 @@ even for an apparently valid continuation. Recomputing a token can only
 reposition within the authorized source. Keep all records, revision inputs and
 error codes safe for publication. Supply short stable error codes so that
 removing oversized detail preserves the original code.
+
+The context handler supplies a single ordered collection to the shared page
+selector. It groups selected records back into command, application and profile
+arrays. A tuple marks each profile internally so an application and profile
+with identical names stay distinct. Measure each emitted string without the
+marker. Charge a comma only after an earlier record in the same contiguous
+group. The revision covers all public data. Supply both ID sets in one
+Inventory so neither requires a second cursor. Declare local writes explicitly
+on non-submitting command inputs, even when the highest effect is a cluster
+write. Submitting a job writes local state.
+
+When a Page implementation changes the representation of an item, its
+`record_cost` method must measure the exact bytes added to the rendered page.
+Use the same empty envelope and shared selector. The installed context test
+runs the protocol probe with closed input. Other wheel witnesses can reuse the
+`installed_python` context manager in `tests/test_installed_context.py`.
 
 ## Constructing infrastructure probes
 

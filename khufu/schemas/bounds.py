@@ -41,6 +41,17 @@ class Page:
     key: str = "items"
     metadata: Success = dc.field(default_factory=lambda: Success({}))
 
+    @staticmethod
+    def record_cost(item: object, prior: list[object], *, logs: bool) -> int:
+        """Measure the bytes this entry adds to the selected array.
+
+        Returns
+        -------
+        int
+            Escaped JSON bytes and the comma after an earlier entry.
+        """
+        return _cost(item, logs=logs) - int(not prior)
+
     def result(self, items: list[object], cursor: str | None) -> Success:
         """Attach the selected records without mutating shared metadata.
 
@@ -179,10 +190,10 @@ def _take(page: Page, query: _Query, start: int, budget: int) -> Success | Failu
     continuation = budget - len(query.token(start)) + 3
     items: list[object] = []
     fitting = 0
-    used = -1
+    used = 0
     for index in range(start, min(len(records), start + query.limit)):
         item = records[index]
-        used += _cost(item, logs=query.logs)
+        used += page.record_cost(item, items, logs=query.logs)
         if used > budget:
             break
         if index + 1 == len(records):

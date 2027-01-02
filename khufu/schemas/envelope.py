@@ -10,6 +10,8 @@ import enum
 import json
 import typing as typ
 
+VERSION = "1.0"
+
 
 class Exit(enum.IntEnum):
     """Shell classifications from design table 4, independent of error codes."""
@@ -218,7 +220,7 @@ def encode(outcome: Success | Failure, *, command: str, request_id: str) -> str:
     if not _valid(outcome) or not _strings((command, request_id)):
         msg = "Invalid response envelope"
         raise ValueError(msg)
-    record: dict[str, object] = {"schema_version": "1.0"}
+    record: dict[str, object] = {"schema_version": VERSION}
     if isinstance(outcome, Failure):
         record["status"] = "error"
         record["error"] = {
@@ -244,3 +246,72 @@ def encode(outcome: Success | Failure, *, command: str, request_id: str) -> str:
             **_identity(job_id=outcome.job_id, environment_id=outcome.environment_id),
         )
     return json.dumps(record, allow_nan=False, separators=(",", ":"))
+
+
+def _record(properties: dict[str, object], *optional: str) -> dict[str, object]:
+    """Describe one closed object variant.
+
+    Returns
+    -------
+    dict[str,object]
+        An object schema requiring all fields except optional identifiers.
+    """
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": sorted(properties.keys() - set(optional)),
+        "additionalProperties": False,
+    }
+
+
+def response_schema() -> dict[str, object]:
+    """Describe the shared wire contract without inventing operation results.
+
+    Returns
+    -------
+    dict[str,object]
+        For example, an accepted job has a result object and optional job ID.
+    """
+    version = {"const": VERSION}
+    text = {"type": "string"}
+    nullable = {"type": ["string", "null"]}
+    boolean = {"type": "boolean"}
+    strings = {"type": "array", "items": text}
+    success = _record(
+        {
+            "schema_version": version,
+            "status": {"enum": ["succeeded", "accepted"]},
+            "command": text,
+            "request_id": text,
+            "result": {"type": "object"},
+            "artifacts": strings,
+            "warnings": strings,
+            "truncated": boolean,
+            "next_cursor": nullable,
+            "job_id": text,
+            "environment_id": text,
+        },
+        "job_id",
+        "environment_id",
+    )
+    error = _record(
+        {
+            "code": text,
+            "message": text,
+            "field": nullable,
+            "received": nullable,
+            "allowed": strings,
+            "retryable": boolean,
+            "suggested_argv": strings,
+            "job_id": text,
+            "step": text,
+        },
+        "job_id",
+        "step",
+    )
+    failure = _record({
+        "schema_version": version,
+        "status": {"const": "error"},
+        "error": error,
+    })
+    return {"oneOf": [success, failure]}

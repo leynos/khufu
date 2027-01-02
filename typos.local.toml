@@ -22,6 +22,7 @@ ignore = [
   # Document the exact Success constructor parameter.
   '(?m)^    artifacts : tuple\[str, \.\.\.\]$',
   # Preserve the version 1.0 wire key in design section 10.2.
+  '(?m)^ +"artifacts": strings,$',
   '(?m)^ +artifacts: tuple\[str, \.\.\.\] = \(\)$',
   '(?m)^ +artifacts=outcome\.artifacts,$',
   "(?m)^ +'artifacts': list[(]\\[$",

@@ -32,7 +32,6 @@ READS = (
     "jobs get",
     "jobs list",
     "logs get",
-    "report get",
     "endpoint get",
     "endpoint list",
     "profile get",
@@ -48,7 +47,7 @@ WRITES = (
     "profile create",
     "profile update",
     "feedback create",
-    "jobs cancel",
+    "report get",
 )
 DELETES = ("profile delete", "jobs prune")
 SUBMISSIONS = (
@@ -65,6 +64,8 @@ EXPECTED = {
     **dict.fromkeys(WRITES, Effect.LOCAL),
     **dict.fromkeys(DELETES, Effect.DESTRUCTIVE),
     **dict.fromkeys(SUBMISSIONS, Effect.CLUSTER),
+    "endpoint create": Effect.LOCAL,
+    "jobs cancel": Effect.CLUSTER,
     "environment delete": Effect.DESTRUCTIVE,
     "endpoint delete": Effect.DESTRUCTIVE,
 }

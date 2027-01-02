@@ -1,0 +1,77 @@
+"""Run the installed khufu console and return the protocol's exit status.
+
+Dispatch exposes the khufu.cli.agent_context projection as a
+khufu.schemas.bounds.Page and resolves the skill through khufu.skills.workflow.
+The entry point delegates parsing, rendering and stream selection to
+khufu.cli.protocol.invoke so both inspections use the same wire contract.
+"""
+
+import functools
+import sys
+import typing as typ
+
+from khufu.cli.context_page import context_page as _context
+from khufu.cli.protocol import invoke
+from khufu.schemas.envelope import Exit, Failure, Success
+from khufu.skills import workflow
+
+if typ.TYPE_CHECKING:
+    import collections.abc as cabc
+    from pathlib import Path
+
+    from khufu.cli.registry import Request
+    from khufu.schemas.bounds import Page
+
+
+def _skill(locator: cabc.Callable[[], Path]) -> Success | Failure:
+    """Resolve the installed workflow file.
+
+    Returns
+    -------
+    Success | Failure
+        The durable path or an installation failure.
+    """
+    try:
+        path = str(locator())
+    except FileNotFoundError:
+        return Failure(
+            Exit.MISSING_RESOURCE, "SKILL_UNAVAILABLE", "Workflow skill is missing."
+        )
+    return Success({"path": path}, summary=path)
+
+
+def dispatch(
+    request: Request, *, locator: cabc.Callable[[], Path] = workflow.skill_path
+) -> Success | Failure | Page:
+    """Handle a registered operation without simulating unavailable services.
+
+    For example, a skill-path request resolves the installed Markdown file.
+
+    Returns
+    -------
+    Success | Failure | Page
+        The operation outcome for the shared renderer.
+    """
+    match request.command.path:
+        case ("agent-context",):
+            return _context(request)
+        case ("skill-path",):
+            return _skill(locator)
+        case _:
+            return Failure(
+                Exit.MISSING_RESOURCE,
+                "COMMAND_UNAVAILABLE",
+                "Command is unavailable in this build.",
+            )
+
+
+def main(*, locator: cabc.Callable[[], Path] = workflow.skill_path) -> int:
+    """Run the installed command, for example khufu skill-path --json.
+
+    Returns
+    -------
+    int
+        The protocol exit status.
+    """
+    operation = functools.partial(dispatch, locator=locator)
+    return invoke(sys.argv[1:], operation, stdout=sys.stdout, stderr=sys.stderr)

@@ -8,11 +8,13 @@ dependencies on development tools or the caller's working directory.
 import asyncio
 import io
 import json
+import shlex
 import sys
 import typing as typ
 from pathlib import Path
 
 from khufu.cli import protocol
+from khufu.cli.registry import build_app, parse_request
 from khufu.schemas.bounds import Page
 from khufu.schemas.envelope import Exit, Failure, Success, encode
 
@@ -70,7 +72,7 @@ def _verify(name: str) -> None:
     print(name, "smoke")
 
 
-async def _child(*argv: str) -> tuple[int, str, str]:
+async def _child(*argv: str, installed: bool = False) -> tuple[int, str, str]:
     """Exercise installed dispatch, for example await _child("doctor", "-h").
 
     Returns
@@ -81,10 +83,14 @@ async def _child(*argv: str) -> tuple[int, str, str]:
     # Isolated Python omits the script directory. Expose only test helpers.
     sys.path.insert(0, str(Path(__file__).parent))
     try:
-        from protocol_child import run_child
+        from protocol_child import capture
     finally:
         sys.path.pop(0)
-    return await run_child(__file__, "--child", *argv)
+    command = [sys.executable, "-I", __file__, "--child"]
+    if installed:
+        command = [str(Path(sys.executable).with_name("khufu"))]
+    async with asyncio.timeout(10):
+        return await capture(*command, *argv)
 
 
 def _input_error(status: int, out: str, err: str) -> bool:
@@ -236,6 +242,81 @@ async def _paging() -> bool:
     ))
 
 
+async def _result(*args: str) -> dict[str, typ.Any]:
+    """Decode a successful installed command with closed stdin.
+
+    Returns
+    -------
+    dict
+        Its single response.
+
+    Raises
+    ------
+    RuntimeError
+        The console rejected a valid invocation or polluted its output.
+    """
+    status, out, err = await _child(*args, installed=True)
+    if any((status, err, out.count("\n") != 1)):
+        msg = "Installed invocation failed"
+        raise RuntimeError(msg)
+    return json.loads(out)["result"]
+
+
+def _check_skill(path: Path) -> bool:
+    """Parse the installed examples after the child exits.
+
+    Returns
+    -------
+    bool
+        Whether the bytes and all four command bindings survived packaging.
+    """
+    if not path.resolve().is_relative_to(sys.prefix):
+        return False
+    source = Path(__file__).resolve().parents[1] / "khufu/skills/SKILL.md"
+    if (raw := path.read_bytes()) != source.read_bytes():
+        return False
+    app = build_app()
+    bindings = []
+    for line in raw.decode().splitlines():
+        if line.startswith("khufu "):
+            request = parse_request(app, shlex.split(line)[1:])
+            bindings.append((request.command.path, request.values))
+    return bindings == [
+        (("agent-context",), {"json": True}),
+        (("agent-context",), {"command": "plan create", "detail": True, "json": True}),
+        (("plan", "create"), {"app": "episodic", "suite": "smoke", "json": True}),
+        (("plan", "create"), {"app": "ghillie", "suite": "smoke", "json": True}),
+    ]
+
+
+async def _context() -> bool:
+    """Check the executable's actual metadata handlers and invalid selection.
+
+    Returns
+    -------
+    bool
+        Whether the installed command, index and skill agree.
+    """
+    invalid_input = 2
+    index = await _result("agent-context")
+    expanded = await _result("agent-context", "--detail")
+    plan = await _result("agent-context", "--command", "plan create")
+    skill = await _result("skill-path")
+    status, out, err = await _child(
+        "agent-context", "--command", "unknown", installed=True
+    )
+    return all((
+        "examples" not in index["commands"][0],
+        expanded["commands"][0]["examples"],
+        [entry["name"] for entry in plan["commands"]] == ["plan create"],
+        _check_skill(Path(skill["path"])),
+        status == invalid_input,
+        not out,
+        err.count("\n") == 1,
+        json.loads(err)["error"]["code"] == "INVALID_SELECTION",
+    ))
+
+
 def main() -> int:
     """Check package origin, valid inputs and invalid input.
 
@@ -262,7 +343,7 @@ def main() -> int:
     if not asyncio.run(_paging()) or "espresso" in sys.modules:
         return 1
     print("paging and wire boundaries verified")
-    if not asyncio.run(_pipes()):
+    if not all((asyncio.run(_context()), asyncio.run(_pipes()))):
         return 1
     print("invalid input rejected and generated help verified")
     return 0

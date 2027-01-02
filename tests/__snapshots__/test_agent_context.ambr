@@ -1,0 +1,80 @@
+# serializer version: 1
+# name: test_expanded_plan
+  dict({
+    'cluster_write': False,
+    'destructive': False,
+    'effect': 'local-write',
+    'enums': dict({
+      '--suite': list([
+        'contract',
+        'smoke',
+        'integration',
+      ]),
+    }),
+    'examples': list([
+      list([
+        'plan',
+        'create',
+        '--app',
+        'ghillie',
+        '--suite',
+        'smoke',
+        '--json',
+      ]),
+      list([
+        'plan',
+        'create',
+        '--app',
+        'episodic',
+        '--suite',
+        'smoke',
+        '--json',
+      ]),
+    ]),
+    'execution': True,
+    'idempotency': None,
+    'local_write': True,
+    'name': 'plan create',
+    'network': False,
+    'request_schema': dict({
+      'additionalProperties': False,
+      'properties': dict({
+        'app': dict({
+          'type': 'string',
+          'x-cli-flag': '--app',
+        }),
+        'dry_run': dict({
+          'type': 'boolean',
+          'x-cli-flag': '--dry-run',
+        }),
+        'json': dict({
+          'type': 'boolean',
+          'x-cli-flag': '--json',
+        }),
+        'no_input': dict({
+          'type': 'boolean',
+          'x-cli-flag': '--no-input',
+        }),
+        'suite': dict({
+          'enum': list([
+            'contract',
+            'smoke',
+            'integration',
+          ]),
+          'type': 'string',
+          'x-cli-flag': '--suite',
+        }),
+      }),
+      'required': list([
+        'app',
+        'suite',
+      ]),
+      'type': 'object',
+    }),
+    'schemas': list([
+      'plan.create.request',
+      'plan.create.result',
+    ]),
+    'submits': False,
+  })
+# ---
