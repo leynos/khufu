@@ -593,6 +593,128 @@ including raw parser exceptions or rejected values. Exercise the installed
 witness in the [ExecPlan](execplans/roadmap-1.5.1.md) separately from live
 application qualification.
 
+## Local ledger storage
+
+At the composition boundary, call
+`khufu.application.ledger.ledger_directory(os.environ, Path.home())`. Open
+`khufu.adapters.ledger.read_ledger(directory)` for observers. It supplies
+`LedgerReader` queries over a SQLite `mode=ro` connection, rejects missing
+storage and never runs a migration. Both access modes enable and verify foreign
+keys on every connection. A reader refuses an initialized database using a
+rollback journal. SQLite may initialize auxiliary WAL and shared-memory files
+on a cold open. Never use immutable mode here because concurrent writers can
+publish new frames. Reads leave the database and existing WAL contents
+unchanged.
+
+For writes, open `khufu.adapters.ledger.ledger(directory)` as a context
+manager. It supplies both capabilities through `Ledger`. Pass only
+`LedgerWriter` to `append(store, *records)` for a parent-first batch. Busy
+writers report `ledger busy`, including contention while switching to WAL. A
+busy migration transaction reports `ledger migration v1 busy`. A failed schema
+statement reports `ledger migration v1 transaction failed`. Setup and query
+errors expose no SQL, paths, record contents or credentials. Only adapter
+operations translate SQLite failures. A caller exception inside a transaction
+rolls back its writes and propagates unchanged.
+
+The adapter uses `ledger_mount.is_local` for both database and object paths. It
+classifies the opened mount independently of ancestor and file checks.
+
+For example, the following transaction creates an environment and plan.
+
+```python
+from khufu.application.ledger import append
+from khufu.domain.ledger import Digest, Environment, Plan
+
+owner = Digest.of(b"preview")
+plan = Digest.of(b"canonical plan")
+append(store, Environment(owner), Plan(plan, owner))
+assert store.lookup(Plan, plan, owner) == Plan(plan, owner)
+```
+
+Version 1 uses SHA-256 references, event sequence numbers and typed event
+kinds. Supply canonical non-secret identities to `Digest.of`. Never manufacture
+digests from credentials. A hash of a low-entropy secret can still identify it.
+The adapter verifies exact schema definitions and typed, 32-byte values. It
+cannot distinguish a forged 32-byte value from a genuine digest. An allowlist
+and generated canary tests verify the supported write paths.
+
+Each environment has plans and inventory entries. A job references both its
+environment and plan. Steps belong to jobs. Events belong to steps and link to
+content-addressed artefacts. A key is unique per environment and operation
+scope, and must point to a job in that environment. Relationships restrict
+parent deletion. Use a forward migration to add new state fields, never an
+unbounded text or JSON payload. Transition logic belongs to roadmap 2.2.2 and
+submission to 2.2.3.
+
+Start recovery with `store.lookup(Job, job_id)`. Enumerate every step with
+`store.steps(job_id)`, including steps with no events. Read intents and
+outcomes in insertion order across steps with `store.events(job_id)`. For each
+event, discover its evidence with `store.artefacts(event.event)`. Use
+`store.owned(Plan, environment)` or `store.owned(Inventory, environment)` to
+enumerate each environment's references. These four two-digest relations share
+a private reader for child and parent pairs in the closed schema. Use a
+separate reader when ordering depends on sequence, as for events.
+
+For event evidence, `store.artefacts(event_id)` searches the covering
+`artefacts_by_event` index on `(event, digest)`. It returns only matching
+references in digest order. Primary lookup keeps the original `(digest, event)`
+argument order. The index belongs to the initial version 1 schema. A database
+made by an earlier unpublished build without the index fails verification.
+Preserve that database and its sidecars for inspection. Use a fresh private
+directory for a new development ledger. Opening a ledger never silently repairs
+a missing or altered index.
+
+Inventory lookup requires both identities, as in
+`store.lookup(Inventory, resource, environment)`. Two environments can
+reference identical content. Neither the digest nor a scoped reference proves
+live resource ownership. Verify the authenticated cluster, resource identity
+and ownership before acting on a reference.
+
+Stage immutable, redacted plan and resource objects before appending their
+references. Name each private file with its lowercase SHA-256 hex digest in a
+dedicated local object directory. Both state and object directories require
+absolute paths without parent traversal. The filesystem adapter checks every
+ancestor for symlinks and repository markers before it reads private bytes.
+
+At composition time bind the object directory to the filesystem reader. Use the
+same `ObjectReader` port for plans, inventory and evidence. A test may
+substitute a reader. The application always verifies the digest before it
+returns bytes. For example, with the plan above and a configured directory,
+resolve the reviewed plan as follows.
+
+```python
+from functools import partial
+
+from khufu.adapters.ledger_location import read_object
+from khufu.application.ledger import resolve
+
+reader = partial(read_object, directory)
+reviewed = resolve(reader, plan)
+```
+
+Refuse missing or mismatched objects. Resolving a record does not authorize
+cluster mutation. If schema creation fails with
+`ledger migration v1 transaction failed`, preserve the database and sidecars.
+The diagnostic identifies the failed migration without exposing row contents.
+
+Both `Digest(identity)` and `Digest.of(identity)` hash their inputs, including
+32-byte inputs. The adapter's `ledger_schema.restore_digest` validates the type
+and width of stored references before reconstructing them. Never use this
+storage codec to construct identities from input. This boundary cannot defend
+against a process modifying its own Python objects or making unsupported direct
+writes to the database.
+
+State requires a private 0700 directory and 0600 files. The Linux adapter uses
+mount IDs from procfs and accepts ext4, XFS, Btrfs, F2FS and ZFS. It checks the
+nearest existing directory before creation, then qualifies the directory and
+existing files individually. An unsupported ancestor mount may contain a
+separate supported mount. All ancestors remain subject to symlink and Git
+repository checks. Keep the parent directory hierarchy trusted and stable
+during use. Path checks cannot protect against concurrent replacement by
+another process with the same permissions. Do not repair a failed migration by
+deleting the database. Preserve all SQLite sidecars and restore from a verified
+backup if needed.
+
 ## Constructing infrastructure probes
 
 Use the named operations in `khufu.adapters.commands` inside the command

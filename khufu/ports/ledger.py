@@ -1,0 +1,135 @@
+"""Define the capabilities required by application ledger operations.
+
+The SQLite ledger adapter implements read and write access. Application
+append requires only a writer, and object resolution accepts a callable
+reader without taking ownership of its storage.
+"""
+
+import typing as typ
+
+if typ.TYPE_CHECKING:
+    import contextlib
+
+    from khufu.domain.ledger import (
+        Artefact,
+        Digest,
+        Event,
+        Inventory,
+        Plan,
+        Record,
+        Step,
+    )
+
+
+class ObjectReader(typ.Protocol):
+    """Supply private bytes to the application for content verification."""
+
+    def __call__(self, reference: Digest, /) -> bytes:
+        """Read a single object by its declared identity.
+
+        Returns
+        -------
+        bytes
+            Unverified object contents.
+        """
+        ...
+
+
+class LedgerWriter(typ.Protocol):
+    """Expose one transaction at a time per connection."""
+
+    def transaction(self) -> contextlib.AbstractContextManager[None]:
+        """Begin a write unit.
+
+        Returns
+        -------
+        contextlib.AbstractContextManager[None]
+            Commit on success and roll back on failure.
+        """
+        ...
+
+    def insert(self, record: Record) -> None:
+        """Append a record within a transaction."""
+        ...
+
+
+class LedgerReader(typ.Protocol):
+    """Observe committed identities independently of the writer."""
+
+    def lookup[T: Record](self, kind: type[T], *identity: Digest) -> T | None:
+        """Read a record by its primary identity.
+
+        Returns
+        -------
+        T | None
+            The requested row if present.
+
+        Raises
+        ------
+        LedgerError
+            Malformed identity or inaccessible row.
+        """
+        ...
+
+    def owned[T: (Plan, Inventory)](
+        self, kind: type[T], environment: Digest
+    ) -> tuple[T, ...]:
+        """Enumerate scoped references, for example store.owned(Plan, owner).
+
+        Returns
+        -------
+        tuple[T, ...]
+            Plans or resources in digest order.
+
+        Raises
+        ------
+        LedgerError
+            Invalid environment relation or inaccessible child rows.
+        """
+        ...
+
+    def steps(self, job: Digest) -> tuple[Step, ...]:
+        """Enumerate steps, for example store.steps(job_id).
+
+        Returns
+        -------
+        tuple[Step, ...]
+            All steps for this job in digest order.
+
+        Raises
+        ------
+        LedgerError
+            Unavailable step history for the selected job.
+        """
+        ...
+
+    def artefacts(self, event: Digest) -> tuple[Artefact, ...]:
+        """Enumerate artefacts, for example store.artefacts(event_id).
+
+        Returns
+        -------
+        tuple[Artefact, ...]
+            All artefacts for this event in digest order.
+
+        An invalid event reference or unreadable evidence raises LedgerError.
+        """
+        ...
+
+    def events(self, job: Digest) -> tuple[Event, ...]:
+        """Read scoped events.
+
+        Returns
+        -------
+        tuple[Event, ...]
+            Related records in stable order.
+
+        Raises
+        ------
+        LedgerError
+            Invalid job reference or unreadable event history.
+        """
+        ...
+
+
+class Ledger(LedgerReader, LedgerWriter, typ.Protocol):
+    """Combine capabilities for transactions that read before writing."""
