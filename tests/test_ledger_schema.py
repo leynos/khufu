@@ -46,6 +46,16 @@ FOREIGN_KEYS = {
 }
 
 
+def test_writer_durability(tmp_path: Path) -> None:
+    """Every writer syncs each commit, both when creating and when reopening."""
+    for _ in range(2):
+        with ledger(tmp_path) as store:
+            # SQLite scopes this setting to one connection, so a separate raw
+            # connection reports its own default. Inspect the private handle.
+            setting = store._db.execute("PRAGMA synchronous").fetchone()
+        assert setting == (2,), "Writer does not use synchronous=FULL"
+
+
 def test_schema(tmp_path: Path) -> None:
     """Reject extra storage fields even when their names sound harmless."""
     with (
