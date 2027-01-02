@@ -419,6 +419,59 @@ and the `exec` and `spawn` families with suffixes `l`, `le`, `lp`, `lpe`, `v`,
 `concurrent.futures` and `pty` are also forbidden. Other asyncio primitives
 remain available. The check does not analyse attribute access at runtime.
 
+### Application diagnostics
+
+Construct `khufu.adapters.diagnostics.Diagnostics()` at the composition
+boundary. The caller owns that instance and passes it through the
+`khufu.ports.diagnostics.DiagnosticSink` port. Call
+`khufu.application.publication.publish_diagnostic` with the original command
+outcome, a `khufu.application.diagnostics.Event` and the sink. Publication calls
+`khufu.application.diagnostics.serialize` before invoking the sink. Unpack the
+result as `outcome, status`. The first item preserves the original object. The
+second is a `Publication` member. `ACCEPTED` means that the sink queued the
+record. `INVALID_EVENT` means that the event was unsupported or could not be
+made safe, so nothing was sent. `REJECTED` means that the sink declined the
+record or raised an ordinary exception. Compare members explicitly, because
+every member is truthy. Check `Diagnostics.available` after construction to
+detect a failed setup. It also becomes false after an observed failure or
+`close()`. Pass known credentials separately for removal from text and keys.
+The serializer removes sensitive subtrees, URLs and known literal,
+percent-encoded and base64 forms before dispatch. It ignores empty
+registrations, deduplicates spellings and masks longer spellings first to avoid
+leaving a visible suffix. Percent escape hex digits can use either case.
+Credential fields include access keys, private keys, passphrases and password
+hashes. Never include raw process output or unregistered secrets in free text.
+Unsupported values invalidate the observation.
+
+Only matching spans are replaced. For example, a lowercase `%2f` outside a
+match stays lowercase. If decoding reveals a remaining registered value, the
+entire string is still masked. Sensitive fields are omitted before traversal.
+All other fields retain their encounter order within each object. When keys
+collide after masking, literal keys keep their values. The serializer reserves
+every sanitized name before adding numbered suffixes starting at `#2`. For
+example, a literal `[redacted]#2` makes the next collision use `[redacted]#3`.
+Check the complete alias against registered forms, including matches across the
+join. Compare literal and normalized percent escapes before and after ordinary
+and plus decoding. Skip reserved names without using the safety budget. After
+64 unsafe candidates for one collision, serialization raises a fixed
+`ValueError`. Publication then preserves the original outcome and reports
+`INVALID_EVENT` without calling the sink.
+
+Check each completed string with the alias predicate. If the marker itself or
+its boundary with adjacent text would reproduce a registered spelling, replace
+the whole string with an empty string. Preserve existing empty keys when
+assigning aliases. Check the final JSON again because escapes, punctuation,
+numbers and fixed schema names can reproduce a spelling. For example, an event
+registered with `message` cannot be delivered safely. Serialization raises a
+fixed error before dispatch and publication preserves the primary outcome.
+Never write an unchecked fallback.
+
+Serialize access and call `close()` in a finally block. The adapter flushes,
+detaches and closes its own stderr handler. A successful enqueue cannot prove
+delivery. Ordinary diagnostic exceptions cannot replace command outcomes.
+Interrupts still reach the caller. Keep the adapter disabled when stderr forms
+part of a machine contract.
+
 ## Constructing infrastructure probes
 
 Use the named operations in `khufu.adapters.commands` inside the command
