@@ -182,6 +182,8 @@ def _replace(directory: int, raw: bytes, nonce: bytes) -> None:
     published = False
     try:
         identity = os.fstat(fd)
+        # The umask can remove owner access that later reads require.
+        os.fchmod(fd, _PRIVATE_FILE)
         with os.fdopen(fd, "wb", closefd=False) as stream:
             stream.write(raw)
             stream.flush()

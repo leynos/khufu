@@ -1070,3 +1070,21 @@ Formatting affected only documentation. The published tree was
 [Act Validation](https://github.com/leynos/khufu/actions/runs/52566508128)
 passed on that commit. The audit excludes the unpublished project itself.
 Repeat qualification on the landed stack.
+
+### Review 6581715593 and the updated parent
+
+`os.open` applies the process umask to the requested mode. An update under umask
+`0200` therefore published a `0400` snapshot that the next read refused.
+`_replace` now sets `0600` on the staging descriptor before writing. The update
+test covers umasks `0077`, `0200` and `0777`; the last two failed before the
+change. Directory creation under such a umask still fails closed with exit 6,
+because no profile has been stored at that point.
+
+The users' guide now tells operators to clear the overriding variables and
+flags before inspecting a write that ended with exit 10, and lists the request
+ID among the observer's arguments. The profile example carries a tested-example
+marker. PR #68 supplies the loader that reads these markers, so the guide says
+that no test reads them yet. Register both markers when the branches meet.
+
+The parent now refuses folded command names and marks task 1.4.3 complete. All
+108 profile tests and one snapshot pass.

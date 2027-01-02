@@ -176,11 +176,8 @@ def _help_path(app: cyclopts.App, argv: tuple[str, ...]) -> tuple[str, ...] | No
     -------
     tuple[str, ...] | None
         For example, doctor --help --json=true selects doctor. Invalid
-        controls return None, distinct from an empty root command path.
-
-    Notes
-    -----
-    An undeclared command spelling propagates cyclopts.UnknownCommandError.
+        controls return None, distinct from an empty root command path. An
+        undeclared spelling propagates cyclopts.UnknownCommandError.
     """
     position = _help_position(argv)
     if position is None:

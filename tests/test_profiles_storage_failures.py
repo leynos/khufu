@@ -180,3 +180,16 @@ def test_private_directory_refusal(
     publish()
     assert snapshot.read_bytes() != previous, "Control edit did not change the file"
     assert store.read() == {**baseline, "ghillie": {}}, "Control edit lost"
+
+
+@pytest.mark.parametrize("mask", [0o077, 0o200, 0o777])
+def test_update_ignores_umask(tmp_path: Path, mask: int) -> None:
+    """An update must leave a snapshot that later reads accept."""
+    store = FileProfiles(tmp_path)
+    store.change(lambda records: records.update(episodic={"cpu": 2}))
+    previous = os.umask(mask)
+    try:
+        store.change(lambda records: records.update(episodic={"cpu": 5}))
+    finally:
+        os.umask(previous)
+    assert store.read() == {"episodic": {"cpu": 5}}, "Update became unreadable"

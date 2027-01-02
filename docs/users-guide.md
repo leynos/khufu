@@ -23,7 +23,9 @@ The application examples below have not yet been exercised against a live Khufu
 deployment. They are temporary specifications of the
 [Khufu design](khufu-design.md); when that implementation ships, the examples
 must become executable and be loaded from this guide by the shared
-tested-example loader.
+tested-example loader. That loader does not exist yet, so the markers on the
+host profile and workflow instruction examples are not read by any test. Tests
+of the installed package exercise these commands.
 
 ## Prerequisites
 
@@ -187,6 +189,7 @@ Use a public name of up to 32 lower-case ASCII letters, digits and internal
 single hyphens, starting with a letter. Avoid credential prefixes. For example,
 in a clean environment with no saved profiles, run the following commands.
 
+<!-- tested-example: manage-host-profiles -->
 ```sh
 khufu profile create episodic --cpu 2 --json
 KHUFU_CPU=3 khufu profile get episodic --cpu 4 --json
@@ -230,8 +233,14 @@ XDG root makes profile and inventory requests fail with exit 6. Khufu never
 uses the working directory as a fallback. Keep the Khufu directory private
 (0700) and its file private (0600). The complete file may contain at most 256
 KiB. Invalid input exits with 2, a missing name with 4, a conflict with 5 and
-unsafe storage with 6. After exit 10, inspect the named profile or list before
-retrying. Replacement succeeded but its durability is uncertain.
+unsafe storage with 6.
+
+Exit 10 means that Khufu replaced the file but cannot confirm that the change
+will survive a crash. Before retrying, unset `KHUFU_CPU`, `KHUFU_MEMORY_MIB`,
+`KHUFU_DISK_MIB`, `KHUFU_DEADLINE_SECONDS` and `KHUFU_DELIVERY`. Then run
+`khufu profile get NAME` without setting flags, or `khufu profile list`.
+Environment variables and flags take precedence over stored values and would
+hide them.
 
 `PROFILE_STORAGE` (exit 6) can mean that the storage policy refused access or
 that an operating system operation failed. At the selected configuration root,
@@ -420,9 +429,9 @@ retains its shell category and drops excessive detail. A producer that attempts
 to return an unusable cursor fails with `CONTINUATION_UNAVAILABLE` (exit 70).
 Both exit 70 codes also reach the private diagnostic observer when configured.
 For profile storage the optional observer distinguishes `PROFILE_UNSAFE`,
-`PROFILE_IO` and `PROFILE_UNCERTAIN`. It receives a fixed code, command and
-stage only. Khufu creates no diagnostic file for these events. No partial JSON
-is written.
+`PROFILE_IO` and `PROFILE_UNCERTAIN`. It receives a fixed code, the command,
+the stage and the request ID. Khufu creates no diagnostic file for these
+events. No partial JSON is written.
 
 ## Durable jobs
 
