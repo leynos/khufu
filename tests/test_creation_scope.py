@@ -115,15 +115,22 @@ def test_orphaned_inventory(tmp_path: Path, *, pruned: bool) -> None:
         assert not store.steps(owner.attempt.job), "Created another intent"
 
 
-def test_lost_creation_rows(tmp_path: Path) -> None:
-    """The original scope still identifies creation after child-row loss."""
-    job = _success(tmp_path)
-    with closing(sqlite3.connect(tmp_path / "ledger.db")) as db, db:
+def _remove_creation_rows(path: Path, *, expected_readiness: int) -> None:
+    """Remove only the expected child rows and preserve the original scope."""
+    with closing(sqlite3.connect(path / "ledger.db")) as db, db:
         db.execute("PRAGMA foreign_keys=ON")
-        db.executescript("DELETE FROM readiness; DELETE FROM creation_requests;")
+        removed = db.execute("DELETE FROM readiness").rowcount
+        assert removed == expected_readiness, "Unexpected readiness count"
+        assert db.execute("DELETE FROM creation_requests").rowcount == 1, "No request"
         assert db.execute("SELECT COUNT(*) FROM idempotency").fetchone() == (1,), (
             "Lost scope"
         )
+
+
+def test_lost_creation_rows(tmp_path: Path) -> None:
+    """The original scope still identifies creation after child-row loss."""
+    job = _success(tmp_path)
+    _remove_creation_rows(tmp_path, expected_readiness=1)
     before = snapshot(tmp_path)
     with ledger(tmp_path) as store, pytest.raises(m.LedgerReferenceError):
         lifecycle.prune(store, job)

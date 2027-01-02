@@ -1031,6 +1031,23 @@ intent. Only the committed readiness path reports `succeeded`. Other outcomes
 classify transition, target, ledger, unexpected or interrupted failures. A
 process crash can prevent delivery. Recover from the ledger.
 
+When reconciling interrupted work, call `readiness.requires_readiness` before
+dispatching any generic observer. Either the job's reserved creation step or
+the creation observer digest suffices to keep the attempt open, even when the
+request is missing. A matching success or failure cannot establish cluster
+identity. Reuse these markers from `readiness.intent` for creation. Other
+deployments must use their own steps and observer identifiers. If both markers
+are lost the intent alone cannot establish creation provenance.
+
+An application caller can pass `Observers(sink=sink)` to `lifecycle.resume`.
+After a creation hold commits, the observer offers one `creation` diagnostic
+with phase `reconciliation` and outcome `held_pending_readiness`. No job or
+attempt identifiers enter the event. An ordinary deployment, a rolled-back hold
+or a repeat resume emits no such event. The CLI supplies no sink for this path.
+A crash or handler failure can prevent delivery. Consult the ledger and
+investigate the original attempt before taking further action. A hold does not
+establish readiness or authorize another launch.
+
 Use `CreationWorker.complete` only for an open intent. Its evidence port
 requires a verified prior origin and two authenticated inspections. The journal
 adapter checks the complete anchored window against the supervised unit,
