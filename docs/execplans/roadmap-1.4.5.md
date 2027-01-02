@@ -1089,13 +1089,11 @@ that no test reads them yet. Register both markers when the branches meet.
 The parent now refuses folded command names and marks task 1.4.3 complete. All
 108 profile tests and one snapshot pass.
 
-### Split the global control reader from the protocol
+### Global control reader and the protocol line limit
 
-PR #64 now checks help arguments after a leading global control. Together with
-this branch's observer, that brought `khufu/cli/protocol.py` to 414 lines,
-beyond the 400-line limit. The functions that read global switches and resolve
-a help path moved unchanged to `khufu/cli/controls.py`. The protocol keeps
-output routing, dispatch and rendering, and now has 306 lines.
-
-No test changed, because the protocol suites exercise these functions through
-`invoke`.
+PR #64's help repair, together with this branch's observer, brought
+`khufu/cli/protocol.py` to 414 lines, beyond the 400-line limit. This branch
+first moved the global control functions to `khufu/cli/controls.py` itself. The
+parent then made the same split, added `khufu/cli/help.py` for presentation and
+passed the descriptors explicitly. This branch now uses the parent's modules
+unchanged and keeps only the field pointer on rejected arguments.

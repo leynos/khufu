@@ -6,11 +6,14 @@ the tokens directly, and use the registry to select and check commands.
 """
 
 import itertools
+import typing as typ
 
 import cyclopts
 
-from khufu.cli.descriptors import COMMANDS
 from khufu.cli.registry import help_command, select_command
+
+if typ.TYPE_CHECKING:
+    from khufu.cli.descriptors import Command
 
 
 def options(argv: tuple[str, ...]) -> tuple[str, ...]:
@@ -94,26 +97,40 @@ def _after_path(tokens: tuple[str, ...], length: int) -> tuple[str, ...]:
     return tuple(arg for at, arg in enumerate(tokens) if at not in names)
 
 
-def help_path(app: cyclopts.App, argv: tuple[str, ...]) -> tuple[str, ...] | None:
+def help_path(
+    app: cyclopts.App, items: tuple[Command, ...], argv: tuple[str, ...]
+) -> tuple[str, ...] | None:
     """Resolve the registered prefix and check supplied help arguments.
+
+    Parameters
+    ----------
+    app : cyclopts.App
+        The parser that build_app generated from items.
+    items : tuple[Command, ...]
+        The same descriptors, used to check arguments after a command.
+    argv : tuple[str, ...]
+        Raw tokens containing a help switch.
 
     Returns
     -------
     tuple[str, ...] | None
         For example, doctor --help --json=true selects doctor. Invalid
-        controls return None, distinct from an empty root command path. An
-        undeclared spelling propagates cyclopts.UnknownCommandError.
+        controls return None, distinct from an empty root command path.
+
+    Notes
+    -----
+    An undeclared command spelling propagates cyclopts.UnknownCommandError.
     """
     position = _help_position(argv)
     if position is None:
         return None
     tokens = argv[:position]
     path, arguments = select_command(app, tokens)
-    is_group = all(item.path != path for item in COMMANDS)
+    is_group = all(item.path != path for item in items)
     if is_group and arguments:
         # Group and root help also accept global controls before the path.
         bare = tuple(arg for arg in tokens if not _is_control(arg))
         path, arguments = select_command(app, bare)
         if arguments:
             arguments = _after_path(tokens, len(path))
-    return help_command(path, arguments)
+    return help_command(items, path, arguments)

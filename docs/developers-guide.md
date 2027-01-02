@@ -494,7 +494,11 @@ For deterministic request identifiers or private diagnostics, pass
 `Invocation(check, request_id_factory=make_id, report_error=observe_fault)` as
 the operation. Import `Invocation` from `khufu.cli.protocol`. This object owns
 a single parser generated from the same command descriptors for help and
-dispatch. Reuse it for sequential calls. Each call obtains one opaque ID before
+dispatch. Reuse it for sequential calls. Supply `items` only to present a
+different command set, such as a test vocabulary. Invalid descriptors raise
+`ValueError` when the object is built, and `invoke` lets that error reach its
+caller if it has to build one. A broken registry is a packaging defect, so it
+must not look like a failed request. Each call obtains one opaque ID before
 parsing. Supply a trusted factory independent of arguments and secrets. It must
 return a plain string of 1 to 128 ASCII letters, digits or characters from
 `._~-`. The default uses `req_` and sixteen hexadecimal digits. A failed
@@ -516,9 +520,10 @@ Select commands only through `khufu.cli.registry.select_command`. It returns
 the declared path with the remaining arguments and rejects any other spelling,
 so `DOCTOR --help` fails like `DOCTOR`. For CLI help, pass both values to
 `help_command`, which validates supplied arguments without requiring missing
-operation inputs. `khufu.cli.controls` reads the global controls and resolves
-the help path from raw tokens, including delimiter handling. Use it only from
-the protocol, and keep output routing there. Preserve the spelling of option
+operation inputs. `khufu.cli.controls` reads global controls and resolves a
+help path from raw tokens, including delimiter handling. `khufu.cli.help`
+presents a resolved path. Only the protocol uses these two modules, and it
+keeps output routing and error containment. Preserve the spelling of option
 values and positional identifiers.
 
 Profile failures use the same observer at stage `storage` with the canonical

@@ -14,7 +14,6 @@ on the complete machine response and preserve failure classifications.
 import contextlib
 import dataclasses as dc
 import enum
-import io
 import re
 import secrets
 import typing as typ
@@ -22,7 +21,8 @@ import typing as typ
 import cyclopts
 
 from khufu.cli.controls import help_path, options, switch
-from khufu.cli.descriptors import COMMANDS
+from khufu.cli.descriptors import COMMANDS, Command
+from khufu.cli.help import describe
 from khufu.cli.paging import resolve_response
 from khufu.cli.registry import (
     NoOperationError,
@@ -83,7 +83,8 @@ class Invocation:
     """Own a generated parser and the effects for one CLI caller.
 
     For example, Invocation(check, request_id_factory=lambda: "req_sample") fixes
-    request IDs for a protocol witness. The parser always uses COMMANDS.
+    request IDs for a protocol witness. Invalid descriptors raise ValueError here,
+    before any request is accepted.
 
     Parameters
     ----------
@@ -93,40 +94,24 @@ class Invocation:
         Supply an opaque request identifier.
     report_error : Callable, optional
         Receive the fixed code, canonical command, stage and request ID.
+    items : tuple[Command, ...]
+        Descriptors shared by the parser and help, COMMANDS by default.
     """
 
     operation: Operation
     request_id_factory: cabc.Callable[[], str] = _request_id
     report_error: _Reporter | None = None
-    app: cyclopts.App = dc.field(default_factory=build_app, init=False)
+    items: tuple[Command, ...] = COMMANDS
+    app: cyclopts.App = dc.field(init=False)
+
+    def __post_init__(self) -> None:
+        """Generate the parser from the same descriptors that help reads."""
+        object.__setattr__(self, "app", build_app(self.items))
 
 
-def _help(app: cyclopts.App, argv: tuple[str, ...]) -> Success | Failure:
-    """Describe only known command paths, never echoing unknown input.
-
-    Returns
-    -------
-    Success | Failure
-        Public command vocabulary or a fixed input error.
-    """
-    path = help_path(app, argv)
-    if path is None:
-        return _INVALID
-    names = [" ".join(item.path) for item in COMMANDS if item.path[: len(path)] == path]
-    if not names:
-        return _INVALID
-    if not any(item.path == path for item in COMMANDS):
-        return Success({"commands": names}, summary="Commands\n" + "\n".join(names))
-    stream = io.StringIO()
-    console = type(app.console)(
-        file=stream, force_terminal=False, color_system=None, width=100
-    )
-    app.help_print(path, console=console)
-    help_text = stream.getvalue().rstrip()
-    return Success({"commands": names, "help": help_text}, summary=help_text)
-
-
-def _dispatch(app: cyclopts.App, argv: tuple[str, ...]) -> Request | Success | Failure:
+def _dispatch(
+    context: Invocation, argv: tuple[str, ...]
+) -> Request | Success | Failure:
     """Classify only parser failures as input errors.
 
     Returns
@@ -135,11 +120,14 @@ def _dispatch(app: cyclopts.App, argv: tuple[str, ...]) -> Request | Success | F
         An operation request or a terminal parser response.
     """
     try:
-        if {"-h", "--help"}.intersection(options(argv)):
-            return _help(app, argv)
-        return parse_request(app, argv)
+        if {"-h", "--help"}.isdisjoint(options(argv)):
+            return parse_request(context.app, argv)
+        path = help_path(context.app, context.items, argv)
     except (cyclopts.CycloptsError, NoOperationError) as exc:
         return dc.replace(_INVALID, field=argument_pointer(exc))
+    if path is None:
+        return _INVALID
+    return describe(context.app, context.items, path)
 
 
 def _observe(
@@ -200,10 +188,7 @@ def _render(
 
 
 def _response(
-    tokens: tuple[str, ...],
-    operation: Operation | Invocation,
-    *,
-    machine: bool,
+    tokens: tuple[str, ...], context: Invocation, *, machine: bool
 ) -> tuple[Exit, str]:
     """Contain ordinary application faults without exposing exception text.
 
@@ -216,9 +201,6 @@ def _response(
     stage = "parse"
     observer = None
     with contextlib.suppress(Exception):
-        context = (
-            operation if isinstance(operation, Invocation) else Invocation(operation)
-        )
         request_id = context.request_id_factory()
         if type(request_id) is not str or not re.fullmatch(
             r"[a-zA-Z0-9._~-]{1,128}", request_id
@@ -226,7 +208,7 @@ def _response(
             return _render(identity, _INTERNAL, machine=machine)[:2]
         identity = _Identity(request_id=request_id)
         observer = context.report_error
-        parsed = _dispatch(context.app, tokens)
+        parsed = _dispatch(context, tokens)
         if isinstance(parsed, Request):
             identity = _Identity(".".join(parsed.command.path), request_id)
             stage = "operation"
@@ -293,12 +275,18 @@ def invoke(
     -------
     int
         The shell classification, including 130 for client interruption.
+
+    Notes
+    -----
+    Invalid command descriptors propagate ValueError before parsing. They are a
+    packaging defect, not a fault of this request.
     """
+    context = operation if isinstance(operation, Invocation) else Invocation(operation)
     tokens = tuple(argv)
     # Invalid JSON switches still require a machine-readable input error.
     machine = not stdout.isatty() or switch(tokens, "--json") is not False
     try:
-        status, message = _response(tokens, operation, machine=machine)
+        status, message = _response(tokens, context, machine=machine)
     except KeyboardInterrupt:
         status, message, _ = _render(_Identity(), _INTERRUPTED, machine=machine)
     destination = stdout if status == Exit.SUCCESS else stderr
