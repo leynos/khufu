@@ -139,10 +139,16 @@ provider-surface checks.
 ### Test tooling
 
 The development group pins `pytest-bdd==9.0.1` and `hypothesis==6.170.42` in
-`pyproject.toml`. `pythonpath = ["."]` under `[tool.pytest.ini_options]` lets
-the test modules import namespace packages such as `tests.decision_records`.
-Hypothesis drives the properties in `tests/test_decision_record_rules.py`;
-pytest-bdd binds `tests/features/decision_records.feature` in
+`pyproject.toml`. Use the locked development requirement `syrupy>=7.0.4` for
+snapshot assertions in `tests/test_command_registry.py` against
+`tests/__snapshots__/test_command_registry.ambr`. The same test module binds
+`tests/features/command_registry.feature` with pytest-bdd. Run
+`tests/test_registry_validation.py` for generated registry invariants.
+
+`pythonpath = ["."]` under `[tool.pytest.ini_options]` lets the test modules
+import namespace packages such as `tests.decision_records`. Hypothesis drives
+the properties in `tests/test_decision_record_rules.py`; pytest-bdd binds
+`tests/features/decision_records.feature` in
 `tests/test_decision_records_bdd.py`. The other decision-record modules are
 listed under "Decision records".
 
@@ -418,6 +424,48 @@ and the `exec` and `spawn` families with suffixes `l`, `le`, `lp`, `lpe`, `v`,
 `ve`, `vp` and `vpe`. Wildcard imports from those two modules, `asyncio`,
 `concurrent.futures` and `pty` are also forbidden. Other asyncio primitives
 remain available. The check does not analyse attribute access at runtime.
+
+## Command descriptors
+
+The 33 commands in [design section 9](khufu-design.md#9-command-surface) are
+registered from `khufu.cli.descriptors.COMMANDS`. Use the same records for
+introspection and workflow examples. The parser constructs a request without
+dispatching application code. To inspect a smoke-plan request in a prepared
+development environment, run the following command.
+
+```sh
+uv run --locked python - <<'PY'
+from khufu.cli.registry import build_app, parse_request
+request = parse_request(build_app(), ["plan", "create", "--app", "ghillie", "--suite", "smoke", "--json"])
+assert request.command.path == ("plan", "create")
+assert request.values == {"app": "ghillie", "suite": "smoke", "json": True}
+PY
+```
+
+Define a shared parameter once in `khufu/cli/descriptors.py`. A command
+declares its effect, required and optional arguments, submission mode and
+examples. Its path determines the logical request and result schema names.
+These names do not guarantee schema availability. The registry checks examples
+and vocabulary before returning a Cyclopts app. A submitted job has separate
+execution and observation timeouts. Neither a parsed force flag nor a
+descriptor grants authority to act. Parse through `parse_request`, which
+accepts only the declared spelling of a command. Calling the Cyclopts app
+directly would also accept folded names such as `skill_path` and `DOCTOR`. Two
+names that differ only by hyphens, such as `doctor` and `doc-tor`, fail
+construction because Cyclopts cannot tell their folded spellings apart.
+
+Declare the expected typed values alongside each example in the descriptor. For
+instance, `example("--limit 100 --json", limit=100, json=True)` supplies the
+option tokens and their separate expectations. Include only explicitly supplied
+values. The registry checks command ownership, key sets, values and exact
+Python types. Consumers continue to read token tuples from `Command.examples`.
+
+Add each command to the independent effect and submission expectations in
+`tests/test_command_registry.py`. Run
+`uv run --locked pytest -q tests/test_command_registry.py`. Keep the syrupy
+snapshot focused on stable metadata. Review snapshot changes alongside the
+semantic assertions. The machine envelope and execution services are separate
+roadmap tasks.
 
 ## Constructing infrastructure probes
 

@@ -1,0 +1,376 @@
+"""Immutable CLI vocabulary shared by the parser and command introspection.
+
+Examples are argv tokens without the executable name. Schema references
+identify logical contracts for later schema generation.
+
+Validation stays beside the catalogue because both construction and preflight
+use the same frozen parameters and submission controls. A second vocabulary
+could diverge from the options that the generated parser accepts. Unbalanced
+quotes in a path or example raise ValueError while building this module's
+token tuples, before descriptor validation or parser allocation.
+"""
+
+import dataclasses as dc
+import enum
+import re
+import shlex
+from types import MappingProxyType
+
+from khufu.cli.examples import Bindings, Example, aligned, example
+
+
+class Effect(enum.StrEnum):
+    """Classify a command by its potential effect before any dry run."""
+
+    READ = "read"
+    LOCAL = "local-write"
+    CLUSTER = "cluster-write"
+    DESTRUCTIVE = "destructive"
+
+
+@dc.dataclass(frozen=True, slots=True)
+class Parameter:
+    """Describe a named option or a positional identifier."""
+
+    name: str
+    flag: str | None
+    kind: type[str] | type[bool] | type[int] = str
+    choices: tuple[str, ...] = ()
+
+
+@dc.dataclass(frozen=True, slots=True)
+class Command:
+    """Describe one leaf without importing the parser or any service."""
+
+    path: tuple[str, ...]
+    effect: Effect
+    parameters: tuple[Parameter, ...]
+    required: frozenset[str]
+    submits: bool
+    examples: tuple[tuple[str, ...], ...]
+    expected: tuple[Bindings, ...] = ((),)
+    aliases: tuple[str, ...] = ()
+
+    @property
+    def schemas(self) -> tuple[str, str]:
+        """The input and result references for this command.
+
+        Returns
+        -------
+        tuple[str, str]
+            Stable logical names, for example doctor.request and doctor.result.
+        """
+        stem = ".".join(self.path)
+        return f"{stem}.request", f"{stem}.result"
+
+
+_BOOL = ("json", "no-input", "wait", "dry-run", "force", "allow-data-loss", "detail")
+_TARGETS = ("app", "plan", "job", "step", "command", "application")
+_TEXT = (*_TARGETS, "deliver", "timeout", "wait-timeout", "idempotency-key", "cursor")
+
+
+def _option(name: str, kind: type[str] | type[bool] | type[int]) -> Parameter:
+    """Translate a public spelling into a Python keyword.
+
+    Returns
+    -------
+    Parameter
+        For example, --dry-run binds dry_run.
+    """
+    return Parameter(name.replace("-", "_"), f"--{name}", kind)
+
+
+_ID = Parameter("identifier", None)
+_PARAMETERS = (
+    _ID,
+    *(_option(name, bool) for name in _BOOL),
+    *(_option(name, str) for name in _TEXT),
+    _option("limit", int),
+    Parameter("suite", "--suite", choices=("contract", "smoke", "integration")),
+)
+VOCABULARY = MappingProxyType({item.name: item for item in _PARAMETERS})
+COMMON = ("json", "no_input")
+_OBSERVE = ("wait", "wait_timeout")
+SUBMISSION = (*_OBSERVE, "timeout", "idempotency_key", "dry_run")
+_PAGE = ("limit", "cursor")
+
+
+@dc.dataclass(frozen=True, slots=True)
+class _Inputs:
+    """Group each leaf's argument contract with its examples."""
+
+    required: tuple[str, ...] = ()
+    options: tuple[str, ...] = ()
+    examples: tuple[Example, ...] = (Example(),)
+
+
+_EMPTY = _Inputs()
+
+
+def _command(
+    path: str,
+    effect: Effect = Effect.READ,
+    inputs: _Inputs = _EMPTY,
+    *,
+    submits: bool = False,
+) -> Command:
+    """Attach the common vocabulary and complete each example's path.
+
+    Returns
+    -------
+    Command
+        One descriptor including any shared submission controls.
+    """
+    tokens = tuple(shlex.split(path))
+    controls = SUBMISSION if submits else ()
+    names = (*inputs.required, *inputs.options, *controls, *COMMON)
+    return Command(
+        tokens,
+        effect,
+        tuple(VOCABULARY[name] for name in names),
+        frozenset(inputs.required),
+        submits,
+        tuple((*tokens, *sample.argv) for sample in inputs.examples),
+        expected=tuple(sample.expected for sample in inputs.examples),
+    )
+
+
+def _identified(
+    path: str,
+    identifier: str,
+    effect: Effect = Effect.READ,
+    *,
+    submits: bool = False,
+) -> Command:
+    """Describe a command with a single required positional identifier.
+
+    Returns
+    -------
+    Command
+        A leaf with an illustrative identifier.
+    """
+    sample = example(identifier, identifier=identifier)
+    inputs = _Inputs(required=("identifier",), examples=(sample,))
+    return _command(path, effect, inputs, submits=submits)
+
+
+COMMANDS = (
+    _command("doctor"),
+    _command("app list", inputs=_Inputs(options=_PAGE)),
+    _identified("app get", "episodic"),
+    _command(
+        "plan create",
+        Effect.LOCAL,
+        inputs=_Inputs(
+            required=("app", "suite"),
+            options=("dry_run",),
+            examples=(
+                example(
+                    "--app ghillie --suite smoke --json",
+                    app="ghillie",
+                    suite="smoke",
+                    json=True,
+                ),
+                example(
+                    "--app episodic --suite smoke --json",
+                    app="episodic",
+                    suite="smoke",
+                    json=True,
+                ),
+            ),
+        ),
+    ),
+    _identified("plan get", "plan_7e4c"),
+    _command("environment create", Effect.CLUSTER, submits=True),
+    _identified("environment update", "env_5c9a", Effect.CLUSTER, submits=True),
+    _identified("environment get", "env_5c9a"),
+    _command("environment list", inputs=_Inputs(options=_PAGE)),
+    _command(
+        "environment delete",
+        Effect.DESTRUCTIVE,
+        inputs=_Inputs(
+            required=("identifier",),
+            options=("force", "allow_data_loss"),
+            examples=(
+                example(
+                    "env_5c9a --dry-run --json",
+                    identifier="env_5c9a",
+                    dry_run=True,
+                    json=True,
+                ),
+                example(
+                    "env_5c9a --force --allow-data-loss --wait --json",
+                    identifier="env_5c9a",
+                    force=True,
+                    allow_data_loss=True,
+                    wait=True,
+                    json=True,
+                ),
+            ),
+        ),
+        submits=True,
+    ),
+    _command(
+        "run create",
+        Effect.CLUSTER,
+        inputs=_Inputs(
+            required=("plan",),
+            examples=(
+                example(
+                    "--plan plan_7e4c --idempotency-key ghillie-pr-42-smoke "
+                    "--wait --json",
+                    plan="plan_7e4c",
+                    idempotency_key="ghillie-pr-42-smoke",
+                    wait=True,
+                    json=True,
+                ),
+            ),
+        ),
+        submits=True,
+    ),
+    _command(
+        "jobs get",
+        inputs=_Inputs(
+            required=("identifier",),
+            options=_OBSERVE,
+            examples=(
+                example(
+                    "job_93bd --wait --wait-timeout 60s --json",
+                    identifier="job_93bd",
+                    wait=True,
+                    wait_timeout="60s",
+                    json=True,
+                ),
+            ),
+        ),
+    ),
+    _command("jobs list", inputs=_Inputs(options=_PAGE)),
+    _identified("jobs cancel", "job_93bd", Effect.LOCAL),
+    _identified("jobs resume", "job_93bd", Effect.CLUSTER, submits=True),
+    _command("jobs prune", Effect.DESTRUCTIVE),
+    _command(
+        "logs get",
+        inputs=_Inputs(
+            required=("job",),
+            options=("step", *_PAGE),
+            examples=(
+                example(
+                    "--job job_93bd --step application-check --limit 100 --json",
+                    job="job_93bd",
+                    step="application-check",
+                    limit=100,
+                    json=True,
+                ),
+            ),
+        ),
+    ),
+    _command(
+        "report get",
+        inputs=_Inputs(
+            required=("identifier",),
+            options=("deliver",),
+            examples=(
+                example(
+                    "report_93bd --deliver file:./validation-report.json --json",
+                    identifier="report_93bd",
+                    deliver="file:./validation-report.json",
+                    json=True,
+                ),
+            ),
+        ),
+    ),
+    _command("endpoint create", Effect.CLUSTER, submits=True),
+    _identified("endpoint get", "endpoint_1"),
+    _command("endpoint list", inputs=_Inputs(options=_PAGE)),
+    _identified("endpoint delete", "endpoint_1", Effect.DESTRUCTIVE, submits=True),
+    _identified("profile create", "local", Effect.LOCAL),
+    _identified("profile update", "local", Effect.LOCAL),
+    _command("profile get", inputs=_Inputs(options=("identifier",))),
+    _command("profile list", inputs=_Inputs(options=_PAGE)),
+    _identified("profile delete", "local", Effect.DESTRUCTIVE),
+    _command(
+        "feedback create", Effect.LOCAL, inputs=_Inputs(options=("job", "command"))
+    ),
+    _identified("feedback get", "feedback_1"),
+    _command("feedback list", inputs=_Inputs(options=_PAGE)),
+    _command(
+        "agent-context", inputs=_Inputs(options=("command", "application", "detail"))
+    ),
+    _command("skill-path"),
+    _command("tui"),
+)
+
+
+def _validate_path(item: Command) -> None:
+    """Reject ambiguous spellings before exposing a parser.
+
+    Raises
+    ------
+    ValueError
+        If the command introduces an alias or invalid path.
+    """
+    if item.aliases or item.path[:1] == ("local",):
+        msg = f"Forbidden command alias: {item.path}"
+        raise ValueError(msg)
+    if len(item.path) not in {1, 2} or any(
+        not re.fullmatch(r"[a-z]+(?:-[a-z]+)*", word) for word in item.path
+    ):
+        msg = f"Invalid command name: {item.path}"
+        raise ValueError(msg)
+
+
+def _validate_parameters(item: Command) -> None:
+    """Check vocabulary and required controls for this leaf.
+
+    Raises
+    ------
+    ValueError
+        If parameters collide, diverge from the vocabulary or omit controls.
+    """
+    names = {param.name for param in item.parameters}
+    if len(names) != len(item.parameters):
+        msg = f"Duplicate parameter: {item.path}"
+        raise ValueError(msg)
+    if not set(item.parameters).issubset(VOCABULARY.values()):
+        msg = f"Inconsistent parameter vocabulary: {item.path}"
+        raise ValueError(msg)
+    if not _required_names(item) <= names:
+        msg = f"Missing parameters: {item.path}"
+        raise ValueError(msg)
+
+
+def _required_names(item: Command) -> set[str]:
+    """Collect controls separately from vocabulary checks.
+
+    Returns
+    -------
+    set[str]
+        Names that this command must expose.
+    """
+    required = {*COMMON, *item.required}
+    if item.submits:
+        required.update(SUBMISSION)
+    return required
+
+
+def validate(item: Command) -> None:
+    """Check a descriptor before registration.
+
+    For example, validate(COMMANDS[0]) accepts the doctor descriptor.
+
+    Raises
+    ------
+    ValueError
+        If control metadata is invalid.
+    """
+    if not aligned(item.examples, item.expected):
+        msg = f"Invalid command example: {item.path}"
+        raise ValueError(msg)
+    if type(item.effect) is not Effect:
+        msg = f"Invalid effect: {item.path}"
+        raise ValueError(msg)
+    if type(item.submits) is not bool:
+        msg = f"Invalid submission marker: {item.path}"
+        raise ValueError(msg)
+    _validate_path(item)
+    _validate_parameters(item)
