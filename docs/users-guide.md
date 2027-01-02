@@ -95,6 +95,7 @@ field listed as consumer-forbidden in the design (§4.2).
 The following illustrative Corbusier contract shows the implemented schema
 version 1 and is reproduced from the design (§6.2):
 
+<!-- tested-example: corbusier-contract -->
 ```toml
 schema_version = 1
 application = "corbusier"
@@ -136,6 +137,7 @@ The installed Python package can inspect a checkout before the discovery
 commands are available. For example, run this from a repository containing the
 contract and the referenced files.
 
+<!-- tested-example: decode-contract -->
 ```python
 from pathlib import Path
 
@@ -181,6 +183,53 @@ Host execution is trusted code, not a sandbox, so the reviewed plan is where
 that trust is granted and the design (§6.3) defines the boundary. No template
 expression evaluates arbitrary Python.
 
+For each ID in the migrations, fixtures or functional lists, supply one
+matching declaration. For example, Ghillie's report assertion uses the
+following shape when its database variable is declared in the environment.
+
+<!-- tested-example: ghillie-report -->
+```toml
+[checks]
+functional = ["deterministic-report"]
+
+[checks.declarations.deterministic-report]
+category = "functional"
+dependencies = []
+executor = "job"
+deadline_seconds = 90
+required = true
+result_schema = "json-v1"
+artefacts = ["report"]
+secret_refs = ["GHILLIE_DATABASE_URL"]
+```
+
+Khufu chooses the first ready check in migrations, fixtures, then functional
+list order. It checks this priority again after each prerequisite. If `b`
+requires `a`, the list `a, b, c` keeps its order.
+
+Dependencies name other checks and must form an acyclic graph. Declare both
+dependencies and expected artefact IDs even when empty. Use positive integral
+seconds and a Boolean required flag. Select `exit-v1` or `json-v1`. Job checks
+may specify a test image with a SHA-256 digest and environment Secret
+references. Image repository components must be non-empty and use lowercase
+letters or digits separated by dots, single or double underscores, or runs of
+hyphens. The path limit is 255 ASCII bytes, including namespace separators and
+excluding the registry, optional tag and mandatory digest. Host checks instead
+require an opaque `entrypoint` ID. IDs use lowercase letters, digits,
+underscores and hyphens, start with a letter or digit and contain at most 128
+characters.
+
+Each category list, dependency list, artefact list and Secret reference list
+accepts up to 128 distinct entries. Secret references use environment names of
+at most 128 characters. Registry DNS names accept up to 253 ASCII bytes, with
+63 per label. Optional decimal ports use up to five digits and range from 1 to
+65535. A complete image reference including a 128-byte tag and SHA-256 digest
+can occupy at most 716 ASCII bytes.
+
+The current service validates and plans these declarations only. Changing a
+host declaration or application revision requires fresh approval. A consumer
+cannot grant itself trust in TOML.
+
 ## Workspace and profiles
 
 Two further inputs select how a contract runs:
@@ -202,6 +251,7 @@ The planned workflow is a check, a plan, and a run. `doctor` is read-only.
 prints its plan ID. `run create` submits that frozen plan as a durable job and
 can wait for its verdict.
 
+<!-- tested-example: validation-workflow -->
 ```bash
 # Read-only host prerequisite report
 khufu doctor
@@ -300,6 +350,7 @@ stderr chatter is suppressed in machine mode.
 Every machine-mode success shares a stable outer envelope. Values below are
 illustrative.
 
+<!-- tested-example: machine-success -->
 ```json
 {
   "schema_version": "1.0",
@@ -457,6 +508,7 @@ after evidence collection. CI may select retain-never. A pre-existing
 environment is retained unless a separate deletion operation authorizes its
 destruction.
 
+<!-- tested-example: environment-deletion -->
 ```bash
 khufu environment delete env_5c9a --dry-run --json
 khufu environment delete env_5c9a --force --allow-data-loss --wait --json
@@ -630,6 +682,7 @@ The generated Makefile supports optional local workflow validation using
 [`act`](https://github.com/nektos/act). When `act` is installed and Docker is
 available, pass `WITH_ACT=1` to the `test` target:
 
+<!-- tested-example: local-workflow -->
 ```bash
 make test WITH_ACT=1
 ```

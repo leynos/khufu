@@ -449,12 +449,25 @@ forbidden fields from §4.2 are `chart_version`, `cluster_engine`,
 exact field pointer. Other unknown keys fail at the containing table's JSON
 Pointer with the local alternatives. Never copy untrusted key text into
 diagnostics, even when it resembles a known name. Known fields and validated
-dynamic names retain their locations. Every table is closed except the variable
-names under `environment`. Version 1 requires the integer version, application
-ID, image and chart from the example. Values overlays default to an empty list.
-The four binding paths in the example are required. Each path is a
-dot-separated sequence of chart keys. The optional `ingress_enabled` and
-`ingress_host` binding paths must occur together.
+dynamic names retain their locations. Tables are closed except for variable
+names under `environment` and check IDs under `checks.declarations`.
+
+Each check ID must appear exactly once across the three category lists and have
+one declaration with the matching category. An unreferenced declaration fails at
+`/checks/declarations` without exposing its key or any dynamic alternatives,
+even when its spelling is a valid ID. Within a referenced declaration the
+ordinary closed-table rules apply, including the fixed forbidden fields above.
+
+Resolve dependencies before dependants. Among ready checks, select the earliest
+reference in the concatenated migrations, fixtures and functional lists after
+every selection. This preserves an already valid list order even when a
+prerequisite unlocks a higher priority check.
+
+Version 1 requires the integer version, application ID, image and chart from
+the example. Values overlays default to an empty list. The four binding paths
+in the example are required. Each path is a dot-separated sequence of chart
+keys. The optional `ingress_enabled` and `ingress_host` binding paths must
+occur together.
 
 Application, check, database and owner identifiers start with a lowercase ASCII
 letter or digit and continue with lowercase letters, digits, underscores or
@@ -489,7 +502,12 @@ as Kubernetes Jobs using the application image or a separately pinned test
 image, with credentials supplied through Secret references.
 
 An application-owned host test entrypoint requires explicit trust authorization
-in the reviewed plan and runs through cuprum without a shell. Host entrypoints
+in the reviewed plan and runs through cuprum without a shell. The inert
+application planning boundary accepts that authorization as a typed assertion
+from its trusted caller. The caller must issue it from review of the downstream
+plan and bind that plan to the exact application revision and complete check
+declaration. Khufu matches the assertion and revalidates the declaration and
+dependency order; it does not authenticate the reviewer. Host entrypoints
 perform migrations, fixtures, or assertions only; they never provision or tear
 down infrastructure. Host execution is trusted code, not a sandbox, so
 repository checks and review enforce that boundary. No template expression

@@ -1,7 +1,7 @@
-"""Describe immutable application requirements independently of TOML and I/O.
+"""Represent validated application contracts as immutable domain values.
 
-The schema decoder constructs these values for discovery. Consumers can
-inspect service and chart requirements without accessing the checkout.
+Schema decoders construct these types, and application services consume them
+without depending on filesystems, consumer imports, or command adapters.
 """
 
 import dataclasses as dc
@@ -9,6 +9,9 @@ import re
 import typing as typ
 import urllib.parse as urls
 from pathlib import PurePosixPath
+
+from khufu.domain.checks import CATEGORIES, identifier, ordered_checks
+from khufu.domain.checks import Check as Check
 
 QUANTITY = r"[1-9][0-9]*(?:Ki|Mi|Gi|Ti)"
 ENVIRONMENT_NAME = r"[A-Z_][A-Z0-9_]*"
@@ -279,12 +282,30 @@ class Checks:
     migrations: tuple[str, ...]
     fixtures: tuple[str, ...]
     functional: tuple[str, ...]
+    ordered: tuple[Check, ...]
 
     def __post_init__(self) -> None:
-        """Enforce checks invariants for every caller."""
-        for group in (self.migrations, self.fixtures, self.functional):
-            _distinct(group)
-            _require(valid=all(_matches(IDENTIFIER, name) for name in group))
+        """Reject dangling references and dependency inversions at construction."""
+        _require(valid=self.consistent())
+
+    def consistent(self) -> bool:
+        """Verify group membership and order, for example checks.consistent().
+
+        Returns
+        -------
+        bool
+            Every check occurs once in its category and follows its dependencies.
+        """
+        groups = (self.migrations, self.fixtures, self.functional)
+        if not all(isinstance(group, tuple) for group in (*groups, self.ordered)):
+            return False
+        expected: dict[str, str] = {}
+        for category, group in zip(CATEGORIES, groups, strict=True):
+            for name in group:
+                if not identifier(name) or name in expected:
+                    return False
+                expected[name] = category
+        return ordered_checks(self.ordered, expected)
 
 
 @dc.dataclass(frozen=True, slots=True, init=False)

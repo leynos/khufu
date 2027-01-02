@@ -593,6 +593,48 @@ including raw parser exceptions or rejected values. Exercise the installed
 witness in the [ExecPlan](execplans/roadmap-1.5.1.md) separately from live
 application qualification.
 
+### Planning trusted checks
+
+Reuse `khufu.schemas.contract.decode` for check declarations. Its
+`khufu.schemas.checks` helper preserves the category arrays and produces a
+deterministic topological order. Missing dependencies and cycles report the
+offending edge. Each reference has exactly one matching declaration. Reuse
+`khufu.schemas.check_limits` for field-specific schema checks before
+constructing the typed declarations.
+
+Reuse the application and variable grammars in `khufu.domain.contract`. Use
+`khufu.domain.checks` for check names, collection limits, pinned images and the
+shared `prioritize` function. Both decoding and direct construction select the
+earliest ready reference after each choice. At construction and before planning,
+`Checks.consistent()` verifies that each reference matches one declaration in
+the right category and that the order is canonical. Reuse
+`khufu.domain.check_validation.valid_checks` for direct domain input. The
+application returns a typed `CheckRefusal`. Only `khufu.cli.checks.failure`
+maps its reason to a diagnostic and exit code.
+
+Pass the decoded contract, verified full application commit ID and explicit
+`HostApproval` values to `khufu.application.checks.plan_checks`. Each value is
+a trusted caller assertion, not reviewer authentication. The caller must issue
+it only from review of the downstream plan and bind that plan to the exact
+application revision and complete declaration. Approval equality includes
+application, revision and every immutable declaration field. Validate reviewed
+fields with `khufu.domain.check_validation.valid_review_fields` before
+comparing them. The deadline must be an integer and the required flag a
+Boolean. Numeric aliases such as `180.0` or `1` respectively yield
+`INVALID_APPROVAL` (exit 2) even when Python equality succeeds. The planning
+service revalidates direct domain values and dependency order, then retains
+only consumed approvals in `PlannedChecks`. Never derive approvals from the
+input contract. Treat `HOST_TRUST_REQUIRED` as a policy refusal (exit 6).
+Planning has no execution port.
+
+## Reading published examples in tests
+
+Use `tests/test_guide_checks.py` for marked triple-backtick fences in the
+users' guide. Register each identifier and language in `LANGUAGES`. Loading
+checks the structure of all registered examples. The report scenario replaces
+the Ghillie fixture's checks table with the published declaration and runs the
+planner. Structural validation alone does not exercise the other examples.
+
 ## Constructing infrastructure probes
 
 Use the named operations in `khufu.adapters.commands` inside the command

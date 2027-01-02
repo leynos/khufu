@@ -11,6 +11,7 @@ import typing as typ
 from unittest import mock
 
 import pytest
+from contract_test_data import EXAMPLE
 from hypothesis import given
 from hypothesis import strategies as st
 
@@ -23,7 +24,6 @@ from khufu.ports.contract import ContractSource, SourceError
 from khufu.schemas.contract import ContractError, decode, decode_requirements
 from khufu.schemas.contract_fields import reject_input
 from tests import import_boundaries as rules
-from tests.test_application_contract import EXAMPLE
 from tests.test_import_boundaries import PACKAGE
 
 if typ.TYPE_CHECKING:
@@ -149,7 +149,7 @@ def test_unavailable_overlay(tmp_path: Path) -> None:
         lambda c: model.Storage(("/data",), persistence_required=1),
         lambda c: model.Storage(("relative",), persistence_required=False),
         lambda c: model.Storage(("/data", "/data"), persistence_required=False),
-        lambda c: model.Checks((), (), ("shell command",)),
+        lambda c: model.Checks((), (), ("shell command",), ()),
         lambda c: dc.replace(c.chart, values=("../outside",)),
         lambda c: dc.replace(c.chart, path="/outside"),
         lambda c: dc.replace(c.chart.bindings, image_tag="invalid..tag"),
