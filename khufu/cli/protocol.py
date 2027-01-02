@@ -169,6 +169,21 @@ def _help_position(argv: tuple[str, ...]) -> int | None:
     return position
 
 
+def _after_path(tokens: tuple[str, ...], length: int) -> tuple[str, ...]:
+    """Remove a command path that global controls may precede or interrupt.
+
+    Keeping the controls in place lets the command's own parser refuse one that
+    stands where an option value is required.
+
+    Returns
+    -------
+    tuple[str, ...]
+        For --no-input app get ghillie and a length of two, --no-input ghillie.
+    """
+    names = [at for at, arg in enumerate(tokens) if not _help_control(arg)][:length]
+    return tuple(arg for at, arg in enumerate(tokens) if at not in names)
+
+
 def _help_path(app: cyclopts.App, argv: tuple[str, ...]) -> tuple[str, ...] | None:
     """Resolve the registered prefix and check supplied help arguments.
 
@@ -190,7 +205,7 @@ def _help_path(app: cyclopts.App, argv: tuple[str, ...]) -> tuple[str, ...] | No
         bare = tuple(arg for arg in tokens if not _help_control(arg))
         path, arguments = select_command(app, bare)
         if arguments:
-            return None
+            arguments = _after_path(tokens, len(path))
     return help_command(path, arguments)
 
 
