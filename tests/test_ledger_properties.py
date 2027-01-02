@@ -73,7 +73,9 @@ def test_digest_width(raw: bytes) -> None:
             bind_digest(damaged)
         with pytest.raises(m.LedgerError, match="invalid ledger identity"):
             append(store, m.Environment(damaged))
-        assert not store._db.total_changes, "Malformed digest reached storage"
+        with contextlib.closing(sqlite3.connect(Path(root, "ledger.db"))) as raw_db:
+            rows = raw_db.execute("SELECT environment FROM environments").fetchall()
+        assert not rows, "Malformed digest reached storage"
 
 
 @_SAMPLES
