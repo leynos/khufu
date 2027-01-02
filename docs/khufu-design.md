@@ -1,7 +1,8 @@
 # Khufu design: shared local validation for the df12 estate
 
 - **Status:** Draft v0.1. Revision 2 of the originating design, restructured
-  for the repository. No part of Khufu is implemented yet.
+  for the repository. Implementation is in progress, and no command is
+  available yet. The [roadmap](roadmap.md) records the completed tasks.
 - **Last substantive revision:** 2026-12-11
 - **Scope:** The `khufu` command-line interface (CLI), its Python package, its
   packaged platform bundle, and the contracts consumers use to validate
