@@ -12,6 +12,8 @@ from unittest import mock
 
 import pytest
 from contract_test_data import EXAMPLE
+from hypothesis import given
+from hypothesis import strategies as st
 
 from khufu.adapters.contract import Checkout
 from khufu.application import contract as discovery
@@ -198,20 +200,23 @@ def test_direct_construction(
         construct(valid)
 
 
-def test_direct_environment_order() -> None:
+@given(names=st.permutations(["API_KEY", "CACHE", "DATABASE_URL", "ZONE"]))
+def test_environment_order(names: list[str]) -> None:
     """The same bindings must compare equal regardless of construction order."""
     decoded = decode(EXAMPLE)
-    reversed_bindings = decoded.environment[::-1]
-    assert [v.name for v in reversed_bindings] == ["VALKEY_URL", "DATABASE_URL"], (
-        "Expected two distinct out-of-order bindings"
-    )
-    direct = dc.replace(decoded, environment=reversed_bindings)
-    assert direct == decoded, "Direct bindings diverged from decoded requirements"
-    assert direct.environment[0].name == "DATABASE_URL", "Wrong canonical order"
+    bindings = tuple(dc.replace(decoded.environment[0], name=name) for name in names)
+    direct = dc.replace(decoded, environment=bindings)
+    canonical = dc.replace(decoded, environment=bindings[::-1])
+    assert direct == canonical, "Construction order changed the contract"
+    assert [v.name for v in direct.environment] == sorted(names), "Wrong order"
 
 
 def test_path_roles() -> None:
-    """Distinguish mount targets from application inputs after construction."""
+    """Distinguish mount targets from application inputs after construction.
+
+    The type checker enforces the assert_type calls, because make typecheck
+    covers the tests. Only the spelling checks run here.
+    """
     contract = decode(EXAMPLE)
     typ.assert_type(contract.chart.path, model.CheckoutPath)
     typ.assert_type(contract.image.context, model.CheckoutPath)
