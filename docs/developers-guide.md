@@ -529,7 +529,7 @@ sharing the numeric core cannot satisfy a pin.
 
 The internal `khufu.application.creation_job.request` binds the environment
 digest, frozen configuration and platform to the existing submission scope. Use
-`creation_job.execute` only after a supervised worker wins the claim. Under the
+`CreationWorker.execute` after a supervised worker wins the claim. Under the
 environment lock it checks the worker and submission, commits a single
 deployment intent, and awaits the bound command. The ledger records a digest of
 the exit status as an ambiguous observation. A missing reply leaves the
@@ -951,26 +951,106 @@ At the composition boundary, call
 `khufu.adapters.ledger.read_ledger(directory)` for observers. It supplies
 `LedgerReader` queries over a SQLite `mode=ro` connection, rejects missing
 storage and never runs a migration. Both access modes enable and verify foreign
-keys on every connection. A reader requires the complete version 8 schema,
+keys on every connection. A reader requires the complete version 9 schema,
 including the job history and control indexes. Use the
-[writer upgrade procedure](users-guide.md#upgrade-a-version-4-job-ledger)
-before observing jobs from an earlier ledger. A reader refuses an initialized
-database using a rollback journal. SQLite may initialize auxiliary WAL and
-shared-memory files on a cold open. Never use immutable mode here because
-concurrent writers can publish new frames. Reads leave the database and
-existing WAL contents unchanged. The internal `ledger_reader.SQLiteReader`
-shares typed queries between both access modes. Use the context managers for
-connection setup and schema verification.
+[writer upgrade procedure](users-guide.md#upgrade-an-earlier-job-ledger) before
+observing jobs from an earlier ledger. A reader refuses an initialized database
+using a rollback journal. SQLite may initialize auxiliary WAL and shared-memory
+files on a cold open. Never use immutable mode here because concurrent writers
+can publish new frames. Reads leave the database and existing WAL contents
+unchanged. The internal `ledger_reader.SQLiteReader` shares typed queries
+between both access modes. Use the context managers for connection setup and
+schema verification.
 
 For writes, open `khufu.adapters.ledger.ledger(directory)` as a context
 manager. It supplies both capabilities through `Ledger`. Pass only
 `LedgerWriter` to `append(store, *records)` for a parent-first batch. Busy
 writers report `ledger busy`, including contention while switching to WAL. A
-busy migration transaction reports `ledger migration v8 busy`. A failed schema
-statement reports `ledger migration v8 transaction failed`. Setup and query
+busy migration transaction reports `ledger migration v9 busy`. A failed schema
+statement reports `ledger migration v9 transaction failed`. Setup and query
 errors expose no SQL, paths, record contents or credentials. Only adapter
 operations translate SQLite failures. A caller exception inside a transaction
 rolls back its writes and propagates unchanged.
+
+### Creation requests and readiness
+
+Schema version 9 adds `creation_requests` and `readiness` after the version 8
+plan-body table. Migration preserves prior rows and does not invent creation
+evidence for legacy jobs. Creation requests use strict tables and foreign keys
+to bind a job to its environment and plan. They store a scoped key digest, the
+bounded name and canonical request bytes. SQLite byte-length constraints
+enforce name, request and identity limits on write. The adapter filters name,
+request and identity lengths before projection. Its
+`creation_records.restore_creation` checks the stored request against the
+canonical encoding of `environment.candidate`. The latter reconstructs the
+pinned topology from a typed name without asserting that the host is ready.
+
+Use `ControlStore` for ordinary worker control. Only the creation reader
+capability exposes typed creation records. `RetentionStore` combines these
+capabilities so pruning can check creation evidence before discarding detail
+under the same writer. `CreationStore` adds creation writes and rival queries.
+Do not infer that a job is safe to prune merely because its request is gone.
+
+Use `CreationFacts` only within the writer that will act on the evidence. The
+projection reports readiness and inventory for the environment separately from
+readiness, request and original creation scope for the job. The creation
+service checks both environment facts before streaming rival jobs. It closes
+the stream even on the first unresolved rival. Retention checks readiness when
+its row exists or when a successful job has either creation witness. A missing
+child must never erase the independent evidence.
+
+The readiness table records the originating job, environment, identity and
+resource digest. A table row alone does not establish that the current target
+is owned or ready. The application must verify live target identity and the
+claimed job before authorizing work. The supervision ports carry a typed
+`bootstrap.Identity`. The domain derives its resource fingerprint with
+`identity_codec.resource`. The adapter verifies the digest against the stored
+body and decodes canonical bytes before returning an identity. The application
+then checks the registered request and any unpruned success history.
+
+After doctor admission, `creation_job.submit` shares manager checks and the
+single collision reread with regular submissions. Replay validates the stored
+creation mapping. Only same-environment `jobs resume` aliases may accompany it.
+`creation_job.reconstruct` requires a running claim. Recheck it under the
+intent writer and reject cancellation, pruning, retained inventory, existing
+readiness or another unresolved creation before any effect. An orphaned
+inventory is a reason to stop, never permission to recreate the target.
+Production dispatch remains disabled.
+
+Construct `creation_job.CreationWorker(store, locks, sink)` once for the
+controlled execution or observation. The optional diagnostic sink receives one
+serialized `creation` event after the writer and environment lock have unwound.
+Its only fields are the phase and outcome. No request values, observations,
+identifiers or exception text enter the handler. A failed handler or a full
+queue cannot change the application result.
+
+The `claim`, `intent`, `child` and `reply` phases identify progress towards a
+command reply. Even a zero exit leaves an `indeterminate` outcome. The
+`pending`, `observe` and `readiness` phases cover completion of an existing
+intent. Only the committed readiness path reports `succeeded`. Other outcomes
+classify transition, target, ledger, unexpected or interrupted failures. A
+process crash can prevent delivery. Recover from the ledger.
+
+Use `CreationWorker.complete` only for an open intent. Its evidence port
+requires a verified prior origin and two authenticated inspections. The journal
+adapter checks the complete anchored window against the supervised unit,
+invocation, rootless user, executable and full container ID before returning
+the observations. The caller must independently verify prior absence, retain
+the original anchor and supply a trusted inspection source. Production wiring
+and live-host proof remain outstanding. Never call this path after recording an
+ambiguous command reply.
+
+Use `readiness.read` with the retention store for internal inspection. This
+operation takes a short writer reservation to check all links in one snapshot
+without changing the ledger. It neither claims a worker nor authenticates a
+live target. Before pruning it requires matching history, events and evidence.
+An explicit tombstone preserves the request, inventory and canonical identity
+after terminal details have been removed.
+
+Reuse the ledger connection and writer transaction for submission and
+completion services. Keep canonical construction in the domain and schema
+enforcement in the adapter. Do not add a second database, transaction owner or
+public request codec for this feature.
 
 ### Immutable plan bodies
 
@@ -1082,7 +1162,7 @@ reviewed = resolve(reader, job.plan)
 
 Refuse missing or mismatched objects. Resolving a record does not authorize
 cluster mutation. If schema creation fails with
-`ledger migration v8 transaction failed`, preserve the database and sidecars.
+`ledger migration v9 transaction failed`, preserve the database and sidecars.
 The diagnostic identifies the failed migration without exposing row contents.
 
 Both `Digest(identity)` and `Digest.of(identity)` hash their inputs, including

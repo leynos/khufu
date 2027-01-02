@@ -198,3 +198,14 @@ def _resolve(config: cabc.Mapping[str, object]) -> str:
             return _canonical(effective)
     msg = "Invalid kind configuration"
     raise ValueError(msg)
+
+
+def candidate(environment_id: str) -> Creation:
+    """Resolve the only supported topology without asserting host readiness.
+
+    Returns
+    -------
+    Creation
+        For example, candidate("preview") binds the packaged pins to preview.
+    """
+    return Creation(environment_id, _DIGEST, _pins()["node"], _BASELINE)

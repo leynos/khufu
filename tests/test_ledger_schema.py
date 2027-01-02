@@ -47,6 +47,26 @@ FOREIGN_KEYS = {
 }
 
 
+def _check_image_receipts(db: sqlite3.Connection) -> None:
+    """Check the complete image-receipt column set and its declared types."""
+    expected_images = {
+        "job": "BLOB",
+        "step": "BLOB",
+        "attempt": "BLOB",
+        "fingerprint": "TEXT",
+        "nonce": "TEXT",
+        "name": "TEXT",
+        "platform": "TEXT",
+        "recipe": "TEXT",
+        "arguments": "BLOB",
+        "phase": "TEXT",
+        "identity": "TEXT",
+        "exit_code": "INTEGER",
+    }
+    columns = db.execute("PRAGMA table_xinfo(image_receipts)")
+    assert dict(row[1:3] for row in columns) == expected_images, "Image schema drift"
+
+
 def test_schema(tmp_path: Path) -> None:
     """Reject extra storage fields even when their names sound harmless."""
     with (
@@ -61,6 +81,8 @@ def test_schema(tmp_path: Path) -> None:
             db.execute("SELECT name,sql FROM sqlite_schema WHERE type='table'")
         )
         _check_history(db, tables.pop("job_history"))
+        for name in ("creation_requests", "readiness", "image_receipts"):
+            assert tables.pop(name).endswith(" STRICT"), f"Untyped data in {name}"
         assert tables.pop("plan_bodies").endswith(" STRICT"), "Untyped plan data"
         assert tables.pop("execution_modes").endswith(" STRICT"), "Mode type drift"
         expected_modes = [
@@ -70,25 +92,7 @@ def test_schema(tmp_path: Path) -> None:
         assert [
             row[1:] for row in db.execute("PRAGMA table_xinfo(execution_modes)")
         ] == expected_modes, "Mode declarations changed"
-        assert tables.pop("image_receipts").endswith(" STRICT"), "Untyped image data"
-        expected_images = {
-            "job": "BLOB",
-            "step": "BLOB",
-            "attempt": "BLOB",
-            "fingerprint": "TEXT",
-            "nonce": "TEXT",
-            "name": "TEXT",
-            "platform": "TEXT",
-            "recipe": "TEXT",
-            "arguments": "BLOB",
-            "phase": "TEXT",
-            "identity": "TEXT",
-            "exit_code": "INTEGER",
-        }
-        columns = db.execute("PRAGMA table_xinfo(image_receipts)")
-        assert dict(row[1:3] for row in columns) == expected_images, (
-            "Image schema drift"
-        )
+        _check_image_receipts(db)
         assert tables.pop("worker_events").endswith(" STRICT"), "Wrong event schema"
         assert tables.pop("controls").endswith(" STRICT"), "Wrong control schema"
         assert tables.pop("workers").endswith(" STRICT"), "Worker type drift"

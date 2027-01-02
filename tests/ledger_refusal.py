@@ -30,9 +30,13 @@ def remove_worker_extensions(db: sqlite3.Connection) -> None:
     )
 
 
-def remove_mode_extensions(db: sqlite3.Connection, *, keep_modes: bool = False) -> None:
-    """Return disposable fixtures to the indexed image-receipt layout."""
-    statements = "DROP TABLE plan_bodies;"
+def remove_mode_extensions(
+    db: sqlite3.Connection, *, keep_modes: bool = False, keep_plans: bool = False
+) -> None:
+    """Remove schema layers in child-first order from a disposable fixture."""
+    statements = "DROP TABLE readiness; DROP TABLE creation_requests;"
+    if not keep_plans:
+        statements += "DROP TABLE plan_bodies;"
     if not keep_modes:
         statements += "DROP TABLE execution_modes;"
     db.executescript(statements)

@@ -21,7 +21,6 @@ from khufu.adapters.mutation_lock import EnvironmentLocks
 from khufu.application import creation_job as creation
 from khufu.application import lifecycle, submission, supervision
 from khufu.application.jobs import record_change, recover
-from khufu.application.ledger import append
 from khufu.domain import jobs
 from khufu.domain import ledger as m
 from khufu.domain.submission import Manager, Receipt
@@ -29,7 +28,7 @@ from khufu.domain.supervision import Attempt, Observation, Stop, Worker
 from tests.test_environment_create import _request
 
 if typ.TYPE_CHECKING:
-    from khufu.ports.supervision import ControlStore
+    from khufu.ports.supervision import CreationStore
 
 _INVOCATION = "b" * 32
 _ACTIVE = Observation("loaded", "active", "success", _INVOCATION)
@@ -69,7 +68,9 @@ def _lose(*_args: object) -> typ.Never:
     os._exit(_LOST)
 
 
-def _claim(store: ControlStore, boundary: str) -> Worker:
+def _claim(
+    store: CreationStore, boundary: str, key: m.Digest = _KEY, name: str = "preview"
+) -> Worker:
     """Stop at a reservation boundary or claim the worker.
 
     Returns
@@ -77,25 +78,34 @@ def _claim(store: ControlStore, boundary: str) -> Worker:
     Worker
         Owner of the running job.
     """
-    request = creation.request(_request(), _KEY)
+    candidate = dc.replace(_request(), environment_id=name)
+    request = creation.request(candidate, key)
     manager = Manager(request.plan.environment, 1000)
-    append(store, m.Environment(manager.environment), request.plan)
     if boundary == "before-submit":
         _lose()
-    receipt = submission.submit(store, request, manager, manager)
+    receipt = creation.submit(
+        store, creation.Candidate(candidate, key), manager, manager
+    )
     assert isinstance(receipt, Receipt), "Missing reservation"
     assert receipt.created, "Replayed reservation"
     if boundary == "queued":
         _lose()
-    owner = Worker(Attempt(receipt.job.job), _INVOCATION)
+    invocation = (
+        _INVOCATION
+        if key == _KEY and name == "preview"
+        else receipt.job.job.value.hex()[:32]
+    )
+    owner = Worker(Attempt(receipt.job.job), invocation)
     with store.transaction():
         store.save_worker(owner)
-    assert supervision.claim(store, owner.attempt, _INVOCATION, _ACTIVE), "Claim"
+    assert supervision.claim(
+        store, owner.attempt, invocation, dc.replace(_ACTIVE, invocation=invocation)
+    ), "Claim"
     return owner
 
 
 def _interrupt_commit(
-    store: ControlStore, job: m.Digest, run: jobs.Run, change: jobs.Change
+    store: CreationStore, job: m.Digest, run: jobs.Run, change: jobs.Change
 ) -> jobs.Run:
     """Lose the worker after writing an observation inside the transaction.
 
@@ -140,10 +150,10 @@ def _worker(path: Path, boundary: str) -> None:
             with mock.patch.object(
                 creation.job_history, "record_change", _interrupt_commit
             ):
-                asyncio.run(
-                    creation.execute(store, EnvironmentLocks(path), work, child)
-                )
-        asyncio.run(creation.execute(store, EnvironmentLocks(path), work, child))
+                service = creation.CreationWorker(store, EnvironmentLocks(path))
+                asyncio.run(service.execute(work, child))
+        service = creation.CreationWorker(store, EnvironmentLocks(path))
+        asyncio.run(service.execute(work, child))
         _lose()
 
 
@@ -266,18 +276,16 @@ def test_worker_guard(tmp_path: Path, fault: str) -> None:
             with store.transaction():
                 store.request_cancel(job)
         child = mock.AsyncMock(return_value=True)
+        service = creation.CreationWorker(store, EnvironmentLocks(tmp_path))
         with pytest.raises(jobs.TransitionError):
-            asyncio.run(
-                creation.execute(store, EnvironmentLocks(tmp_path), work, child)
-            )
+            asyncio.run(service.execute(work, child))
         run = recover(store, job)
         if fault == "status":
             child.assert_awaited_once()
             assert run.attempts[0].outcome is None, "Accepted a Boolean exit"
+            service = creation.CreationWorker(store, EnvironmentLocks(tmp_path))
             with pytest.raises(jobs.TransitionError):
-                asyncio.run(
-                    creation.execute(store, EnvironmentLocks(tmp_path), work, child)
-                )
+                asyncio.run(service.execute(work, child))
             child.assert_awaited_once()
         else:
             child.assert_not_awaited()
@@ -306,10 +314,9 @@ def test_cancel_after_dispatch(tmp_path: Path) -> None:
                 observer.request_cancel(job)
             return 0
 
+        service = creation.CreationWorker(store, EnvironmentLocks(tmp_path))
         with pytest.raises(jobs.TransitionError):
-            asyncio.run(
-                creation.execute(store, EnvironmentLocks(tmp_path), work, cancel)
-            )
+            asyncio.run(service.execute(work, cancel))
         (attempt,) = recover(store, job).attempts
         assert attempt.outcome is None, "Recorded a cancelled reply"
         assert store.cancelling(job), "Lost independent cancellation"

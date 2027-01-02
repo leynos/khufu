@@ -113,8 +113,8 @@ def _running_job(store: ControlStore, identity: Digest) -> Job:
     return job
 
 
-def _verified(store: ControlStore, owner: Worker) -> Job:
-    """Check the durable attempt, for example _verified(store, worker).
+def require_claim(store: ControlStore, owner: Worker) -> Job:
+    """Check a durable attempt within the reserved writer transaction.
 
     Returns
     -------
@@ -127,12 +127,25 @@ def _verified(store: ControlStore, owner: Worker) -> Job:
         If a stale or unverified caller tries to run an effect.
     """
     identity = owner.attempt.job
+    if any((owner.stop, owner.denied)):
+        raise TransitionError
+    if not owner.invocation or store.worker(identity) != owner:
+        raise TransitionError
+    if store.control(identity) is not None:
+        raise TransitionError
+    return _running_job(store, identity)
+
+
+def _verified(store: ControlStore, owner: Worker) -> Job:
+    """Reserve a snapshot around claim verification.
+
+    Returns
+    -------
+    Job
+        The authorized job before or after taking the mutation lock.
+    """
     with store.transaction():
-        if not owner.invocation or store.worker(identity) != owner:
-            raise TransitionError
-        if store.cancelling(identity):
-            raise TransitionError
-        return _running_job(store, identity)
+        return require_claim(store, owner)
 
 
 @contextlib.contextmanager
@@ -155,8 +168,6 @@ def mutation(
     TransitionError
         If the job changed while waiting for the lock.
     """
-    if owner.stop or owner.denied:
-        raise TransitionError
     job = _verified(store, owner)
     with locks.hold(job.environment, timeout):
         if _verified(store, owner) != job:
