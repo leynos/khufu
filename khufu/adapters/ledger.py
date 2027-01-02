@@ -9,158 +9,25 @@ import contextlib
 import sqlite3
 import typing as typ
 
+from khufu.adapters import job_history
 from khufu.adapters.ledger_location import prepare
+from khufu.adapters.ledger_reader import SQLiteReader
 from khufu.adapters.ledger_schema import (
     ARTEFACT_INDEX,
+    CURRENT_VERSION,
     TABLES,
     bind_digest,
-    decode_event,
-    restore_digest,
     verify,
 )
 from khufu.domain import ledger as model
-from khufu.ports.ledger import LedgerWriter
+from khufu.ports.ledger import Ledger
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
     from pathlib import Path
 
+    from khufu.domain.jobs import Change
     from khufu.domain.ledger import Digest
-
-
-class _Reader:
-    """Typed queries shared by observers and transactional writers."""
-
-    def __init__(self, db: sqlite3.Connection) -> None:
-        """Retain the connection for this context only."""
-        self._db = db
-
-    def _query(self, sql: str, values: tuple[bytes, ...]) -> list[tuple]:
-        """Translate failures while SQLite is reading the result.
-
-        Returns
-        -------
-        list[tuple]
-            Rows materialized before leaving the storage boundary.
-
-        Raises
-        ------
-        LedgerError
-            If the query or row retrieval fails.
-        """
-        try:
-            return self._db.execute(sql, values).fetchall()
-        except sqlite3.Error:
-            message = "ledger query failed"
-            raise model.LedgerError(message) from None
-
-    def lookup[T: model.Record](self, kind: type[T], *identity: Digest) -> T | None:
-        """Find a row, for example store.lookup(Environment, digest).
-
-        Returns
-        -------
-        T | None
-            A typed record if present.
-
-        Invalid references or unavailable storage propagate LedgerError.
-        """
-        table = TABLES[kind]
-        clause = " AND ".join(f"{col}=?" for col in table.key.split(","))
-        rows = self._query(
-            " ".join(("SELECT * FROM", table.name, "WHERE", clause)),
-            tuple(map(bind_digest, identity)),
-        )
-        if not rows:
-            return None
-        (row,) = rows
-        if kind is model.Event:
-            return typ.cast("T", decode_event(row[1:]))
-        return kind(*(restore_digest(part) for part in row))
-
-    def _references[T: (model.Plan, model.Inventory, model.Step, model.Artefact)](
-        self, kind: type[T], parent: Digest
-    ) -> tuple[T, ...]:
-        """Read a two-digest relation using its closed table declaration.
-
-        Returns
-        -------
-        tuple[T, ...]
-            Records matching the parent in stable child order.
-        """
-        table = TABLES[kind]
-        child, owner = table.columns.split(",")
-        sql = " ".join((
-            "SELECT",
-            child,
-            "FROM",
-            table.name,
-            "WHERE",
-            owner,
-            "=? ORDER BY 1",
-        ))
-        rows = self._query(sql, (bind_digest(parent),))
-        return tuple(kind(restore_digest(row[0]), parent) for row in rows)
-
-    def owned[T: (model.Plan, model.Inventory)](
-        self, kind: type[T], environment: Digest
-    ) -> tuple[T, ...]:
-        """Enumerate scoped references, for example store.owned(Plan, owner).
-
-        Returns
-        -------
-        tuple[T, ...]
-            Plans or resources in digest order.
-
-        Raises
-        ------
-        LedgerError
-            On invalid relations, malformed references or unavailable storage.
-        """
-        if kind not in {model.Plan, model.Inventory}:
-            message = "invalid environment relation"
-            raise model.LedgerError(message)
-        return self._references(kind, environment)
-
-    def steps(self, job: Digest) -> tuple[model.Step, ...]:
-        """Enumerate steps, for example store.steps(job_id).
-
-        Returns
-        -------
-        tuple[model.Step, ...]
-            All steps for this job in digest order.
-
-        Invalid references or unavailable storage propagate LedgerError.
-        """
-        return self._references(model.Step, job)
-
-    def artefacts(self, event: Digest) -> tuple[model.Artefact, ...]:
-        """Enumerate artefacts, for example store.artefacts(event_id).
-
-        Returns
-        -------
-        tuple[model.Artefact, ...]
-            All artefacts for this event in digest order.
-
-        Invalid references or unavailable storage propagate LedgerError.
-        """
-        return self._references(model.Artefact, event)
-
-    def events(self, job: Digest) -> tuple[model.Event, ...]:
-        """Read a job history, for example store.events(job.job).
-
-        Returns
-        -------
-        tuple[model.Event,...]
-            Intent and outcome records in commit order.
-
-        Invalid references or unavailable storage propagate LedgerError.
-        """
-        rows = self._query(
-            "SELECT event,events.step,kind FROM events "
-            "JOIN steps USING(step) WHERE job=? ORDER BY sequence",
-            (bind_digest(job),),
-        )
-        return tuple(decode_event(row) for row in rows)
 
 
 def _busy(error: Exception) -> bool:
@@ -192,14 +59,19 @@ def _writing(*, migration: bool = False) -> cabc.Generator[None]:
     try:
         yield
     except sqlite3.Error as error:
-        operation = "ledger migration v1" if migration else "ledger"
+        operation = f"ledger migration v{CURRENT_VERSION}" if migration else "ledger"
         reason = "busy" if _busy(error) else "transaction failed"
         message = f"{operation} {reason}"
         raise model.LedgerError(message) from None
 
 
-class _Store(_Reader, LedgerWriter):
+class _Store(SQLiteReader, Ledger):
     """Provide write capability only on a writer connection."""
+
+    @_writing()
+    def record(self, job: Digest, change: Change, event: Digest | None) -> None:
+        """Append a change that the stored job history permits."""
+        job_history.record(self._db, job, change, event)
 
     @contextlib.contextmanager
     def transaction(self, *, migration: bool = False) -> cabc.Generator[None]:
@@ -252,26 +124,37 @@ class _Store(_Reader, LedgerWriter):
 
 
 def _configure(db: sqlite3.Connection, store: _Store) -> None:
-    """Verify policy and migrate only an empty ledger.
+    """Verify policy and migrate supported ledgers atomically.
 
     Raises
     ------
     LedgerError
         When a required SQLite guarantee is unavailable.
     """
-    version = verify(db)
+    extension = (job_history.HISTORY, job_history.INDEX)
+    version = verify(db, extension)
     if db.execute("PRAGMA journal_mode=WAL").fetchone() != ("wal",):
         message = "unsupported ledger settings"
         raise model.LedgerError(message)
     db.execute("PRAGMA synchronous=FULL")
-    if version:
+    if version == CURRENT_VERSION:
         return
     with store.transaction(migration=True), _writing(migration=True):
-        if not verify(db):
-            for table in TABLES.values():
-                db.execute(table.ddl())
-            db.execute(ARTEFACT_INDEX)
-            db.execute("PRAGMA user_version=1")
+        _migrate(db, extension)
+
+
+def _migrate(db: sqlite3.Connection, extension: tuple[str, ...]) -> None:
+    """Recheck version under the writer lock before additive migration."""
+    current = verify(db, extension)
+    if current == CURRENT_VERSION:
+        return
+    if not current:
+        for table in TABLES.values():
+            db.execute(table.ddl())
+        db.execute(ARTEFACT_INDEX)
+    for statement in extension:
+        db.execute(statement)
+    db.execute("PRAGMA user_version=2")
 
 
 @contextlib.contextmanager
@@ -341,12 +224,12 @@ def ledger(directory: Path) -> cabc.Generator[_Store]:
 
 
 @contextlib.contextmanager
-def read_ledger(directory: Path) -> cabc.Generator[_Reader]:
+def read_ledger(directory: Path) -> cabc.Generator[SQLiteReader]:
     """Read committed state, for example with read_ledger(state) as reader.
 
     Yields
     ------
-    _Reader
+    SQLiteReader
         Queries on a read-only connection with no migration capability.
 
     Raises
@@ -356,9 +239,9 @@ def read_ledger(directory: Path) -> cabc.Generator[_Reader]:
     """
     with _connection(directory, create=False) as db:
         with _opening():
-            version = verify(db)
+            version = verify(db, (job_history.HISTORY, job_history.INDEX))
             mode = db.execute("PRAGMA journal_mode").fetchone()
-        if not version or mode != ("wal",):
+        if version != CURRENT_VERSION or mode != ("wal",):
             message = "unsupported ledger settings"
             raise model.LedgerError(message)
-        yield _Reader(db)
+        yield SQLiteReader(db)

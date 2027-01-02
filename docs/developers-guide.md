@@ -600,21 +600,35 @@ At the composition boundary, call
 `khufu.adapters.ledger.read_ledger(directory)` for observers. It supplies
 `LedgerReader` queries over a SQLite `mode=ro` connection, rejects missing
 storage and never runs a migration. Both access modes enable and verify foreign
-keys on every connection. A reader refuses an initialized database using a
+keys on every connection. A reader requires the complete version 2 schema,
+including the job history table and index. Use a writer to upgrade version 1
+before observing jobs. A reader refuses an initialized database using a
 rollback journal. SQLite may initialize auxiliary WAL and shared-memory files
 on a cold open. Never use immutable mode here because concurrent writers can
 publish new frames. Reads leave the database and existing WAL contents
-unchanged.
+unchanged. The internal `ledger_reader.SQLiteReader` shares typed queries
+between both access modes. Use the context managers for connection setup and
+schema verification.
 
 For writes, open `khufu.adapters.ledger.ledger(directory)` as a context
 manager. It supplies both capabilities through `Ledger`. Pass only
 `LedgerWriter` to `append(store, *records)` for a parent-first batch. Busy
 writers report `ledger busy`, including contention while switching to WAL. A
-busy migration transaction reports `ledger migration v1 busy`. A failed schema
-statement reports `ledger migration v1 transaction failed`. Setup and query
+busy migration transaction reports `ledger migration v2 busy`. A failed schema
+statement reports `ledger migration v2 transaction failed`. Setup and query
 errors expose no SQL, paths, record contents or credentials. Only adapter
 operations translate SQLite failures. A caller exception inside a transaction
 rolls back its writes and propagates unchanged.
+
+Both open paths read the schema version and declarations in one snapshot.
+Verification borrows an existing transaction, including the migration writer's
+immediate reservation. Otherwise it starts a deferred transaction and releases
+it on success or failure before any change to journal mode. In rollback journal
+mode this shared lock can delay a competing commit or journal change until the
+competing opener reports `ledger busy`. Retry from a fresh open. Under WAL, a
+reader that observed version 1 still reports `unsupported ledger settings` even
+if another opener upgraded the ledger during verification. The writer rechecks
+the schema under its reservation.
 
 The adapter uses `ledger_mount.is_local` for both database and object paths. It
 classifies the opened mount independently of ancestor and file checks.
@@ -694,7 +708,7 @@ reviewed = resolve(reader, plan)
 
 Refuse missing or mismatched objects. Resolving a record does not authorize
 cluster mutation. If schema creation fails with
-`ledger migration v1 transaction failed`, preserve the database and sidecars.
+`ledger migration v2 transaction failed`, preserve the database and sidecars.
 The diagnostic identifies the failed migration without exposing row contents.
 
 Both `Digest(identity)` and `Digest.of(identity)` hash their inputs, including
@@ -714,6 +728,129 @@ during use. Path checks cannot protect against concurrent replacement by
 another process with the same permissions. Do not repair a failed migration by
 deleting the database. Preserve all SQLite sidecars and restore from a verified
 backup if needed.
+
+## Recording job and step progress
+
+Ledger version 2 adds an ordered job history and an index for reading one job.
+The migration keeps every version 1 table and row. Back up the database before
+upgrading. An older reader refuses the new schema. If an old job has effect
+records without attempt metadata, preserve them for manual review. The job
+service refuses to infer intent policy or completion from those rows.
+
+Use `khufu.application.jobs.advance` for one transition and `recover` to read
+the state by job identity. A job starts queued. The service reserves the writer
+before replaying prior transitions. For an intent or an observation, it writes
+the existing ledger event and classified history row in the same transaction.
+The service and storage adapter share `khufu.domain.jobs.effect_event`. The
+fingerprint hashes the job, step and attempt digests in that order, followed by
+one byte for the event kind. The adapter verifies step ownership, recomputes
+the fingerprint and requires the stored event to have the expected step and
+kind. It rejects a mismatch before classifying the event. The history is the
+sole source of current state. Only after a successful commit may an executor
+start its effect. For example, with a registered step in a running job, the
+following records an observation.
+
+```python
+from khufu.application.jobs import advance
+from khufu.domain.jobs import Observation, Result
+
+advance(store, job, intent)
+# The executor runs the effect here and obtains a verified evidence reference.
+advance(store, job, Observation(intent.step, intent.attempt, Result.SUCCESS, evidence))
+```
+
+An intent names the effect, immutable input and observer references and the
+retry and recovery policies. Keep evidence and input objects redacted.
+`Retry.SAFE` permits an explicit retry after a confirmed failure. Reuse the
+step and declarations but allocate a fresh attempt identity. `Retry.NEVER`
+forbids replay. If an interruption left no outcome, first record interruption
+and enter reconciliation. A verified absent effect releases a fresh attempt
+only with both `Retry.SAFE` and `Recovery.OBSERVE`. A confirmed result is
+recorded against the original attempt. Ambiguity or unsafe replay ends the job
+as indeterminate. An observer reading an intent alone cannot distinguish a live
+worker from a lost worker or tell whether an external effect ran.
+
+### Transition and history boundaries
+
+`khufu.domain.job_transitions.transition(run, change)` is the pure transition
+relation. It has no adapter dependencies. An illegal change raises
+`TransitionError` with reason `illegal_transition` and appends nothing.
+`khufu.application.jobs.advance` calls it inside the reserved writer
+transaction, before it inserts the event. The internal
+`khufu.adapters.job_history` module reads and writes version 2 history through
+the ledger adapter. Workers and observers reuse `recover`, which applies the
+same relation to the committed changes.
+
+The writer port enforces the relation too. `Ledger.record` checks the step and
+event, replays the stored history in the same transaction, and raises
+`TransitionError` before inserting an illegal change. A direct caller therefore
+cannot store history that `recover` would reject. Let the error leave the
+transaction so that the event rolls back with it. Catching it inside can commit
+an event without a history row, which `recover` refuses to interpret. Prefer
+`advance`, which also derives and inserts the event. Each advance replays the
+history twice, so its cost stays linear in the length of that job's history.
+
+### Diagnosing an interrupted job
+
+For a known job digest `job` and private ledger directory `directory`, inspect
+the latest committed state through an independent read-only connection. The
+following example selects only step and attempt identities and phases requiring
+attention. The attempt identity is a digest.
+
+```python
+from khufu.adapters.ledger import read_ledger
+from khufu.application.jobs import recover
+from khufu.domain.jobs import Phase
+
+with read_ledger(directory) as reader:
+    run = recover(reader, job)
+state = run.state.value
+attention = [
+    (item.intent.step.value.hex(), item.intent.attempt.value.hex(), item.phase.value)
+    for item in run.attempts
+    if item.phase in {Phase.NEEDS_RECONCILIATION, Phase.INDETERMINATE}
+]
+```
+
+A step in `needs_reconciliation` requires observation before deciding whether
+to retry. An `indeterminate` job is terminal. Preserve its evidence for manual
+review. A running job with an open intent alone proves neither worker loss nor
+effect completion. On `LedgerError`, treat the state as unavailable. Never
+infer success from an empty list or a failed read.
+
+The example is an internal query. It emits no logs or alerts. Avoid dumping the
+run, inputs, observer references, evidence or exception text. A rejected write
+has no committed transition to observe. Handle the refusal at the calling
+boundary. Replaying a history must never emit a fresh transition for each
+previously committed change.
+
+### Observing committed job changes
+
+Task 2.2.2 provides durable history and read-only recovery. It emits no
+transition logs, metrics or traces. Lifecycle reporting is deferred to the
+callers that own submission (2.2.3) and worker supervision (2.2.4). Use the
+following boundaries when integrating those callers.
+
+- At submission, the transaction that creates the queued job and associates
+  its scoped key establishes the initial state. Report a new job only after
+  that commit. If the reply is lost, a matching retry returns the existing job
+  identity. A conflicting plan leaves history unchanged. Neither case creates a
+  second queued event.
+- At supervision, start the unit only after the job and attempt are durable.
+  After a lost start reply, reconcile the unit name and recorded invocation
+  identity before classifying the worker. A name match alone cannot establish
+  ownership. Use committed changes from `advance` for lifecycle reporting,
+  including interruption, reconciliation and indeterminate outcomes. A unit
+  exit alone cannot establish whether an external effect completed.
+
+A caller reporting a committed change should use the operation, job digest,
+applicable step and attempt digests, previous and new state, and phase. A
+refused transition or ledger error belongs at the caller as a bounded error
+category. A failed migration leaves the state unavailable to that reader. Keep
+identifiers out of metric labels. Use only bounded states or phases for counts.
+Never report raw inputs, evidence, credentials or exception text. A process can
+exit after commit but before reporting. Recover from the ledger even if a
+notification is missing.
 
 ## Constructing infrastructure probes
 

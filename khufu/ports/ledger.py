@@ -10,6 +10,7 @@ import typing as typ
 if typ.TYPE_CHECKING:
     import contextlib
 
+    from khufu.domain.jobs import Change
     from khufu.domain.ledger import (
         Artefact,
         Digest,
@@ -130,6 +131,33 @@ class LedgerReader(typ.Protocol):
         """
         ...
 
+    def history(self, job: Digest) -> tuple[Change, ...]:
+        """Read typed changes in order.
+
+        Returns
+        -------
+        tuple[Change,...]
+            The immutable replay sequence.
+
+        Raises
+        ------
+        LedgerError
+            If the job is unknown or has unclassified legacy evidence.
+        """
+        ...
+
 
 class Ledger(LedgerReader, LedgerWriter, typ.Protocol):
     """Combine capabilities for transactions that read before writing."""
+
+    def record(self, job: Digest, change: Change, event: Digest | None) -> None:
+        """Append a legal change in the same transaction as the step event.
+
+        Notes
+        -----
+        The implementation must replay the stored history and propagate
+        TransitionError instead of storing a change that replay would reject.
+        Let that error leave the transaction. A caller that catches it inside
+        can commit the event alone, and the job then needs manual review.
+        """
+        ...

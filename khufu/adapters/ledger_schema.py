@@ -86,16 +86,36 @@ TABLES: dict[type[model.Record], _Table] = {
 }
 
 
+CURRENT_VERSION = 2
 ARTEFACT_INDEX = "CREATE INDEX artefacts_by_event ON artefacts(event,digest)"
 
 
-def verify(db: sqlite3.Connection) -> int:
+def verify(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
     """Reject alien schema objects, including triggers, before enabling WAL.
 
     Returns
     -------
     int
         Supported schema version.
+
+    For example, migration retains its immediate writer reservation.
+    """
+    if db.in_transaction:
+        return _verify_snapshot(db, extension)
+    db.execute("BEGIN")
+    try:
+        return _verify_snapshot(db, extension)
+    finally:
+        db.rollback()
+
+
+def _verify_snapshot(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
+    """Compare the version and declarations in the same transaction.
+
+    Returns
+    -------
+    int
+        The schema version visible at the first read.
 
     Raises
     ------
@@ -108,9 +128,11 @@ def verify(db: sqlite3.Connection) -> int:
         for row in db.execute("SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL")
     }
     expected = set(map(_Table.ddl, TABLES.values())) if version else set()
+    if version == CURRENT_VERSION:
+        expected.update(extension)
     if version:
         expected.add(ARTEFACT_INDEX)
-    if version not in {0, 1} or actual != expected:
+    if version not in {0, 1, 2} or actual != expected:
         message = "unsupported ledger schema"
         raise model.LedgerError(message)
     return version

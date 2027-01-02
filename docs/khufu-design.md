@@ -862,9 +862,11 @@ Every existing ancestor is still checked for symlinks, a `.git` marker or the
 combination of `HEAD` and `objects` that identifies a bare repository.
 
 The ledger stores environments, plans, jobs, steps, resource inventories,
-idempotency keys, events, and artefact references. It never stores secret
-values or credential-bearing command input. Large bounded logs and reports live
-in protected files, not unbounded rows.
+idempotency keys, events, artefact references and ordered job history. Schema
+version 2 preserves every version 1 table and row, adding the history table and
+an index on job identity and sequence for ordered reads. The ledger never
+stores secret values or credential-bearing command input. Large bounded logs
+and reports live in protected files.
 
 The [local ledger adapter](developers-guide.md#local-ledger-storage) checks the
 schema before enabling WAL. Each write reserves the writer at transaction start
@@ -874,7 +876,7 @@ manage auxiliary files to coordinate live readers. Both connection modes verify
 foreign-key enforcement. The adapter owns the codec for restoring stored
 digests. Domain constructors always hash new identities. The `LedgerWriter`
 port exposes transaction and insert operations. Services that must query and
-write atomically retain the combined `Ledger` port. Schema version 1 accepts
+write atomically retain the combined `Ledger` port. Schema version 2 accepts
 only typed digests for identities and relationships. A sequence number orders
 immutable intent and outcome events. A reader can enumerate per-environment
 plan and inventory references. A separate `ObjectReader` port supplies private
@@ -961,6 +963,31 @@ and Helm rather than assuming an operation failed because the client lost its
 response. An application migration or fixture without safe replay semantics may
 end `indeterminate` and require deliberate recovery. Khufu makes no
 exactly-once claim.
+
+The [job service](developers-guide.md#recording-job-and-step-progress)
+reconstructs the current state from an ordered sequence of typed changes. Each
+accepted step observation matches the step and attempt of a preceding intent. A
+rejected transition leaves the history unchanged. SQLite commits the change and
+its effect reference together. By induction on that sequence, a recovered state
+can neither contain an outcome without an intent nor remove a prior attempt
+during retry. The proof assumes a valid ledger written through the ledger port.
+It says nothing about whether an external system accepted a request whose
+outcome is missing.
+
+The pure relation `khufu.domain.job_transitions.transition` applies both during
+replay and inside the writer transaction in `khufu.application.jobs.advance`.
+The internal `khufu.adapters.job_history` adapter applies it again before each
+insert, then persists and reads the ordered changes. A reader derives the job
+state and each attempt phase from these records. In particular,
+`needs_reconciliation` is a step phase. A refused change never becomes part of
+the committed history. The
+[diagnostic query](developers-guide.md#diagnosing-an-interrupted-job)
+identifies unresolved attempts without emitting their inputs or evidence.
+
+Reopening the ledger is a read. A running job with an unresolved intent stays
+running until worker loss is established and interruption is recorded. A new
+reader then observes the need for reconciliation. The worker must classify the
+effect before considering replay.
 
 ### 11.5. Cancellation
 

@@ -62,13 +62,14 @@ def test_schema(tmp_path: Path) -> None:
         ledger(tmp_path),
         contextlib.closing(sqlite3.connect(tmp_path / "ledger.db")) as db,
     ):
-        assert db.execute("pragma user_version").fetchone() == (1,), (
+        assert db.execute("pragma user_version").fetchone() == (2,), (
             "Incorrect schema version"
         )
         assert db.execute("pragma journal_mode").fetchone() == ("wal",), "WAL disabled"
         tables = dict(
             db.execute("SELECT name,sql FROM sqlite_schema WHERE type='table'")
         )
+        _check_history(db, tables.pop("job_history"))
         assert tables.keys() == COLUMNS.keys(), "Table allowlist violated"
         for name, fields in COLUMNS.items():
             rows = db.execute("SELECT * FROM pragma_table_xinfo(?)", (name,))
@@ -80,6 +81,38 @@ def test_schema(tmp_path: Path) -> None:
                 (name,),
             )
             assert set(keys) == FOREIGN_KEYS[name], "Foreign key drift"
+
+
+def _check_history(db: sqlite3.Connection, ddl: str) -> None:
+    """Check optional version 2 fields and digest bounds including foreign keys."""
+    rows = db.execute("SELECT * FROM pragma_table_xinfo('job_history')")
+    actual = [row[1:] for row in rows]
+    expected = [
+        ("sequence", "INTEGER", 0, None, 1, 0),
+        ("job", "BLOB", 1, None, 0, 0),
+        ("action", "TEXT", 1, None, 0, 0),
+        ("step", "BLOB", 0, None, 0, 0),
+        ("attempt", "BLOB", 0, None, 0, 0),
+        ("event", "BLOB", 0, None, 0, 0),
+        ("effect", "INTEGER", 0, None, 0, 0),
+        ("inputs", "BLOB", 0, None, 0, 0),
+        ("observer", "BLOB", 0, None, 0, 0),
+        ("retry", "INTEGER", 0, None, 0, 0),
+        ("recovery", "INTEGER", 0, None, 0, 0),
+        ("result", "INTEGER", 0, None, 0, 0),
+        ("evidence", "BLOB", 0, None, 0, 0),
+    ]
+    assert actual == expected, "History declaration drift"
+    assert ddl.endswith(" STRICT"), "History type enforcement disabled"
+    for field in ("attempt", "inputs", "observer", "evidence"):
+        assert f"CHECK(length({field})=32)" in ddl, "Unbounded history digest"
+    refs = db.execute("SELECT * FROM pragma_foreign_key_list('job_history')")
+    targets = {row[3]: (row[2], row[4]) for row in refs}
+    assert targets == {
+        "job": ("jobs", None),
+        "step": ("steps", None),
+        "event": ("events", "event"),
+    }, "History lost its typed references"
 
 
 def _declarations(
@@ -103,7 +136,7 @@ def _declarations(
     return expected
 
 
-@pytest.mark.parametrize("version", [0, 1, 2, -1])
+@pytest.mark.parametrize("version", [0, 1, 2, 3, -1])
 def test_foreign_database(tmp_path: Path, version: int) -> None:
     """Refuse foreign databases without changing journal mode."""
     path = tmp_path / "ledger.db"
@@ -135,7 +168,7 @@ def test_partial_migration(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     statements = iter(["CREATE TABLE partial(x)", "invalid ddl"])
     with monkeypatch.context() as patch:
         patch.setattr(adapter._Table, "ddl", lambda _: next(statements))
-        require_refusal(tmp_path, "^ledger migration v1 transaction failed$")
+        require_refusal(tmp_path, "^ledger migration v2 transaction failed$")
     assert not list(statements), "Second schema statement never attempted"
     with (
         contextlib.closing(sqlite3.connect(path)) as restored,
@@ -186,7 +219,7 @@ def test_concurrent_initializer(
     original = adapter.verify
     owner = model.Environment(model.Digest.of(b"first"))
 
-    def interleave(db: sqlite3.Connection) -> int:
+    def interleave(db: sqlite3.Connection, extension: tuple[str, ...]) -> int:
         """Publish after the original empty read.
 
         Returns
@@ -194,7 +227,7 @@ def test_concurrent_initializer(
         int
             The first opener's stale schema version.
         """
-        version = original(db)
+        version = original(db, extension)
         assert version == 0, "Expected an empty database"
         monkeypatch.setattr(adapter, "verify", original)
         with ledger(tmp_path) as other:
@@ -221,7 +254,7 @@ def test_complete_record_mapping() -> None:
 
 @pytest.mark.parametrize(
     ("mode", "reason"),
-    [("DELETE", r"^ledger busy$"), ("WAL", r"^ledger migration v1 busy$")],
+    [("DELETE", r"^ledger busy$"), ("WAL", r"^ledger migration v2 busy$")],
 )
 def test_busy_migration(tmp_path: Path, mode: str, reason: str) -> None:
     """Hold the writer reservation across another connection's migration."""
@@ -260,7 +293,7 @@ def test_constraint_enforcement(tmp_path: Path) -> None:
 
 
 def test_schema_drift(tmp_path: Path) -> None:
-    """Reject an altered v1 declaration even when the version still matches."""
+    """Reject an altered v2 declaration even when the version still matches."""
     path = tmp_path / "ledger.db"
     with ledger(tmp_path), contextlib.closing(sqlite3.connect(path)) as db:
         db.execute("ALTER TABLE inventories ADD COLUMN extra BLOB")

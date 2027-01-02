@@ -1,4 +1,4 @@
-"""Check indexed recovery of event evidence in the version 1 ledger.
+"""Check indexed recovery of event evidence in the upgraded ledger.
 
 Observe actual SQLite queries from the read-only adapter. Use independent
 database connections to simulate a missing or misordered recovery index.
@@ -103,7 +103,7 @@ def test_index_creation_rollback(
         patch.setattr(
             adapter, "ARTEFACT_INDEX", "CREATE INDEX invalid ON artefacts(absent)"
         )
-        require_refusal(tmp_path, reason=r"^ledger migration v1 transaction failed$")
+        require_refusal(tmp_path, reason=r"^ledger migration v2 transaction failed$")
     with contextlib.closing(sqlite3.connect(tmp_path / "ledger.db")) as db:
         assert db.execute("PRAGMA user_version").fetchone() == (0,), (
             "Published incomplete schema"
