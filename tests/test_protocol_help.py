@@ -40,6 +40,9 @@ def _response(tokens: tuple[str, ...], *, terminal: bool) -> str:
         (("app", "get"), ("app", "get", "Series-A")),
         (("plan", "create"), ("plan", "create", "--app", "GhIllie")),
         (("agent-context",), ("agent-context",)),
+        (("app", "get"), ("--no-input", "app", "get", "Series-A")),
+        (("app", "get"), ("app", "--no-input", "get", "Series-A")),
+        (("plan", "create"), ("--json=false", "plan", "create", "--app", "GhIllie")),
     ],
 )
 def test_canonical_help(
@@ -76,6 +79,10 @@ def test_canonical_help(
         ("PLAN", "create", "--app", "ghillie", "--help"),
         ("AGENT_CONTEXT", "-h"),
         ("agent_context", "-h"),
+        ("--no-input", "app", "Series-A", "--help"),
+        ("--no-input", "app", "get", "Series-A", "extra", "--help"),
+        ("--no-input", "plan", "create", "--suite", "SMOKE", "--help"),
+        ("--no-input", "plan", "create", "--app", "--json", "--help"),
     ],
 )
 def test_invalid_help(tokens: tuple[str, ...]) -> None:
