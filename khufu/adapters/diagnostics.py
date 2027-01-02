@@ -119,18 +119,41 @@ class Diagnostics:
             self._healthy = self._logger.get_dropped() == 0
         return self._healthy
 
-    def _drain(self) -> None:
-        """Detach only after waiting for the worker's flush marker."""
+    def _drain(self) -> bool:
+        """Detach only after waiting for the worker's flush marker.
+
+        Returns
+        -------
+        bool
+            Whether the flush completed and the handler was detached.
+        """
         if self._logger is None:
-            return
+            return False
+        flushed = False
         try:
-            if not self._logger.flush_handlers():
-                self._healthy = False
+            with contextlib.suppress(Exception):
+                flushed = self._logger.flush_handlers()
         finally:
-            self._logger.clear_handlers()
+            detached = _attempt(self._logger.clear_handlers)
+        return flushed and detached
+
+    def _close_stream(self) -> bool:
+        """Close the owned stream after the worker stops using it.
+
+        Returns
+        -------
+        bool
+            Whether the stream closed and no write or flush failed.
+        """
+        if self._stream is None:
+            return False
+        return _attempt(self._stream.handler.close) and not self._stream.failed
 
     def close(self) -> bool:
         """Flush and close once, preserving any observed failure.
+
+        The stream is closed even if an interrupt stops the flush. The interrupt
+        still reaches the caller, and later calls report the failure.
 
         Returns
         -------
@@ -145,10 +168,11 @@ class Diagnostics:
         if self._closed:
             return self._healthy
         self._closed = True
-        if not _attempt(self._drain):
-            self._healthy = False
-        if self._stream is not None:
-            if not _attempt(self._stream.handler.close):
-                self._healthy = False
-            self._healthy = self._healthy and not self._stream.failed
+        # An interrupt leaves the sink unhealthy, so a later close reports it.
+        healthy, self._healthy = self._healthy, False
+        try:
+            drained = self._drain()
+        finally:
+            closed = self._close_stream()
+        self._healthy = healthy and drained and closed
         return self._healthy

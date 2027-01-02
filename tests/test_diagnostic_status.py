@@ -59,6 +59,22 @@ def test_closed_sink_is_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
     assert not diagnostics.available, "Closed sink available"
 
 
+@pytest.mark.parametrize("step", ["flush_handlers", "clear_handlers"])
+def test_interrupted_close(monkeypatch: pytest.MonkeyPatch, step: str) -> None:
+    """An interrupt reaches the caller after the stream is closed."""
+    stream = _use_stream(monkeypatch, {"flush.return_value": True})
+    logger = mock.Mock()
+    logger.configure_mock(**{f"{step}.side_effect": KeyboardInterrupt})
+    monkeypatch.setattr(adapter.femto, "FemtoLogger", lambda _name: logger)
+    diagnostics = adapter.Diagnostics()
+    with pytest.raises(KeyboardInterrupt):
+        diagnostics.close()
+    logger.clear_handlers.assert_called_once()
+    stream.close.assert_called_once()
+    assert not diagnostics.close(), "Interrupted close reported success"
+    stream.close.assert_called_once()
+
+
 @pytest.mark.parametrize(
     ("fields", "credentials"),
     [({"unknown": object()}, ()), ({}, ("message",))],

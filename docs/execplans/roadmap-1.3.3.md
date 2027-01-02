@@ -576,10 +576,7 @@ passed 589 tests, and lint passed 171 package boundary cases. CodeScene found
 no issues against the landed parent. The audit excludes the unpublished local
 package.
 
-At `36e4aa6` the hosted
-[tests](https://github.com/leynos/khufu/actions/runs/53208025243) and
-[workflow validation](https://github.com/leynos/khufu/actions/runs/53208025251)
-also passed.
+At `36e4aa6` the hosted tests[^5] and workflow validation[^6] also passed.
 
 PR #61 then landed as `f4196bb`. Merging it changed no file under `khufu/` or
 `tests/` that belongs to this task; only the developers' guide conflicted, and
@@ -589,9 +586,8 @@ before publication, with the combined suite.
 ### Make diagnostic failures explicit on 2 January 2027
 
 The saved Unit Architecture check failed on two visibility points and one
-documentation point. CodeRabbit
-[quoted its full text](https://github.com/leynos/khufu/pull/63#issuecomment-8296325117)
-and confirmed that a public logger factory is not required.
+documentation point. CodeRabbit quoted its full text[^7] and confirmed that a
+public logger factory is not required.
 
 - `Diagnostics.available` exposes a failed setup immediately after
   construction, and later an observed worker failure or closure. Construction
@@ -611,14 +607,23 @@ later branches ignore the returned status, so none needs a behaviour change.
 Allow 120 further net code and test lines for this amendment.
 
 Revision `ecc757b5`, based on `f4196bb4`, passed all eight local gates with 638
-tests. Hosted [CI][status-ci] and [Act Validation][status-act] passed for the
-same revision, and the local CodeScene comparison reported no issues. The
-change added 120 net lines.
+tests. Hosted CI[^8] and Act Validation[^9] passed for the same revision, and
+the local CodeScene comparison reported no issues. The change added 120 net
+lines.
 
-[status-ci]: https://github.com/leynos/khufu/actions/runs/53233601618
-[status-act]: https://github.com/leynos/khufu/actions/runs/53233601622
+The review of `8cd0edc2`[^10] found that an interrupt during `close` left the
+stream open and let a later `close` report success. `Diagnostics.close` now
+closes the stream before the interrupt reaches the caller, and later calls
+report the failure. `test_interrupted_close` failed for both interrupted steps
+before the change. Allow 50 further net code and test lines for this repair.
 
 [^1]: <https://github.com/leynos/khufu/actions/runs/52143715311>
 [^2]: <https://github.com/leynos/khufu/actions/runs/52143715296>
 [^3]: <https://github.com/leynos/khufu/actions/runs/52508572070>
 [^4]: <https://github.com/leynos/khufu/actions/runs/52508571978>
+[^5]: <https://github.com/leynos/khufu/actions/runs/53208025243>
+[^6]: <https://github.com/leynos/khufu/actions/runs/53208025251>
+[^7]: <https://github.com/leynos/khufu/pull/63#issuecomment-8296325117>
+[^8]: <https://github.com/leynos/khufu/actions/runs/53233601618>
+[^9]: <https://github.com/leynos/khufu/actions/runs/53233601622>
+[^10]: <https://github.com/leynos/khufu/pull/63#pullrequestreview-6588484560>
