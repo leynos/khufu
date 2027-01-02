@@ -7,7 +7,7 @@ Live acceptance and qualification after the parent lands remain open.
 
 Supply the first concrete Podman reads for the inspection callable in
 `creation_window.Evidence`. A successful journal window still needs two fresh,
-independent observations. A name, tag or matching first digest cannot connect
+independent observations. A name, tag, or matching first digest cannot connect
 an environment to the actual node. Both Episodic and Ghillie must use the same
 path.
 
@@ -27,19 +27,19 @@ Compare the returned ID before issuing an image command. Use only the validated
 full config ID for image inspection. Require the exact same config ID and
 membership of the frozen repository pin regardless of order. Never accept a
 digest for another repository. Reject wrong platform, truncated, ambiguous,
-malformed, missing or excessive responses.
+malformed, missing, or excessive responses.
 
-Use fixed Cuprum vectors, worker environment and bounded streams. Project only
+Use fixed Cuprum vectors, worker environment, and bounded streams. Project only
 public fields with fixed templates. No ambient connection, fallback, raw
-inspect logs, credential fields, installation dependency or new port. Use a
+inspect logs, credential fields, installation dependency, or new port. Use a
 private typed observation of those facts only. Keep the Podman reported digest
 distinct from the platform manifest. Do not construct a complete bootstrap
-observation, grant readiness, start a node, dispatch commands to Kubernetes or
-mutate a consumer. Backend, mapped port, CA and both namespace reads remain
+observation, grant readiness, start a node, dispatch commands to Kubernetes, or
+mutate a consumer. Backend, mapped port, CA, and both namespace reads remain
 required before live use.
 
-Allow up to 700 net Python lines, eight non-plan files and 50 guide lines. Use
-pure comparison where reusable. Check existing builders, captures and
+Allow up to 700 net Python lines, eight non-plan files, and 50 guide lines. Use
+pure comparison where reusable. Check existing builders, captures, and
 validators before adding code. Keep modules below 400 lines.
 
 ## Evidence and risk
@@ -64,11 +64,11 @@ the independent measurement tool into Khufu.
 
 ## Milestones and acceptance
 
-- [x] Reconcile the command catalogue, worker policy, inspection contract
+- [x] Reconcile the command catalogue, worker policy, inspection contract,
   and evidence above. Review the exact candidate and freeze the plan.
 - [x] Add failing tests, then implement the typed adapter. Exercise CmdMox
   argv, environment, refusal before follow-up, stderr, exit, timeout,
-  cancellation, bounded capture and malformed output. Test pin order, aliases
+  cancellation, bounded capture, and malformed output. Test pin order, aliases,
   and full identifier boundaries. A repeated inspection must issue fresh reads.
   Verify a replacement between reads cannot be mistaken for the original.
   Remove identity and membership checks separately and require the
@@ -77,7 +77,7 @@ the independent measurement tool into Khufu.
   environment. Repeat the focused cases there and exercise the real local
   adapter with a dedicated disposable stopped container, preserving the
   distinction from a running authorized node. Record candidate, image,
-  assertions and teardown. Document reuse and verify all gates.
+  assertions, and teardown. Document reuse and verify all gates.
 
 ```sh
 uv run --locked pytest -q tests/test_node_inspection*.py
@@ -107,22 +107,22 @@ inspector and live host qualification remain open.
 Take the full ID from the caller's existing `Origin.created_container`. The
 journal window confirms an expected ID. It cannot discover one. The production
 origin acquisition and backend recheck remain prerequisites to composing this
-callable. Do not select by name, list order or tag. Reuse the worker policy and
-fixed executable catalogue with these vectors.
+callable. Do not select by name, list order, or tag. Reuse the worker policy
+and fixed executable catalogue with these vectors.
 
 ```text
 podman --remote=false container inspect --format CONTAINER_FORMAT FULL_ID
 podman --remote=false image inspect --format IMAGE_FORMAT CONFIG_ID
 ```
 
-Project only container ID, image config ID and ImageDigest from the first read.
-Project image ID, Digest, OS, architecture and the JSON repository digest list
-from the second. Bound each stdout to 16 KiB, refuse any stderr, enforce a
-five-second deadline per read and reject extra records. Check the platform
-against the verified packaged platform pin used by `freeze`. Require both
-reported digests to agree separately from repository membership. Test
+Project only container ID, image config ID, and ImageDigest from the first
+read. Project image ID, Digest, OS, architecture, and the JSON repository
+digest list from the second. Bound each stdout to 16 KiB, refuse any stderr,
+enforce a five-second deadline per read, and reject extra records. Check the
+platform against the verified packaged platform pin used by `freeze`. Require
+both reported digests to agree separately from repository membership. Test
 disagreement with equal config IDs. Return a private immutable record
-containing container ID, config ID, reported digest, platform and verified
+containing container ID, config ID, reported digest, platform, and verified
 repository pin. Do not fill `bootstrap.Image.manifest` with the reported
 digest. The raw platform digest requires independent qualification. A second
 observation can expose replacement between reads. Keep the pre-dispatch
@@ -135,7 +135,7 @@ absent. CmdMox initially reused a single command double for both calls. The
 test now clears the environment before interception, supplies ordered responses
 and checks every observed argument vector. On staged Python tree
 `9eba76e39a80d3c8e4046f2c9e80bb0ceb442f56`, both focused pytest commands above
-exited 0 with 44 and 33 cases respectively. Scoped Ruff, ty, Pylint, DF12 and
+exited 0 with 44 and 33 cases respectively. Scoped Ruff, ty, Pylint, DF12, and
 Nose checks passed. The two consumer names exercise the packaged candidate in
 isolation. Their application builds remain unqualified here.
 
@@ -162,7 +162,7 @@ Create a disposable container using the config ID above and retain the full
 returned ID. Never start it. Use the installed adapter twice with that ID, a
 controlled origin and `candidate("preview")`. Check both vectors on each call
 and compare the five returned fields against the exact container, config,
-reported digest, platform and repository pin above.
+reported digest, platform, and repository pin above.
 
 ```sh
 podman --remote=false create --network=none --pull=never --entrypoint=/bin/true "$config"
@@ -207,7 +207,7 @@ Repeat qualification on the landed stack.
 The
 [pinned Podman grammar](https://github.com/containers/podman/blob/v5.8.2/vendor/go.podman.io/image/v5/docker/reference/regexp.go)
 permits mixed-case registry labels and lowercase paths with one dot, one or
-two underscores or one or more dashes between alphanumeric components. The
+two underscores, or one or more dashes between alphanumeric components. The
 [name length limit](https://github.com/containers/podman/blob/v5.8.2/vendor/go.podman.io/image/v5/docker/reference/reference.go)
 is 255 bytes. Match these rules for repository names in the bounded SHA-256
 projection. Keep the existing canonical digest restriction. Require the exact
@@ -216,12 +216,12 @@ broaden the set of accepted image identities.
 
 Allow up to 100 extra net Python lines for the parser and tests. Run the node
 suite before and after repair. Vary registry case and port, domain labels,
-repeated separators, mixed-case paths, name lengths 255 and 256 and the
+repeated separators, mixed-case paths, name lengths 255 and 256, and the
 position of an unrelated alias. A malformed alias must reject even alongside a
 valid pin. A valid alias must not substitute for the expected pin. Keep pattern
 repetition unambiguous. Restore the former parser and require failures for both
-acceptance and rejection. Repeat installed checks, local operator probe and all
-nine gates above. Withhold publication on a changed identity or refusal
+acceptance and rejection. Repeat installed checks, local operator probe, and
+all nine gates above. Withhold publication on a changed identity or refusal
 regression.
 
 The previous grammar failed 16 of 24 alias cases. The new tests place a valid
@@ -237,7 +237,7 @@ wheel SHA-256
 members matched, 68 node and 33 bootstrap and handover tests passed without
 skips. The operator procedure above inspected
 `65dedaa9795d636637d2766e7ee9f8a02cd7a3f3284499de9bed27bfbfa092e3` twice,
-matched all five fields, removed the stopped container and verified absence.
+matched all five fields, removed the stopped container, and verified absence.
 The removed ID failed without an image lookup. Receipt SHA-256
 `05adb70b495bf6fca2ffb827759d2a74a3695d07d497394df8354c476e1d45ad`.
 
@@ -278,18 +278,18 @@ failure. Correct the misleading 9,000 byte transport case and retain the exact
 16,384 byte boundary test.
 
 - [x] Add failing examples, then repair the tag derivation. Generate valid
-  registry, port and path components with Hypothesis. Independently check pin
-  inclusion at varying positions, omission, duplicates and malformed
+  registry, port, and path components with Hypothesis. Independently check pin
+  inclusion at varying positions, omission, duplicates, and malformed
   neighbours. Prove a wrong derivation and a weakened comparison fail.
 - [x] Commit that repair before the separate refactor. Separate bounded
-  Podman transport, projection decoding and pure identity agreement. Share
+  Podman transport, projection decoding, and pure identity agreement. Share
   domain policy with bootstrap where the evidence is equivalent. Keep reported
   digest distinct from manifest provenance. Preserve exact worker revalidation
   per effect. Inject dependencies only at a private boundary assembled by the
   production adapter. Avoid a provider switch or public test hook. Replace
   empty failure sentinels with explicit refusal while retaining bounded
-  diagnostics, cancellation and the public mismatch type.
-- [x] Repeat focused and installed checks, stopped-container verification and
+  diagnostics, cancellation, and the public mismatch type.
+- [x] Repeat focused and installed checks, stopped-container verification, and
   all nine gates for each commit. Keep both consumer names and the original
   argv contract. Revert any increment that admits a stale observation or
   weakens revalidation.
@@ -304,12 +304,12 @@ uv run --locked pytest -q -k 'node or bootstrap or handover'
 Keep `inspect_node(request, origin)` and `NodeFacts` stable. Assemble a private
 reader using a fresh worker lookup before each invocation. Test that changing
 the worker on the second lookup prevents image inspection. Use closed failure
-reasons without exposing command results or ambient values. Retain the five
-second bound at composition. Keep Podman syntax in the adapter and share the
-exact identity decision in the domain. Use a separate property test module to
-respect the 400 line limit. Check generated valid and near-miss names against
-an independent component oracle. Include a valid image with padding over the
-limit, so an overflow cannot pass solely because parsing failed.
+reasons without exposing command results or ambient values. Retain the
+five-second bound at composition. Keep Podman syntax in the adapter and share
+the exact identity decision in the domain. Use a separate property test module
+to respect the 400 line limit. Check generated valid and near-miss names
+against an independent component oracle. Include a valid image with padding
+over the limit, so an overflow cannot pass solely because parsing failed.
 
 ### Repository port repair evidence
 
@@ -350,13 +350,13 @@ The four independent domain cases initially failed on the missing projection
 type. The new `bootstrap.InspectedImage` and `require_image` separate observed
 digest agreement from later manifest checks. The command factory obtains a
 fresh worker on every invocation, including the second image read. The
-transport accepts the factory, deadline, limit and sink constructor. Its fixed
+transport accepts the factory, deadline, limit, and sink constructor. Its fixed
 refusal categories preserve the public target mismatch diagnostic.
 
 Python tree `f37d89327a08962fcbd178f44d2d4d35efea05a3` passed 178 cases with
 `.venv/bin/python -m pytest -q -k 'node or bootstrap or handover'`. Scoped
-Ruff, ty, Pylint, DF12 and the CodeScene delta passed. Separately removing
-config, digest, platform or pin agreement in disposable exports failed the
+Ruff, ty, Pylint, DF12, and the CodeScene delta passed. Separately removing
+config, digest, platform, or pin agreement in disposable exports failed the
 corresponding domain test. Reporting stderr as a process status failed the
 transport test. Installed and operator evidence remain separate.
 
@@ -364,10 +364,10 @@ transport test. Installed and operator evidence remain separate.
 
 The lint gate on `cfc8e24c` found duplicate execution setup in the journal and
 node readers. Extract `creation_window.run_bounded` for the shared Cuprum
-context and child execution. Keep caller-selected sinks, deadlines and distinct
-refusal handling. On `60ed5564083ca1171a1c2523cc7698cc29a4fac3`, Nose 0.20.0
-reported no duplicate family. Ruff, ty, Pylint, DF12 and the CodeScene delta
-passed. The following selection passed 152 cases.
+context and child execution. Keep caller-selected sinks, deadlines, and
+distinct refusal handling. On `60ed5564083ca1171a1c2523cc7698cc29a4fac3`, Nose
+0.20.0 reported no duplicate family. Ruff, ty, Pylint, DF12, and the CodeScene
+delta passed. The following selection passed 152 cases.
 
 ```sh
 .venv/bin/python -m pytest -q tests/test_node*.py tests/test_bootstrap.py tests/test_creation_window.py
@@ -387,12 +387,12 @@ All nine gates passed on that tree. The one-worker suite passed 2,792 tests and
 
 ### Worker and replacement review evidence
 
-Against `6f6e1ac`, `edbbd04` used 874 net Python lines, 12 non-plan files and
-49 guide lines. This follow-up uses 891 net Python lines, 12 non-plan files and
-50 guide lines by `git diff --cached --numstat 6f6e1ac`. That is 191 lines over
-the initial 700 and 91 over the amended 800, four files over eight and at the
-guide limit. The separate projection, transport and policy tests and the shared
-bounded runner expanded the original scope. Under the delegated planning
+Against `6f6e1ac`, `edbbd04` used 874 net Python lines, 12 non-plan files, and
+49 guide lines. This follow-up uses 891 net Python lines, 12 non-plan files,
+and 50 guide lines by `git diff --cached --numstat 6f6e1ac`. That is 191 lines
+over the initial 700 and 91 over the amended 800, four files over eight and at
+the guide limit. The separate projection, transport, and policy tests and the
+shared bounded runner expanded the original scope. Under the delegated planning
 authority, revise the estimate to 891 net Python lines and 12 non-plan files
 for these changes. Keeping transport and projection separate avoids a second
 runner and keeps the larger test module below 400 lines. Retain the guide
@@ -413,7 +413,7 @@ the container ID with the environment name failed four cases. Restoring the
 adapter passed all seven targeted cases. Both consumer names exercise renewed
 full-ID reads. A retained image can still resolve after container removal. The
 next observation refuses a missing or substituted container before reading its
-image. Ruff, ty and scoped CodeScene passed.
+image. Ruff, ty, and scoped CodeScene passed.
 
 The isolated CPython 3.14.7 wheel SHA-256 was
 `2b2002b3c0ebffad12a932f10a2a24e43438ac5d17bd1e93a9aa66e9a99eb9bf`. All 128
@@ -423,9 +423,44 @@ inspections of stopped container
 five fields. Removal with volumes succeeded and the existence check exited 1.
 The next read refused before image inspection. Receipt SHA-256
 `348d9fc7476a0a5379fa1b418a310bacb9bc8d6f5e3ceb1db2e52867b5770878`. Backend
-evidence was controlled. Full gates, hosted checks and landed qualification
+evidence was controlled. Full gates, hosted checks, and landed qualification
 remain separate.
 
 All nine gates passed on `7de62e31` with one worker, 2,796 tests and 11
 snapshots. The formatted guides add 50 lines against `6f6e1ac`. Repeat
 verification after the predecessor lands.
+
+### Formal review 6589300282
+
+The review of `05c2a160` found that a launched worker could not pass
+`check_worker`, because systemd adds variables that the strict environment
+check refused. The repair is in the #80 layer at `4ceee34c`. The launcher and
+the check now use one environment policy, and a real transient user service
+passed it.
+
+Decisions from this review:
+
+- Pass the effects through `node_host.Host` in place of the separate factories.
+  A controlled host can then change the account, platform, or tools at either
+  read and supply a shorter deadline for a real child.
+- Move `ByteSink` and `run_bounded` from `creation_window` to `bounded`,
+  because the journal and node adapters both use them.
+- Chain each refusal to its original error.
+- Record the image-reported digest decision and the inspection boundary in
+  [design §8.3](../khufu-design.md#83-kubeconfig-and-target-identity). The
+  reported digest is not provenance for a platform manifest.
+- Publish no event from this adapter. No production code calls `inspect_node`.
+  The caller that composes it must publish one event with the operation name,
+  the fixed refusal category, and the read that failed.
+
+| Check                                               | How it runs                             |
+| --------------------------------------------------- | --------------------------------------- |
+| Exact argv, both consumer names, and refusals       | Automated, with a mocked `podman`       |
+| Worker, platform, or tool change before either read | Automated, with a controlled `Host`     |
+| Deadline on a stalled child                         | Automated, with a real Python process   |
+| Installed adapter against a stopped container       | Manual, in the operator procedure above |
+| Running node in an authorized cluster               | Manual, blocked on host qualification   |
+
+The refactor changes the Python and guide line counts recorded above. Measure
+them again when the parents land. Repeat the installed and operator checks on
+the landed stack. Roadmap task 2.1.2 stays open.

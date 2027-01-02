@@ -3,23 +3,18 @@
 These projections cannot establish the platform manifest or authorize use.
 """
 
-import asyncio
 import dataclasses as dc
 import typing as typ
 
 from khufu.adapters.commands import _podman, node_projection, node_transport
 from khufu.adapters.commands.creation import current_worker
-from khufu.adapters.commands.creation_host import check_worker
-from khufu.adapters.commands.creation_window import ByteSink
+from khufu.adapters.commands.node_host import Host
 from khufu.adapters.commands.worker_tools import identities
 from khufu.domain import bootstrap
 
 if typ.TYPE_CHECKING:
-    import cuprum
-
     from khufu.domain.environment import Creation
 
-_LIMIT = 16384
 _CONTAINER = "{{.Id}} {{.Image}} {{.ImageDigest}}"
 _IMAGE = "{{.Id}} {{.Digest}} {{.Os}}/{{.Architecture}} {{json .RepoDigests}}"
 
@@ -35,41 +30,6 @@ class NodeFacts:
     repository_pin: str
 
 
-async def _read(uid: int, platform: str, kind: str, identifier: str) -> str:
-    """Read one bounded projection in the verified local worker.
-
-    Returns
-    -------
-    str
-        One bounded projection, for example the container identity.
-    """
-
-    def prepare() -> cuprum.SafeCmd:
-        """Revalidate the worker immediately before building each command.
-
-        Returns
-        -------
-        cuprum.SafeCmd
-            A local inspection addressing the full identifier.
-
-        Raises
-        ------
-        node_transport.RefusalError
-            For example, a changed account cannot perform the next read.
-        """
-        worker = current_worker()
-        check_worker(worker)
-        if uid != worker.account.uid or platform != worker.platform:
-            raise node_transport.RefusalError("worker")
-        identities(uid, worker.search_path)
-        template = _CONTAINER if kind == "container" else _IMAGE
-        return _podman(
-            "--remote=false", kind, "inspect", "--format", template, identifier
-        )
-
-    return await node_transport.read(prepare, ByteSink, asyncio.timeout(5), _LIMIT)
-
-
 async def inspect_node(request: Creation, origin: bootstrap.Origin) -> NodeFacts:
     """Observe the exact container and the image it references.
 
@@ -78,30 +38,64 @@ async def inspect_node(request: Creation, origin: bootstrap.Origin) -> NodeFacts
     NodeFacts
         For example, a pin appearing second still matches.
 
+    Notes
+    -----
+    bootstrap.TargetMismatchError propagates on absent, ambiguous or
+    inconsistent evidence. Its cause keeps the fixed refusal category. The
+    composing caller reports that category, because only it knows the job.
+    """
+    host = Host(current_worker, identities, _podman)
+    return await _inspect(request, origin, host)
+
+
+async def _inspect(
+    request: Creation, origin: bootstrap.Origin, host: Host
+) -> NodeFacts:
+    """Read and compare both projections through the supplied host.
+
+    Returns
+    -------
+    NodeFacts
+        Observations that agree with the request and the attributed container.
+
     Raises
     ------
     bootstrap.TargetMismatchError
-        On absent, ambiguous or inconsistent evidence.
+        On any refusal, chained to the original error.
     """
     bootstrap.require_origin(origin)
-    uid = origin.backend.uid
-    container = origin.created_container
     try:
-        platform = request.platform
-        first = await _read(uid, platform, "container", container)
-        observed, config, digest = node_projection.container(first)
-        if observed == container:
-            second = await _read(uid, platform, "image", config)
-            bootstrap.require_image(
-                request, config, digest, node_projection.image(second)
-            )
-            return NodeFacts(
-                container, config, digest, platform, request.repository_pin
-            )
-    except node_transport.RefusalError as error:
+        return await _observe(request, origin, host)
+    except (OSError, ValueError, RecursionError) as error:
         msg = "Cannot establish node identity"
         raise bootstrap.TargetMismatchError(msg) from error
-    except OSError, ValueError, RecursionError:
-        pass
-    msg = "Cannot establish node identity"
-    raise bootstrap.TargetMismatchError(msg)
+
+
+async def _observe(
+    request: Creation, origin: bootstrap.Origin, host: Host
+) -> NodeFacts:
+    """Match the container before querying the image that it names.
+
+    Returns
+    -------
+    NodeFacts
+        The verified identity, for example with the frozen repository pin.
+
+    Raises
+    ------
+    node_transport.RefusalError
+        If Podman reports another container.
+    """
+    uid, platform = origin.backend.uid, request.platform
+    container = origin.created_container
+    first = await host.read(
+        uid, platform, "container", "inspect", "--format", _CONTAINER, container
+    )
+    observed, config, digest = node_projection.container(first)
+    if observed != container:
+        raise node_transport.RefusalError("identity")
+    second = await host.read(
+        uid, platform, "image", "inspect", "--format", _IMAGE, config
+    )
+    bootstrap.require_image(request, config, digest, node_projection.image(second))
+    return NodeFacts(container, config, digest, platform, request.repository_pin)

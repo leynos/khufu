@@ -1995,40 +1995,49 @@ dispatch. Live mutation dispatch and host qualification remain outstanding.
 
 Use `khufu.adapters.commands.node_inspection.inspect_node` only with a frozen
 `Creation` and an attributed `Origin`. The caller must independently verify the
-backend and creation window. Before building argv, `require_origin` checks
-supplied backend shape, prior absence and full ID. It cannot attest the current
-backend. Check worker policy and tools per read. Match the full ID before
-querying the exact config. Each child has five seconds to run. An image can
-survive container removal. Split reads cannot prove continuity. The journal and
-node adapters share `creation_window.ByteSink` for bounded Latin-1 transport.
-Node reads reject any stderr or stdout above 16 KiB.
+backend and creation window. Before building argv, `require_origin` checks the
+supplied backend shape, prior absence, and full ID. It cannot attest the
+current backend. Match the full ID before querying the exact config. An image
+can survive container removal. Split reads cannot prove continuity.
 
-`Creation.platform` uses the packaged candidate that `freeze` verifies.
-`Creation.repository_pin` supplies the exact untagged repository and digest for
-both inspection and bootstrap agreement. Repository order is irrelevant. The
-container and image must agree on their reported digest independently. Never
-copy it to `bootstrap.Image.manifest`. Obtaining that platform manifest
-requires independent evidence. Repeat the reads for each observation and
-preserve the target recheck before dispatch. Neither partial observation alone
-establishes cluster identity.
+`Creation` verifies `platform` and `repository_pin` against the packaged
+candidate when it is constructed. `repository_pin` supplies the exact untagged
+repository and digest. Repository order is irrelevant. The container and image
+must agree on their reported digest independently. Never copy it to
+`bootstrap.Image.manifest`. Obtaining that platform manifest requires
+independent evidence. Repeat the reads for each observation and preserve the
+target recheck before dispatch. Neither partial observation alone establishes
+cluster identity.
 
-Keep future node reads on the same inspection boundary. The composition
-function in `node_inspection` supplies a command factory that obtains a fresh
-worker and checks its account, platform, environment and executable identities
-for every effect. Never cache the worker across reads. The internal
-`node_transport.read` accepts this factory, a sink factory, a deadline and a
-byte limit. It distinguishes worker disagreement, process status, stderr,
-overflow and timeout without including process output in the refusal.
-Cancellation propagates. No caller selects a provider or replaces the
-production command through the public API.
+Each module has one responsibility:
 
-`node_projection` owns the Podman wire format, including alias syntax and
-duplicate rejection. The pure `bootstrap.require_image` compares the observed
-config, reported digest, platform and required repository. It shares config and
-pin agreement with the later bootstrap check. Only the latter consumes a
-separately established manifest.
+- `node_host.Host` holds the injected worker lookup, tool check, command
+  factory, and deadline. `Host.read` checks a fresh worker's account, platform,
+  environment, and executable identities before every command. Never cache the
+  worker across reads. Each child has five seconds to run.
+- `node_transport.read` takes a command, a deadline, and a byte limit. It
+  refuses a non-zero process status, any stderr, an overflow above 16 KiB, and
+  a timeout. No refusal contains process output. Cancellation propagates.
+- `node_projection` owns the Podman wire format, including alias syntax and
+  duplicate rejection.
+- `bounded.run_bounded` and `bounded.ByteSink` capture lossless Latin-1 output
+  for the journal and node adapters. Each adapter keeps its own exit status,
+  overflow, stderr, and timeout policy.
+- `bootstrap.require_image` compares the observed config, reported digest,
+  platform, and required repository. The later bootstrap check shares this
+  decision and also consumes a separately established manifest.
 
-Use `creation_window.run_bounded` for journal and node reads that require
-lossless Latin-1 capture and immediate cancellation. It drains both streams
-into the caller's bounded sinks under the supplied deadline. Each adapter
-retains its own exit status, overflow, stderr and timeout policy.
+Keep future node reads on `Host.read`. Production code assembles the host only
+in `inspect_node`, so no public caller can select a provider or replace a
+command. Tests pass a controlled `Host` to the private functions.
+
+Every refusal is a `TargetMismatchError`. Its `__cause__` keeps the original
+error. A `RefusalError` cause carries a fixed category. No production code calls
+`inspect_node` yet. The caller that composes it knows the job, so that caller
+must publish one event with the operation name, the fixed category, and the
+read that failed. Do not log inside the adapter as well.
+
+The automated tests check the exact argv through a mocked `podman`, a stalled
+child, and changes to the worker between reads. Rootless Podman storage and a
+running node need the manual procedure in the
+[node inspection plan](execplans/roadmap-2.1.2-node.md#installed-operator-evidence).

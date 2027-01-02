@@ -2,27 +2,19 @@
 
 import typing as typ
 
-from khufu.adapters.commands.creation_window import run_bounded
+from khufu.adapters.commands.bounded import ByteSink, run_bounded
 
 if typ.TYPE_CHECKING:
     import asyncio
-    import collections.abc as cabc
 
     import cuprum
-
-    from khufu.adapters.commands.creation_window import ByteSink
 
 
 class RefusalError(ValueError):
     """Fixed diagnostic category, excluding process output."""
 
 
-async def read(
-    prepare: cabc.Callable[[], cuprum.SafeCmd],
-    sink: cabc.Callable[[int], ByteSink],
-    deadline: asyncio.Timeout,
-    limit: int,
-) -> str:
+async def read(command: cuprum.SafeCmd, deadline: asyncio.Timeout, limit: int) -> str:
     """Collect a single bounded command projection.
 
     Returns
@@ -35,12 +27,11 @@ async def read(
     RefusalError
         For example, a successful command producing stderr is refused.
     """
-    command = prepare()
-    out, err = sink(limit), sink(limit)
+    out, err = ByteSink(limit), ByteSink(limit)
     try:
         status = await run_bounded(command, out, err, deadline)
-    except TimeoutError:
-        raise RefusalError("timeout") from None
+    except TimeoutError as error:
+        raise RefusalError("timeout") from error
     _check(status, err.tell(), out.tell(), limit)
     return out.getvalue()
 

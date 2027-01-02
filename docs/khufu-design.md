@@ -675,6 +675,19 @@ application records readiness transactionally. Task 2.1.3 owns subsequent
 target checks. Matching observations of an existing cluster cannot establish
 fresh creation.
 
+Inspect the created node with two bounded, read-only local Podman commands. The
+first reads the exact attributed container. The second reads the exact image
+config that the container names. Check the worker again before each command,
+because its account, platform, or tools can change between them. The domain
+compares the config, reported digest, platform, and repository pin. See
+[Inspecting a created node](developers-guide.md#inspecting-a-created-node) for
+the module boundaries.
+
+The digest that Podman reports for an image does not prove which platform
+manifest the image came from. On the measured host, Podman reported the index
+digest, and the platform manifest had another digest. Keep the two values
+separate, and establish the platform manifest from independent evidence.
+
 ### 8.4. Image build and transport
 
 Local application images use fully qualified names with unique build tags.
