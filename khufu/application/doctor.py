@@ -19,6 +19,17 @@ class Report:
     findings: tuple[Finding, ...]
     failed: bool
 
+    @property
+    def failure_codes(self) -> tuple[str, ...]:
+        """Collect the ordered blocking findings for admission.
+
+        Returns
+        -------
+        tuple[str, ...]
+            For example, an advisory-only report returns an empty tuple.
+        """
+        return tuple(item.code for item in self.findings if item.status == "failed")
+
 
 def diagnose(readings: Readings) -> Report:
     """Evaluate host evidence independently of transport and output mode.

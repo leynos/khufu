@@ -649,6 +649,15 @@ environment and uses a delegated user scope for cluster creation where
 required. The environment fingerprint includes the effective cluster
 configuration and the qualified node image digest.
 
+The kind v0.32.0 candidate uses a single control plane with the API on
+`127.0.0.1` and an automatically assigned port, Pod range `10.244.0.0/16`,
+Service range `10.96.0.0/16` and an empty `dnsSearch`. Resolve the effective
+configuration once in the domain so admission and worker checks hash the same
+representation. The worker searches `/usr/bin` before the account's
+`.local/bin`. See
+[frozen creation inputs](developers-guide.md#frozen-creation-inputs) for the
+exact selection and revalidation rules.
+
 ### 8.3. Kubeconfig and target identity
 
 Each environment has a private kubeconfig with mode `0600`. Every Kubernetes
@@ -657,6 +666,14 @@ merges into or changes `~/.kube/config`. Before any mutation, Khufu verifies
 the provider node container identity, the API-server certificate authority (CA)
 fingerprint, and the recorded environment marker UID. Name prefixes are a
 convenience, not an authorization.
+
+At bootstrap only, record the UID of the fresh cluster's `kube-system`
+namespace as its marker. Require prior absence, creation-correlated node
+identity and agreement between independent node-admin and private-client reads.
+The adapters authenticate the observations. The domain compares them and the
+application records readiness transactionally. Task 2.1.3 owns subsequent
+target checks. Matching observations of an existing cluster cannot establish
+fresh creation.
 
 ### 8.4. Image build and transport
 

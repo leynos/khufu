@@ -157,10 +157,21 @@ def inspect_host(source: Evidence) -> Readings:
     Readings
         For example, a missing tool supplies no version.
     """
+    return asyncio.run(inspect_async(source))
+
+
+async def inspect_async(source: Evidence) -> Readings:
+    """Share the exact admitted probe set with an existing worker event loop.
+
+    Returns
+    -------
+    Readings
+        For example, an unverified session still omits manager queries.
+    """
     allowed = permitted(source)
     selected = tuple(c for c in probes(source.uid) if c.program in allowed)
     return (
         source.readings
+        | await query(selected, uid=source.uid)
         | {"PODMAN_STORE": source.active_store}
-        | asyncio.run(query(selected, uid=source.uid))
     )

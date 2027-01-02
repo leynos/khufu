@@ -435,6 +435,156 @@ conflicts with the ambient kubeconfig. A validated name and absolute path alone
 cannot authorize a mutation. Verify file privacy and authenticate the cluster
 separately before any future mutation.
 
+### Frozen creation inputs
+
+The internal `khufu.domain.environment.freeze` operation binds the explicit
+environment identifier to the 1.2.1 Linux amd64 candidate. Supply observed
+doctor readings, the observed platform and the single control-plane Cluster
+mapping. Resolve it before submission and again in the worker. Compare the
+result with the committed request under the creation lock. Only the exact
+candidate tool versions and topology qualify. Task 3.1.1 must requalify the
+full platform lock before replacing these pins.
+
+Persist `Creation.configuration` and `Creation.fingerprint`. The latter hashes
+versioned, compact, key-sorted ASCII JSON including the candidate digest,
+qualified node reference and effective configuration with loopback explicit.
+Array order matters. Environment identifiers, allocated ports and observed node
+identities remain separate. Matching fingerprints cannot prove ownership.
+
+The domain module owns the canonical form. Under design §§5 and 8.2 the fixed
+kind topology and qualified image determine whether plans are compatible. Both
+admission and worker revalidation need the same deterministic encoding. Moving
+that decision into the command adapter would make application policy depend on
+an adapter. The domain reads no environment variables. Doctor's typed readings
+supply observed tool versions. The adapter passes the frozen configuration
+verbatim to kind and never generates a second representation.
+
+The candidate resolves kind v0.32.0 IPv4, loopback, automatic port selection,
+Pod CIDR `10.244.0.0/16`, Service CIDR `10.96.0.0/16`, default CNI and iptables
+proxy mode. An explicit empty `dnsSearch` removes inherited search domains. The
+assigned API port belongs to the later observed identity. See the
+[kind defaults][kind-defaults], [configuration schema][kind-schema],
+[Podman provisioning][kind-engine] and [node entrypoint][kind-entrypoint].
+
+[kind-defaults]: https://github.com/kubernetes-sigs/kind/blob/v0.32.0/pkg/internal/apis/config/default.go
+[kind-schema]: https://github.com/kubernetes-sigs/kind/blob/v0.32.0/pkg/apis/config/v1alpha4/types.go
+[kind-engine]: https://github.com/kubernetes-sigs/kind/blob/v0.32.0/pkg/cluster/internal/providers/podman/provision.go
+[kind-entrypoint]: https://github.com/kubernetes-sigs/kind/blob/v0.32.0/images/base/files/usr/local/bin/entrypoint
+
+The private `khufu.adapters.commands.creation` adapter accepts the public
+request and absolute private destination. Cuprum overlays inherited variables.
+Launch the dedicated worker with the exact values derived by
+`khufu.adapters.commands.worker_inputs.worker_environment(account)`. It selects
+the account home and user, local runtime directory and session bus, C.UTF-8
+character locale and a fixed search path of `/usr/bin` followed by the account's
+`.local/bin`. Extra variables or changed values cause refusal.
+
+The service launcher, `khufu.adapters.commands.service_argv.worker_argv`, takes
+its variables from the same function, so a launched worker passes the check.
+The launcher also passes the `INVOCATION_ID` that systemd assigns. The check
+accepts that variable only as a well-formed service identity, and accepts no
+other addition. When a worker needs another variable, add it to
+`worker_environment` and never to the launcher alone. An account name or home
+that systemd could expand stops the launch before any service request.
+
+The command entry point collects the account, live environment, fixed path and
+platform. Before starting its pipeline the worker calls
+`khufu.adapters.commands.creation_host.probe_and_revalidate` with these inputs
+and the host observation function. It rejects changed settings on both sides of
+that probe. Treat `WorkerPolicyError` as a refusal and `WorkerInspectionError`
+as an inability to read host evidence.
+
+Use `creation.create` as the process boundary. It resolves the actual worker
+and host probe and passes both explicitly into the private command unit. The
+unit revalidates the live worker mapping before and after the probe.
+`creation.check_worker` remains available for standalone preflight. Never reuse
+a preflight result as authorization to run a pipeline.
+
+The adapter checks ownership, permissions and symbolic links in executable
+paths and compares file identities across fresh doctor probes. This assumes the
+owner and system administrator are trusted. These metadata checks cannot
+exclude a same-user replacement after the last check. The adapter fixes the
+provider and pipes a dedicated catalogue's `printf %s` stage into kind. This
+transports bounded public JSON only. Never use this argv technique for
+credentials. Both output streams are discarded. A zero status still requires
+authenticated observations. Treat interruption and timeout as uncertain effects
+and reconcile before retrying.
+
+### Admission and bootstrap identity
+
+Call `khufu.application.environment.admit` with fresh host readings before
+reserving any work and again under both locks before mutation. Treat a
+`Failure` as a refusal. Compare the second frozen request against the durable
+one. Unknown Boolean prerequisites cannot authorize creation even when doctor
+reports their raw values as observations. Missing lingering remains advisory.
+The `khufu.domain.preflight.unconfirmed` check returns the first mandatory
+Boolean prerequisite lacking positive evidence. Use `Report.failure_codes` for
+the ordered blocking findings. Worker and foreground checks share the same
+probe selection. The passive store reading must be positive even when cached
+evidence suggests a ready engine. The worker may check the Podman client
+version only after doctor admits it. Compare each tool pin with a fresh release
+reading from the shared doctor decoder. Missing version evidence blocks
+admission and revalidation. Build metadata is permitted, while a pre-release
+sharing the numeric core cannot satisfy a pin.
+
+The internal `khufu.application.creation_job.request` binds the environment
+digest, frozen configuration and platform to the existing submission scope. Use
+`creation_job.execute` only after a supervised worker wins the claim. Under the
+environment lock it checks the worker and submission, commits a single
+deployment intent, and awaits the bound command. The ledger records a digest of
+the exit status as an ambiguous observation. A missing reply leaves the
+original intent unresolved. Recover through `lifecycle.resume` without
+repeating the command. Neither path establishes ownership. The public command
+remains unavailable pending authenticated verification and safe cleanup.
+
+Use `khufu.adapters.creation_origin.matches_create` only for private journal
+evidence from one supervised creation. Supply the expected UID, verified Podman
+executable, unit, invocation and independently inspected full container ID. The
+adapter compares one newline-terminated JSON object in at most 8 KiB. It
+requires the selected event and process fields plus the observed journal
+metadata for boot, cursor, sequence number and sequence ID, and both clocks. A
+missing executable, duplicate field, unexpected payload or second event makes
+the evidence unusable. Never include event contents in diagnostics.
+
+The internal `khufu.adapters.commands.creation_window` reader uses the
+supervision catalogue's fixed `journalctl` selection. In a known supervised
+invocation, generate `Fences.fresh(uid, unit, invocation)`. The caller must
+send the start marker and await `confirm(pair)` before any effect. Refuse
+creation without an anchor. After the child exits and the caller sends the end
+marker, await `observed(anchor, expected)`. This reader never sends markers or
+creates a node. Worker dispatch remains disabled.
+
+The reader filters by invocation alone and rereads inclusively from the exact
+start cursor. It accepts a single matching container creation before the end
+marker and checks every retained row, including later cleanup events. Markers
+require matching unit, UID and invocation. The creation also requires the
+approved executable. Both share the private `khufu.adapters.journal_projection`
+decoder for duplicate-key refusal, journal metadata and the 8 KiB per-record
+bound.
+
+Each read has a five-second deadline. Cuprum drains into private capped sinks
+with capture disabled. A reversible Latin-1 mapping counts each transport byte
+once before strict UTF-8 decoding. A 65th record or a byte beyond 128 KiB
+invalidates the response. Stream failure or an ambiguous window supplies no
+evidence. Retained events cannot establish complete journal delivery, prior
+absence, authenticated ownership or readiness. Keep the bootstrap checks and
+environment lock independent of the reader.
+
+Use `khufu.domain.bootstrap.confirm_agreement` only for fresh creation. Its
+typed inputs carry public observations. The adapter must independently prove
+prior absence, attribute a full container ID to the committed creation intent
+and authenticate both namespace reads. Verify the private kubeconfig and its
+credentials before connecting. Read the other marker through the full node ID
+and node administrator context. Never construct both views from one response.
+
+The policy checks both samples against the same local rootless owner, storage
+and connection fingerprints. It requires the pinned repository digest among
+those observed for the actual image config ID and separately retains the
+platform manifest. It also checks the loopback route, context, node CA and
+namespace UID. Only matching results yield an `Identity` for the readiness
+transaction. Treat `TargetMismatchError` as a refusal and leave uncertain
+effects for reconciliation. The policy itself performs no probes or writes.
+
 ### Application diagnostics
 
 Construct `khufu.adapters.diagnostics.Diagnostics()` at the composition
@@ -1188,6 +1338,10 @@ observer exit. See the [job control ExecPlan](execplans/roadmap-2.2.5.md) for
 the installed-wheel qualification commands.
 
 ## Extending the host check
+
+Use `khufu.adapters.doctor.inspect_async` to run the admitted probe set in an
+existing event loop. The synchronous `inspect_host` wrapper calls the same
+function through `asyncio.run`.
 
 `khufu/adapters/host_files.py` reads bounded Linux metadata.
 `khufu/adapters/host_session.py` inspects existing manager and bus evidence.

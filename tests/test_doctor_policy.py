@@ -46,8 +46,8 @@ def test_forwarding_only() -> None:
     readings["IP_FORWARD"] = False
     report = diagnose(readings)
     assert report.failed, "Disabled forwarding allowed"
-    failures = [item.code for item in report.findings if item.status == "failed"]
-    assert failures == ["IP_FORWARD_UNSUPPORTED"], "Wrong forwarding failure"
+    expected = ("IP_FORWARD_UNSUPPORTED",)
+    assert report.failure_codes == expected, "Wrong forwarding failure"
 
 
 def test_engine_requirements() -> None:
