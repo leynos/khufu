@@ -194,6 +194,16 @@ or cluster state needs reversal.
       `make nixie` exited zero. Audit excluded the unpublished local project.
       Hosted runs 52130785482 and 52130785497 passed. Assessment 8123976248
       requested this evidence in the plan.
+- [x] On parent `9975a289c31a59c9c6390eb671b05cab603285fc`, candidate
+      `5296c574219fa1eda7dbb733cdd233e7a2ba6361` passed `make check-fmt`,
+      `make markdownlint`, `make nixie`, `make lint`, `make typecheck`,
+      `make test` (762 tests, four snapshots), `make test-workflow-contracts`
+      and `make audit`. No hosted check has run on this candidate, because
+      hosted checks start once PR #62 lands and this PR targets `main`. The
+      installed wheel probe has not been repeated on the landed stack, so no
+      current wheel digest is recorded.
+- [x] Repaired review 6588660558, which reviewed that candidate.
+- [ ] Repeat the wheel probe and hosted checks on the landed stack.
 - [ ] Obtain formal review and verify the landing candidate.
 
 ## Surprises & discoveries
@@ -778,3 +788,20 @@ probe and the observer fixtures once PR #62 lands.
 At `bd66873e` all eight local gates passed with 718 tests, and CodeScene found
 no issues against `roadmap-1.4.1`. The parent then added a preflight check for
 names that differ only by hyphens. It merged without conflict.
+
+### Help after a leading global control, review 6588660558
+
+`--no-input app get Series-A --help` exited 2, although the same request
+without the leading control printed help. Cyclopts stops selecting commands at
+a leading control. The second selection, which ignores controls, found the
+command but then refused any remaining argument.
+
+`_after_path` in `khufu/cli/protocol.py` now removes only the command names and
+passes every other token to `help_command`, controls included. A control in the
+place of an option value, such as `--no-input plan create --app --json --help`,
+is therefore still refused. Root and group help still refuse arguments.
+
+Three valid forms in `tests/test_protocol_help.py` failed in both output modes
+before the repair. Four malformed forms with a leading control were refused
+before it and still are. The design status now says that implementation has
+started.
