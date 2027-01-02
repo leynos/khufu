@@ -14,6 +14,7 @@ import pytest
 from cmd_mox import CmdMox
 
 from khufu.adapters.commands import supervision as adapter
+from khufu.adapters.commands.worker_inputs import current_account
 from khufu.domain import supervision as svc
 from khufu.domain.ledger import Digest
 from khufu.domain.submission import Manager
@@ -78,8 +79,8 @@ def test_start(
         mox.mock("systemd-run").runs(record)
         mox.replay()
         assert _HOST.start(_TASK) == Accepted("a" * 32), "Unexpected rejection"
-    state = capsys.readouterr()
-    assert canary not in state.out + state.err, "Leaked output"
+    assert canary not in "".join(capsys.readouterr()), "Leaked output"
+    account = current_account()
     clean = ("/usr/bin/env", "-i", "INVOCATION_ID=${INVOCATION_ID}")
     python = (sys.executable, "-I", "-m", "khufu.worker")
     args = ("/private", _TASK.job.value.hex(), "2")
@@ -100,14 +101,15 @@ def test_start(
             f"--unit={_UNIT}",
             "--property=TimeoutStopSec=10s",
             "--property=ExecStopPost=" + " ".join(post),
-            f"--setenv=XDG_RUNTIME_DIR={_RUNTIME}",
-            f"--setenv=DBUS_SESSION_BUS_ADDRESS={_BUS}",
             "--expand-environment=yes",
             "--",
             *clean,
-            "PATH=/usr/bin:/bin",
-            "XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR}",
-            "DBUS_SESSION_BUS_ADDRESS=${DBUS_SESSION_BUS_ADDRESS}",
+            f"HOME={account.home}",
+            f"USER={account.name}",
+            f"PATH=/usr/bin:{account.home}/.local/bin",
+            f"XDG_RUNTIME_DIR={_RUNTIME}",
+            f"DBUS_SESSION_BUS_ADDRESS={_BUS}",
+            "LC_CTYPE=C.UTF-8",
             *python,
             "run",
             *args,

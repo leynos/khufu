@@ -5,9 +5,12 @@ import re
 import sys
 import typing as typ
 
+from khufu.adapters.commands.worker_inputs import worker_environment
+
 if typ.TYPE_CHECKING:
     from pathlib import Path
 
+    from khufu.adapters.commands.worker_inputs import Account
     from khufu.domain.supervision import Attempt
 
 
@@ -27,8 +30,11 @@ def session_address() -> tuple[str, str]:
     return runtime, f"unix:path={runtime}/bus"
 
 
-def worker_argv(directory: Path, attempt: Attempt) -> tuple[str, ...]:
+def worker_argv(directory: Path, attempt: Attempt, account: Account) -> tuple[str, ...]:
     """Build the service and finalizer with a clean environment.
+
+    The service receives the exact variables that creation_host.check_worker
+    requires, plus the identity that systemd assigns to this invocation.
 
     Returns
     -------
@@ -38,15 +44,17 @@ def worker_argv(directory: Path, attempt: Attempt) -> tuple[str, ...]:
     Raises
     ------
     ValueError
-        If a path could change the systemd property grammar.
+        If a path or account value could change the systemd grammar, or the
+        account cannot run a worker.
     """
     python = sys.executable
+    environment = worker_environment(account)
+    paths = (python, str(directory), account.home)
     if not all(
-        re.fullmatch(r"/[A-Za-z0-9_./+-]+", path) for path in (python, str(directory))
-    ):
+        re.fullmatch(r"/[A-Za-z0-9_./+-]+", path) for path in paths
+    ) or not re.fullmatch(r"[A-Za-z0-9_.@-]+", account.name):
         message = "unsupported worker path"
         raise ValueError(message)
-    runtime, bus = session_address()
     clean = ("/usr/bin/env", "-i", "INVOCATION_ID=${INVOCATION_ID}")
     args = (str(directory), attempt.job.value.hex(), str(attempt.number))
     finalizer = (
@@ -68,14 +76,10 @@ def worker_argv(directory: Path, attempt: Attempt) -> tuple[str, ...]:
         f"--unit={unit_name(attempt)}",
         f"--property=TimeoutStopSec={FINALIZER_SECONDS}s",
         "--property=ExecStopPost=" + " ".join(finalizer),
-        f"--setenv=XDG_RUNTIME_DIR={runtime}",
-        f"--setenv=DBUS_SESSION_BUS_ADDRESS={bus}",
         "--expand-environment=yes",
         "--",
         *clean,
-        "PATH=/usr/bin:/bin",
-        "XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR}",
-        "DBUS_SESSION_BUS_ADDRESS=${DBUS_SESSION_BUS_ADDRESS}",
+        *(f"{name}={value}" for name, value in environment.items()),
         python,
         "-I",
         "-m",

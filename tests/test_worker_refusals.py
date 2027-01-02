@@ -12,6 +12,7 @@ from pathlib import Path
 import khufu
 from khufu.adapters.commands import supervision as adapter
 from khufu.adapters.commands.service_argv import unit_name, worker_argv
+from khufu.adapters.commands.worker_inputs import current_account
 from khufu.adapters.ledger import ledger
 from khufu.application.ledger import append
 from khufu.domain.jobs import State
@@ -66,7 +67,7 @@ def _output(path: Path, reason: str, canary: str) -> None:
 def _launch(path: Path, unit: Attempt, reason: str, canary: str) -> None:
     """Capture only the installed worker streams in the private directory."""
     deadline = reason == "RECEIPT_DEADLINE"
-    argv = worker_argv(path, Attempt(unit.job))
+    argv = worker_argv(path, Attempt(unit.job), current_account())
     payload = argv[argv.index("--") + 1 :]
     command = adapter._systemd_run(
         "--user",
