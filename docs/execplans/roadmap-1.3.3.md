@@ -617,6 +617,11 @@ closes the stream before the interrupt reaches the caller, and later calls
 report the failure. `test_interrupted_close` failed for both interrupted steps
 before the change. Allow 50 further net code and test lines for this repair.
 
+Revision `bc49ad52` passed all eight local gates with 640 tests. Hosted CI[^11]
+and Act Validation[^12] passed for the same revision, and the local CodeScene
+comparison reported no issues. The repair added 40 net lines. The next commit
+changes only this record.
+
 [^1]: <https://github.com/leynos/khufu/actions/runs/52143715311>
 [^2]: <https://github.com/leynos/khufu/actions/runs/52143715296>
 [^3]: <https://github.com/leynos/khufu/actions/runs/52508572070>
@@ -627,3 +632,5 @@ before the change. Allow 50 further net code and test lines for this repair.
 [^8]: <https://github.com/leynos/khufu/actions/runs/53233601618>
 [^9]: <https://github.com/leynos/khufu/actions/runs/53233601622>
 [^10]: <https://github.com/leynos/khufu/pull/63#pullrequestreview-6588484560>
+[^11]: <https://github.com/leynos/khufu/actions/runs/53258461978>
+[^12]: <https://github.com/leynos/khufu/actions/runs/53258461815>
