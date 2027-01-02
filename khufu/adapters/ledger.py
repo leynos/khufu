@@ -83,7 +83,7 @@ class _Store(SQLiteReader, Ledger):
 
     @_writing()
     def record(self, job: Digest, change: Change, event: Digest | None) -> None:
-        """Append a typed change to an open writer transaction."""
+        """Append a change that the stored job history permits."""
         job_history.record(self._db, job, change, event)
 
     @contextlib.contextmanager

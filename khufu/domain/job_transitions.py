@@ -1,6 +1,8 @@
 """Pure transition relation shared by durable replay and acceptance."""
 
 import dataclasses as dc
+import functools
+import typing as typ
 
 from khufu.domain.jobs import (
     Attempt,
@@ -15,6 +17,9 @@ from khufu.domain.jobs import (
     State,
     TransitionError,
 )
+
+if typ.TYPE_CHECKING:
+    import collections.abc as cabc
 
 _EDGES = {
     State.QUEUED: {State.RUNNING, State.CANCELLED, State.INTERRUPTED},
@@ -168,3 +173,18 @@ def transition(run: Run, change: Change) -> Run:
     if current.phase is Phase.INDETERMINATE:
         return _move(updated, State.INDETERMINATE)
     return updated
+
+
+def replay(changes: cabc.Iterable[Change]) -> Run:
+    """Fold ordered changes into one run, for example replay((State.RUNNING,)).
+
+    Returns
+    -------
+    Run
+        The state after the last change, or a queued run without changes.
+
+    Notes
+    -----
+    TransitionError propagates from the first illegal change.
+    """
+    return functools.reduce(transition, changes, Run())

@@ -776,9 +776,17 @@ worker from a lost worker or tell whether an external effect ran.
 relation. It has no adapter dependencies. An illegal change raises
 `TransitionError` with reason `illegal_transition` and appends nothing.
 `khufu.application.jobs.advance` calls it inside the reserved writer
-transaction. The internal `khufu.adapters.job_history` module reads and writes
-version 2 history through the ledger adapter. Workers and observers reuse
-`recover`, which applies the same relation to the committed changes.
+transaction, before it inserts the event. The internal
+`khufu.adapters.job_history` module reads and writes version 2 history through
+the ledger adapter. Workers and observers reuse `recover`, which applies the
+same relation to the committed changes.
+
+The writer port enforces the relation too. `Ledger.record` checks the step and
+event, replays the stored history in the same transaction, and raises
+`TransitionError` before inserting an illegal change. A direct caller therefore
+cannot store history that `recover` would reject. Prefer `advance`, which also
+derives and inserts the event. Each advance replays the history twice, so its
+cost stays linear in the length of that job's history.
 
 ### Diagnosing an interrupted job
 

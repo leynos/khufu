@@ -8,7 +8,7 @@ import pytest
 from khufu.adapters.ledger import ledger, read_ledger
 from khufu.application.jobs import advance, recover
 from khufu.domain import jobs as j
-from khufu.domain.ledger import Digest, LedgerError
+from khufu.domain.ledger import Digest, LedgerError, Step
 from tests.job_fixture import FIRST, JOB, enqueue
 
 if typ.TYPE_CHECKING:
@@ -70,17 +70,17 @@ def test_read_failure(tmp_path: Path) -> None:
         assert reopened.history(JOB) == (j.State.RUNNING,), "Failed read lost state"
 
 
-def test_failed_history_insert(tmp_path: Path) -> None:
-    """An adapter-owned foreign-key failure must roll back prior job changes."""
+def test_failed_batch(tmp_path: Path) -> None:
+    """A later foreign-key failure must roll back recorded job changes."""
     missing = Digest.of(b"absent")
     with ledger(tmp_path) as writer:
         enqueue(writer)
 
         def record_orphan() -> None:
-            """Try to append history for a valid job and then an absent one."""
+            """Record a valid change and then a step for an absent job."""
             with writer.transaction():
                 writer.record(JOB, j.State.RUNNING, None)
-                writer.record(missing, j.State.RUNNING, None)
+                writer.insert(Step(missing, missing))
 
         with pytest.raises(LedgerError, match=r"^ledger transaction failed$"):
             record_orphan()
@@ -99,8 +99,6 @@ def _history_cost(path: Path, attempts: int) -> int:
         SQLite progress callbacks per hundred instructions, excluding setup.
     """
     import dataclasses as dc
-
-    from khufu.domain.ledger import Step
 
     expected: list[j.Change] = [j.State.RUNNING]
     with ledger(path) as writer:
