@@ -7,6 +7,7 @@ from unittest import mock
 
 import pytest
 
+from khufu.cli import descriptors, protocol
 from khufu.cli.protocol import Invocation, invoke
 from khufu.schemas.envelope import Success
 
@@ -26,7 +27,7 @@ def _check_failure(context: Invocation, canary: str) -> None:
 
 
 @pytest.mark.parametrize("stage", ["parse", "operation", "render"])
-def test_correlated_fault(stage: str) -> None:
+def test_correlated_fault(monkeypatch: pytest.MonkeyPatch, stage: str) -> None:
     """Only trusted identity, command and classifications reach the observer."""
     canary = secrets.token_hex(16)
     fault = RuntimeError(canary)
@@ -38,8 +39,11 @@ def test_correlated_fault(stage: str) -> None:
     )
     context = Invocation(operation, factory, observer)
     if stage == "parse":
-        with mock.patch("khufu.cli.protocol.parse_request", side_effect=fault):
-            _check_failure(context, canary)
+        # Cyclopts calls this public hook while it parses the arguments.
+        hook = mock.Mock(side_effect=fault)
+        monkeypatch.setattr(context.app, "config", hook)
+        _check_failure(context, canary)
+        hook.assert_called_once()
         operation.assert_not_called()
     else:
         _check_failure(context, canary)
@@ -47,6 +51,19 @@ def test_correlated_fault(stage: str) -> None:
     factory.assert_called_once_with()
     command = "" if stage == "parse" else "app.get"
     observer.assert_called_once_with("INTERNAL_ERROR", command, stage, "req_bound")
+
+
+def test_invalid_registry(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A broken registry raises instead of becoming an unexplained exit 70."""
+    repeated = (descriptors.COMMANDS[0],) * 2
+    with pytest.raises(ValueError, match="Duplicate command"):
+        Invocation(mock.Mock(), items=repeated)
+    build = protocol.build_app
+    monkeypatch.setattr(protocol, "build_app", lambda _items: build(repeated))
+    out, err = io.StringIO(), io.StringIO()
+    with pytest.raises(ValueError, match="Duplicate command"):
+        invoke(["doctor"], mock.Mock(), stdout=out, stderr=err)
+    assert not out.getvalue() + err.getvalue(), "Partial response"
 
 
 @pytest.mark.parametrize(
