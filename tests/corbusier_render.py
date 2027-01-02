@@ -33,12 +33,48 @@ def load_record() -> dict[str, typ.Any]:
 
 
 def test_rendered_hosting_contract() -> None:
-    """Check resource multiplicity and Secret selection without logging YAML."""
-    app = load_record()["application"]
+    """Compare the render on standard input with the historical record."""
+    check_rendered_contract(parse_render(sys.stdin), load_record()["application"])
+
+
+def parse_render(stream: str | typ.TextIO) -> list[dict[str, typ.Any]]:
+    """Parse a Helm render, refusing documents that name no resource.
+
+    Returns
+    -------
+    list[dict[str, typ.Any]]
+        One mapping per document, each with a kind and a metadata name.
+
+    Examples
+    --------
+    >>> parse_render("{kind: Service, metadata: {name: corbusier}}")
+    [{'kind': 'Service', 'metadata': {'name': 'corbusier'}}]
+    """
     try:
-        resources = list(yaml.safe_load_all(sys.stdin))
+        documents = list(yaml.safe_load_all(stream))
     except yaml.YAMLError:
         pytest.fail("Helm produced invalid YAML")
+    for position, document in enumerate(documents, start=1):
+        match document:
+            case {"kind": str(), "metadata": {"name": str()}}:
+                pass
+            case _:
+                pytest.fail(f"Rendered document {position} names no resource")
+    return documents
+
+
+def check_rendered_contract(
+    resources: list[dict[str, typ.Any]], app: dict[str, typ.Any]
+) -> None:
+    """Check resource multiplicity and Secret selection without logging YAML.
+
+    Examples
+    --------
+    Pass parsed resources and the application section of the record. Any
+    difference fails the calling test with a named diagnostic.
+
+    >>> check_rendered_contract(resources, load_record()["application"])
+    """
     deployments = [item for item in resources if item["kind"] == "Deployment"]
     if len(deployments) != 1:
         pytest.fail("Expected one Corbusier Deployment")
