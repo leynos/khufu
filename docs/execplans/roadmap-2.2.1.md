@@ -1,7 +1,8 @@
 # 2.2.1. Implement the durable SQLite ledger
 
-Status: Integrated discovery at `0769735`. All nine local gates and both hosted
-checks passed. Formal review and qualification after #66 lands remain open.
+Status: Implemented and integrated with its parents through `ca9bf972`, which
+passed all eight local gates with 1,042 tests. Formal review and qualification
+after PR #66 lands remain open.
 
 This task adds the durable storage boundary needed by job submission, recovery,
 inventory cleanup, and independent observers. Success is observable when a
@@ -822,3 +823,24 @@ Formatting affected only documentation. The published tree was
 [Act Validation](https://github.com/leynos/khufu/actions/runs/52563227287)
 passed on that commit. The audit excludes the unpublished project itself.
 Repeat qualification on the landed stack.
+
+### Durability and mount policy guards after review 6588906859
+
+The Testing (Overall) check found two rules that no test protected.
+
+- `test_writer_durability` requires `synchronous=FULL` on a new and a reopened
+  ledger. The check proposed reading the setting through a separate raw
+  connection. SQLite scopes it to one connection, and a second connection
+  reported 2 while the first was set to 0, so that test could never fail. The
+  new test reads the writer's own handle.
+- `tests/test_ledger_mount.py` tests `is_local` directly against synthetic
+  kernel tables. It covers each supported filesystem, six refused ones, other
+  mounts beside the selected one, and a repeated or missing mount.
+
+Changing FULL to NORMAL, renaming each supported filesystem, adding `overlay`
+and relaxing the single-mount rule each failed these tests.
+
+The malformed digest test now checks stored rows through a raw connection. Two
+tests keep the private handle, because no public method exposes a query plan, a
+reader's settings or a reader write. Comments say so. Allow 90 further test
+lines for this amendment.

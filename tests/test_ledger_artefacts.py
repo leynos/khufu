@@ -57,6 +57,7 @@ def test_event_search(tmp_path: Path) -> None:
     selected, empty, expected = _seed(tmp_path)
     with read_ledger(tmp_path) as reader:
         queries: list[str] = []
+        # Query plans have no public method, so this test uses the private handle.
         reader._db.set_trace_callback(queries.append)
         assert reader.artefacts(selected) == expected, "Incorrect evidence or ordering"
         assert not reader.artefacts(empty), "Another event leaked evidence"

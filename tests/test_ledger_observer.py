@@ -79,6 +79,8 @@ def test_read_only(tmp_path: Path) -> None:
         files = [Path(tmp_path, name) for name in ("ledger.db", "ledger.db-wal")]
         before = [p.read_bytes() for p in files]
         with read_ledger(tmp_path) as reader:
+            # A reader publishes neither its settings nor a write, so both checks
+            # use the private handle.
             assert reader._db.execute("PRAGMA foreign_keys").fetchone() == (1,), (
                 "Reader foreign keys disabled"
             )
