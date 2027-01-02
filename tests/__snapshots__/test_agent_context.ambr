@@ -55,6 +55,10 @@
           'type': 'boolean',
           'x-cli-flag': '--no-input',
         }),
+        'profile': dict({
+          'type': 'string',
+          'x-cli-flag': '--profile',
+        }),
         'suite': dict({
           'enum': list([
             'contract',

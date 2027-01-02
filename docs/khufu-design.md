@@ -385,6 +385,22 @@ the selected profile, the workspace, the application contract, and packaged
 defaults. The platform lock is a hard compatibility constraint, not a layer in
 that order. A credential reference is never a plaintext profile value.
 
+The host profile service uses a closed vocabulary of positive resource and
+deadline budgets and an enumerated delivery preference. Its storage port
+separates detached snapshots from serialized edits. Application discovery and
+workspace readers supply sparse inputs to the same pure resolver. Each key
+retains its first supplied value and source, even if a lower layer offers the
+same value. The agent context receives only validated public names.
+
+The profile composition boundary receives host paths through an explicit
+environment mapping. Only the installed console supplies the standard account
+home when neither an absolute XDG root nor a home variable is present.
+Inspection and profile queries preserve existing snapshot bytes and
+modification time. The adapter generates temporary names from random bytes and
+checks the staging file identity. The optional invocation observer can
+distinguish unsafe storage, a filesystem failure and an uncertain publication
+without receiving paths or preference values.
+
 ### 6.2. Application contract schema
 
 The following illustrative Corbusier contract shows the proposed schema version
@@ -828,6 +844,8 @@ profile IDs. Callers must validate the public IDs before passing them to
 screen IDs for private checkout paths or credential values. `--application`
 filters the application ID list. Use `--command` or `--detail` to expand
 command contracts within the same response bounds and continuation rules.
+Profile names use the shared pagination contract. Each continuation preserves
+the command metadata and remains bound to the selected index.
 
 Command metadata declares capabilities and potential effects. It is descriptive
 input for a caller; it does not authorize an operation or prove that a command

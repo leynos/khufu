@@ -191,7 +191,7 @@ is the headless contract every later command inherits. See khufu-design.md
     Verify redaction and shutdown before claiming operational visibility.
   - See khufu-design.md §10.5.
   - Success: a skill example that names an unknown flag fails CI.
-- [ ] 1.4.5. Implement profiles with documented precedence and value
+- [x] 1.4.5. Implement profiles with documented precedence and value
   provenance.
   - Requires 1.4.2.
   - Support `khufu profile create`, `update`, `get`, `list`, and `delete`;

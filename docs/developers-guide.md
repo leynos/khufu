@@ -526,6 +526,15 @@ presents a resolved path. Only the protocol uses these two modules, and it
 keeps output routing and error containment. Preserve the spelling of option
 values and positional identifiers.
 
+Profile failures use the same observer at stage `storage` with the canonical
+command. The fixed categories are `PROFILE_UNSAFE` for a policy or validation
+failure, `PROFILE_IO` for an operating system error and `PROFILE_UNCERTAIN` for
+a failed directory sync after publication. The internal `StorageFault` enum
+classifies these failures. `StorageFailure` carries the classification outside
+the serialized envelope. Keep the public `PROFILE_STORAGE` and
+`CONTEXT_INVENTORY_UNAVAILABLE` diagnostics independent of these categories. No
+observer is installed by default.
+
 After protocol changes run the focused suite.
 
 ```sh
@@ -598,8 +607,65 @@ The console script calls `khufu.console.main`, which passes the original
 arguments and streams to `khufu.cli.protocol.invoke`. Extend the dispatcher
 with an operation returning a shared success or failure object. Never render a
 response in a handler. Unavailable commands must fail without attempting work.
-When profile discovery lands, supply only validated profile names to the
-context projection.
+The console supplies validated profile names to the context projection. It
+pages names alongside commands and application IDs with the same cursor. The
+revision covers the full index, including its public identifiers and selected
+command details. Render terminal profile listings only after page selection so
+hidden records cannot appear in the summary.
+
+## Reusing host profiles
+
+Use `khufu.profile_host` to compose `application.profiles.Profiles` with the
+`ProfileStore` port. Its `profile_root` selects the absolute XDG root or the
+supplied absolute home plus `.config`. The console entry point binds the
+environment once per invocation. When the process has no absolute XDG root and
+`HOME` is unset, it supplies the standard account home if available. Call
+`dispatch(request, env=mapping)` to use only an injected mapping. An injected
+environment never consults ambient account information. The adapter serializes
+cooperating editors using an exclusive lock on the private directory. Each
+change starts from a fresh bounded snapshot and replaces it atomically. Readers
+get detached values. Keep the versioned storage codec private to the adapter.
+The list revision covers sorted names because no other content appears in a
+page.
+
+Profile creation syncs each pinned parent after opening its child, including
+existing entries that a competing or interrupted creator may have left
+unsynced. A failure here prevents publication. Reads never sync directories.
+After replacement, failure to sync the private directory instead raises
+`IndeterminateWriteError`. Reopen the profile before deciding whether to retry.
+
+The `FileProfiles` constructor accepts a byte source for staging identities.
+Production uses `secrets.token_bytes` for 16 random bytes. The adapter owns the
+prefix and hexadecimal encoding. Use deterministic bytes in collision tests
+only. Never let a contract supply staging filenames or identities.
+
+The exclusive staging descriptor stays open throughout publication and cleanup.
+If the initial descriptor stat fails, the adapter attempts to identify that
+same open inode through Linux `/proc/self/fd`. It removes an unpublished name
+only if the directory entry still matches. If both identity checks fail, the
+adapter closes the descriptor and leaves the unverified entry alone.
+Investigate it before any manual cleanup.
+
+The console passes its environment explicitly to separate inspection and
+profile handlers. Inspection reads names only and maps unsafe storage to an
+inventory failure. Only creation can initialize the directory. Update and
+delete pass `create=False` to the store and check the target under the same
+writer lock as the edit. Keep inventory and get in the query path of
+`cli.profiles` and edits in the command path. Only the terminal presenter
+builds the list summary after pagination.
+
+Use `cli.profiles.effective` to interpret a parsed profile inspection or a
+future plan or run request. The service accepts sparse typed workspace and
+application settings as separate layers for future readers. Always reuse
+`domain.profiles.resolve`. It validates even shadowed values before returning
+each winning value with its source. Unset budgets stay absent. The platform
+lock remains outside this map. Avoid storing secrets in names or settings.
+
+Keep diagnostic pointers at the CLI boundary. In `khufu.cli.registry`,
+`argument_pointer` identifies an allowlisted field after a parser error and
+`setting_pointer` maps a recognized setting to its public location. For
+example, a failed `--cpu` conversion points to `/cpu`. Omit the pointer for an
+unknown setting so rejected text cannot enter a diagnostic.
 
 Keep collection-specific pagination in `khufu.cli.context_page`. Each entry
 names its destination array. Both byte accounting and rendering use that name

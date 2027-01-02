@@ -13,6 +13,7 @@ on the complete machine response and preserve failure classifications.
 
 import contextlib
 import dataclasses as dc
+import enum
 import re
 import secrets
 import typing as typ
@@ -26,6 +27,7 @@ from khufu.cli.paging import resolve_response
 from khufu.cli.registry import (
     NoOperationError,
     Request,
+    argument_pointer,
     build_app,
     parse_request,
 )
@@ -48,6 +50,21 @@ _INTERNAL = Failure(Exit.INTERNAL, "INTERNAL_ERROR", "Could not produce a respon
 _INTERRUPTED = Failure(
     Exit.CLIENT_INTERRUPTED, "CLIENT_INTERRUPTED", "Client interrupted."
 )
+
+
+class StorageFault(enum.Enum):
+    """Fixed private categories for the optional invocation observer."""
+
+    UNSAFE = "PROFILE_UNSAFE"
+    IO = "PROFILE_IO"
+    UNCERTAIN = "PROFILE_UNCERTAIN"
+
+
+@dc.dataclass(frozen=True, slots=True, kw_only=True)
+class StorageFailure(Failure):
+    """Pair a public refusal with one non-serialized observer category."""
+
+    fault: StorageFault
 
 
 def _request_id() -> str:
@@ -106,8 +123,8 @@ def _dispatch(
         if {"-h", "--help"}.isdisjoint(options(argv)):
             return parse_request(context.app, argv)
         path = help_path(context.app, context.items, argv)
-    except cyclopts.CycloptsError, NoOperationError:
-        return _INVALID
+    except (cyclopts.CycloptsError, NoOperationError) as exc:
+        return dc.replace(_INVALID, field=argument_pointer(exc))
     if path is None:
         return _INVALID
     return describe(context.app, context.items, path)
@@ -196,6 +213,9 @@ def _response(
             identity = _Identity(".".join(parsed.command.path), request_id)
             stage = "operation"
             outcome = context.operation(parsed)
+            match outcome:
+                case StorageFailure(fault=StorageFault()):
+                    _observe(observer, outcome.fault.value, identity, "storage")
             stage = "render"
             outcome = resolve_response(parsed, identity.command, outcome, request_id)
         else:

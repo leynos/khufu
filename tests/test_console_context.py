@@ -13,6 +13,7 @@ import json
 import os
 import socket
 import sys
+import tempfile
 import time
 import typing as typ
 from unittest import mock
@@ -44,9 +45,11 @@ def _invoke(
     str
         The complete response on the expected stream.
     """
-    with pytest.MonkeyPatch.context() as patch:
+    with pytest.MonkeyPatch.context() as patch, tempfile.TemporaryDirectory() as root:
         patch.setattr(sys, "argv", ["khufu", *args])
-        assert console.main(locator=locator) == expected, "Unexpected console exit"
+        assert (
+            console.main(env={"XDG_CONFIG_HOME": root}, locator=locator) == expected
+        ), "Unexpected console exit"
     out, err = capsys.readouterr()
     if expected:
         assert not out, "Failure produced stdout"
@@ -203,7 +206,7 @@ def test_private_skill_fault(
     reporter = mock.Mock()
     factory = mock.Mock(return_value="req_skill")
     binding = Invocation(
-        functools.partial(console.dispatch, locator=lookup),
+        functools.partial(console.dispatch, env={}, locator=lookup),
         report_error=reporter,
         request_id_factory=factory,
     )
@@ -221,23 +224,30 @@ def test_private_skill_fault(
 
 
 @pytest.mark.parametrize("command", ["agent-context", "skill-path"])
-def test_read_only_inspection(command: str) -> None:
+def test_read_only_inspection(command: str, tmp_path: Path) -> None:
     """Reject file writes, network access and clock reads during query dispatch."""
     request = parse_request(build_app(), [command])
     lookup = mock.Mock(wraps=workflow.skill_path)
     forbidden = mock.Mock(side_effect=AssertionError("Inspection attempted an effect"))
+    opens = mock.Mock(wraps=os.open)
     with pytest.MonkeyPatch.context() as guard:
+        guard.setattr(os, "open", opens)
         for module, names in (
             (builtins, ("open",)),
             (io, ("open",)),
-            (os, ("open", "write", "mkdir", "remove", "unlink", "rename", "replace")),
+            (os, ("write", "mkdir", "remove", "unlink", "rename", "replace")),
             (socket, ("socket", "getaddrinfo", "create_connection")),
             (time, ("time", "time_ns", "monotonic", "monotonic_ns", "perf_counter")),
         ):
             for name in names:
                 guard.setattr(module, name, forbidden)
-        outcome = console.dispatch(request, locator=lookup)
+        outcome = console.dispatch(
+            request, env={"XDG_CONFIG_HOME": str(tmp_path)}, locator=lookup
+        )
     forbidden.assert_not_called()
+    mutations = os.O_ACCMODE | os.O_CREAT | os.O_TRUNC | os.O_APPEND
+    for call in opens.call_args_list:
+        assert not call.args[1] & mutations, "Opened profile storage for writing"
     if command == "agent-context":
         lookup.assert_not_called()
         assert isinstance(outcome, Page), "Wrong response"

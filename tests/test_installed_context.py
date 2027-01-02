@@ -7,6 +7,7 @@ still exposes both consumer smoke examples after the command exits.
 
 import asyncio
 import contextlib
+import hashlib
 import sys
 import tempfile
 import typing as typ
@@ -37,6 +38,7 @@ def installed_python(monkeypatch: pytest.MonkeyPatch) -> cabc.Generator[Path]:
         uv = _builder("uv")
         _require_success(uv("build", "--wheel", "--out-dir", directory), ROOT)
         (wheel,) = Path(directory).glob("*.whl")
+        print("Installed wheel SHA-256", hashlib.sha256(wheel.read_bytes()).hexdigest())
         venv = Path(directory) / ".venv"
         monkeypatch.setenv("UV_PROJECT_ENVIRONMENT", str(venv))
         sync = uv("sync", "--locked", "--no-build", "--no-dev", "--no-install-project")

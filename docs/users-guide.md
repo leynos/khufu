@@ -23,7 +23,9 @@ The application examples below have not yet been exercised against a live Khufu
 deployment. They are temporary specifications of the
 [Khufu design](khufu-design.md); when that implementation ships, the examples
 must become executable and be loaded from this guide by the shared
-tested-example loader.
+tested-example loader. That loader does not exist yet, so the markers on the
+host profile and workflow instruction examples are not read by any test. Tests
+of the installed package exercise these commands.
 
 ## Prerequisites
 
@@ -172,6 +174,87 @@ When values conflict, precedence from highest to lowest is: explicit flags,
 application contract, and packaged defaults. The platform lock is a hard
 compatibility constraint, not a layer in that order.
 
+### First use of host profiles
+
+No import or conversion is needed. Leave existing automation unchanged to keep
+using explicit flags and environment variables. To adopt a profile, create it
+once and check the winning sources with `profile get --json`. Clients reading
+`agent-context` should follow each `next_cursor` until null to discover all
+profile names. The storage and exit rules below apply to the first use as well
+as later changes.
+
+### Saving and inspecting host settings
+
+Use a public name of up to 32 lower-case ASCII letters, digits and internal
+single hyphens, starting with a letter. Avoid credential prefixes. For example,
+in a clean environment with no saved profiles, run the following commands.
+
+<!-- tested-example: manage-host-profiles -->
+```sh
+khufu profile create episodic --cpu 2 --json
+KHUFU_CPU=3 khufu profile get episodic --cpu 4 --json
+khufu profile update episodic --cpu 5 --json
+khufu profile get episodic --json
+khufu profile list --json
+khufu profile delete episodic --json
+khufu profile get --json
+```
+
+The first inspection reports 4 from `flags` in `result.settings.cpu`. The
+second reports 5 from `profile`. Each setting has a `value` and a `source`.
+Without a name, get uses `KHUFU_PROFILE` when present. Without either, the last
+inspection reports only the packaged default delivery of `stdout`. Inspecting a
+name does not select it for subsequent commands. The plan and run parsers accept
+`--profile` ahead of `KHUFU_PROFILE`. Execution and workspace and application
+settings readers remain pending.
+
+Use positive integers through 2147483647 for `--cpu` (CPU count),
+`--memory-mib` and `--disk-mib` (mebibytes) and `--deadline-seconds`. Use
+`--delivery stdout` or `--delivery file` to record a preference. This does not
+authorize writing a file. The corresponding environment variables are
+`KHUFU_CPU`, `KHUFU_MEMORY_MIB`, `KHUFU_DISK_MIB`, `KHUFU_DEADLINE_SECONDS` and
+`KHUFU_DELIVERY`. Create and update store only explicit settings. Update
+requires at least one setting. Invalid settings identify the relevant field in
+the error, for example `/cpu` for a rejected CPU count.
+
+`profile list` returns names in `result.items`. On a terminal it prints one
+name per line followed by a `--cursor` argument if more names remain.
+`agent-context` pages the same names under `result.profiles` after the command
+index and application IDs. A page may end before reaching the profile names.
+Both accept `--limit` (default 20, maximum 200) and `--cursor`. For JSON
+output, pass `next_cursor` back to the same command with unchanged options
+until it is null. Restart from the first page if the profile inventory changes.
+
+Khufu uses `$XDG_CONFIG_HOME/khufu/profiles.json` or
+`$HOME/.config/khufu/profiles.json` when the configured root is absent or
+relative. If `HOME` is unset, the installed command tries the current account's
+home directory. A relative `HOME` or an unresolvable home without an absolute
+XDG root makes profile and inventory requests fail with exit 6. Khufu never
+uses the working directory as a fallback. Keep the Khufu directory private
+(0700) and its file private (0600). The complete file may contain at most 256
+KiB. Invalid input exits with 2, a missing name with 4, a conflict with 5 and
+unsafe storage with 6.
+
+Exit 10 means that Khufu replaced the file but cannot confirm that the change
+will survive a crash. Before retrying, unset `KHUFU_CPU`, `KHUFU_MEMORY_MIB`,
+`KHUFU_DISK_MIB`, `KHUFU_DEADLINE_SECONDS` and `KHUFU_DELIVERY`. Then run
+`khufu profile get NAME` without setting flags, or `khufu profile list`.
+Environment variables and flags take precedence over stored values and would
+hide them.
+
+`PROFILE_STORAGE` (exit 6) can mean that the storage policy refused access or
+that an operating system operation failed. At the selected configuration root,
+check free space, free inodes, ownership and write permissions. Keep the
+private modes above. Try `khufu profile list --json` to check reading. A
+successful read does not prove that Khufu can write a replacement. Only a
+configured private observer receives the `PROFILE_IO` classification. If the
+observer reports `PROFILE_UNCERTAIN`, follow the exit 10 advice above.
+
+Updating or deleting a missing name leaves storage unchanged, even before the
+first profile exists. If the inventory cannot be read safely, `agent-context`
+exits with 6 and reports `CONTEXT_INVENTORY_UNAVAILABLE`. It leaves the
+original file untouched.
+
 ## Validation workflow
 
 The planned workflow is a check, a plan, and a run. `doctor` is read-only.
@@ -196,20 +279,20 @@ an approved ID. A run creates a disposable environment unless the plan selects
 an existing one. The design (§9) documents the full command surface; the
 principal commands are:
 
-| Command                                              | Contract                                                  |
-| ---------------------------------------------------- | --------------------------------------------------------- |
-| `khufu doctor`                                       | Read-only prerequisite report.                            |
-| `khufu app list` / `get`                             | Discover contracts and capabilities without running them. |
-| `khufu plan create` / `get`                          | Compute and optionally persist a typed, redacted plan.    |
-| `khufu environment create` / `get` / `delete`        | Explicit environment lifecycle; mutations submit jobs.    |
-| `khufu run create`                                   | Submit a validation job from a frozen plan.               |
-| `khufu jobs get` / `list` / `cancel` / `resume`      | Inspect, reattach, cancel, or recover jobs.               |
-| `khufu logs get`                                     | Bounded, redacted logs for a job, step, or resource.      |
-| `khufu report get`                                   | Structured check report and artefact references.          |
-| `khufu endpoint create` / `get` / `list` / `delete`  | Supervised loopback forwarding for an environment.        |
-| `khufu profile create` / `update` / `get` / `delete` | Persistent host configuration, never credentials.         |
-| `khufu agent-context`                                | Versioned, filterable machine-readable metadata.          |
-| `khufu tui`                                          | Optional espressoTUI observer and command client.         |
+| Command                                                       | Contract                                                  |
+| ------------------------------------------------------------- | --------------------------------------------------------- |
+| `khufu doctor`                                                | Read-only prerequisite report.                            |
+| `khufu app list` / `get`                                      | Discover contracts and capabilities without running them. |
+| `khufu plan create` / `get`                                   | Compute and optionally persist a typed, redacted plan.    |
+| `khufu environment create` / `get` / `delete`                 | Explicit environment lifecycle; mutations submit jobs.    |
+| `khufu run create`                                            | Submit a validation job from a frozen plan.               |
+| `khufu jobs get` / `list` / `cancel` / `resume`               | Inspect, reattach, cancel, or recover jobs.               |
+| `khufu logs get`                                              | Bounded, redacted logs for a job, step, or resource.      |
+| `khufu report get`                                            | Structured check report and artefact references.          |
+| `khufu endpoint create` / `get` / `list` / `delete`           | Supervised loopback forwarding for an environment.        |
+| `khufu profile create` / `update` / `get` / `list` / `delete` | Persistent host configuration, never credentials.         |
+| `khufu agent-context`                                         | Versioned, filterable machine-readable metadata.          |
+| `khufu tui`                                                   | Optional espressoTUI observer and command client.         |
 
 _Table 1: Principal planned commands._
 
@@ -345,7 +428,10 @@ changes under an unchanged revision. If an individual record cannot fit,
 retains its shell category and drops excessive detail. A producer that attempts
 to return an unusable cursor fails with `CONTINUATION_UNAVAILABLE` (exit 70).
 Both exit 70 codes also reach the private diagnostic observer when configured.
-No partial JSON is written.
+For profile storage the optional observer distinguishes `PROFILE_UNSAFE`,
+`PROFILE_IO` and `PROFILE_UNCERTAIN`. It receives a fixed code, the command,
+the stage and the request ID. Khufu creates no diagnostic file for these
+events. No partial JSON is written.
 
 ## Durable jobs
 
@@ -654,7 +740,8 @@ The candidate wheel includes a workflow skill. Its examples bind
 not run either application. The intended smoke checks exercise a series profile
 in Episodic and deterministic report generation in Ghillie.
 
-The command index describes potential effects before any dry run. A page may
+The command index describes potential effects before any dry run. Public
+profile names are available now. Application discovery is pending. A page may
 have empty profile and application arrays even when later pages contain IDs.
 Follow `next_cursor` until `truncated` is false. Repeat the same filters and
 limit with `--cursor` and the returned token. The default limit is 20 total

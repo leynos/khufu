@@ -1,0 +1,12 @@
+# serializer version: 1
+# name: test_default
+  dict({
+    'profile': None,
+    'settings': dict({
+      'delivery': dict({
+        'source': 'defaults',
+        'value': 'stdout',
+      }),
+    }),
+  })
+# ---

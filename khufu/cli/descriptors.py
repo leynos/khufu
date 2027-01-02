@@ -1,16 +1,8 @@
-"""Immutable CLI vocabulary shared by the parser and command introspection.
+"""Share ordered Command signatures between parsing and khufu.cli.agent_context.
 
-Examples omit the executable. Schema references identify logical contracts.
-khufu.cli.examples supplies Example, Bindings, aligned and example. The parser
-and khufu.cli.agent_context consume Command, Effect and ordered Parameter
-records. _Inputs.parameters() resolves required arguments, leaf options,
-submission controls and common flags in signature order. The execution,
-network, local_write and cluster_write flags describe potential effects
-independently of the primary effect and dry-run mode.
-
-Construction and preflight share frozen parameters and submission controls
-to prevent drift. Unbalanced quotes in paths or examples raise ValueError
-during tokenization, before descriptor validation or parser allocation.
+khufu.cli.examples supplies tokenized examples. Capability flags are independent
+of dry-run mode. Construction and preflight share the same frozen parameters.
+Unbalanced quotes raise ValueError before validation or parser allocation.
 """
 
 import dataclasses as dc
@@ -20,6 +12,7 @@ import shlex
 from types import MappingProxyType
 
 from khufu.cli.examples import SMOKE_PLANS, Bindings, Example, aligned, example
+from khufu.domain.profiles import BUDGETS, DELIVERIES, SETTINGS
 
 
 class Effect(enum.StrEnum):
@@ -93,6 +86,9 @@ _PARAMETERS = (
     *(_option(name, bool) for name in _BOOL),
     *(_option(name, str) for name in _TEXT),
     _option("limit", int),
+    _option("profile", str),
+    *(_option(key.replace("_", "-"), int) for key in BUDGETS),
+    Parameter("delivery", "--delivery", choices=DELIVERIES),
     Parameter("suite", "--suite", choices=("contract", "smoke", "integration")),
 )
 VOCABULARY = MappingProxyType({item.name: item for item in _PARAMETERS})
@@ -100,6 +96,7 @@ COMMON = ("json", "no_input")
 _OBSERVE = ("wait", "wait_timeout")
 SUBMISSION = (*_OBSERVE, "timeout", "idempotency_key", "dry_run")
 _PAGE = ("limit", "cursor")
+_CONTEXT = ("command", "application", "detail", *_PAGE)
 
 
 @dc.dataclass(frozen=True, slots=True)
@@ -184,7 +181,13 @@ def _identifier(value: str, *, local_write: bool = False) -> _Inputs:
 
 
 _FEEDBACK = _Inputs(local_write=True, options=("job", "command"))
-_PROFILE_WRITE = _identifier("local", local_write=True)
+_PROFILE_DELETE = _identifier("local", local_write=True)
+_PROFILE_WRITE = _Inputs(
+    local_write=True,
+    required=("identifier",),
+    options=SETTINGS,
+    examples=(example("local --cpu 2", identifier="local", cpu=2),),
+)
 
 COMMANDS = (
     _command("doctor", inputs=_Inputs(execution=True)),
@@ -197,7 +200,7 @@ COMMANDS = (
             local_write=True,
             execution=True,
             required=("app", "suite"),
-            options=("dry_run",),
+            options=("dry_run", "profile"),
             examples=SMOKE_PLANS,
         ),
     ),
@@ -239,6 +242,7 @@ COMMANDS = (
         Effect.CLUSTER,
         inputs=_Inputs(
             required=("plan",),
+            options=("profile",),
             examples=(
                 example(
                     "--plan plan_7e4c --idempotency-key ghillie-pr-42-smoke "
@@ -323,16 +327,13 @@ COMMANDS = (
     ),
     _command("profile create", Effect.LOCAL, _PROFILE_WRITE),
     _command("profile update", Effect.LOCAL, _PROFILE_WRITE),
-    _command("profile get", inputs=_Inputs(options=("identifier",))),
+    _command("profile get", inputs=_Inputs(options=("identifier", *SETTINGS))),
     _command("profile list", inputs=_Inputs(options=_PAGE)),
-    _command("profile delete", Effect.DESTRUCTIVE, _PROFILE_WRITE),
+    _command("profile delete", Effect.DESTRUCTIVE, _PROFILE_DELETE),
     _command("feedback create", Effect.LOCAL, _FEEDBACK),
     _command("feedback get", inputs=_identifier("feedback_1")),
     _command("feedback list", inputs=_Inputs(options=_PAGE)),
-    _command(
-        "agent-context",
-        inputs=_Inputs(options=("command", "application", "detail", *_PAGE)),
-    ),
+    _command("agent-context", inputs=_Inputs(options=_CONTEXT)),
     _command("skill-path"),
     _command("tui"),
 )
