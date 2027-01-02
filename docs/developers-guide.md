@@ -479,6 +479,14 @@ the account home and user, local runtime directory and session bus, C.UTF-8
 character locale and a fixed search path of `/usr/bin` followed by the account's
 `.local/bin`. Extra variables or changed values cause refusal.
 
+The service launcher, `khufu.adapters.commands.service_argv.worker_argv`, takes
+its variables from the same function, so a launched worker passes the check.
+The launcher also passes the `INVOCATION_ID` that systemd assigns. The check
+accepts that variable only as a well-formed service identity, and accepts no
+other addition. When a worker needs another variable, add it to
+`worker_environment` and never to the launcher alone. An account name or home
+that systemd could expand stops the launch before any service request.
+
 The command entry point collects the account, live environment, fixed path and
 platform. Before starting its pipeline the worker calls
 `khufu.adapters.commands.creation_host.probe_and_revalidate` with these inputs
