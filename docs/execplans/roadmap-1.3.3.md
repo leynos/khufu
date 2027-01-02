@@ -610,6 +610,14 @@ and confirmed that a public logger factory is not required.
 later branches ignore the returned status, so none needs a behaviour change.
 Allow 120 further net code and test lines for this amendment.
 
+Revision `ecc757b5`, based on `f4196bb4`, passed all eight local gates with 638
+tests. Hosted [CI][status-ci] and [Act Validation][status-act] passed for the
+same revision, and the local CodeScene comparison reported no issues. The
+change added 120 net lines.
+
+[status-ci]: https://github.com/leynos/khufu/actions/runs/53233601618
+[status-act]: https://github.com/leynos/khufu/actions/runs/53233601622
+
 [^1]: <https://github.com/leynos/khufu/actions/runs/52143715311>
 [^2]: <https://github.com/leynos/khufu/actions/runs/52143715296>
 [^3]: <https://github.com/leynos/khufu/actions/runs/52508572070>
