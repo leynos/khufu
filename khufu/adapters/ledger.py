@@ -6,6 +6,7 @@ verify a read-only connection and never enter a write transaction.
 """
 
 import contextlib
+import secrets
 import sqlite3
 import typing as typ
 
@@ -28,6 +29,7 @@ if typ.TYPE_CHECKING:
 
     from khufu.domain.jobs import Change
     from khufu.domain.ledger import Digest
+    from khufu.domain.submission import Request
 
 
 def _busy(error: Exception) -> bool:
@@ -54,14 +56,25 @@ def _writing(*, migration: bool = False) -> cabc.Generator[None]:
     Raises
     ------
     LedgerError
-        For contention, integrity violations or other write failures.
+        For other write failures.
+    LedgerBusyError
+        When another writer holds the reservation.
+    LedgerUniqueError
+        When a primary key or unique constraint conflicts.
     """
     try:
         yield
     except sqlite3.Error as error:
         operation = f"ledger migration v{CURRENT_VERSION}" if migration else "ledger"
-        reason = "busy" if _busy(error) else "transaction failed"
-        message = f"{operation} {reason}"
+        if _busy(error):
+            message = f"{operation} busy"
+            raise model.LedgerBusyError(message) from None
+        message = f"{operation} transaction failed"
+        if getattr(error, "sqlite_errorcode", None) in {
+            sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY,
+            sqlite3.SQLITE_CONSTRAINT_UNIQUE,
+        }:
+            raise model.LedgerUniqueError(message) from None
         raise model.LedgerError(message) from None
 
 
@@ -94,6 +107,61 @@ class _Store(SQLiteReader, Ledger):
             if self._db.in_transaction:
                 with _writing(migration=migration):
                     self._db.rollback()
+
+    def find_submission(self, request: Request) -> tuple[model.Job, model.Plan] | None:
+        """Resolve the scoped mapping through its own job and frozen plan.
+
+        Returns
+        -------
+        tuple[model.Job,model.Plan] | None
+            The referenced records or no mapping.
+
+        Raises
+        ------
+        LedgerReferenceError
+            If storage cannot substantiate the mapping.
+        """
+        env = request.plan.environment
+        key = self.lookup(model.Idempotency, env, request.scope, request.key)
+        if key is None:
+            return None
+        job = self.lookup(model.Job, key.job)
+        message = "broken submission reference"
+        if job is None or job.environment != env:
+            raise model.LedgerReferenceError(message)
+        plan = self.lookup(model.Plan, job.plan, env)
+        if plan is None:
+            raise model.LedgerReferenceError(message)
+        return job, plan
+
+    @staticmethod
+    def new_job_id() -> Digest:
+        """Allocate a fresh identity, for example store.new_job_id().
+
+        Returns
+        -------
+        Digest
+            Independent job identity without caller-controlled components.
+        """
+        return model.Digest.of(secrets.token_bytes(32))
+
+    def reserve_submission(
+        self, request: Request, identity: Digest
+    ) -> model.Job | None:
+        """Store both halves of a reservation under the caller's writer lock.
+
+        Returns
+        -------
+        Job | None
+            Registered job, or None when the frozen plan is missing.
+        """
+        env = request.plan.environment
+        if self.lookup(model.Plan, request.plan.plan, env) != request.plan:
+            return None
+        job = model.Job(identity, request.plan.plan, env)
+        self.insert(job)
+        self.insert(model.Idempotency(env, request.scope, request.key, identity))
+        return job
 
     @_writing()
     def insert(self, record: model.Record) -> None:

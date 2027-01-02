@@ -899,6 +899,22 @@ Submission transactionally creates or finds a job by its scope-qualified
 idempotency key. Reusing a key with a different plan hash is a conflict (exit
 `5`).
 
+The submission map associates each environment, canonical operation and caller
+key with a single job and its frozen plan. SQLite reserves the writer before
+lookup. A missing entry adds the job and mapping together. For an existing
+entry, following the job's plan reference suffices to decide replay or conflict
+without copying its digest into the mapping. Neither branch writes any history,
+so even a repeat after completion preserves the original state. A uniqueness
+collision rolls back both inserts before one fresh lookup. Without a matching
+mapping the caller receives an integrity failure.
+
+The pure function `khufu.domain.submission.decide` selects creation, replay or
+conflict from the request and previously mapped plan. The ledger port resolves
+scoped submissions, supplies new job identities and stores reservations. The
+adapter checks the integrity of each link. The application coordinates the
+transaction and returns a domain receipt or refusal. The CLI alone translates
+these outcomes into public acknowledgements and error envelopes.
+
 ### 11.3. Supervision
 
 On rootless Linux, each long operation runs in a named transient systemd user

@@ -657,8 +657,8 @@ environment and plan. Steps belong to jobs. Events belong to steps and link to
 content-addressed artefacts. A key is unique per environment and operation
 scope, and must point to a job in that environment. Relationships restrict
 parent deletion. Use a forward migration to add new state fields, never an
-unbounded text or JSON payload. Transition logic belongs to roadmap 2.2.2 and
-submission to 2.2.3.
+unbounded text or JSON payload. Sections below describe the job history and
+submission APIs.
 
 Start recovery with `store.lookup(Job, job_id)`. Enumerate every step with
 `store.steps(job_id)`, including steps with no events. Read intents and
@@ -851,6 +851,60 @@ identifiers out of metric labels. Use only bounded states or phases for counts.
 Never report raw inputs, evidence, credentials or exception text. A process can
 exit after commit but before reporting. Recover from the ledger even if a
 notification is missing.
+
+### Internal job submission
+
+The pure domain module `khufu.domain.submission` owns `Request`, `Manager`,
+`Decision`, `Receipt`, `Refusal` and `decide`. Given a request and the
+previously mapped plan or `None`, `decide` selects creation, replay or conflict
+without reading or writing storage. For a registered plan and a verified
+caller, use the application service as follows.
+
+```python
+from khufu.application.submission import submit
+from khufu.domain.submission import Manager, Request
+
+request = Request(plan, ("run", "create"), key_digest)
+expected = Manager(plan.environment, owner_uid)
+outcome = submit(store, request, expected, observed)
+```
+
+Pass `None` as `observed` when no manager probe result exists. Otherwise pass
+the independently observed `Manager`. The caller supplies the registered plan,
+the submitting descriptor's canonical path and a digest of the caller key. For
+example, both Episodic and Ghillie use `("run", "create")`, hashed as
+`run.create`. Their environment digests keep the key spaces independent. The
+manager evidence is a trusted input from the caller. Absent evidence or a
+mismatch in user or environment returns `USER_MANAGER_UNAVAILABLE` before
+storage access.
+
+A new receipt represents a committed queued job. An identical request returns
+the same job with `created=False`. The injected ledger provides
+`find_submission`, `new_job_id` and `reserve_submission` under the same writer
+transaction. The adapter verifies the referenced environment and plan before
+replay. Reuse these methods for submissions so a new operation cannot insert a
+job without its key.
+
+The service returns a domain `Receipt` or `Refusal`. At the transport boundary,
+use `khufu.cli.submission.acknowledgement` to encode a receipt as `accepted` and
+`khufu.cli.submission.failure` to classify a refusal. Observe the job
+separately to determine its outcome. A changed plan yields
+`IDEMPOTENCY_CONFLICT` (exit 5). A busy writer returns retryable `LEDGER_BUSY`.
+A uniqueness collision without a resolvable winner returns `LEDGER_INTEGRITY`.
+Without a mapping, an absent plan or one belonging to another environment
+returns `PLAN_NOT_FOUND`. If an existing mapping references a missing job or
+plan, or one from another environment, the result is `LEDGER_BROKEN_REFERENCE`.
+Other transaction failures return `LEDGER_FAILURE`. The four ledger refusals
+use exit 7. The service performs no manager probe or dispatch and has no public
+command in this increment.
+
+For `LEDGER_BROKEN_REFERENCE`, stop retries and preserve the ledger. Open
+`read_ledger(directory)` privately. Use `lookup` to follow the `Idempotency`
+record by environment, scope and key digest, then the `Job` by its ID. Verify
+the environment before looking up the `Plan` by plan digest and environment.
+Report only the failure category. Keep paths, keys and record contents private.
+Use the task 1.3.3 logging adapter for supplementary diagnostics when
+available. The ledger remains the evidence for the reservation.
 
 ## Constructing infrastructure probes
 

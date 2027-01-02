@@ -13,6 +13,18 @@ class LedgerError(Exception):
     """Bounded refusal safe for a caller to report."""
 
 
+class LedgerBusyError(LedgerError):
+    """A bounded attempt could not reserve SQLite's writer."""
+
+
+class LedgerReferenceError(LedgerError):
+    """A submission key cannot be linked to its own job and frozen plan."""
+
+
+class LedgerUniqueError(LedgerError):
+    """An existing primary or unique key prevented an insert."""
+
+
 @dc.dataclass(frozen=True, slots=True)
 class Digest:
     """SHA-256 of a canonical identity, never the original value."""

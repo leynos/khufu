@@ -16,10 +16,12 @@ if typ.TYPE_CHECKING:
         Digest,
         Event,
         Inventory,
+        Job,
         Plan,
         Record,
         Step,
     )
+    from khufu.domain.submission import Request
 
 
 class ObjectReader(typ.Protocol):
@@ -149,6 +151,42 @@ class LedgerReader(typ.Protocol):
 
 class Ledger(LedgerReader, LedgerWriter, typ.Protocol):
     """Combine capabilities for transactions that read before writing."""
+
+    def find_submission(self, request: Request) -> tuple[Job, Plan] | None:
+        """Resolve the scoped key, rejecting broken or cross-environment links.
+
+        Returns
+        -------
+        tuple[Job, Plan] | None
+            The existing submission and its plan, or no mapping.
+
+        Raises
+        ------
+        LedgerReferenceError
+            When a mapping cannot resolve its own job and frozen plan.
+        """
+        ...
+
+    @staticmethod
+    def new_job_id() -> Digest:
+        """Allocate an independent identity for a new job.
+
+        Returns
+        -------
+        Digest
+            The identity to pass to reserve_submission.
+        """
+        ...
+
+    def reserve_submission(self, request: Request, identity: Digest) -> Job | None:
+        """Insert a job and its key under the caller's writer lock.
+
+        Returns
+        -------
+        Job | None
+            New job, or None without writes if the plan is absent.
+        """
+        ...
 
     def record(self, job: Digest, change: Change, event: Digest | None) -> None:
         """Append a legal change in the same transaction as the step event.
