@@ -99,6 +99,35 @@ class Creation:
             raise ValueError(msg)
 
     @property
+    def platform(self) -> str:
+        """Read the verified platform used by freeze.
+
+        Returns
+        -------
+        str
+            For example, linux/amd64.
+
+        Raises (from _pins)
+        -------------------
+        ValueError
+            When the packaged platform bytes fail digest verification.
+        """
+        return _pins()["platform"]
+
+    @property
+    def repository_pin(self) -> str:
+        """Remove the tag from the fully qualified node reference.
+
+        Returns
+        -------
+        str
+            For example, registry:5000/node@sha256:… retains its port.
+        """
+        tagged, _, digest = self.node.partition("@")
+        path, slash, image = tagged.rpartition("/")
+        return f"{path}{slash}{image.partition(':')[0]}@{digest}"
+
+    @property
     def encoding(self) -> bytes:
         """Encode stable platform inputs.
 

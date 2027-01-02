@@ -1998,3 +1998,57 @@ continue. Keep the same backend, client selectors and lock until the single
 effect completes. Do not retain or reuse the result. The lock only coordinates
 cooperating workers. The check cannot exclude external replacement after
 dispatch. Live mutation dispatch and host qualification remain outstanding.
+
+## Inspecting a created node
+
+Use `khufu.adapters.commands.node_inspection.inspect_node` only with a frozen
+`Creation` and an attributed `Origin`. The caller must independently verify the
+backend and creation window. Before building argv, `require_origin` checks the
+supplied backend shape, prior absence, and full ID. It cannot attest the
+current backend. Match the full ID before querying the exact config. An image
+can survive container removal. Split reads cannot prove continuity.
+
+`Creation` verifies `platform` and `repository_pin` against the packaged
+candidate when it is constructed. `repository_pin` supplies the exact untagged
+repository and digest. Repository order is irrelevant. The container and image
+must agree on their reported digest independently. Never copy it to
+`bootstrap.Image.manifest`. Obtaining that platform manifest requires
+independent evidence. Repeat the reads for each observation and preserve the
+target recheck before dispatch. Neither partial observation alone establishes
+cluster identity.
+
+Each module has one responsibility:
+
+- `node_host.Host` holds the injected worker lookup, tool check, command
+  factory, and deadline. `Host.read` checks a fresh worker's account, platform,
+  environment, and executable identities before every command. Never cache the
+  worker across reads. Each child has five seconds to run.
+- `node_transport.read` takes a command, a deadline, and a byte limit. It
+  refuses a non-zero process status, any stderr, an overflow above 16 KiB, and
+  a timeout. No refusal contains process output. Cancellation propagates.
+- `node_projection` owns the Podman wire format, including alias syntax and
+  duplicate rejection.
+- `bounded.run_bounded` and `bounded.ByteSink` capture lossless Latin-1 output
+  for the journal and node adapters. Each adapter keeps its own exit status,
+  overflow, stderr, and timeout policy.
+- `bootstrap.require_image` compares the observed config, reported digest,
+  platform, and required repository. The later bootstrap check shares this
+  decision and also consumes a separately established manifest.
+
+Keep future node reads on `Host.read`. Production code assembles the host only
+in `inspect_node`, so no public caller can select a provider or replace a
+command. Tests pass a controlled `Host` to the private functions.
+
+Every refusal is a `TargetMismatchError`. Its `__cause__` keeps the original
+error. A `RefusalError` cause carries a fixed category. No production code calls
+`inspect_node` yet. The caller that composes it knows the job, so that caller
+must publish exactly one redacted event with the operation name, a fixed
+category, and the read that failed. The error does not yet identify the read,
+and a refusal before the first read has no cause. Add a fixed category and
+stage for each of these cases when you compose the caller, and test the event.
+Do not log inside the adapter as well.
+
+The automated tests check the exact argv through a mocked `podman`, a stalled
+child, and changes to the worker between reads. Rootless Podman storage and a
+running node need the manual procedure in the
+[node inspection plan](execplans/roadmap-2.1.2-node.md#installed-operator-evidence).

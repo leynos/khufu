@@ -10,6 +10,7 @@ import pytest
 from cmd_mox import CmdMox
 
 from khufu.adapters.commands import creation_window as window
+from khufu.adapters.commands.bounded import ByteSink
 from tests.test_creation_origin import _EVENT, _EXPECTED, _line
 
 if typ.TYPE_CHECKING:
@@ -249,7 +250,7 @@ def test_transport(fault: str, capsys: pytest.CaptureFixture[str]) -> None:
         "overflow": "é" * 70000,
         "partial": line[:-1],
     }
-    out, err = window._Sink(), window._Sink()
+    out, err = ByteSink(131072), ByteSink(131072)
     with CmdMox() as mox:
         mox.mock("journalctl").with_args(*_BASE, _INVOCATION).returns(
             stdout=data[fault],
@@ -257,7 +258,7 @@ def test_transport(fault: str, capsys: pytest.CaptureFixture[str]) -> None:
             exit_code=int(fault == "status"),
         )
         mox.replay()
-        with mock.patch.object(window, "_Sink", side_effect=[out, err]):
+        with mock.patch.object(window, "ByteSink", side_effect=[out, err]):
             assert asyncio.run(window.confirm(pair)) is None, (
                 "Started after failed probe"
             )

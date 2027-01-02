@@ -2,15 +2,13 @@
 
 import asyncio
 import dataclasses as dc
-import io
 import typing as typ
 import uuid
-
-import cuprum
 
 from khufu.adapters import creation_origin as origin
 from khufu.adapters import journal_projection as journal
 from khufu.adapters.commands import _journalctl
+from khufu.adapters.commands.bounded import ByteSink, run_bounded
 from khufu.domain import bootstrap
 
 if typ.TYPE_CHECKING:
@@ -87,23 +85,6 @@ class Anchor:
     record: bytes = dc.field(repr=False)
 
 
-class _Sink(io.StringIO):
-    """Retain at most one byte beyond the limit while draining the child."""
-
-    def write(self, text: str, /) -> int:
-        """Count bytes via Cuprum's lossless Latin-1 transport.
-
-        Returns
-        -------
-        int
-            Full consumed length even if overflow discarded the suffix.
-        """
-        available = _BYTES + 1 - self.tell()
-        if available:
-            super().write(text[:available])
-        return len(text)
-
-
 async def _read(invocation: str, cursor: str | None = None) -> bytes:
     """Read inclusively, retaining an extra row to reveal truncation.
 
@@ -124,19 +105,12 @@ async def _read(invocation: str, cursor: str | None = None) -> bytes:
         *((f"--cursor={cursor}",) if cursor else ()),
         "_SYSTEMD_INVOCATION_ID=" + invocation,
     )
-    out, err = _Sink(), _Sink()
-    context = cuprum.ExecutionContext(
-        stdout_sink=out,
-        stderr_sink=err,
-        encoding="latin-1",
-        cancel_grace=0,
-    )
+    out, err = ByteSink(_BYTES), ByteSink(_BYTES)
     try:
-        async with asyncio.timeout(5):
-            result = await command.run(context=context, capture=False, echo=True)
+        status = await run_bounded(command, out, err, asyncio.timeout(5))
     except OSError, TimeoutError:
         return b""
-    if any((result.exit_code, err.tell(), out.tell() > _BYTES)):
+    if any((status, err.tell(), out.tell() > _BYTES)):
         return b""
     return out.getvalue().encode("latin-1")
 

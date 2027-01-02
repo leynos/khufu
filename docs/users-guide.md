@@ -965,3 +965,11 @@ staged. The image ID identifies the actual build result. A successful build
 alone does not import an image into kind or establish application readiness.
 The installed library exposes this step to workers. There is no standalone
 image build command.
+
+## Node identity checks under development
+
+The internal inspection step checks the full Podman container and image
+identifiers and the pinned repository for both Episodic and Ghillie. It can
+inspect a stopped container. A match does not establish that the node is
+running, that the cluster belongs to this job or that an application can run.
+No new command is available for this step.
