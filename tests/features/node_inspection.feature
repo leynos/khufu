@@ -4,6 +4,7 @@ Feature: Inspect the exact created node
     When I inspect the created node
     Then the node facts carry the frozen repository pin
     And Podman received exactly the container and image queries
+    And each Podman process received only the worker environment
 
   Scenario Outline: Uncertain Podman evidence is refused
     Given Podman answers with <fault>

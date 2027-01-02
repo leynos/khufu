@@ -15,6 +15,7 @@ import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
 
 from khufu.adapters.commands import node_inspection as node
+from khufu.adapters.commands.worker_inputs import worker_environment
 from khufu.domain import environment
 from khufu.domain.bootstrap import TargetMismatchError
 from tests import node_fixture as fixture
@@ -24,7 +25,7 @@ if typ.TYPE_CHECKING:
 
 # Pytest-bdd evaluates step annotations, and these aliases resolve lazily.
 type _Workers = list[Worker]
-type _Queries = list[tuple[str, ...]]
+type _Calls = list[cmd_mox.Invocation]
 type _Reply = tuple[str, str, int]
 type _Outcome = node.NodeFacts | TargetMismatchError
 
@@ -58,12 +59,12 @@ def workers() -> _Workers:
 
 
 @pytest.fixture
-def queries() -> _Queries:
-    """Collect the arguments of every podman process.
+def calls() -> _Calls:
+    """Collect every podman process.
 
     Returns
     -------
-    _Queries
+    _Calls
         Empty until the inspection runs.
     """
     return []
@@ -105,7 +106,7 @@ def changed(workers: _Workers) -> None:
 def inspected(
     replies: list[_Reply],
     workers: _Workers,
-    queries: _Queries,
+    calls: _Calls,
     capfd: pytest.CaptureFixture[str],
 ) -> _Outcome:
     """Call the public function with podman replaced on the search path.
@@ -116,7 +117,7 @@ def inspected(
         The verified facts or the refusal.
     """
     remaining = list(replies)
-    clean = {"HOME": "/home/observer", "PATH": "/usr/bin:/bin"}
+    clean = worker_environment(fixture.worker().account)
 
     def answer(call: cmd_mox.Invocation) -> _Reply:
         """Record one process and give the next reply.
@@ -126,7 +127,7 @@ def inspected(
         _Reply
             Standard output, standard error and status.
         """
-        queries.append(tuple(call.args))
+        calls.append(call)
         return remaining.pop(0)
 
     with (
@@ -167,12 +168,34 @@ def verified(outcome: _Outcome) -> None:
     assert outcome == expected, "Projected incorrect identity"
 
 
+def _require_queries(calls: _Calls, count: int) -> None:
+    """Match the leading reads in order, and no other command."""
+    expected = (fixture.CONTAINER_QUERY, fixture.IMAGE_QUERY)[:count]
+    assert len(calls) == count, "Unexpected number of podman processes"
+    for call, query in zip(calls, expected, strict=True):
+        assert tuple(call.args) == query, "Unexpected podman query"
+
+
 @then("Podman received exactly the container and image queries")
-def exact_queries(queries: _Queries) -> None:
+def exact_queries(calls: _Calls) -> None:
     """Inspection must issue two reads and no other command."""
-    assert queries == [fixture.CONTAINER_QUERY, fixture.IMAGE_QUERY], (
-        "Unexpected command"
-    )
+    _require_queries(calls, 2)
+
+
+@then("each Podman process received only the worker environment")
+def exact_environment(calls: _Calls) -> None:
+    """Both reads must run without an ambient connection or credential.
+
+    CmdMox adds its own variables and prepends its shim directory to PATH.
+    """
+    expected = worker_environment(fixture.worker().account)
+    path = expected.pop("PATH")
+    _require_queries(calls, 2)
+    for call in calls:
+        environ = dict(call.env)
+        assert environ.pop("PATH").endswith(path), "Changed the search path"
+        policy = {k: v for k, v in environ.items() if not k.startswith("CMOX_")}
+        assert policy == expected, "Changed the worker environment"
 
 
 @then(parsers.parse("the inspection is refused as {reason}"))
@@ -184,8 +207,6 @@ def refused(outcome: _Outcome, reason: str) -> None:
 
 
 @then(parsers.parse("Podman received {count:d} queries"))
-def query_count(queries: _Queries, count: int) -> None:
+def query_count(calls: _Calls, count: int) -> None:
     """Stop at the first refusal without a dependent or repeated read."""
-    assert queries == [fixture.CONTAINER_QUERY, fixture.IMAGE_QUERY][:count], (
-        "Unexpected query sequence"
-    )
+    _require_queries(calls, count)

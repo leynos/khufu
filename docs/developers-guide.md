@@ -2043,7 +2043,9 @@ Every refusal is a `TargetMismatchError`. Its `__cause__` keeps the original
 error. A `RefusalError` cause carries a fixed category. No production code calls
 `inspect_node` yet. The caller that composes it knows the job, so that caller
 must publish one event with the operation name, the fixed category, and the
-read that failed. Do not log inside the adapter as well.
+read that failed. The error does not yet identify the read, and a refusal
+before the first read has no cause. Add both when you compose the caller. Do
+not log inside the adapter as well.
 
 The automated tests check the exact argv through a mocked `podman`, a stalled
 child, and changes to the worker between reads. Rootless Podman storage and a

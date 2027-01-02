@@ -45,7 +45,7 @@ validators before adding code. Keep modules below 400 lines.
 ## Evidence and risk
 
 On 29 December 2026 a temporary stopped container created without a pull,
-network or process from the cached kind image reported the following config ID
+network, or process from the cached kind image reported the following config ID
 and image digest. The image reported the same digest, second in its repository
 digest list. A separate local raw manifest measurement returned the first
 digest and the same config ID.
@@ -132,8 +132,8 @@ verification even after two matching reads.
 
 The first focused run on 873a593 exited 2 at collection because the adapter was
 absent. CmdMox initially reused a single command double for both calls. The
-test now clears the environment before interception, supplies ordered responses
-and checks every observed argument vector. On staged Python tree
+test now clears the environment before interception, supplies ordered
+responses, and checks every observed argument vector. On staged Python tree
 `9eba76e39a80d3c8e4046f2c9e80bb0ceb442f56`, both focused pytest commands above
 exited 0 with 44 and 33 cases respectively. Scoped Ruff, ty, Pylint, DF12, and
 Nose checks passed. The two consumer names exercise the packaged candidate in
@@ -170,7 +170,7 @@ podman --remote=false rm -v "$cid"
 podman --remote=false container exists "$cid"
 ```
 
-All fields matched. Removal succeeded, the existence check returned 1 and
+All fields matched. Removal succeeded, the existence check returned 1, and
 another inspection raised `TargetMismatchError` without an image read. The CID
 file had already gone. Teardown verified absence. The receipt digest is
 `4c961191cbc8d79e2cca1eaa9201eff25f21f795cda5ebdcedade495a1d29f72`. This
@@ -390,7 +390,7 @@ All nine gates passed on that tree. The one-worker suite passed 2,792 tests and
 Against `6f6e1ac`, `edbbd04` used 874 net Python lines, 12 non-plan files, and
 49 guide lines. This follow-up uses 891 net Python lines, 12 non-plan files,
 and 50 guide lines by `git diff --cached --numstat 6f6e1ac`. That is 191 lines
-over the initial 700 and 91 over the amended 800, four files over eight and at
+over the initial 700 and 91 over the amended 800, four files over eight, and at
 the guide limit. The separate projection, transport, and policy tests and the
 shared bounded runner expanded the original scope. Under the delegated planning
 authority, revise the estimate to 891 net Python lines and 12 non-plan files
@@ -450,8 +450,10 @@ Decisions from this review:
   [design §8.3](../khufu-design.md#83-kubeconfig-and-target-identity). The
   reported digest is not provenance for a platform manifest.
 - Publish no event from this adapter. No production code calls `inspect_node`.
-  The caller that composes it must publish one event with the operation name,
-  the fixed refusal category, and the read that failed.
+  The caller that composes it must publish one redacted event with the
+  operation name, the fixed refusal category, and the read that failed, and
+  must test it. The error does not yet identify the read, and a refusal before
+  the first read has no cause. The composing change must add that information.
 
 | Check                                               | How it runs                             |
 | --------------------------------------------------- | --------------------------------------- |
