@@ -19,6 +19,7 @@ from khufu.domain.plans import MAX_PLAN_BYTES, freeze
 from tests.ledger_refusal import (
     remove_mode_extensions,
     require_refusal,
+    require_version_rollback,
 )
 from tests.submission_fixture import snapshot
 from tests.test_plan_digest import witness
@@ -164,16 +165,10 @@ def _previous(path: Path, version: int) -> None:
 
 @pytest.mark.parametrize("version", [6, 7, 8])
 def test_failed_migration(tmp_path: Path, version: int) -> None:
-    """Reject the last DDL and check that all preceding changes rolled back."""
+    """Reject the readiness DDL and check that all preceding changes rolled back."""
     _previous(tmp_path, version)
     before = snapshot(tmp_path)
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(schema, "READINESS", "invalid DDL")
-        require_refusal(tmp_path, "migration v10 transaction failed")
-    with contextlib.closing(sqlite3.connect(tmp_path / "ledger.db")) as db:
-        assert db.execute("PRAGMA user_version").fetchone() == (version,), (
-            "Version leaked"
-        )
+    require_version_rollback(tmp_path, "READINESS", version)
     assert snapshot(tmp_path) == before, "Partial migration persisted"
     with ledger(tmp_path) as writer:
         assert writer.lookup(m.Environment, _ENV), "Lost prior environment"
@@ -197,7 +192,10 @@ _COLLISION = (
         "PRAGMA user_version=9;",
         "DROP TABLE target_refusals;",
         "DROP TABLE target_refusals;" + schema.TARGET_REFUSALS.replace("=32", "=33"),
-        "PRAGMA user_version=11;",
+        "PRAGMA user_version=12;",
+        "DROP TABLE local_refusals;",
+        "DROP TABLE local_refusals;"
+        + schema.LOCAL_REFUSALS.replace("LOCAL_ARGUMENT", "DENIED"),
         "DROP TABLE readiness;" + schema.READINESS.replace("16384", "16385"),
         "DROP TABLE creation_requests;"
         + schema.CREATION_REQUESTS.replace("UNIQUE(job,environment), ", ""),

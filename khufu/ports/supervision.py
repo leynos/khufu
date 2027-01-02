@@ -31,7 +31,21 @@ class Supervisor(typ.Protocol):
         ...
 
 
-class WorkerStore(Ledger, typ.Protocol):
+class LocalRefusals(typ.Protocol):
+    """Bind and recover refusal evidence for a start without an invocation."""
+
+    def local_refusal(
+        self, attempt: supervision.Attempt
+    ) -> typ.Literal["LOCAL_ARGUMENT"] | None:
+        """Read the retained pre-manager refusal, if present."""
+        ...
+
+    def reserve_local_refusal(self, attempt: supervision.Attempt) -> bool:
+        """Bind a queued failure to an unchanged supervised reservation."""
+        ...
+
+
+class WorkerStore(Ledger, LocalRefusals, typ.Protocol):
     """Use the same writer reservation for job and service changes."""
 
     def cancelling(self, job: ledger.Digest) -> bool:

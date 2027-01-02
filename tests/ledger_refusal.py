@@ -4,15 +4,17 @@ Location and schema tests share this assertion to require the expected
 domain failure before a caller could access the SQLite connection.
 """
 
+import sqlite3
 import typing as typ
+from contextlib import closing
 
 import pytest
 
+from khufu.adapters import ledger_schema as schema
 from khufu.adapters.ledger import ledger, read_ledger
 from khufu.domain.ledger import LedgerError
 
 if typ.TYPE_CHECKING:
-    import sqlite3
     from pathlib import Path
 
 
@@ -34,10 +36,20 @@ def remove_mode_extensions(
     db: sqlite3.Connection, *, keep_modes: bool = False, keep_plans: bool = False
 ) -> None:
     """Remove schema layers in child-first order from a disposable fixture."""
-    statements = "DROP TABLE target_refusals;"
+    statements = "DROP TABLE local_refusals; DROP TABLE target_refusals;"
     statements += "DROP TABLE readiness; DROP TABLE creation_requests;"
     if not keep_plans:
         statements += "DROP TABLE plan_bodies;"
     if not keep_modes:
         statements += "DROP TABLE execution_modes;"
     db.executescript(statements)
+
+
+def require_version_rollback(path: Path, declaration: str, version: int) -> None:
+    """Fail one schema declaration and check the version omitted by SQL dumps."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(schema, declaration, "invalid DDL")
+        require_refusal(path, "migration v11 transaction failed")
+    with closing(sqlite3.connect(path / "ledger.db")) as db:
+        if db.execute("PRAGMA user_version").fetchone() != (version,):
+            pytest.fail(f"Lost v{version}")

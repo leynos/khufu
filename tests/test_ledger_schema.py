@@ -86,6 +86,7 @@ def test_schema(tmp_path: Path) -> None:
             "readiness",
             "image_receipts",
             "target_refusals",
+            "local_refusals",
         ):
             assert tables.pop(name).endswith(" STRICT"), f"Untyped data in {name}"
         assert tables.pop("plan_bodies").endswith(" STRICT"), "Untyped plan data"

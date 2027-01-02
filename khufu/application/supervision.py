@@ -119,29 +119,50 @@ class Supervision:
         receipt = submit(store, request, expected, observed)
         if isinstance(receipt, Refusal):
             return receipt
-        job = receipt.job.job
-        if not _can_observe(observed, store.execution_mode(job)):
+        if store.execution_mode(receipt.job.job) is not Mode.SUPERVISED:
             return receipt, Verdict.UNKNOWN
-        if receipt.created and not _dispatch(store, host, Attempt(job), self.sink):
-            return receipt, _observed(self.sink, Attempt(job), Verdict.UNKNOWN)
+        return receipt, self._observe_receipt(store, host, receipt, observed)
+
+    def _observe_receipt(
+        self,
+        store: WorkerStore,
+        host: Supervisor,
+        receipt: Receipt,
+        observed: Manager | Session | None,
+    ) -> Verdict:
+        """Recover local evidence independently of manager availability.
+
+        Returns
+        -------
+        Verdict
+            Unknown when the service cannot be inspected.
+        """
+        job = receipt.job.job
+        reachable = _reachable(observed)
+        should_dispatch = receipt.created and reachable
+        if should_dispatch and not _dispatch(store, host, Attempt(job), self.sink):
+            return _observed(self.sink, Attempt(job), Verdict.UNKNOWN)
         current = store.worker(job)
         attempt = current.attempt if current else Attempt(job)
+        if not receipt.created and store.local_refusal(attempt) is not None:
+            report(self.sink, attempt, Reason.LOCAL_ARGUMENT)
+        if not reachable:
+            return Verdict.UNKNOWN
         verdict = _inspect(store, host, attempt, current)
-        return receipt, _observed(self.sink, attempt, verdict)
+        return _observed(self.sink, attempt, verdict)
 
 
-def _can_observe(observed: Manager | Session | None, mode: Mode | None) -> bool:
-    """Require a reachable manager and persisted supervision before inspection.
+def _reachable(observed: Manager | Session | None) -> bool:
+    """Check that the supervisor can contact the manager.
 
     Returns
     -------
     bool
-        False for a confirmed-absence replay or an unresolved owner.
+        True only for positive manager evidence.
     """
-    reachable = isinstance(observed, Manager) or (
+    return isinstance(observed, Manager) or (
         isinstance(observed, Session) and observed.status is Status.REACHABLE
     )
-    return reachable and mode is Mode.SUPERVISED
 
 
 def _observed(
@@ -315,8 +336,9 @@ def _reject_local(store: WorkerStore, intent: Worker) -> None:
     """Fail only an untouched reservation when no manager call was possible."""
     job = intent.attempt.job
     with store.transaction():
-        if store.worker(job) == intent:
-            fail_start(store, intent, recover(store, job))
+        run = recover(store, job)
+        if run.state is State.QUEUED and store.reserve_local_refusal(intent.attempt):
+            fail_start(store, intent, run)
 
 
 def _reconcile(

@@ -6,20 +6,16 @@ import sqlite3
 import typing as typ
 
 from khufu.adapters import control_records, job_history, plan_records, target_records
+from khufu.adapters import ledger_schema as schema
 from khufu.adapters.creation_records import CreationRecords
 from khufu.adapters.image_records import ImageRecords
 from khufu.adapters.ledger_location import prepare
 from khufu.adapters.ledger_reader import SQLiteReader
-from khufu.adapters.ledger_schema import (
-    CURRENT_VERSION,
-    TABLES,
-    bind_digest,
-    migrate,
-    verify,
-)
+from khufu.adapters.ledger_schema import CURRENT_VERSION, bind_digest, migrate, verify
+from khufu.adapters.local_starts import require_replaceable, reserve
 from khufu.domain import ledger as model
 from khufu.domain.plans import FrozenPlan
-from khufu.domain.supervision import Worker
+from khufu.domain.supervision import Attempt, Worker
 from khufu.ports.ledger import Ledger
 
 if typ.TYPE_CHECKING:
@@ -198,10 +194,9 @@ class _Store(SQLiteReader, ImageRecords, CreationRecords, Ledger):
         if not self._db.in_transaction:
             message = "ledger transaction required"
             raise model.LedgerError(message)
-        table = TABLES[type(record)]
-        values = tuple(
-            bind_digest(getattr(record, col)) for col in table.columns.split(",")
-        )
+        table = schema.TABLES[type(record)]
+        columns = table.columns.split(",")
+        values = tuple(bind_digest(getattr(record, col)) for col in columns)
         if isinstance(record, model.Event):
             self._db.execute(
                 "INSERT INTO events(event,step,kind) VALUES (?,?,?)",
@@ -209,12 +204,21 @@ class _Store(SQLiteReader, ImageRecords, CreationRecords, Ledger):
             )
             return
         placeholders = ",".join("?" for _ in values)
-        self._db.execute(
-            " ".join(("INSERT INTO", table.name, f"VALUES ({placeholders})")), values
-        )
+        parts = ("INSERT INTO", table.name, f"VALUES ({placeholders})")
+        self._db.execute(" ".join(parts), values)
 
         if isinstance(record, model.Job):
             control_records.register(self._db, record)
+
+    def reserve_local_refusal(self, attempt: Attempt) -> bool:
+        """Bind local evidence to the exact queued reservation.
+
+        Returns
+        -------
+        bool
+            Whether the attempt was eligible.
+        """
+        return reserve(self._db, attempt)
 
     @_writing()
     def save_target_refusal(self, owner: Worker) -> None:
@@ -242,6 +246,7 @@ class _Store(SQLiteReader, ImageRecords, CreationRecords, Ledger):
 
     def discard(self, job: model.Digest) -> None:
         """Prune selected job detail, for example store.discard(done)."""
+        require_replaceable(self._db, job)
         control_records.discard(self._db, job)
 
     def save_worker(self, worker: Worker) -> None:
@@ -255,6 +260,7 @@ class _Store(SQLiteReader, ImageRecords, CreationRecords, Ledger):
         if not self._db.in_transaction:
             message = "worker transaction required"
             raise model.LedgerError(message)
+        require_replaceable(self._db, worker.attempt.job)
         stop = worker.stop
         cursor = self._db.execute(
             "INSERT INTO workers VALUES (?,?,?,?,?,?,?) "
