@@ -970,16 +970,17 @@ accepted step observation matches the step and attempt of a preceding intent. A
 rejected transition leaves the history unchanged. SQLite commits the change and
 its effect reference together. By induction on that sequence, a recovered state
 can neither contain an outcome without an intent nor remove a prior attempt
-during retry. The proof assumes a valid ledger and the application service as
-the writer. It says nothing about whether an external system accepted a request
-whose outcome is missing.
+during retry. The proof assumes a valid ledger written through the ledger port.
+It says nothing about whether an external system accepted a request whose
+outcome is missing.
 
 The pure relation `khufu.domain.job_transitions.transition` applies both during
 replay and inside the writer transaction in `khufu.application.jobs.advance`.
-The internal `khufu.adapters.job_history` adapter persists and reads the
-ordered changes. A reader derives the job state and each attempt phase from
-these records. In particular, `needs_reconciliation` is a step phase. A refused
-change never becomes part of the committed history. The
+The internal `khufu.adapters.job_history` adapter applies it again before each
+insert, then persists and reads the ordered changes. A reader derives the job
+state and each attempt phase from these records. In particular,
+`needs_reconciliation` is a step phase. A refused change never becomes part of
+the committed history. The
 [diagnostic query](developers-guide.md#diagnosing-an-interrupted-job)
 identifies unresolved attempts without emitting their inputs or evidence.
 

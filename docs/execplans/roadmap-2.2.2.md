@@ -829,3 +829,18 @@ implementation commit.
 found no remaining implementation defect in the inspected paths. The follow-up
 checklist now records the completed gates. Formal review and qualification
 after the predecessor lands remain open.
+
+### Transition check at the writer port
+
+The formal review of `a882208f096f9bb3cce73331f6cff2fb15c6e582` approved the
+change with one warning. `Ledger.record` checked the step and event but not the
+transition, although its documentation said that it did. A direct caller could
+store an outcome without an intent, after which `recover` failed for that job.
+
+Five new cases in `tests/test_job_write_boundary.py` failed before the repair.
+The adapter now replays the stored history and applies the domain relation in
+the same transaction before each insert. `recover` and the adapter share
+`khufu.domain.job_transitions.replay`. The application service keeps its own
+check so that an illegal change never reaches the event insert. Tests that
+batch changes in one transaction still call the port, which is now a guarded
+write path.

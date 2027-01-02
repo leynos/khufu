@@ -1,10 +1,9 @@
 """Coordinate durable job transitions without executing external effects."""
 
-import functools
 import typing as typ
 
 from khufu.domain import jobs as j
-from khufu.domain.job_transitions import transition
+from khufu.domain.job_transitions import replay, transition
 
 if typ.TYPE_CHECKING:
     from khufu.domain.ledger import Digest
@@ -24,14 +23,16 @@ def recover(store: LedgerReader, job: Digest) -> j.Run:
     LedgerError
         If the job is unknown or has unclassified legacy evidence.
     """
-    return functools.reduce(transition, store.history(job), j.Run())
+    return replay(store.history(job))
 
 
 def advance(store: Ledger, job: Digest, change: j.Change) -> j.Run:
     """Commit a change before returning, for example advance(store, job, intent).
 
     Call recover inside the reserved writer transaction to validate the
-    transition against committed history before persisting the change.
+    transition against committed history before persisting the change. The
+    store repeats that check, because the event insert must not run for an
+    illegal change and the writer port must be safe without this service.
 
     Returns
     -------

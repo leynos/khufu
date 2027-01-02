@@ -151,5 +151,11 @@ class Ledger(LedgerReader, LedgerWriter, typ.Protocol):
     """Combine capabilities for transactions that read before writing."""
 
     def record(self, job: Digest, change: Change, event: Digest | None) -> None:
-        """Append a change in the same transaction as the step event."""
+        """Append a legal change in the same transaction as the step event.
+
+        Notes
+        -----
+        The implementation must replay the stored history and propagate
+        TransitionError instead of storing a change that replay would reject.
+        """
         ...
