@@ -158,7 +158,8 @@ def _exercise(history: History) -> None:
                 row.check(reader, present=expected == history)
 
 
-@hyp.settings(max_examples=20)
+# Each example commits to a real database, so host load sets its duration.
+@hyp.settings(max_examples=20, deadline=None)
 @hyp.given(st.permutations(_NEW), st.integers(min_value=0, max_value=len(_NEW)))
 @hyp.example(list(_NEW), 6)
 @hyp.example(list(reversed(_NEW)), 0)
@@ -176,7 +177,7 @@ def test_orders(priority: list[Row], position: int) -> None:
 
 
 @pytest.mark.parametrize("kind", [m.Job, m.Idempotency])
-@hyp.settings(max_examples=10)
+@hyp.settings(max_examples=10, deadline=None)
 @hyp.given(st.permutations(_NEW))
 def test_environment(kind: type[m.Job | m.Idempotency], priority: list[Row]) -> None:
     """An existing environment cannot lend authority to another graph."""
