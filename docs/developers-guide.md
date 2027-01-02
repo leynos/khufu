@@ -516,9 +516,10 @@ Select commands only through `khufu.cli.registry.select_command`. It returns
 the declared path with the remaining arguments and rejects any other spelling,
 so `DOCTOR --help` fails like `DOCTOR`. For CLI help, pass both values to
 `help_command`, which validates supplied arguments without requiring missing
-operation inputs. Keep global controls, delimiter handling and output routing
-in the protocol. Preserve the spelling of option values and positional
-identifiers.
+operation inputs. `khufu.cli.controls` reads the global controls and resolves
+the help path from raw tokens, including delimiter handling. Use it only from
+the protocol, and keep output routing there. Preserve the spelling of option
+values and positional identifiers.
 
 Profile failures use the same observer at stage `storage` with the canonical
 command. The fixed categories are `PROFILE_UNSAFE` for a policy or validation

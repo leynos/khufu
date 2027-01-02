@@ -15,13 +15,13 @@ import contextlib
 import dataclasses as dc
 import enum
 import io
-import itertools
 import re
 import secrets
 import typing as typ
 
 import cyclopts
 
+from khufu.cli.controls import help_path, options, switch
 from khufu.cli.descriptors import COMMANDS
 from khufu.cli.paging import resolve_response
 from khufu.cli.registry import (
@@ -29,9 +29,7 @@ from khufu.cli.registry import (
     Request,
     argument_pointer,
     build_app,
-    help_command,
     parse_request,
-    select_command,
 )
 from khufu.schemas.bounds import TOO_LARGE, WIRE_LIMIT, Page, wire_size
 from khufu.schemas.envelope import Exit, Failure, Success, encode
@@ -103,112 +101,6 @@ class Invocation:
     app: cyclopts.App = dc.field(default_factory=build_app, init=False)
 
 
-def _options(argv: tuple[str, ...]) -> tuple[str, ...]:
-    """Return possible flags, excluding literal identifiers after the delimiter.
-
-    Returns
-    -------
-    tuple[str, ...]
-        For example, ("app", "get", "--", "-h") yields ("app", "get").
-    """
-    return tuple(itertools.takewhile(lambda arg: arg != "--", argv))
-
-
-def _switch(argv: tuple[str, ...], flag: str) -> bool | None:
-    """Read one global switch using the same boolean grammar as the registry.
-
-    Returns
-    -------
-    bool | None
-        False when absent or disabled, True when enabled, and None for an
-        invalid assignment or duplicate, such as --json --json=false.
-    """
-    matches = [arg for arg in _options(argv) if arg.partition("=")[0] == flag]
-    if not matches:
-        return False
-    if len(matches) != 1:
-        return None
-    _, assigned, value = matches[0].partition("=")
-    if not assigned:
-        return True
-    try:
-        return cyclopts.convert(bool, [value])
-    except cyclopts.CycloptsError:
-        return None
-
-
-_HELP_CONTROLS = frozenset({"--json", "--no-input"})
-
-
-def _help_control(token: str) -> bool:
-    """Recognize global controls even in assigned form.
-
-    Returns
-    -------
-    bool
-        True for --json=false, for example.
-    """
-    return token.partition("=")[0] in _HELP_CONTROLS
-
-
-def _help_position(argv: tuple[str, ...]) -> int | None:
-    """Validate the help switch, global controls and suffix.
-
-    Returns
-    -------
-    int | None
-        For example, --help --json has position zero, while --help app fails.
-    """
-    if "--" in argv or argv.count("-h") + argv.count("--help") != 1:
-        return None
-    if any(_switch(argv, flag) is None for flag in _HELP_CONTROLS):
-        return None
-    position = argv.index("-h" if "-h" in argv else "--help")
-    if any(not _help_control(arg) for arg in argv[position + 1 :]):
-        return None
-    return position
-
-
-def _after_path(tokens: tuple[str, ...], length: int) -> tuple[str, ...]:
-    """Remove a command path that global controls may precede or interrupt.
-
-    Keeping the controls in place lets the command's own parser refuse one that
-    stands where an option value is required.
-
-    Returns
-    -------
-    tuple[str, ...]
-        For --no-input app get ghillie and a length of two, --no-input ghillie.
-    """
-    names = [at for at, arg in enumerate(tokens) if not _help_control(arg)][:length]
-    return tuple(arg for at, arg in enumerate(tokens) if at not in names)
-
-
-def _help_path(app: cyclopts.App, argv: tuple[str, ...]) -> tuple[str, ...] | None:
-    """Resolve the registered prefix and check supplied help arguments.
-
-    Returns
-    -------
-    tuple[str, ...] | None
-        For example, doctor --help --json=true selects doctor. Invalid
-        controls return None, distinct from an empty root command path. An
-        undeclared spelling propagates cyclopts.UnknownCommandError.
-    """
-    position = _help_position(argv)
-    if position is None:
-        return None
-    tokens = argv[:position]
-    path, arguments = select_command(app, tokens)
-    is_group = all(item.path != path for item in COMMANDS)
-    if is_group and arguments:
-        # Group and root help also accept global controls before the path.
-        bare = tuple(arg for arg in tokens if not _help_control(arg))
-        path, arguments = select_command(app, bare)
-        if arguments:
-            arguments = _after_path(tokens, len(path))
-    return help_command(path, arguments)
-
-
 def _help(app: cyclopts.App, argv: tuple[str, ...]) -> Success | Failure:
     """Describe only known command paths, never echoing unknown input.
 
@@ -217,7 +109,7 @@ def _help(app: cyclopts.App, argv: tuple[str, ...]) -> Success | Failure:
     Success | Failure
         Public command vocabulary or a fixed input error.
     """
-    path = _help_path(app, argv)
+    path = help_path(app, argv)
     if path is None:
         return _INVALID
     names = [" ".join(item.path) for item in COMMANDS if item.path[: len(path)] == path]
@@ -243,7 +135,7 @@ def _dispatch(app: cyclopts.App, argv: tuple[str, ...]) -> Request | Success | F
         An operation request or a terminal parser response.
     """
     try:
-        if {"-h", "--help"}.intersection(_options(argv)):
+        if {"-h", "--help"}.intersection(options(argv)):
             return _help(app, argv)
         return parse_request(app, argv)
     except (cyclopts.CycloptsError, NoOperationError) as exc:
@@ -404,7 +296,7 @@ def invoke(
     """
     tokens = tuple(argv)
     # Invalid JSON switches still require a machine-readable input error.
-    machine = not stdout.isatty() or _switch(tokens, "--json") is not False
+    machine = not stdout.isatty() or switch(tokens, "--json") is not False
     try:
         status, message = _response(tokens, operation, machine=machine)
     except KeyboardInterrupt:
