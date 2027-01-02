@@ -95,6 +95,7 @@ field listed as consumer-forbidden in the design (§4.2).
 The following illustrative Corbusier contract shows the implemented schema
 version 1 and is reproduced from the design (§6.2):
 
+<!-- tested-example: application-corbusier -->
 ```toml
 schema_version = 1
 application = "corbusier"
@@ -136,6 +137,7 @@ The installed Python package can inspect a checkout before the discovery
 commands are available. For example, run this from a repository containing the
 contract and the referenced files.
 
+<!-- tested-example: application-discovery -->
 ```python
 from pathlib import Path
 
@@ -195,6 +197,76 @@ When values conflict, precedence from highest to lowest is: explicit flags,
 application contract, and packaged defaults. The platform lock is a hard
 compatibility constraint, not a layer in that order.
 
+### Workspace version 1
+
+For this example, put `khufu.workspace.toml` inside an `estate` directory
+beside the `episodic` and `ghillie` directories. The hashes illustrate the
+format only. Replace both with independently verified SHA-256 values for the
+exact release and version. The examples identify no published release.
+
+<!-- tested-example: workspace-v1 -->
+```toml
+schema_version = 1
+
+[applications]
+ghillie = "../ghillie"
+episodic = "../episodic"
+
+[toolchain]
+distribution = "khufu-cli"
+version = "0.1.0"
+wheel_sha256 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+release_lock_sha256 = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+```
+
+The paths are relative to the workspace file. Unrecognized workspace keys point
+to the containing table, even when they resemble valid identifiers. The empty
+pointer denotes the document root. Errors for malformed application names point
+to `/applications` without repeating the rejected key. Known fields and valid
+application IDs retain their specific pointers. Each checkout must have a
+`.khufu.toml` declaring the mapped ID. An application cannot use its own
+contract to read a neighbouring checkout. The library rejects floating pins with
+`INVALID_TOOLCHAIN_PIN` and different selections with
+`TOOLCHAIN_PIN_MISMATCH`. Check the distribution, exact version, wheel and
+release requirements file before retrying. Never copy a mismatched pin into the
+expected identity to bypass verification.
+
+To read the example in Python, pass the independently selected distribution,
+version and SHA-256 digests as arguments. Obtain them from the verified wheel
+and release lock. The workspace cannot authenticate its own pin.
+
+<!-- tested-example: workspace-reader -->
+```python
+from pathlib import Path
+
+from khufu.adapters.workspace import WorkspaceFile
+from khufu.application.workspace import inspect_workspace
+from khufu.domain.workspace import Toolchain
+
+
+def read_estate(distribution, version, wheel_sha256, release_lock_sha256):
+    selected = Toolchain(distribution, version, wheel_sha256, release_lock_sha256)
+    source = WorkspaceFile(Path("estate/khufu.workspace.toml"))
+    contracts = inspect_workspace(source, selected)
+    assert [app.application for app in contracts] == ["episodic", "ghillie"]
+    return contracts
+```
+
+The example returns two `Contract` values in application ID order. For an
+inspection refusal, `khufu.schemas.workspace.inspection_failure` translates the
+domain exception into a diagnostic. Use its code to decide what to check.
+
+- `MISSING_TOOLCHAIN_IDENTITY` means the caller supplied no selection. Pass
+  the independently verified toolchain.
+- `TOOLCHAIN_PIN_MISMATCH` identifies the differing field. Verify the selected
+  release and its requirements before changing the workspace.
+- `APPLICATION_ID_MISMATCH` means the checkout declares another ID. Correct
+  the mapping or select the intended checkout.
+- `INVALID_WORKSPACE` can indicate an unavailable workspace or mapped path.
+  Check the file at the root pointer or the checkout at `/applications/<id>`.
+  For a readable file, correct the indicated declaration. A missing consumer
+  contract instead reports `INVALID_CONTRACT` through `ContractError.failure`.
+
 ## Validation workflow
 
 The planned workflow is a check, a plan, and a run. `doctor` is read-only.
@@ -202,6 +274,7 @@ The planned workflow is a check, a plan, and a run. `doctor` is read-only.
 prints its plan ID. `run create` submits that frozen plan as a durable job and
 can wait for its verdict.
 
+<!-- tested-example: validation-workflow -->
 ```bash
 # Read-only host prerequisite report
 khufu doctor
@@ -300,6 +373,7 @@ stderr chatter is suppressed in machine mode.
 Every machine-mode success shares a stable outer envelope. Values below are
 illustrative.
 
+<!-- tested-example: run-response -->
 ```json
 {
   "schema_version": "1.0",
@@ -457,6 +531,7 @@ after evidence collection. CI may select retain-never. A pre-existing
 environment is retained unless a separate deletion operation authorizes its
 destruction.
 
+<!-- tested-example: environment-delete -->
 ```bash
 khufu environment delete env_5c9a --dry-run --json
 khufu environment delete env_5c9a --force --allow-data-loss --wait --json
@@ -630,6 +705,7 @@ The generated Makefile supports optional local workflow validation using
 [`act`](https://github.com/nektos/act). When `act` is installed and Docker is
 available, pass `WITH_ACT=1` to the `test` target:
 
+<!-- tested-example: local-act -->
 ```bash
 make test WITH_ACT=1
 ```

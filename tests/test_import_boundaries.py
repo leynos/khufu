@@ -320,3 +320,17 @@ def test_nested_dependency_order() -> None:
         "khufu/domain/job.py:2: domain imports logging",
         "khufu/domain/job.py:3: domain imports subprocess",
     ), "Diagnostics must follow source order across scopes"
+
+
+def test_workspace_policy_independent_of_envelope() -> None:
+    """Workspace discovery may decode declarations but cannot select CLI exits."""
+    source = (PACKAGE / "application/workspace.py").read_text(encoding="utf-8")
+    forbidden = {"khufu.schemas.envelope", "khufu.schemas.workspace.WorkspaceError"}
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, ast.Import | ast.ImportFrom):
+            continue
+        targets = set(rules._targets(node, "khufu.application"))
+        if isinstance(node, ast.ImportFrom):
+            (base,) = rules._targets(node, "khufu.application")
+            targets.update(f"{base}.{name.name}" for name in node.names)
+        assert not targets & forbidden, "Workspace policy imported a CLI diagnostic"

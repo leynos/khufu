@@ -593,6 +593,27 @@ including raw parser exceptions or rejected values. Exercise the installed
 witness in the [ExecPlan](execplans/roadmap-1.5.1.md) separately from live
 application qualification.
 
+### Workspace inspection
+
+Use `inspect_workspace` in `khufu.application.workspace` with the
+`WorkspaceFile` adapter and a `Toolchain` from `khufu.domain.workspace`. Supply
+the expected distribution, version, wheel SHA-256 and release lock SHA-256
+independently of the workspace. Discovery raises `MissingIdentityError`,
+`PinMismatchError`, `ApplicationMismatchError` or `UnavailableWorkspaceError`
+for inspection failures. At the response boundary, pass these errors to
+`khufu.schemas.workspace.inspection_failure`. An absent selection maps to
+`MISSING_TOOLCHAIN_IDENTITY`. A different digest maps to a conflict at the
+affected toolchain field. The reader performs no installation or network
+discovery.
+
+The `WorkspaceSource` port separates the workspace read from checkout
+construction. Keep paths opaque until the comparison passes. Reuse
+`version_one_document`, the shared identifier grammar and the closed-table
+reader for application and workspace declarations. The workspace decoder
+translates table errors to its own safe `WorkspaceError.failure`. Application
+contract errors retain their own field pointers. Do not duplicate checkout
+containment or provenance checks in individual consumers.
+
 ## Constructing infrastructure probes
 
 Use the named operations in `khufu.adapters.commands` inside the command

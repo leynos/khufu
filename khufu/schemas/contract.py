@@ -197,7 +197,7 @@ def _checks(table: Table) -> model.Checks:
     )
 
 
-def _document(data: bytes) -> Table:
+def version_one_document(data: bytes) -> Table:
     """Separate malformed TOML from unknown schema versions.
 
     Returns
@@ -245,7 +245,7 @@ def decode(data: bytes) -> model.Contract:
     --------
     Calling decode with the section 6.2 example returns application corbusier.
     """
-    root = dc.replace(_document(data), forbidden=_INFRASTRUCTURE_FIELDS)
+    root = dc.replace(version_one_document(data), forbidden=_INFRASTRUCTURE_FIELDS)
     root.closed(
         "schema_version",
         "application",
