@@ -322,6 +322,30 @@ carries the precise category. The planned taxonomy is:
 
 _Table 2: Planned exit codes._
 
+### Reading bounded results
+
+The shared response library defaults to 20 list entries and accepts limits from
+1 to 200. Logs default to 100 whole lines and accept a positive limit. The
+library uses 65,536 bytes as the aggregate log budget. The complete JSON
+response including its newline also fits within 65,536 bytes. Escaped text and
+metadata can reduce the number of records on a page.
+
+The `report get` parser accepts the same `--limit` and `--cursor` options for a
+pageable summary. Keep the report identifier and delivery options unchanged
+between pages. This parser support does not provide a report producer.
+
+When `truncated` is true, pass `next_cursor` as `--cursor` on the same query
+with the same effective limit. A null cursor ends the sequence. An invalid
+limit or token returns `INVALID_PAGE` (exit 2). A revision mismatch returns
+`STALE_PAGE` (exit 5). Restart from the beginning in that case. The producer
+must update its revision whenever the source changes. The cursor cannot detect
+changes under an unchanged revision. If an individual record cannot fit,
+`RESPONSE_TOO_LARGE` (exit 70) replaces the result. An oversized failure
+retains its shell category and drops excessive detail. A producer that attempts
+to return an unusable cursor fails with `CONTINUATION_UNAVAILABLE` (exit 70).
+Both exit 70 codes also reach the private diagnostic observer when configured.
+No partial JSON is written.
+
 ## Durable jobs
 
 `run create` and environment mutations submit durable jobs. The ledger lives

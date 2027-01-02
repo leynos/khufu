@@ -689,20 +689,26 @@ propagate the job's terminal outcome.
 Khufu implements each of the ten principles for agent-native CLIs
 explicitly.[^27] JSON output alone does not satisfy them.
 
-| Principle                               | Khufu contract                                                                                                                                                                                                      |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1. Non-interactive by default           | No ordinary command prompts. Missing inputs fail before side effects. `--no-input` is accepted everywhere as an explicit assertion. Only `tui` requests a terminal.                                                 |
-| 2. Structured, parseable output         | Uniform `--json`; JSON is the non-TTY default. Results go to stdout, machine-mode errors to stderr with stable codes. No child output or ANSI sequences contaminate the result stream.                              |
-| 3. Errors that teach and enumerate      | Stable error code, field, received value, allowed set, retryability, job and step identity, and suggested argument vector. Sensitive received values are redacted.                                                  |
-| 4. Safe retries and mutation boundaries | Durable idempotency keys, natural resource identities, frozen plan hashes, explicit deletion authorization, and mutation-free dry runs.                                                                             |
-| 5. Bounded responses                    | Lists default to 20 entries, maximum 200. Logs default to 100 lines with an aggregate byte limit. Summary JSON is capped structurally at 64 KiB with artefact or cursor continuation; JSON is never byte-truncated. |
-| 6. Vocabulary consistency               | The descriptor registry rejects banned aliases and inconsistent flags in CI.                                                                                                                                        |
-| 7. Three-layer introspection            | Human `--help`, versioned and filterable `agent-context`, and workflow-oriented `SKILL.md`, kept synchronized by generation and validated examples.                                                                 |
-| 8. Async-aware execution                | Durable submission, optional bounded waiting, reconnectable observation, explicit cancellation, and crash reconciliation.                                                                                           |
-| 9. Persistent profiles                  | Discoverable profile names, documented precedence, and value provenance; no secrets in profiles or introspection.                                                                                                   |
-| 10. Two-way input and output            | Atomic file delivery, structured stdout delivery, and local feedback records. Upstream delivery is an explicit, separately authorized adapter, never automatic telemetry.                                           |
+| Principle                               | Khufu contract                                                                                                                                                                                                                                                                                                     |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1. Non-interactive by default           | No ordinary command prompts. Missing inputs fail before side effects. `--no-input` is accepted everywhere as an explicit assertion. Only `tui` requests a terminal.                                                                                                                                                |
+| 2. Structured, parseable output         | Uniform `--json`; JSON is the non-TTY default. Results go to stdout, machine-mode errors to stderr with stable codes. No child output or ANSI sequences contaminate the result stream.                                                                                                                             |
+| 3. Errors that teach and enumerate      | Stable error code, field, received value, allowed set, retryability, job and step identity, and suggested argument vector. Sensitive received values are redacted.                                                                                                                                                 |
+| 4. Safe retries and mutation boundaries | Durable idempotency keys, natural resource identities, frozen plan hashes, explicit deletion authorization, and mutation-free dry runs.                                                                                                                                                                            |
+| 5. Bounded responses                    | Lists default to 20 entries, maximum 200. Logs default to 100 lines with an aggregate limit of 65,536 bytes. The entire machine JSON document, including its terminating newline, must fit within 65,536 bytes (64 KiB). Use structural summaries with artefact or cursor continuation. Never truncate JSON bytes. |
+| 6. Vocabulary consistency               | The descriptor registry rejects banned aliases and inconsistent flags in CI.                                                                                                                                                                                                                                       |
+| 7. Three-layer introspection            | Human `--help`, versioned and filterable `agent-context`, and workflow-oriented `SKILL.md`, kept synchronized by generation and validated examples.                                                                                                                                                                |
+| 8. Async-aware execution                | Durable submission, optional bounded waiting, reconnectable observation, explicit cancellation, and crash reconciliation.                                                                                                                                                                                          |
+| 9. Persistent profiles                  | Discoverable profile names, documented precedence, and value provenance; no secrets in profiles or introspection.                                                                                                                                                                                                  |
+| 10. Two-way input and output            | Atomic file delivery, structured stdout delivery, and local feedback records. Upstream delivery is an explicit, separately authorized adapter, never automatic telemetry.                                                                                                                                          |
 
 _Table 3: Agent-native principles and Khufu contracts._
+
+For pageable results, the 65,536-byte wire ceiling is also the aggregate log
+byte budget. Measure the complete JSON document after UTF-8 encoding and JSON
+escaping, including metadata and the terminating LF. The same ceiling therefore
+applies to the full response and to a page of log records; these are not
+separate byte allowances.
 
 ### 10.2. Envelopes
 
@@ -753,6 +759,18 @@ Errors use the same versioned envelope:
 }
 ```
 
+A pageable success sets `truncated` when more records remain and supplies the
+continuation in `next_cursor`; a null cursor ends the sequence. A cursor binds
+the offset, source revision, canonical command, collection key, resource
+filters, and effective limit. Its versioned, fixed-width token includes a
+checksum that detects accidental changes but does not authorize access. The
+producer must authorize each read and change its revision whenever records,
+ordering, or metadata change. An invalid limit or cursor returns `INVALID_PAGE`
+(exit `2`); a changed source revision returns `STALE_PAGE` (exit `5`). An
+indivisible response that cannot fit returns `RESPONSE_TOO_LARGE` (exit `70`),
+and a producer that cannot provide the requested continuation returns
+`CONTINUATION_UNAVAILABLE` (exit `70`).
+
 ### 10.3. Exit codes
 
 | Code  | Meaning                                                     |
@@ -767,7 +785,7 @@ Errors use the same versioned envelope:
 | `8`   | Failed validation checks.                                   |
 | `9`   | Deadline or observer wait expiry.                           |
 | `10`  | Interrupted or indeterminate work.                          |
-| `70`  | Internal defect.                                            |
+| `70`  | Internal defect or bounded protocol failure.                |
 | `130` | Client interrupted by SIGINT; the durable worker continues. |
 
 _Table 4: Exit code taxonomy._
@@ -778,11 +796,13 @@ classification for shells.
 ### 10.4. Output channels
 
 In machine mode, successful stdout contains exactly one JSON document, and a
-failure emits one structured error document. Incidental stderr chatter is
-suppressed; diagnostics and progress remain available through job artefacts and
-bounded event queries. In human mode, stdout carries static summaries and
-stderr carries progress. The TUI owns its own terminal session and never shares
-the machine result channel.
+failure emits one structured error document. When a stream has a binary buffer,
+write UTF-8 followed by exactly one LF to that buffer, bypassing text encoding
+and newline translation. A text-only sink receives the same framed string.
+Incidental stderr chatter is suppressed; diagnostics and progress remain
+available through job artefacts and bounded event queries. In human mode,
+stdout carries static summaries and stderr carries progress. The TUI owns its
+own terminal session and never shares the machine result channel.
 
 ### 10.5. Agent context
 

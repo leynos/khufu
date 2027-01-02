@@ -17,7 +17,10 @@ from hypothesis import strategies as st
 from pytest_bdd import given, scenario, then, when
 
 from khufu.cli.protocol import Invocation, invoke
+from khufu.schemas.bounds import Page
 from khufu.schemas.envelope import Exit, Failure, Success
+
+_SUMMARY = Success({}, summary="One item")
 
 
 class Terminal(io.StringIO):
@@ -80,18 +83,20 @@ def verify_error(streams: tuple[Terminal, io.StringIO], status: int) -> None:
 
 
 @pytest.mark.parametrize(
-    ("argv", "expected"),
+    ("argv", "expected", "outcome"),
     [
-        (["doctor"], "doctor succeeded"),
-        (["--help"], "Commands"),
-        (["plan", "--help"], "plan create"),
+        (["doctor"], "doctor succeeded", Success({})),
+        (["doctor"], "One item", Page(["one"], "rev", metadata=_SUMMARY)),
+        (["--help"], "Commands", Success({})),
+        (["plan", "--help"], "plan create", Success({})),
     ],
 )
-def test_terminal_summary(argv: list[str], expected: str) -> None:
+def test_terminal_summary(
+    argv: list[str], expected: str, outcome: Success | Page
+) -> None:
     """Render static summaries with no interactive prompts."""
-    out = Terminal()
-    err = io.StringIO()
-    status = invoke(argv, lambda _: Success({}), stdout=out, stderr=err)
+    out, err = Terminal(), io.StringIO()
+    status = invoke(argv, lambda _: outcome, stdout=out, stderr=err)
     assert not err.getvalue(), "Unexpected diagnostic"
     assert status == 0, "Command rejected"
     assert expected in out.getvalue(), "Missing summary"
@@ -200,12 +205,14 @@ def test_binding_defect() -> None:
     [
         (["doctor", "--bad"], 2, "Invalid command or arguments. Check command help."),
         (["doctor"], 5, "Plan changed"),
+        (["doctor"], 70, "This command cannot resume the selected collection."),
     ],
 )
 def test_human_error(argv: list[str], exit_code: int, message: str) -> None:
     """Terminal failures emit one plain message without a result."""
     out, err = Terminal(), io.StringIO()
-    outcome = Failure(Exit.CONFLICT, "STALE", "Plan changed")
+    conflict = Failure(Exit.CONFLICT, "STALE", "Plan changed")
+    outcome = Page(range(21), "rev") if exit_code == 70 else conflict
     status = invoke(argv, lambda _: outcome, stdout=out, stderr=err)
     assert status == exit_code, "Wrong failure classification"
     assert not out.getvalue(), "Unexpected result"
@@ -240,28 +247,26 @@ def test_all_channels(classification: Exit) -> None:
     assert status == int(classification), "Exit changed"
     selected, quiet = (out, err) if success else (err, out)
     assert not quiet.getvalue(), "Unexpected other stream"
-    assert selected.getvalue().count("\n") == 1, "Extra document"
-    assert json.loads(selected.getvalue())["status"] == (
-        "succeeded" if success else "error"
-    ), "Wrong status"
+    document = selected.getvalue()
+    assert document.count("\n") == 1, "Extra document"
+    expected = "succeeded" if success else "error"
+    assert json.loads(document)["status"] == expected, "Wrong status"
 
 
 @pytest.mark.parametrize("observer_fault", [None, RuntimeError("private")])
 def test_observe_internal(observer_fault: Exception | None) -> None:
     """Only public command vocabulary and fixed categories reach diagnostics."""
-    reporter = mock.Mock(side_effect=observer_fault)
+    sink = mock.Mock(side_effect=observer_fault)
     operation = mock.Mock(side_effect=RuntimeError("private"))
     out, err = io.StringIO(), io.StringIO()
-    context = Invocation(operation, lambda: "req_test", reporter)
+    context = Invocation(operation, lambda: "req_test", sink)
     status = invoke(["app", "get", "private"], context, stdout=out, stderr=err)
     operation.assert_called_once()
-    reporter.assert_called_once_with(
-        "INTERNAL_ERROR", "app.get", "operation", "req_test"
-    )
+    sink.assert_called_once_with("INTERNAL_ERROR", "app.get", "operation", "req_test")
     assert status == 70, "Wrong failure status"
     assert not out.getvalue(), "Partial result"
-    assert err.getvalue().count("\n") == 1, "Additional diagnostics"
     diagnostic = err.getvalue()
+    assert diagnostic.count("\n") == 1, "Additional diagnostics"
     assert "private" not in diagnostic, "Exposed internal input"
     error = json.loads(diagnostic)["error"]
     assert error["code"] == "INTERNAL_ERROR", "Wrong code"
@@ -311,13 +316,12 @@ def test_assigned_help(flag: str, *, terminal: bool) -> None:
     status, out, err = _help_response(["--help", flag], terminal=terminal)
     assert status == 0, "Assigned flag blocked help"
     assert not err, "Unexpected diagnostic"
-    text = out
     if not terminal or flag in {"--json=true", "--json=1"}:
-        document = json.loads(text)
+        document = json.loads(out)
         assert document["command"] == "help", "Wrong command"
-        text = document["result"]["help"]
-    assert text.startswith("Usage:"), "Expected generated help"
-    assert "--json" in text, "Missing generated flag"
+        out = document["result"]["help"]
+    assert out.startswith("Usage:"), "Expected generated help"
+    assert "--json" in out, "Missing generated flag"
 
 
 @pytest.mark.parametrize(
@@ -352,8 +356,7 @@ def _check_controls(flags: list[str], *, terminal: bool) -> None:
     if len(switches) != len(flags):
         assert status == 2, "Invalid controls accepted"
         assert not out, "Unexpected result"
-        code = json.loads(err)["error"]["code"]
-        assert code == "INVALID_ARGUMENTS", "Wrong control error"
+        assert json.loads(err)["error"]["code"] == "INVALID_ARGUMENTS", "Control error"
         return
     assert status == 0, "Valid controls rejected"
     assert not err, "Unexpected diagnostic"

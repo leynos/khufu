@@ -506,12 +506,15 @@ factory or invalid ID produces an internal error before the operation runs and
 leaves the observer unbound.
 
 The caller binds the optional private observer when constructing `Invocation`.
-It receives `("INTERNAL_ERROR", command, stage, request_id)`. The command is
-the canonical name or empty before selection. The stage is `parse`, `operation`
-or `render`. Successful responses use the allocated ID. Public errors omit it.
-Without a bound observer the CLI retains no diagnostic. An observer failure
-cannot replace the public outcome. Never send tracebacks, exception names or
-argument contents to the observer or write diagnostics to the result streams.
+It receives `(code, command, stage, request_id)`. Unexpected faults use
+`INTERNAL_ERROR`. Render failures at exit 70 also report
+`CONTINUATION_UNAVAILABLE` and `RESPONSE_TOO_LARGE`. The command is the
+canonical name or empty before selection. The stage is `parse`, `operation` or
+`render`. Page sizing and final encoding reuse the same validated ID. Public
+errors omit it. Without a bound observer the CLI retains no diagnostic. An
+observer failure cannot replace the public outcome. Never send tracebacks,
+exception names or argument contents to the observer or write diagnostics to
+the result streams.
 
 Select commands only through `khufu.cli.registry.select_command`. It returns
 the declared path with the remaining arguments and rejects any other spelling,
@@ -523,13 +526,30 @@ presents a resolved path. Only the protocol uses these two modules, and it
 keeps output routing and error containment. Preserve the spelling of option
 values and positional identifiers.
 
-Run `uv run --locked pytest -q tests/test_protocol*.py` after protocol changes.
+After protocol changes run the focused suite.
+
+```sh
+uv run --locked pytest -q tests/test_bounds*.py tests/test_page_identity.py tests/test_protocol*.py
+```
+
 Review the stable snapshots and the independent classifications in those tests.
 The isolated wheel probe in `tests/protocol_wheel.py` checks both consumer
-bindings without running a job. This is a manual gate outside `make test`. From
-the repository root, use a fresh directory, install the locked runtime
-dependencies and run the installed package with isolated imports and closed
-standard input.
+bindings, two-page listing and report reconstruction, terminal cursors,
+generated help and rejection of invalid input without running a job.
+
+Paging classifies an invalid limit or cursor as `INVALID_PAGE` (exit 2), a
+changed source revision as `STALE_PAGE` (exit 5), an indivisible oversized
+response as `RESPONSE_TOO_LARGE` (exit 70), and an unavailable continuation as
+`CONTINUATION_UNAVAILABLE` (exit 70). The revision remains producer-owned; a
+cursor checksum detects accidental changes but does not authorize a read.
+
+The pytest case in `tests/test_protocol_wheel.py` runs this probe as part of
+`make test`. It builds a wheel in a temporary directory under `build`, installs
+the locked runtime dependencies and checks installed dispatch in fresh child
+processes. It uses the protocol with test operations. The console entry point
+belongs to task 1.4.4. To reproduce the check from the repository root, use a
+fresh directory, install the locked runtime dependencies and run the installed
+package with isolated imports and closed standard input.
 
 ```sh
 mkdir -p build
@@ -541,9 +561,62 @@ uv pip install --no-deps --python "$out/.venv/bin/python" "$out"/*.whl
 timeout 15 "$out/.venv/bin/python" -I tests/protocol_wheel.py </dev/null
 ```
 
-The probe must exit zero after checking both smoke bindings, invalid input and
+The probe must exit zero after checking both smoke bindings, continuations, the
+exact wire ceiling, one extra byte, conflict exit 5, invalid input and
 generated help. Keep `Request`, `Exit` and suggested arguments in the CLI
 adapter. Translate domain outcomes into envelope records there.
+
+## Selecting bounded records
+
+Operations that expose a listing, log or pageable summary return
+`khufu.schemas.bounds.Page` to `khufu.cli.protocol.invoke`. Supply an
+authorized, immutable ordered sequence, a public revision, the collection key
+and any additional success metadata. For example,
+`Page(("episodic", "ghillie"), "apps-1")` uses the default `items` key. Reserve
+that key for the collection. Supply log lines without CR or LF. Change the
+revision whenever record order, contents or metadata change. A plain `Success`
+represents an indivisible response.
+
+Declare the shared limit and cursor options on every command offering a
+pageable summary, as in `report get`. The command adapter
+`khufu.cli.paging.resolve_response` selects from the operation's result without
+running the operation again. It rejects a continuation when the command cannot
+parse a cursor. The pure selector can raise TypeError or ValueError for invalid
+producer data, including non-JSON values and multi-line log records. The
+protocol handles these faults before writing either stream.
+
+The selector uses fixed-width request identifiers and cursor tokens. The
+default request identifier occupies 22 JSON bytes including quotes. Injected
+factories must preserve that encoded width for pageable responses so that a
+fresh identifier cannot change the page boundary on replay. A mismatch fails at
+rendering with exit 70 and no partial standard output. Other responses retain
+the ordinary identifier contract.
+
+The selector belongs beside the envelope encoder because it must account for
+the exact serialized metadata, identifiers and framing when choosing a page.
+The selector measures the encoded empty page, then charges each complete JSON
+item and separator once. The escaped string representation costs at least the
+UTF-8 line length. Thus the 65,536-byte wire cap also enforces the aggregate
+log budget, including separators. No separate log byte limit is specified in
+design table 3. Check the terminal candidate independently because dropping the
+token can make it fit. The renderer checks the whole machine document,
+including the newline, before choosing a destination.
+
+Machine output uses the destination's binary buffer when available. It writes
+UTF-8 and one LF, bypassing text encodings and newline translation on stdout
+and stderr. A text-only sink such as `StringIO` receives the framed string. If
+forwarding that string to a transport, preserve UTF-8 and LF unchanged. Human
+summaries use the text stream directly.
+
+The cursor binds the offset, source revision, command, collection key, resource
+filters and effective limit. The producer owns revision accuracy. A revision
+mismatch yields `STALE_PAGE`. Reusing a revision for changed records can
+silently mix pages. The public checksum detects accidental token changes. It
+cannot authenticate a caller. Always authorize access before returning records,
+even for an apparently valid continuation. Recomputing a token can only
+reposition within the authorized source. Keep all records, revision inputs and
+error codes safe for publication. Supply short stable error codes so that
+removing oversized detail preserves the original code.
 
 ## Constructing infrastructure probes
 

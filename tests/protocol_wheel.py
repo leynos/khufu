@@ -13,7 +13,8 @@ import typing as typ
 from pathlib import Path
 
 from khufu.cli import protocol
-from khufu.schemas.envelope import Success
+from khufu.schemas.bounds import Page
+from khufu.schemas.envelope import Exit, Failure, Success, encode
 
 if typ.TYPE_CHECKING:
     from khufu.cli.registry import Request
@@ -30,6 +31,28 @@ def _binding(request: Request) -> Success:
     return Success(dict(request.values))
 
 
+def _response(args: list[str], operation: protocol.Operation) -> dict[str, typ.Any]:
+    """Decode a successful invocation only when the error channel is empty.
+
+    Returns
+    -------
+    dict
+        The complete response including any continuation.
+
+    Raises
+    ------
+    RuntimeError
+        If either the shell status or the diagnostic stream signals failure.
+    """
+    out = io.StringIO()
+    err = io.StringIO()
+    status = protocol.invoke(args, operation, stdout=out, stderr=err)
+    if status or err.getvalue():
+        msg = "Consumer invocation failed"
+        raise RuntimeError(msg)
+    return json.loads(out.getvalue())
+
+
 def _verify(name: str) -> None:
     """Check one consumer's parser binding without executing a job.
 
@@ -38,15 +61,9 @@ def _verify(name: str) -> None:
     RuntimeError
         If the parser changes the result or writes to the wrong stream.
     """
-    out = io.StringIO()
-    err = io.StringIO()
     args = ["plan", "create", "--app", name, "--suite", "smoke", "--json"]
-    status = protocol.invoke(args, _binding, stdout=out, stderr=err)
     expected = {"app": name, "suite": "smoke", "json": True}
-    if any((status, err.getvalue())):
-        msg = "Consumer invocation failed"
-        raise RuntimeError(msg)
-    result = json.loads(out.getvalue())["result"]
+    result = _response(args, _binding)["result"]
     if result != expected or result["json"] is not True:
         msg = "Wrong consumer binding"
         raise RuntimeError(msg)
@@ -79,12 +96,89 @@ def _input_error(status: int, out: str, err: str) -> bool:
         Whether one safe input diagnostic was the only output.
     """
     invalid_input = 2
-    if any((status != invalid_input, out, err.count("\n") != 1, "wheel-canary" in err)):
+    if status != invalid_input or out:
         return False
     error = json.loads(err)
-    if error["status"] != "error" or error["schema_version"] != "1.0":
+    return all((
+        err.count("\n") == 1,
+        "wheel-canary" not in err,
+        error["status"] == "error",
+        error["schema_version"] == "1.0",
+        error["error"]["code"] == "INVALID_ARGUMENTS",
+    ))
+
+
+def _fixture(name: str) -> Page | Success | Failure:
+    """Supply deterministic operation results solely inside the child probe.
+
+    Returns
+    -------
+    Page | Success | Failure
+        An ordered source, a boundary-sized success or a large conflict.
+    """
+    if name == "apps":
+        return Page(("episodic", "ghillie"), "apps-1")
+    if name == "report":
+        return Page(range(21), "checks-1", key="checks")
+    if name == "conflict":
+        return Failure(Exit.CONFLICT, "LOST", "x" * 70000)
+    empty = encode(Success({"x": ""}), command="doctor", request_id="req_" + "0" * 16)
+    return Success({"x": "x" * (int(name) - len(empty.encode()) - 1)})
+
+
+async def _recover(
+    args: list[str], key: str, prefix: list[object], tail: list[object]
+) -> bool:
+    """Check continuation and terminal state across installed processes.
+
+    Returns
+    -------
+    bool
+        True only if both pages match the expected complete records.
+    """
+    status, out, err = await _child("--fixture", *args)
+    if (status, err) != (0, ""):
         return False
-    return error["error"]["code"] == "INVALID_ARGUMENTS"
+    first = json.loads(out)
+    if (first["truncated"], first["result"][key]) != (True, prefix):
+        return False
+    status, out, err = await _child(
+        "--fixture", *args, "--cursor", first["next_cursor"]
+    )
+    if (status, err) != (0, ""):
+        return False
+    last = json.loads(out)
+    return all((
+        last["next_cursor"] is None,
+        last["truncated"] is False,
+        last["result"][key] == tail,
+    ))
+
+
+async def _boundaries() -> bool:
+    """Exercise exact framing and failure classification on real pipes.
+
+    Returns
+    -------
+    bool
+        Whether success and both bounded failures used the expected stream.
+    """
+    limit = 65536
+    status, out, err = await _child("--fixture", str(limit), "doctor")
+    if (status, err, len(out.encode())) != (0, "", limit):
+        return False
+    if not json.loads(out)["result"]["x"]:
+        return False
+    for name, expected, code in (
+        ("65537", 70, "RESPONSE_TOO_LARGE"),
+        ("conflict", 5, "LOST"),
+    ):
+        status, out, err = await _child("--fixture", name, "doctor")
+        if (status, out) != (expected, "") or len(err.encode()) > limit:
+            return False
+        if json.loads(err)["error"]["code"] != code:
+            return False
+    return True
 
 
 async def _app_help() -> bool:
@@ -125,6 +219,23 @@ async def _pipes() -> bool:
     return all(("--suite" in help_text, "smoke" in help_text))
 
 
+async def _paging() -> bool:
+    """Check page reconstruction and wire limits in successive processes.
+
+    Returns
+    -------
+    bool
+        True only if both continuations and all framing cases pass.
+    """
+    apps = ["apps", "app", "list", "--limit", "1"]
+    report = ["report", "report", "get", "report_a"]
+    return all((
+        await _recover(apps, "items", ["episodic"], ["ghillie"]),
+        await _recover(report, "checks", list(range(20)), [20]),
+        await _boundaries(),
+    ))
+
+
 def main() -> int:
     """Check package origin, valid inputs and invalid input.
 
@@ -135,13 +246,23 @@ def main() -> int:
     """
     if not Path(protocol.__file__).is_relative_to(sys.prefix):
         return 1
+    if sys.argv[1:3] == ["--child", "--fixture"]:
+        return protocol.invoke(
+            sys.argv[4:],
+            lambda _: _fixture(sys.argv[3]),
+            stdout=sys.stdout,
+            stderr=sys.stderr,
+        )
     if sys.argv[1:2] == ["--child"]:
         return protocol.invoke(
             sys.argv[2:], lambda _: sys.exit(99), stdout=sys.stdout, stderr=sys.stderr
         )
     for name in ("episodic", "ghillie"):
         _verify(name)
-    if "espresso" in sys.modules or not asyncio.run(_pipes()):
+    if not asyncio.run(_paging()) or "espresso" in sys.modules:
+        return 1
+    print("paging and wire boundaries verified")
+    if not asyncio.run(_pipes()):
         return 1
     print("invalid input rejected and generated help verified")
     return 0

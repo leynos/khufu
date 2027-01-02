@@ -5,6 +5,10 @@ binds a Request with automatic printing and exits disabled. This module
 routes help and errors, passes requests to the supplied operation and uses
 schemas.envelope.encode to render Success or Failure on one stream. Concrete
 operation dispatch belongs to the caller.
+
+Route Page outcomes through the command layer and khufu.schemas.bounds using
+the same request identity for selection and encoding. Enforce the wire limit
+on the complete machine response and preserve failure classifications.
 """
 
 import contextlib
@@ -18,18 +22,21 @@ import cyclopts
 from khufu.cli.controls import help_path, options, switch
 from khufu.cli.descriptors import COMMANDS, Command
 from khufu.cli.help import describe
+from khufu.cli.paging import resolve_response
 from khufu.cli.registry import (
     NoOperationError,
     Request,
     build_app,
     parse_request,
 )
+from khufu.schemas.bounds import TOO_LARGE, WIRE_LIMIT, Page, wire_size
 from khufu.schemas.envelope import Exit, Failure, Success, encode
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
 
-type Operation = cabc.Callable[[Request], Success | Failure]
+type _Reporter = cabc.Callable[[str, str, str, str], object]
+type Operation = cabc.Callable[[Request], Success | Failure | Page]
 
 _INVALID = Failure(
     Exit.INVALID_INPUT,
@@ -76,7 +83,7 @@ class Invocation:
 
     operation: Operation
     request_id_factory: cabc.Callable[[], str] = _request_id
-    report_error: cabc.Callable[[str, str, str, str], object] | None = None
+    report_error: _Reporter | None = None
     items: tuple[Command, ...] = COMMANDS
     app: cyclopts.App = dc.field(init=False)
 
@@ -106,21 +113,61 @@ def _dispatch(
     return describe(context.app, context.items, path)
 
 
+def _observe(
+    observer: _Reporter | None, code: str, identity: _Identity, stage: str
+) -> None:
+    """Correlate a classified fault without exposing arguments or exception text."""
+    if observer is not None:
+        with contextlib.suppress(Exception):
+            observer(code, identity.command, stage, identity.request_id)
+
+
+def _overflow(outcome: Success | Failure) -> Failure:
+    """Preserve the coarse classification even for excessive diagnostic data.
+
+    Returns
+    -------
+    Failure
+        A bounded error with no sensitive payload.
+    """
+    error = TOO_LARGE
+    if isinstance(outcome, Failure):
+        error = Failure(outcome.exit, outcome.code, TOO_LARGE.message)
+    document = encode(error, command="", request_id="")
+    if wire_size(document) > WIRE_LIMIT:
+        error = Failure(error.exit, TOO_LARGE.code, TOO_LARGE.message)
+    return error
+
+
+class _Identity(typ.NamedTuple):
+    """Keep the canonical command and its public request identifier together."""
+
+    command: str = ""
+    request_id: str = ""
+
+
 def _render(
-    command: str, outcome: Success | Failure, *, machine: bool, request_id: str = ""
-) -> tuple[Exit, str]:
+    identity: _Identity,
+    outcome: Success | Failure,
+    *,
+    machine: bool,
+) -> tuple[Exit, str, str]:
     """Serialize before selecting the destination so errors cannot mix channels.
 
     Returns
     -------
-    tuple[Exit, str]
-        A shell exit and complete message.
+    tuple[Exit, str, str]
+        Exit, complete message and final failure code (empty on success).
     """
+    command, request_id = identity
     document = encode(outcome, command=command, request_id=request_id)
+    if machine and wire_size(document) > WIRE_LIMIT:
+        outcome = _overflow(outcome)
+        document = encode(outcome, command=command, request_id=request_id)
     if isinstance(outcome, Failure):
-        return outcome.exit, document if machine else outcome.message
+        return outcome.exit, document if machine else outcome.message, outcome.code
     summary = outcome.summary or f"{command} {outcome.status}"
-    return Exit.SUCCESS, document if machine else summary
+    return Exit.SUCCESS, document if machine else summary, ""
 
 
 def _response(
@@ -133,32 +180,51 @@ def _response(
     tuple[Exit, str]
         A complete response, falling back to a fixed internal error.
     """
-    command = ""
+    identity = _Identity()
     stage = "parse"
     observer = None
-    request_id = ""
     with contextlib.suppress(Exception):
-        candidate = context.request_id_factory()
-        if type(candidate) is not str or not re.fullmatch(
-            r"[a-zA-Z0-9._~-]{1,128}", candidate
+        request_id = context.request_id_factory()
+        if type(request_id) is not str or not re.fullmatch(
+            r"[a-zA-Z0-9._~-]{1,128}", request_id
         ):
-            return _render("", _INTERNAL, machine=machine)
-        request_id = candidate
+            return _render(identity, _INTERNAL, machine=machine)[:2]
+        identity = _Identity(request_id=request_id)
         observer = context.report_error
         parsed = _dispatch(context, tokens)
         if isinstance(parsed, Request):
-            command = ".".join(parsed.command.path)
+            identity = _Identity(".".join(parsed.command.path), request_id)
             stage = "operation"
             outcome = context.operation(parsed)
+            stage = "render"
+            outcome = resolve_response(parsed, identity.command, outcome, request_id)
         else:
-            command = "help"
+            identity = _Identity("help", request_id)
+            stage = "render"
             outcome = parsed
-        stage = "render"
-        return _render(command, outcome, machine=machine, request_id=request_id)
-    if observer is not None:
-        with contextlib.suppress(Exception):
-            observer(_INTERNAL.code, command, stage, request_id)
-    return _render("", _INTERNAL, machine=machine)
+        status, message, code = _render(identity, outcome, machine=machine)
+        if status == Exit.INTERNAL and code in {
+            TOO_LARGE.code,
+            "CONTINUATION_UNAVAILABLE",
+        }:
+            _observe(observer, code, identity, stage)
+        return status, message
+    _observe(observer, _INTERNAL.code, identity, stage)
+    return _render(_Identity(), _INTERNAL, machine=machine)[:2]
+
+
+def _write(destination: typ.TextIO, message: str, *, machine: bool) -> None:
+    """Frame machine bytes independently of text encoding and newline policy.
+
+    Text-only sinks such as StringIO receive the same document and one LF.
+    """
+    framed = message + "\n"
+    buffer = getattr(destination, "buffer", None) if machine else None
+    if buffer is None:
+        destination.write(framed)
+    else:
+        buffer.write(framed.encode("utf-8"))
+        buffer.flush()
 
 
 def invoke(
@@ -202,7 +268,7 @@ def invoke(
     try:
         status, message = _response(tokens, context, machine=machine)
     except KeyboardInterrupt:
-        status, message = _render("", _INTERRUPTED, machine=machine)
+        status, message, _ = _render(_Identity(), _INTERRUPTED, machine=machine)
     destination = stdout if status == Exit.SUCCESS else stderr
-    destination.write(message + "\n")
+    _write(destination, message, machine=machine)
     return int(status)
