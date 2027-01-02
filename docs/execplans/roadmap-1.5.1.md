@@ -1,7 +1,7 @@
 # 1.5.1. Discover versioned application contracts without executing code
 
-Status: PR #66 integrated #64 at `1afad43`. Local and hosted gates passed on
-`ec9b875`. Formal review and qualification after landing remain open.
+Status: PR #66 integrates #64. The last section records the latest validation.
+Formal review of the current head and qualification after landing remain open.
 
 ## Purpose / big picture
 
@@ -177,7 +177,8 @@ sha256sum build/contract-wheel/*.whl
 uv venv --python 3.14 build/contract-wheel/.venv
 UV_PROJECT_ENVIRONMENT=build/contract-wheel/.venv uv sync --locked --no-dev --no-build --no-install-project
 uv pip install --no-deps --python build/contract-wheel/.venv/bin/python build/contract-wheel/*.whl
-build/contract-wheel/.venv/bin/python -I - "$EPISODIC_ROOT" "$GHILLIE_ROOT" <<'PY'
+export WITNESS_PYTHON="$PWD/build/contract-wheel/.venv/bin/python"
+"$WITNESS_PYTHON" -I - "$EPISODIC_ROOT" "$GHILLIE_ROOT" <<'PY'
 import json, secrets, shutil, sys, tempfile
 from pathlib import Path
 from khufu.adapters.contract import Checkout
@@ -781,8 +782,9 @@ wheel SHA-256
 3.14.7. The package tree was `7c0d20676b5825891bab8b5157f16f938da46191`. The
 two consumer archives used the exact revisions above. Each received the
 corresponding `tests/fixtures/contracts/<name>.toml` as `.khufu.toml`. From the
-directory containing these copies, run the witness above with the isolated
-interpreter in the build directory and these arguments.
+directory containing these copies, run the witness above with these arguments.
+Set `WITNESS_PYTHON` from the repository root first, as the command block does,
+so that the isolated interpreter has an absolute path.
 
 ```sh
 export EPISODIC_ROOT="$PWD/episodic"
@@ -811,3 +813,13 @@ old witness and failed the revised one. Both invalid link controls failed.
 Restored fixtures matched and cleanup completed. The receipt SHA-256 was
 `48cef8f1840deb9e4003486bc9d03a7cdac22bf01990ba9e11ad7d83b38b3cb7`. The open
 parent still requires qualification after landing.
+
+### Formal review of 2 January 2027
+
+The review of `aff4c5b396862a996cec5bc2a5cfba0694eb6a33` found that no suite
+test used a relative checkout root, so the suite could not detect a root that
+followed the caller's directory. `tests/test_contract_roots.py` now places a
+different application at the same relative path in a second directory. The test
+fails when `Checkout` keeps the unresolved root. A property test also covers
+every construction order of four environment bindings. The witness instructions
+now set an absolute interpreter path.
