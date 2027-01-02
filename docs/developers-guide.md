@@ -385,6 +385,38 @@ its diagnostic.
 )
 ```
 
+## Tracking source hazards
+
+The [source register](../tests/fixtures/baseline/hazards/register.toml) indexes
+the five paragraphs of
+[design §3.2](khufu-design.md#32-hazards-the-contract-must-expose). Run
+`uv run --locked pytest -q tests/test_source_hazards.py` to check the paragraph
+mapping against the checked-out design and the closure tasks against the
+roadmap. The test compares source pins, observations and the design blob ID
+with recorded expectations. It neither reads the pinned consumer sources nor
+computes the design blob ID. Verify those values against the source revisions
+when updating the register. A passing test leaves each pending hazard open.
+
+The `observed` table assigns historical values to their source roles. The
+`expected` list names assertions required for closure. For example, swapping
+the two Valkey API groups invalidates the register even if the topology
+requirements are unchanged.
+
+Keep case IDs stable. A source observation records a specific revision. An
+acceptance requirement identifies an outcome the application must demonstrate.
+Reclassify a case as a reproduced failure only with a failing execution record.
+When the assigned tasks supply evidence, update the case and its named test
+together. Replace the pending assertion with checks against the linked
+behavioural evidence for every listed expectation. Retain the historical source
+pins. For example, closing the Ghillie health case requires a seeded event, a
+report operation and a deterministic content assertion. Health and HTTP status
+alone leave that case pending.
+
+Review changes to the five normalized paragraph fingerprints against the
+previously pinned design blob before updating the index. Keep only variable
+names, Secret key references and scheme or encoding requirements in the
+register. Generate any credential canary in test memory.
+
 ## Qualifying runtime wheels
 
 Use a fresh environment and empty uv cache to check the locked runtime on Linux

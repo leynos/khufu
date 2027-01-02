@@ -1,0 +1,129 @@
+# Source evidence only. A passing index test does not close a hazard.
+# Repository references use owner/project@commit:path. Upstream files with
+# blob-only evidence use owner/project#blob:object:path.
+design_blob = "d88b5e9b1694709dc2168628e8289190a3fa3c6e"
+
+[[cases]]
+case_id = "KH-HZ-VALKEY-GVK"
+paragraph_id = "HZ-P1"
+hazard = "Valkey resource identity and topology"
+observed.helpers = "valkey.io/v1alpha1"
+observed.upstream = "hyperspike.io/v1"
+observed.kind = "Valkey"
+observed.nodes = "primary shards"
+observed.replicas = "creates extra primary nodes"
+observed.replicas_one = "does not establish high availability"
+evidence_class = "source observation"
+sources = [
+  "leynos/corbusier@613f23b309366302c1a04e9201fc5189c05dad4e:scripts/local_k8s/valkey.py",
+  "leynos/ghillie@494d7c8ed4d36cc21a217fc42d71ba30e526c901:scripts/local_k8s/valkey.py",
+  "hyperspike/valkey-operator#blob:d7b941e3749144750bbf1047d7eeaca1d2cc06ab:valkey.yaml",
+  "hyperspike/valkey-operator#blob:351d70f5b8a0fe70d2082a572dc480fe9a66e501:api/v1/valkey_types.go",
+]
+expected = ["qualified-gvk", "primary-shards", "replica-behaviour"]
+closure_tasks = ["3.2.2", "3.3.4", "4.3.2"]
+status = "pending"
+
+[[cases]]
+case_id = "KH-HZ-GHILLIE-HEALTH"
+paragraph_id = "HZ-P2"
+hazard = "Health without report functionality"
+observed = { without_database = "health only", domain = "report" }
+evidence_class = "acceptance requirement"
+sources = [
+  "leynos/ghillie@494d7c8ed4d36cc21a217fc42d71ba30e526c901:ghillie/runtime.py",
+  "leynos/khufu@94e4bc7228022a4b99dd9786edd25da575908592:docs/terms-of-reference.md",
+  "leynos/khufu@94e4bc7228022a4b99dd9786edd25da575908592:docs/khufu-design.md",
+]
+expected = ["seed-event", "create-report", "verify-deterministic-content"]
+closure_tasks = ["4.2.3", "4.3.2", "4.3.3"]
+status = "pending"
+
+[[cases]]
+case_id = "KH-HZ-GHILLIE-ENV"
+paragraph_id = "HZ-P2"
+hazard = "Ghillie database binding"
+observed = { helper = "DATABASE_URL", chart = "envFrom", runtime = "GHILLIE_DATABASE_URL" }
+evidence_class = "source observation"
+sources = [
+  "leynos/ghillie@494d7c8ed4d36cc21a217fc42d71ba30e526c901:scripts/local_k8s/deployment.py",
+  "leynos/ghillie@494d7c8ed4d36cc21a217fc42d71ba30e526c901:charts/ghillie/templates/deployment.yaml",
+  "leynos/ghillie@494d7c8ed4d36cc21a217fc42d71ba30e526c901:ghillie/runtime.py",
+]
+expected = ["secrets.existingSecretName", "envFrom", "GHILLIE_DATABASE_URL"]
+closure_tasks = ["4.2.1", "4.2.3", "4.3.2"]
+status = "pending"
+
+[[cases]]
+case_id = "KH-HZ-GHILLIE-DRIVER"
+paragraph_id = "HZ-P2"
+hazard = "Ghillie runtime driver availability"
+observed = { driver = "asyncpg", group = "development", image = "wheel only" }
+evidence_class = "source observation"
+sources = [
+  "leynos/ghillie@494d7c8ed4d36cc21a217fc42d71ba30e526c901:pyproject.toml",
+  "leynos/ghillie@494d7c8ed4d36cc21a217fc42d71ba30e526c901:Dockerfile",
+  "leynos/ghillie@494d7c8ed4d36cc21a217fc42d71ba30e526c901:ghillie/runtime.py",
+]
+expected = ["installed-image", "asyncpg", "database-operation"]
+closure_tasks = ["4.2.2", "4.2.3", "4.3.2"]
+status = "pending"
+
+[[cases]]
+case_id = "KH-HZ-KUBE-RANGE"
+paragraph_id = "HZ-P3"
+hazard = "Wildside chart and node compatibility"
+observed = { chart = "Wildside", kubernetes = ">=1.26.0-0 <1.32.0-0" }
+evidence_class = "source observation"
+sources = [
+  "leynos/wildside@9f4baf0b192c67f6e08eda4ced686a0fbd65a002:docs/local-k8s-preview-design.md",
+  "leynos/khufu@94e4bc7228022a4b99dd9786edd25da575908592:docs/khufu-design.md",
+]
+expected = ["locked-node", "chart-intersection", "reject-empty"]
+closure_tasks = ["3.1.1", "4.1.3", "4.3.3"]
+status = "pending"
+
+[[cases]]
+case_id = "KH-HZ-URI-SCHEME"
+paragraph_id = "HZ-P4"
+hazard = "Cache client scheme and credential encoding"
+observed = { corbusier = "redis encoded", ghillie = "valkey interpolated" }
+evidence_class = "source observation"
+sources = [
+  "leynos/corbusier@613f23b309366302c1a04e9201fc5189c05dad4e:scripts/local_k8s/config.py",
+  "leynos/corbusier@613f23b309366302c1a04e9201fc5189c05dad4e:scripts/local_k8s/valkey.py",
+  "leynos/ghillie@494d7c8ed4d36cc21a217fc42d71ba30e526c901:scripts/local_k8s/valkey.py",
+  "leynos/ghillie@494d7c8ed4d36cc21a217fc42d71ba30e526c901:scripts/local_k8s/deployment.py",
+  "leynos/ghillie@494d7c8ed4d36cc21a217fc42d71ba30e526c901:ghillie/runtime.py",
+]
+expected = ["corbusier-redis", "ghillie-client-scheme", "percent-encoding"]
+closure_tasks = ["3.2.3", "3.3.3", "4.2.1", "4.2.3"]
+status = "pending"
+
+[[cases]]
+case_id = "KH-HZ-IMAGE-NAME"
+paragraph_id = "HZ-P4"
+hazard = "Container image name resolution"
+observed = { builder = "Podman short name", resolver = "Kubernetes" }
+evidence_class = "source observation"
+sources = [
+  "leynos/wildside@9f4baf0b192c67f6e08eda4ced686a0fbd65a002:docs/local-k8s-preview-design.md",
+  "leynos/khufu@94e4bc7228022a4b99dd9786edd25da575908592:docs/khufu-design.md",
+]
+expected = ["qualified-tag", "podman-image", "node-image", "pod-image"]
+closure_tasks = ["2.3.2", "4.1.1", "4.1.2", "4.3.3"]
+status = "pending"
+
+[[cases]]
+case_id = "KH-HZ-INGRESS-HOST"
+paragraph_id = "HZ-P5"
+hazard = "Catch-all ingress routing"
+observed = { application = "ghillie", host = "" }
+evidence_class = "source observation"
+sources = [
+  "leynos/ghillie@494d7c8ed4d36cc21a217fc42d71ba30e526c901:tests/helm/fixtures/values_local.yaml",
+  "leynos/khufu@94e4bc7228022a4b99dd9786edd25da575908592:docs/khufu-design.md",
+]
+expected = ["empty-host", "distinct-hosts", "explicit-class", "reject-ambiguity"]
+closure_tasks = ["4.3.1", "4.3.2", "4.3.3"]
+status = "pending"

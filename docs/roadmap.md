@@ -99,13 +99,15 @@ extraction can be judged by parity rather than memory. See khufu-design.md §3,
     upstream definition, flagging the inconsistency in khufu-design.md §3.2.
   - Success: the record identifies every resource Corbusier creates and which
     fields Khufu must preserve.
-- [ ] 1.2.3. Write the source-hazard register as regression cases.
+- [x] 1.2.3. Write the source-hazard register as regression cases.
   - Requires 1.2.1 and 1.2.2.
   - Encode each hazard in khufu-design.md §3.2 (Valkey resource identity,
     Ghillie environment naming and driver packaging, Kubernetes version
     constraints, credential URI schemes, image short-name resolution, empty
     ingress hosts) as a named, initially failing or pending case.
   - Success: every hazard has a case ID that a later task closes.
+  - The [register](../tests/fixtures/baseline/hazards/register.toml) records
+    eight pending cases. Each closure requires separate downstream evidence.
 
 ### 1.3. Qualify the Python 3.14 runtime and library boundary
 
