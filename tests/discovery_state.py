@@ -101,14 +101,12 @@ def guard(event: str, args: tuple[typ.Any, ...], sibling: Path | None) -> None:
         A checkout hook, network operation or unrelated file was accessed.
     """
     network = {"socket.connect", "socket.getaddrinfo"}
-    if event in network or event in {"subprocess.Popen", "os.system"}:
+    if event in network | {"subprocess.Popen", "os.system"}:
         msg = "Unexpected discovery effect"
         raise AssertionError(msg)
-    if event != "open" or not sibling:
-        return
     # Opening an existing descriptor reports an integer, which names no path.
-    path = args[0]
-    if not isinstance(path, str | bytes | os.PathLike):
+    path = args[0] if event == "open" else None
+    if not sibling or not isinstance(path, str | bytes | os.PathLike):
         return
     if Path(os.fsdecode(path)).resolve().is_relative_to(sibling):
         msg = "Unrelated checkout opened"
