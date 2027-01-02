@@ -890,6 +890,33 @@ Report only the failure category. Keep paths, keys and record contents private.
 Use the task 1.3.3 logging adapter for supplementary diagnostics when
 available. The ledger remains the evidence for the reservation.
 
+## Constructing infrastructure probes
+
+Use the named operations in `khufu.adapters.commands` inside the command
+adapter. The private cuprum catalogue permits four programs. The constructors
+limit each program to an approved operation. `podman_info()` requests JSON
+engine information and `kind_version()` requests the version. Neither command
+chooses a provider. Cluster queries take an explicit target.
+
+```python
+from khufu.adapters.commands import ClusterTarget, namespace_query, release_status
+
+target = ClusterTarget("/private/preview", "kind-example")
+namespace = namespace_query(target, "episodic")
+status = release_status(target, "reports", "ghillie")
+assert namespace.argv[-2:] == ("--context", "kind-example")
+assert status.argv[-2:] == ("--kube-context", "kind-example")
+```
+
+Construction performs no process or filesystem I/O. The config path remains a
+single argument even with spaces. Never concatenate a shell string or expose a
+general command builder. Keep cuprum objects inside the adapter. Add one typed
+constructor per new operation and assert the complete argument vector in
+`tests/test_command_builders.py`. Check malformed inputs, option injection and
+conflicts with the ambient kubeconfig. A validated name and absolute path alone
+cannot authorize a mutation. Verify file privacy and authenticate the cluster
+separately before any future mutation.
+
 ## Running uv through the helper
 
 Every `uv` call in the Makefile goes through `scripts/uv_gate.py`, a copy of
