@@ -796,12 +796,33 @@ without the leading control printed help. Cyclopts stops selecting commands at
 a leading control. The second selection, which ignores controls, found the
 command but then refused any remaining argument.
 
-`_after_path` in `khufu/cli/protocol.py` now removes only the command names and
-passes every other token to `help_command`, controls included. A control in the
-place of an option value, such as `--no-input plan create --app --json --help`,
-is therefore still refused. Root and group help still refuse arguments.
+`_after_path` now removes only the command names and passes every other token to
+`help_command`, controls included. A control in the place of an option value,
+such as `--no-input plan create --app --json --help`, is therefore still
+refused. Root and group help still refuse arguments.
 
 Three valid forms in `tests/test_protocol_help.py` failed in both output modes
 before the repair. Four malformed forms with a leading control were refused
 before it and still are. The design status now says that implementation has
 started.
+
+### Unit Architecture check after review 6588660558
+
+The saved Unit Architecture check failed on four points. Each is addressed.
+
+- An invalid command registry produced exit 70 with no report when `invoke` had
+  to build the `Invocation`. Construction now happens before error containment,
+  so the `ValueError` reaches the caller. `test_invalid_registry` covers both
+  ways of building it.
+- Help no longer shares a module with output routing. `khufu/cli/controls.py`
+  reads global controls and resolves help paths, and `khufu/cli/help.py`
+  presents them. The check suggested `khufu/cli/registry.py` for the
+  resolution. A separate module keeps raw token rules out of parser generation
+  and leaves room under the 400-line limit, which a dependent branch had
+  already passed.
+- `Invocation.items` supplies the same descriptors to the parser and to help.
+  `test_custom_vocabulary` fails if help reads `COMMANDS` directly.
+- The parser fault now enters through the public Cyclopts `config` hook, and
+  the leak test inspects both complete streams. Neither patches a private name.
+
+Allow 100 further net code and test lines for this amendment.
