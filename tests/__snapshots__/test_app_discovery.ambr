@@ -1,0 +1,32 @@
+# serializer version: 1
+# name: test_invalid_sibling
+  dict({
+    'items': list([
+      dict({
+        'application': 'episodic',
+        'cache': False,
+        'postgres': True,
+        'schema_version': 1,
+      }),
+      dict({
+        'application': 'ghillie',
+        'cache': False,
+        'postgres': True,
+        'schema_version': 1,
+      }),
+    ]),
+  })
+# ---
+# name: test_invalid_sibling.1
+  dict({
+    'allowed': list([
+    ]),
+    'code': 'INVALID_CONTRACT',
+    'field': '/image/dockerfile',
+    'message': 'Invalid application contract',
+    'received': None,
+    'retryable': False,
+    'suggested_argv': list([
+    ]),
+  })
+# ---

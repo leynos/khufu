@@ -22,6 +22,7 @@ from khufu.application.contract import discover
 from khufu.domain.contract import Contract
 from khufu.schemas.contract import ContractError
 from khufu.schemas.envelope import encode
+from tests.discovery_state import checkout_state
 
 
 def test_absent(tmp_path: Path) -> None:
@@ -272,19 +273,11 @@ def inspect_twice(
     other = tmp_path / "other"
     other.mkdir()
     observations = []
-    snapshots = []
-    for caller in (tmp_path, other, None):
-        before = {
-            path: path.read_bytes() if path.is_file() else None
-            for path in root.rglob("*")
-        }
-        snapshots.append(before)
-        if caller is not None:
-            monkeypatch.chdir(caller)
-            observations.append(discover(Checkout(root)))
-    assert snapshots[0] == snapshots[1] == snapshots[2], (
-        "Discovery changed the checkout"
-    )
+    initial = checkout_state(root)
+    for caller in (tmp_path, other):
+        monkeypatch.chdir(caller)
+        observations.append(discover(Checkout(root)))
+        assert checkout_state(root) == initial, "Discovery changed the checkout"
     assert not (root / "episodic.ran").exists(), "Imported the application"
     assert not observed, "Discovery imported code from the checkout"
     _prove_monitor(root, observed)

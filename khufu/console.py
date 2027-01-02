@@ -1,25 +1,35 @@
-"""Run the installed khufu console and return the protocol's exit status.
+"""Compose the generated command registry and the shared response protocol.
 
-Dispatch exposes the khufu.cli.agent_context projection as a
-khufu.schemas.bounds.Page and resolves the skill through khufu.skills.workflow.
-The entry point delegates parsing, rendering and stream selection to
-khufu.cli.protocol.invoke so both inspections use the same wire contract.
+For discovery, combine the candidate and workspace adapters with the workspace
+inspection service. The CLI discovery and agent context projections share the
+same verified contracts, page selector and machine output boundary.
+
+Dispatch resolves the skill through khufu.skills.workflow and delegates
+parsing, rendering and stream selection to khufu.cli.protocol.invoke.
 """
 
 import functools
+import os
 import sys
 import typing as typ
+from importlib import metadata
+from pathlib import Path
 
+from khufu.adapters.candidate import selection
+from khufu.adapters.workspace import WorkspaceFile
+from khufu.application.workspace import Discovery
+from khufu.cli.agent_context import VerifiedInventory
 from khufu.cli.context_page import context_page as _context
+from khufu.cli.discovery import detail, discover, listing
 from khufu.cli.protocol import invoke
 from khufu.schemas.envelope import Exit, Failure, Success
 from khufu.skills import workflow
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
-    from pathlib import Path
 
     from khufu.cli.registry import Request
+    from khufu.domain.contract import Contract
     from khufu.schemas.bounds import Page
 
 
@@ -40,8 +50,30 @@ def _skill(locator: cabc.Callable[[], Path]) -> Success | Failure:
     return Success({"path": path}, summary=path)
 
 
+def _project(
+    request: Request, contracts: tuple[Contract, ...]
+) -> Success | Failure | Page:
+    """Project validated contracts without opening the workspace again.
+
+    Returns
+    -------
+    Success | Failure | Page
+        The public result requested by the caller.
+    """
+    match request.command.path:
+        case ("app", "get"):
+            return detail(contracts)
+        case ("app", "list"):
+            return listing(contracts)
+        case _:
+            return _context(request, VerifiedInventory(contracts))
+
+
 def dispatch(
-    request: Request, *, locator: cabc.Callable[[], Path] = workflow.skill_path
+    request: Request,
+    *,
+    discovery: Discovery | None = None,
+    locator: cabc.Callable[[], Path] = workflow.skill_path,
 ) -> Success | Failure | Page:
     """Handle a registered operation without simulating unavailable services.
 
@@ -53,19 +85,26 @@ def dispatch(
         The operation outcome for the shared renderer.
     """
     match request.command.path:
-        case ("agent-context",):
-            return _context(request)
+        case ("agent-context",) | ("app", "get" | "list"):
+            if discovery is not None:
+                result = discover(request, discovery)
+                return (
+                    result if isinstance(result, Failure) else _project(request, result)
+                )
         case ("skill-path",):
             return _skill(locator)
-        case _:
-            return Failure(
-                Exit.MISSING_RESOURCE,
-                "COMMAND_UNAVAILABLE",
-                "Command is unavailable in this build.",
-            )
+    return Failure(
+        Exit.MISSING_RESOURCE,
+        "COMMAND_UNAVAILABLE",
+        "Command is unavailable in this build.",
+    )
 
 
-def main(*, locator: cabc.Callable[[], Path] = workflow.skill_path) -> int:
+def main(
+    *,
+    discovery: Discovery | None = None,
+    locator: cabc.Callable[[], Path] = workflow.skill_path,
+) -> int:
     """Run the installed command, for example khufu skill-path --json.
 
     Returns
@@ -73,5 +112,13 @@ def main(*, locator: cabc.Callable[[], Path] = workflow.skill_path) -> int:
     int
         The protocol exit status.
     """
-    operation = functools.partial(dispatch, locator=locator)
+    if discovery is None:
+        path = Path(os.environ.get("KHUFU_WORKSPACE", "khufu.workspace.toml"))
+        discovery = Discovery(
+            functools.partial(WorkspaceFile.locate, path),
+            functools.partial(
+                selection, os.environ, distribution=metadata.distribution
+            ),
+        )
+    operation = functools.partial(dispatch, locator=locator, discovery=discovery)
     return invoke(sys.argv[1:], operation, stdout=sys.stdout, stderr=sys.stderr)

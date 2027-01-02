@@ -3,6 +3,9 @@
 This page indexes the generated project's documentation. Browse the guides
 below.
 
+- [Unpublished 0.1.0 migration guide](v0-1-0-migration-guide.md) covers the
+  discovery changes for users of development builds.
+
 ## Product definition
 
 - [Terms of reference](terms-of-reference.md) sets out the problem Khufu

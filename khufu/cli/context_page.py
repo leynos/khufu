@@ -1,6 +1,7 @@
 """Group agent context records for the shared bounded response writer.
 
-Each record names its destination array so cost and rendering
+Keep the command index separate from optional application details until page
+construction. Each record names its destination array so cost and rendering
 agree even when an application and profile share the same identifier.
 """
 
@@ -8,7 +9,8 @@ import dataclasses as dc
 import json
 import typing as typ
 
-from khufu.cli.agent_context import Inventory, agent_context
+from khufu.cli.agent_context import Inventory, VerifiedInventory, agent_context
+from khufu.cli.discovery import public_contract
 from khufu.schemas import envelope
 from khufu.schemas.bounds import Page
 
@@ -61,15 +63,20 @@ class _ContextPage(Page):
         )
 
 
-def _page(index: dict[str, object]) -> Page:
+def _page(
+    index: dict[str, object], details: tuple[dict[str, object], ...] | None
+) -> Page:
     """Bind all visible groups to one revision before applying the shared limit.
 
     Returns
     -------
     Page
-        Commands, application identifiers and profiles.
+        Commands, application identifiers, profiles and optional details.
     """
     names: tuple[str, ...] = ("commands", "applications", "profiles")
+    if details is not None:
+        names = (*names, "application_contracts")
+        index["application_contracts"] = details
     revision = json.dumps(index, sort_keys=True)
     records = []
     for group in names:
@@ -84,7 +91,7 @@ _EMPTY = Inventory()
 
 
 def context_page(
-    request: Request, inventory: Inventory = _EMPTY
+    request: Request, inventory: Inventory | VerifiedInventory = _EMPTY
 ) -> Page | envelope.Failure:
     """Select public facts for an agent-context request.
 
@@ -101,4 +108,15 @@ def context_page(
             "INVALID_SELECTION",
             "Unknown command or application.",
         )
-    return _page(index)
+    selected = request.values.get("application")
+    expand = request.values.get("detail") is True or selected is not None
+    if not expand or not isinstance(inventory, VerifiedInventory):
+        return _page(index, None)
+    if inventory.contracts:
+        details = tuple(
+            public_contract(item)
+            for item in inventory.contracts
+            if selected is None or item.application == selected
+        )
+        return _page(index, details)
+    return _page(index, None)

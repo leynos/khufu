@@ -547,11 +547,14 @@ The pytest case in `tests/test_protocol_wheel.py` runs this probe as part of
 `make test`. It builds a wheel in a temporary directory under `build`, installs
 the locked runtime dependencies and checks installed dispatch in fresh child
 processes. It uses the protocol with test operations for paging and the
-installed console for `agent-context` and `skill-path`. The additional
-`tests/test_installed_context.py` check runs outside the checkout with an
-isolated configuration directory. To reproduce the probe from the repository
-root, use a fresh directory, install the locked runtime dependencies and run
-the installed package with isolated imports and closed standard input.
+installed console for `agent-context` and `skill-path`. A separate test in
+`tests/test_installed_context.py` exercises `app list` and `app get` outside
+the checkout with an isolated configuration directory. It verifies that a
+broken sibling blocks listing but leaves the selected application readable.
+
+To reproduce the protocol probe from the repository root, use a fresh
+directory, install the locked runtime dependencies and run the installed
+package with isolated imports and closed standard input.
 
 ```sh
 mkdir -p build
@@ -753,6 +756,66 @@ reader for application and workspace declarations. The workspace decoder
 translates table errors to its own safe `WorkspaceError.failure`. Application
 contract errors retain their own field pointers. Do not duplicate checkout
 containment or provenance checks in individual consumers.
+
+## Selecting local discovery inputs
+
+The console entry point binds the workspace path, process environment and
+distribution lookup to two zero-argument callables. Pass these to
+`khufu.application.workspace.Discovery`. Its `contracts` method locates the
+source first and selects a candidate only for a present workspace. Reuse this
+service for both application queries and agent context. The latter must verify
+a configured workspace even for the index, since application names are part of
+the published inventory. An absent workspace yields an empty inventory and
+preserves the command index. Calling `dispatch` without discovery dependencies
+returns `COMMAND_UNAVAILABLE` for these operations. The
+`khufu.cli.discovery.discover` function maps discovery errors to bounded public
+failures. Never substitute unverified records after an error.
+
+`KHUFU_WORKSPACE` defaults to `khufu.workspace.toml` in the current directory.
+For local verification, set both `KHUFU_CANDIDATE_WHEEL` and
+`KHUFU_CANDIDATE_RELEASE_LOCK` as described in the
+[user procedure](users-guide.md#inspect-a-local-application-candidate). Setting
+either variable selects a candidate and requires both. Verify the wheel against
+the installed `khufu-cli` distribution before reading any checkout. The
+candidate adapter uses the standard metadata API for this lookup. Only adapter
+tests substitute a controlled distribution. A failed filesystem lookup becomes
+a classified error without the exception text, which might disclose checkout
+paths.
+
+`WorkspaceFile.locate(path)` distinguishes absence from an inspection failure.
+For a present workspace, `khufu.adapters.candidate.selection(environment)`
+checks the installed distribution inventory, package bytes and metadata against
+the wheel, then measures the wheel and lock bytes. No selection yields `None`.
+A partial or inconsistent candidate raises `WorkspaceError` with
+`INVALID_CANDIDATE`. Only the independent identity reaches `inspect_workspace`.
+This is a local consistency check. A release must obtain independently verified
+estate metadata before supplying the same typed identity.
+
+Keep filtering inside the workspace service after pin comparison and before
+checkout construction. Route public records through the shared page selector.
+The listing revision covers the projected fields only. In `khufu.cli.discovery`,
+`listing(contracts)` returns a page of summaries. `detail(contracts)` takes
+the zero or one matching contract from the service. It returns a success or an
+`APPLICATION_NOT_FOUND` failure. The projections consume validated records. Keep
+`public_contract` as the explicit field allowlist shared by `app get` and
+expanded agent context. Do not serialize domain records wholesale. The
+`services` map reports only the declared service family for each variable. The
+validated source vocabulary is closed, so `postgres` and `cache` identify the
+dependency without copying credential references. Preserve the chart keys in
+`image_bindings` and the optional `ingress_bindings` pair. A null pair means
+the contract declares no ingress mapping. Project only the validated container
+paths from `storage.writable_paths`. Preserve the existing `writable_mounts`
+count and keep host paths and checkout inputs out of the response.
+
+The default context contains IDs. Expanded contexts paginate public contracts
+in a separate array alongside the other record groups. Include those records in
+the revision before page selection so changes invalidate continuations.
+
+Use `Inventory` for the index of identifiers. `VerifiedInventory` derives
+application identifiers from its verified contracts. Keep record grouping in
+`khufu.cli.context_page` so the console never infers a destination array from
+the shape of a record. The same group tag determines both the cost and the
+destination of each selected record.
 
 ## Constructing infrastructure probes
 

@@ -782,3 +782,47 @@ metadata includes a shared `response_schema` for the success and error
 envelopes. Its result object leaves operation-specific data open. Effects
 describe what a command can do, including file delivery and cancellation of
 owned Jobs. Availability still depends on the installed handlers.
+
+## Inspect a local application candidate
+
+See the [unpublished 0.1.0 migration guide](v0-1-0-migration-guide.md) for
+changes to discovery and agent output.
+
+Select an independently obtained candidate wheel and its lock file. Install
+that wheel in a separate environment. Set `KHUFU_CANDIDATE_WHEEL` and
+`KHUFU_CANDIDATE_RELEASE_LOCK` to those files. For a development build the
+matching source lock can supply local evidence. This does not establish a
+published release. Set `KHUFU_WORKSPACE` to the workspace file or use
+`khufu.workspace.toml` in the current directory.
+
+<!-- tested-example: candidate-inspection -->
+```sh
+khufu app list --limit 10 --json
+khufu app get episodic --json
+khufu agent-context --application episodic --limit 60 --json
+```
+
+On a terminal, `khufu app list` shows one application ID per line or
+`No applications found.` for an empty inventory. If a final `--cursor` argument
+appears, append it to the same command with the same limit to see the next
+page. Redirecting output or supplying `--json` selects the JSON envelope.
+
+A missing workspace gives an empty inventory. A present workspace requires a
+matching selection before any checkout opens. An invalid sibling blocks the
+list and the inventory in agent context. Getting a single application reads
+only its checkout. The result includes image and optional ingress chart
+bindings, the application Secret binding name, environment variable names,
+service families, codecs, check identifiers and health endpoints. It includes
+PostgreSQL database and owner identifiers, instance count and storage, cache
+protocol and topology, writable mount count and persistence requirements. The
+`writable_paths` array lists the absolute paths inside the container in
+declaration order. It is empty when no writable mounts are required. Treat
+these names as public and use only non-sensitive container paths. Host paths,
+checkout paths, credentials and raw Secret sources stay private. An unknown ID
+returns `APPLICATION_NOT_FOUND` with exit 4.
+
+The default agent context lists application IDs. Use `--application` for one
+application or `--detail` for all applications. Follow the returned cursor with
+the same options and limit until the final page. The `application_contracts`
+array contains the same public details as `app get` and may begin on a later
+page.

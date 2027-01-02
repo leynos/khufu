@@ -14,14 +14,34 @@ from khufu.schemas.envelope import response_schema
 
 if typ.TYPE_CHECKING:
     from khufu.cli.registry import Request
+    from khufu.domain.contract import Contract
 
 
 @dc.dataclass(frozen=True, slots=True)
 class Inventory:
-    """Supply only public application and profile IDs from discovery."""
+    """Supply public identifiers when no contract expansion is available."""
 
     applications: tuple[str, ...] = ()
     profiles: tuple[str, ...] = ()
+
+
+@dc.dataclass(frozen=True, slots=True)
+class VerifiedInventory:
+    """Derive application identifiers from the same contracts used for details."""
+
+    contracts: tuple[Contract, ...]
+    profiles: tuple[str, ...] = ()
+
+    @property
+    def applications(self) -> tuple[str, ...]:
+        """Collect the application identifiers in discovery order.
+
+        Returns
+        -------
+        tuple[str,...]
+            For example, the verified Episodic and Ghillie identifiers.
+        """
+        return tuple(contract.application for contract in self.contracts)
 
 
 def _request_schema(item: Command) -> dict[str, object]:
@@ -104,7 +124,7 @@ def _commands(selector: object, *, detail: bool) -> list[dict[str, object]]:
 
 
 def agent_context(
-    request: Request, inventory: Inventory = Inventory()
+    request: Request, inventory: Inventory | VerifiedInventory = Inventory()
 ) -> dict[str, object]:
     """Build the public index or expand selected contracts.
 
