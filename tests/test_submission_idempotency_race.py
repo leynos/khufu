@@ -35,6 +35,9 @@ async def _release(path: Path, workers: cabc.Sequence[asyncio.Task[object]]) -> 
 async def _race(path: Path, variants: tuple[str, str]) -> tuple[str, ...]:
     """Start both Python interpreters before releasing either submitter.
 
+    A slow host can hold the winner's lock past the 500 ms busy timeout. Callers
+    must retry that refusal, so each refused participant submits once more.
+
     Returns
     -------
     tuple[str,...]
@@ -46,19 +49,32 @@ async def _race(path: Path, variants: tuple[str, str]) -> tuple[str, ...]:
         build = cuprum.sh.make(
             interpreter, catalogue=cuprum.ProgramCatalogue(projects=projects)
         )
-        async with asyncio.timeout(25), asyncio.TaskGroup() as group:
-            workers = [
-                group.create_task(
-                    build(
-                        "-m", "tests.submission_contender", str(path), str(i), item
-                    ).run()
-                )
-                for i, item in enumerate(variants)
-            ]
-            await _release(path, workers)
-        results = [w.result() for w in workers]
-        assert all(r.exit_code == 0 for r in results), "Participant failed"
-        return tuple((r.stdout or "").strip() for r in results)
+
+        async def submit(side: str, variant: str) -> str:
+            """Run one independent participant.
+
+            Returns
+            -------
+            str
+                Its single receipt or refusal.
+            """
+            program = ("-m", "tests.submission_contender", str(path), side, variant)
+            result = await build(*program).run()
+            assert result.exit_code == 0, "Participant failed"
+            return (result.stdout or "").strip()
+
+        async with asyncio.timeout(25):
+            async with asyncio.TaskGroup() as group:
+                workers = [
+                    group.create_task(submit(str(i), item))
+                    for i, item in enumerate(variants)
+                ]
+                await _release(path, workers)
+            results = [worker.result() for worker in workers]
+            for i, item in enumerate(variants):
+                if results[i] == "LEDGER_BUSY 7":
+                    results[i] = await submit(f"retry-{i}", item)
+        return tuple(results)
 
 
 @pytest.mark.parametrize("second", ["frozen", "alternate"])

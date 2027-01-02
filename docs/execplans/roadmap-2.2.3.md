@@ -963,3 +963,16 @@ Formatting affected only documentation. The published tree was
 [Act Validation](https://github.com/leynos/khufu/actions/runs/52579181394)
 passed on that commit. The audit excludes the unpublished project itself.
 Repeat qualification on the landed stack.
+
+### Retry a busy race participant on 2 January 2027
+
+`test_writers[frozen]` failed once on a loaded host. The losing writer returned
+`LEDGER_BUSY`, because the winner held its lock past the 500 ms busy timeout in
+the design. That refusal is part of the contract and callers must retry it, but
+the test expected convergence on the first attempt.
+
+`_race` now lets a refused participant submit once more, outside contention,
+and the assertions still require convergence. With the busy timeout set to zero
+in a temporary edit, the old test failed in each of three runs and the new one
+passed in each. `test_released_after_contention` still covers the refusal
+itself.
