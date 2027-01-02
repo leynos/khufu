@@ -8,7 +8,6 @@ recording child output. A zero exit still needs bootstrap authentication.
 
 import asyncio
 import os
-import pwd
 import typing as typ
 
 import cuprum
@@ -17,9 +16,9 @@ from khufu.adapters import doctor
 from khufu.adapters.commands import ClusterTarget, _kind
 from khufu.adapters.commands.creation_host import probe_and_revalidate
 from khufu.adapters.commands.worker_inputs import (
-    Account,
     Worker,
     WorkerInspectionError,
+    current_account,
     worker_environment,
 )
 from khufu.domain.environment import Creation
@@ -43,14 +42,12 @@ def current_worker() -> Worker:
     WorkerInspectionError
         If system account or platform discovery fails.
     """
+    account = current_account()
     try:
-        uid = os.geteuid()
-        entry = pwd.getpwuid(uid)
         machine = os.uname().machine
-    except KeyError, OSError:
+    except OSError:
         msg = "Cannot inspect worker account or platform"
         raise WorkerInspectionError(msg) from None
-    account = Account(uid, entry.pw_name, entry.pw_dir)
     platform = "linux/amd64" if machine == "x86_64" else "unsupported"
     return Worker(account, os.environ, worker_environment(account)["PATH"], platform)
 
