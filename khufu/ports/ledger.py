@@ -195,5 +195,7 @@ class Ledger(LedgerReader, LedgerWriter, typ.Protocol):
         -----
         The implementation must replay the stored history and propagate
         TransitionError instead of storing a change that replay would reject.
+        Let that error leave the transaction. A caller that catches it inside
+        can commit the event alone, and the job then needs manual review.
         """
         ...

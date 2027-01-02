@@ -784,9 +784,11 @@ same relation to the committed changes.
 The writer port enforces the relation too. `Ledger.record` checks the step and
 event, replays the stored history in the same transaction, and raises
 `TransitionError` before inserting an illegal change. A direct caller therefore
-cannot store history that `recover` would reject. Prefer `advance`, which also
-derives and inserts the event. Each advance replays the history twice, so its
-cost stays linear in the length of that job's history.
+cannot store history that `recover` would reject. Let the error leave the
+transaction so that the event rolls back with it. Catching it inside can commit
+an event without a history row, which `recover` refuses to interpret. Prefer
+`advance`, which also derives and inserts the event. Each advance replays the
+history twice, so its cost stays linear in the length of that job's history.
 
 ### Diagnosing an interrupted job
 
