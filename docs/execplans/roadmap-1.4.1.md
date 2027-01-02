@@ -1,7 +1,7 @@
 # 1.4.1. Generate Cyclopts registration from command descriptors
 
-Status: Local and hosted gates passed for the f311f84 increment. Formal review
-and integration after PR #60 lands remain open.
+Status: IMPLEMENTED and qualified locally and by hosted checks on the landed
+parent, PR #60. The pull request records the formal review.
 
 ## Purpose
 
@@ -431,3 +431,51 @@ snapshot. Both
 [workflow validation](https://github.com/leynos/khufu/actions/runs/52510565423)
 passed. CodeScene found no issues against `0675b29`. Parent integration after
 landing and current formal review remain outstanding.
+
+### Qualification on the landed parent
+
+PR #60 landed as `34b4eaa` on 1 January 2027, and this branch merged it at
+`c9307487` (tree `cf981ca1b6c0e7e38b69fc2558e6a2625b7ff031`). The
+implementation and its tests did not change. After `make fmt`, these local
+gates passed on that tree: `check-fmt`, `lint`, `typecheck`, `test`,
+`test-workflow-contracts`, `audit`, `markdownlint` and `nixie`. The suite
+passed 553 tests and one snapshot, and lint passed 171 package boundary cases.
+CodeScene found no issues against the landed parent. The audit excludes the
+unpublished local package.
+
+At `49098ca` the hosted
+[tests](https://github.com/leynos/khufu/actions/runs/53208025539) and
+[workflow validation](https://github.com/leynos/khufu/actions/runs/53208025566)
+also passed.
+
+### Exact command names after review 6586718161
+
+Cyclopts 4.25.2 folds case, hyphens and underscores when no command matches
+exactly. `skill_path`, `skillpath` and `DOCTOR` therefore reached declared
+commands, contrary to the constraint against compatibility aliases.
+`parse_request` now compares each command token with the registered names
+before parsing and raises `UnknownCommandError` for any other spelling.
+Operands after a leaf command keep their text, and options were already matched
+exactly.
+
+Seven named spellings and a generated property over every command failed before
+the change. All 77 focused tests and one snapshot passed afterwards, including
+an operand that resembles a command. This adds 58 net Python lines to the 58 in
+the registry review amendment, within its allowance of 140.
+
+The
+[assessment of `367484c`](https://github.com/leynos/khufu/pull/62#issuecomment-8293758825)
+then noted that Cyclopts raises a plain `ValueError` when a token folds to two
+declared names, before `parse_request` can refuse it. The catalogue has no such
+pair. Preflight now compares commands and groups without their hyphens, so none
+can be added. Two named cases and the generated collision test failed before
+this change; 79 focused tests and one snapshot pass afterwards. It adds 22 net
+Python lines, leaving two of the 140-line allowance.
+
+At `a8ea672ce9df8212653639d0b15c9617b5381c52` all eight local gates passed:
+`check-fmt`, `lint`, `typecheck`, `test`, `test-workflow-contracts`, `audit`,
+`markdownlint` and `nixie`. The suite passed 564 tests and one snapshot. The
+preceding head `367484c` passed 562 tests locally, and its hosted
+[tests](https://github.com/leynos/khufu/actions/runs/53217085404) and
+[workflow validation](https://github.com/leynos/khufu/actions/runs/53217085407)
+passed.

@@ -23,7 +23,12 @@ from khufu.adapters import candidate
 from khufu.domain.workspace import Toolchain
 from khufu.schemas.workspace import WorkspaceError
 from tests import protocol_wheel
-from tests.discovery_state import checkout_state, expected_contract, use_local_workspace
+from tests.discovery_state import (
+    VIOLATION,
+    checkout_state,
+    expected_contract,
+    use_local_workspace,
+)
 from tests.test_contract_discovery import _checkout
 from tests.test_package_boundaries import ROOT, _builder, _require_success
 
@@ -235,25 +240,37 @@ def _run_probe(
 
 
 def _forbidden_read(python: Path, root: Path) -> None:
-    """Prove that a sibling read prevents an installed get from succeeding."""
+    """Prove that a sibling read fails the probe, even if its error is hidden."""
     inject = """
-import runpy, sys
+import contextlib, runpy, sys
 from pathlib import Path
 from khufu.application import workspace
 
 inspect = workspace.inspect_workspace
 def read_both(*args, **kwargs):
-    Path("ghillie/.khufu.toml").resolve().read_bytes()
+    with {scope}:
+        {path}.read_bytes()
     return inspect(*args, **kwargs)
 
 workspace.inspect_workspace = read_both
 sys.argv = sys.argv[1:]
 runpy.run_path(sys.argv[0], run_name="__main__")
 """
-    args = ("-c", inject, _PROBE, "app", "get", "episodic")
-    record = _run_probe(python, root, args, 70)
-    assert record["error"]["code"] == "INTERNAL_ERROR", "Missed access"
-    assert "ghillie" not in json.dumps(record), "Sibling path disclosed"
+    relative = "Path('ghillie/.khufu.toml')"
+    exposed, hidden = "contextlib.nullcontext()", "contextlib.suppress(Exception)"
+    command = (_PROBE, "app", "get", "episodic")
+    for path in (relative + ".resolve()", relative):
+        script = inject.format(scope=exposed, path=path)
+        record = _run_probe(python, root, ("-c", script, *command), VIOLATION)
+        assert record["error"]["code"] == "INTERNAL_ERROR", "Missed access"
+        assert "ghillie" not in json.dumps(record), "Sibling path disclosed"
+    script = inject.format(scope=hidden, path=relative)
+    result = _builder(str(python))("-IB", "-c", script, *command).run_sync(
+        context=cuprum.ExecutionContext(cwd=root), capture=True, echo=False
+    )
+    assert result.stdout, "Injection did not hide the error"
+    assert json.loads(result.stdout)["result"], "Hidden access changed the response"
+    assert result.exit_code == VIOLATION, "Hidden access passed the probe"
 
 
 def _check_installed_context(root: Path) -> None:

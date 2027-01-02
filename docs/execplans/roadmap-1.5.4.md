@@ -1130,3 +1130,25 @@ All nine exited zero, with 1,143 tests and ten snapshots. Hosted runs
 temporary comparison has 23 non-plan paths and 168 net documentation lines.
 Recount and repeat integrated coverage, installed consumer qualification and
 gates after landing the combined predecessor. Formal review remains open.
+
+### Review 6581799927 and the updated parents
+
+Three findings were valid, and a wider probe found two more cases of the first.
+
+- A candidate wheel with matching names but an unsupported compression method
+  raised `NotImplementedError` past the selection boundary. Encrypted members
+  and damaged deflate data escaped in the same way. All three now produce
+  `INVALID_CANDIDATE`.
+- The installed probe's audit hook compared path text, so a relative sibling
+  path passed. It now resolves each path before comparing ancestry and ignores
+  integer descriptors. A name opened relative to a directory descriptor is
+  still not visible to the hook, because Python does not report the directory.
+- Code that caught the hook's exception could hide a violation. The probe now
+  records each violation and exits with status 97, which the CLI never uses.
+
+Four controls failed before the repair: one per unreadable archive and the
+relative read. The installed test also hides the exception and requires status
+97. Allow 90 further net test lines for these controls.
+
+The parents now refuse folded command names and mark task 1.4.3 complete. Use
+the parent's `inspect-workflow-commands` marker in the users' guide.

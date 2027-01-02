@@ -9,6 +9,7 @@ import hashlib
 import io
 import typing as typ
 import zipfile
+import zlib
 from importlib import metadata
 from pathlib import Path
 
@@ -17,6 +18,10 @@ from khufu.schemas.workspace import WorkspaceError
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
+
+# zipfile reports encryption as RuntimeError, an unsupported method as its
+# subclass NotImplementedError, and damaged data through the decompressor.
+_UNREADABLE_ARCHIVE = (zipfile.BadZipFile, RuntimeError, EOFError, zlib.error)
 
 
 def _read(name: str) -> bytes:
@@ -134,7 +139,7 @@ def selection(
         OSError,
         KeyError,
         ValueError,
-        zipfile.BadZipFile,
+        *_UNREADABLE_ARCHIVE,
         metadata.PackageNotFoundError,
     ):
         raise WorkspaceError("/toolchain", code="INVALID_CANDIDATE") from None

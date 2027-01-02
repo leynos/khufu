@@ -6,13 +6,15 @@ come from pinned consumer declarations. Run this file in the installed
 interpreter to detect checkout access, hook execution and network effects.
 """
 
+import os
 import typing as typ
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 if typ.TYPE_CHECKING:
-    from pathlib import Path
-
     import pytest
+
+# The CLI never returns this status, so it always means a forbidden effect.
+VIOLATION = 97
 
 
 def checkout_state(root: Path) -> dict[Path, bytes | None]:
@@ -90,8 +92,8 @@ def expected_contract(name: str) -> dict[str, object]:
     }
 
 
-def guard(event: str, args: tuple[object, ...], sibling: str) -> None:
-    """Stop forbidden effects even if a command catches an ordinary exception.
+def guard(event: str, args: tuple[typ.Any, ...], sibling: Path | None) -> None:
+    """Refuse one forbidden effect, resolving relative paths first.
 
     Raises
     ------
@@ -104,14 +106,17 @@ def guard(event: str, args: tuple[object, ...], sibling: str) -> None:
         raise AssertionError(msg)
     if event != "open" or not sibling:
         return
-    if str(args[0]).startswith(sibling):
+    # Opening an existing descriptor reports an integer, which names no path.
+    path = args[0]
+    if not isinstance(path, str | bytes | os.PathLike):
+        return
+    if Path(os.fsdecode(path)).resolve().is_relative_to(sibling):
         msg = "Unrelated checkout opened"
         raise AssertionError(msg)
 
 
 if __name__ == "__main__":
     import sys
-    from pathlib import Path
 
     from khufu import console
 
@@ -119,8 +124,25 @@ if __name__ == "__main__":
         sys.exit(99)
     names = ("episodic", "ghillie")
     sys.path.extend(str(Path.cwd() / name) for name in names)
-    forbidden = ""
+    forbidden = None
     if sys.argv[1:3] == ["app", "get"]:
-        forbidden = str(Path.cwd() / next(n for n in names if n != sys.argv[3])) + "/"
-    sys.addaudithook(lambda event, args: guard(event, args, forbidden))
-    sys.exit(console.main())
+        forbidden = Path(next(n for n in names if n != sys.argv[3])).resolve()
+    violations: list[str] = []
+
+    def audit(event: str, args: tuple[object, ...]) -> None:
+        """Record a violation so that a caught exception cannot hide it.
+
+        Raises
+        ------
+        AssertionError
+            The guard refused the effect.
+        """
+        try:
+            guard(event, args, forbidden)
+        except AssertionError:
+            violations.append(event)
+            raise
+
+    sys.addaudithook(audit)
+    status = console.main()
+    sys.exit(VIOLATION if violations else status)

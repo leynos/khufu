@@ -111,3 +111,47 @@ def test_special_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(WorkspaceError) as caught:
         candidate.selection({"KHUFU_CANDIDATE_WHEEL": str(tmp_path)})
     assert caught.value.failure.code == "INVALID_CANDIDATE", "Incorrect file diagnostic"
+
+
+def _corrupt(wheel: Path, offset: int, value: int) -> None:
+    """Rewrite one header field of every member in both zip directories."""
+    data = bytearray(wheel.read_bytes())
+    for signature, start in ((b"PK\x03\x04", 6), (b"PK\x01\x02", 8)):
+        position = data.find(signature)
+        while position >= 0:
+            field = position + start + offset
+            data[field : field + 2] = value.to_bytes(2, "little")
+            position = data.find(signature, position + 4)
+    wheel.write_bytes(data)
+
+
+@pytest.mark.parametrize(
+    ("offset", "value"),
+    [
+        pytest.param(2, 99, id="unsupported-compression"),
+        pytest.param(0, 1, id="encrypted"),
+        pytest.param(2, zipfile.ZIP_DEFLATED, id="invalid-deflate-stream"),
+    ],
+)
+def test_unreadable_member(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, offset: int, value: int
+) -> None:
+    """Matching names must not let an unreadable archive escape as a fault."""
+    files = {
+        _ADAPTER: b"adapter",
+        f"{_INFO}/METADATA": b"Name: khufu-cli\nVersion: 0.1.0\n",
+        f"{_INFO}/WHEEL": b"Wheel-Version: 1.0\n",
+    }
+    _distribution(tmp_path, files)
+    monkeypatch.setattr(candidate, "__file__", str(tmp_path / _ADAPTER))
+    wheel = _archive(tmp_path, files, None)
+    environment = dict.fromkeys(
+        ("KHUFU_CANDIDATE_WHEEL", "KHUFU_CANDIDATE_RELEASE_LOCK"), str(wheel)
+    )
+    installed = metadata.Distribution.at(tmp_path / _INFO)
+    selected = candidate.selection(environment, distribution=lambda _name: installed)
+    assert selected is not None, "Rejected matching package"
+    _corrupt(wheel, offset, value)
+    with pytest.raises(WorkspaceError) as caught:
+        candidate.selection(environment, distribution=lambda _name: installed)
+    assert caught.value.failure.code == "INVALID_CANDIDATE", "Wrong diagnostic"

@@ -746,7 +746,7 @@ Run `make clean` to remove local build and cache outputs, including `.venv`,
 `.uv-cache`, `.uv-tools`, Python cache directories, coverage outputs, and Rust
 `target` output when the Rust extension is enabled.
 
-## Inspecting workflow instructions
+## Inspect workflow instructions
 
 The candidate wheel includes a workflow skill. Its examples bind
 `plan create --app episodic --suite smoke --json` and
@@ -763,7 +763,7 @@ Concatenate each array separately. Restart if the source changes. Use the
 installed executable to inspect the index, then request the plan contract. The
 skill path points to a file that remains available after exit.
 
-<!-- tested-example: installed-guidance -->
+<!-- tested-example: inspect-workflow-commands -->
 ```sh
 khufu agent-context --json
 khufu agent-context --command "plan create" --detail --json

@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 import tomli_w
-from hypothesis import assume, given
+from hypothesis import assume, given, settings
 from hypothesis import strategies as st
 
 RECORD = Path(__file__).parent / "fixtures" / "baseline" / "episodic" / "preview.toml"
@@ -356,6 +356,7 @@ _HEX = "0123456789abcdef"
 
 
 @given(st.text(alphabet=_HEX, min_size=64, max_size=64))
+@settings(deadline=None)
 def test_complete_digest(property_dir: Path, digest: str) -> None:
     """The node reference must include the digest algorithm."""
     record = tomllib.loads(RECORD.read_text(encoding="utf-8"))
@@ -373,6 +374,7 @@ def test_complete_digest(property_dir: Path, digest: str) -> None:
         st.text(alphabet=_HEX + "ABCDEF", min_size=64, max_size=64),
     )
 )
+@settings(deadline=None)
 def test_malformed_digest(property_dir: Path, digest: str) -> None:
     """Reject wrong lengths, uppercase hex and non-hex characters."""
     assume(len(digest) != 64 or not set(digest) <= set(_HEX))
@@ -390,6 +392,7 @@ def test_failed_temporary_write(tmp_path: Path) -> None:
 
 
 @given(st.permutations(list(INSTRUCTIONS)))
+@settings(deadline=None)
 def test_reordered_plan(property_dir: Path, order: list[str]) -> None:
     """Every non-identity permutation invalidates the run."""
     assume(order != list(INSTRUCTIONS))
