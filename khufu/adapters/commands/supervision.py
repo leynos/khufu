@@ -7,6 +7,7 @@ import typing as typ
 
 from khufu.adapters.commands import _systemctl, _systemd_run
 from khufu.adapters.commands.service_argv import session_address, worker_argv
+from khufu.adapters.commands.worker_inputs import current_account
 from khufu.domain.submission import Manager, Session, Status
 from khufu.domain.supervision import Accepted, Observation, Start, valid_invocation
 
@@ -139,8 +140,9 @@ class UserServices:
             Only explicit authorization failures prove denial.
         """
         try:
-            command = _systemd_run(*worker_argv(self.directory, attempt))
-        except ValueError:
+            argv = worker_argv(self.directory, attempt, current_account())
+            command = _systemd_run(*argv)
+        except OSError, ValueError:
             return Start.DENIED
         result = asyncio.run(_run(command, START_SECONDS))
         if not result:

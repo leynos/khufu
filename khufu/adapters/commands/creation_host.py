@@ -10,6 +10,7 @@ from khufu.adapters.commands.worker_inputs import (
 from khufu.adapters.commands.worker_tools import identities
 from khufu.domain.environment import freeze
 from khufu.domain.preflight import assess, unconfirmed
+from khufu.domain.supervision import valid_invocation
 
 if typ.TYPE_CHECKING:
     import collections.abc as cabc
@@ -22,13 +23,20 @@ if typ.TYPE_CHECKING:
 def check_worker(worker: Worker) -> None:
     """Reject inherited overrides before selecting any executable.
 
+    A supervised worker also carries the INVOCATION_ID that systemd assigned.
+    Accept only that addition, and only as a well-formed identity. The ledger
+    claim, not this check, binds the identity to an attempt.
+
     Raises
     ------
     WorkerPolicyError
         On any inherited override or unexpected value.
     """
     expected = worker_environment(worker.account)
-    if worker.environment != expected or worker.search_path != expected["PATH"]:
+    observed = dict(worker.environment)
+    if valid_invocation(observed.get("INVOCATION_ID", "")):
+        del observed["INVOCATION_ID"]
+    if observed != expected or worker.search_path != expected["PATH"]:
         msg = "Unexpected worker environment"
         raise WorkerPolicyError(msg)
 
